@@ -500,7 +500,13 @@ async function readPartsOnce(img, sorted, cuts, issues = [], attempt = 0, reusab
   for (const i of order) {
     const b = sorted[i];
     // ★안 바뀐 부는 건너뛴다 — 이 부의 화면 구역이 직전 배치표와 픽셀 하나까지 같다는 게 증명된 경우뿐이다.
-    const cached = reusable && reusable[b.part];
+    let cached = reusable && reusable[b.part];
+    // ★그림은 같아도 커트가 다르면 다시 읽는다 — 기억한 판독이 칸을 흘려 커트를 적게 센 것일 수 있다
+    //  (11/30 #30354: 기억한 판독 20팀, 제목 21팀). 다시 읽어야 티오프 구제가 빈 칸을 찾는다.
+    if (cached && Number(cuts[b.part]) > 0 && Number(cached.cut) !== Number(cuts[b.part])) {
+      console.log(`[증분] ${b.part}부 그림은 그대로지만 커트가 다름(기억 ${cached.cut || '-'} · 이번 ${cuts[b.part]}) → 다시 읽음`);
+      cached = null;
+    }
     if (cached) {
       parts[b.part] = cached;
       console.log(`[증분] ${b.part}부 그대로 → 판독 건너뜀(명단 ${(cached.roster || []).filter(Boolean).length}명·티 ${(cached.tee || []).length})`);

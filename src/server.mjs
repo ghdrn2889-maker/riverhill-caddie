@@ -3425,6 +3425,15 @@ async function processForMemberPart(userId, member, out, full, opts = {}) {
       if (userId === 1) console.log(`·  [${part}부] ${member.name} 카드 안 건드림 — 이 배치표(${bISO0})가 지금 카드(${pISO0})보다 옛날`);
       return { pushed: false };
     }
+    // ★카드가 없을 때도 옛 배치표가 새로 만들지 못한다 — 11/30 재판독 시험에서 내일(12/1) 2부가 아닌 회원 둘에게
+    //  지난(11/30) 2부 카드가 생겼다. 지난 날이거나, (1·2부) 이미 더 나중 날 배치표가 들어와 있으면 만들지 않는다.
+    if (bISO0 && !pISO0) {
+      let tgt = ''; try { tgt = String(loadBoardPartsStore()?.targetISO || ''); } catch { /* 모름 */ }
+      if (bISO0 < _kstISO(Date.now()) || (String(part) !== '3' && tgt && bISO0 < tgt)) {
+        if (userId === 1) console.log(`·  [${part}부] 카드 새로 안 만듦 — 이 배치표(${bISO0})는 지난 것(지금 배치표 ${tgt || '-'})`);
+        return { pushed: false };
+      }
+    }
     // ★같은 날이면 나중에 올라온 글이 이긴다(당일 수정배치표를 본배치표 댓글 재처리가 되돌리지 않게, 11/26)
     const aNew = String(full?.id || ''), aOld = String(p0?.articleId || '');
     if (bISO0 && pISO0 === bISO0 && /^\d+$/.test(aNew) && /^\d+$/.test(aOld) && Number(aNew) < Number(aOld)) {
