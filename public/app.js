@@ -459,13 +459,28 @@ function wxFxHTML(cat, mode) {
   }
   return '';
 }
-// ★하늘 모드는 '시각' 기준: 밤 19~05시 · 일출(새벽) 05~07시 · 낮 07~18시 · 노을 18~19시.
+// ★하늘 모드는 '그날 골프장의 실제 해' 기준 — 고정 시각(새벽5~7·낮7~18·노을18~19)은 여름에만 맞았다.
+//  12월 안동은 7:18에 해가 뜨고 17:10에 진다 — 5시 반이면 깜깜한데 화면은 낮이었다(사용자 11/30).
+//  일출 ±45분 = 새벽, 일몰 45분 전 ~ 25분 뒤 = 노을, 그 밖 = 밤/낮. 시각은 폰 시간대와 무관하게 한국 시각.
+const SKY_LAT = 36.57, SKY_LON = 128.73;   // 안동 리버힐
+function sunTimesKST(y, mo, d) {             // → { rise, set } (자정부터 분)
+  const N = Math.round((Date.UTC(y, mo, d) - Date.UTC(y, 0, 0)) / 864e5);
+  const g = 2 * Math.PI / 365 * (N - 1);
+  const eqt = 229.18 * (0.000075 + 0.001868 * Math.cos(g) - 0.032077 * Math.sin(g) - 0.014615 * Math.cos(2 * g) - 0.040849 * Math.sin(2 * g));
+  const decl = 0.006918 - 0.399912 * Math.cos(g) + 0.070257 * Math.sin(g) - 0.006758 * Math.cos(2 * g) + 0.000907 * Math.sin(2 * g) - 0.002697 * Math.cos(3 * g) + 0.00148 * Math.sin(3 * g);
+  const lat = SKY_LAT * Math.PI / 180;
+  const ha = Math.acos(Math.cos(90.833 * Math.PI / 180) / (Math.cos(lat) * Math.cos(decl)) - Math.tan(lat) * Math.tan(decl)) * 180 / Math.PI;
+  const noon = 720 - 4 * SKY_LON - eqt + 540;
+  return { rise: noon - 4 * ha, set: noon + 4 * ha };
+}
 function skyModeNow() {
-  const h = new Date().getHours();
-  if (h >= 19 || h < 5) return 'night';
-  if (h < 7) return 'dawn';          // 일출(새벽) 05~07시 — 1부 조출 시간대
-  if (h >= 18) return 'dusk';
-  return 'day';
+  const k = new Date(Date.now() + 9 * 3600e3);                 // 한국 시각
+  const m = k.getUTCHours() * 60 + k.getUTCMinutes();
+  const s = sunTimesKST(k.getUTCFullYear(), k.getUTCMonth(), k.getUTCDate());
+  if (m >= s.rise - 45 && m < s.rise + 45) return 'dawn';
+  if (m >= s.set - 45 && m < s.set + 25) return 'dusk';
+  if (m >= s.rise + 45 && m < s.set - 45) return 'day';
+  return 'night';
 }
 let lastWxCat = null, lastSkyMode = '';
 // 하늘 모드(낮/노을/밤)+날씨를 히어로에 적용. 배경이 바뀌면 부드럽게 크로스페이드.
