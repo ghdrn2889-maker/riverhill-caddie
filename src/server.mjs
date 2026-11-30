@@ -1949,14 +1949,47 @@ const frozenLog = (part, subject) => console.log(
 // ★날짜가 없는 1·2부 수정본은 '올린 날'의 것이다 — 메뉴 이름부터 '당일 변동사항'이다.
 //  예전엔 날짜를 모르면 '지금 추적 중인 근무일'로 봤다. 저녁에 내일 배치표가 들어온 뒤 그날 낮 글을
 //  다시 처리하면 오늘 2부(36팀)가 내일 2부(46팀)를 덮었다(11/26 시험 중 실측 — 곧바로 되돌림).
+// ★수정본·변동 소식이 '어느 날' 것인가.
+//  · "내일" → 다음 날, "오늘·금일·당일" → 올린 날.
+//  · 그 밖엔: 내일 배치표가 이미 올라와 있고(저장소가 내일을 보고 있고) 이 글이 그 뒤에 올라왔으면 → 내일.
+//    (11/27 저녁 카톡 "7시19분 1부 1팀 추가" — 내일(11/28) 얘기인데 올린 날(11/27)로 보고 버렸다.)
+//  · 아니면 올린 날. 뒤에 다시 돌려도(재처리) 글 번호·시각이 그대로라 판정이 안 바뀐다.
+function revisionDay(full, txt = '') {
+  const t = Number(full && full.writeDate) || Date.parse((full && full.writeDate) || '') || Date.now();
+  const postISO = _kstISO(t), nextISO = _kstISO(t + 86400000);
+  const s0 = `${(full && full.subject) || ''} ${txt}`;
+  if (/내일/.test(s0)) return nextISO;
+  if (/오늘|금일|당일/.test(s0)) return postISO;
+  try {
+    const s = loadBoardPartsStore();
+    const tgt = String((s && s.targetISO) || '');
+    if (tgt === nextISO) {
+      const id = String((full && full.id) || '');
+      const after = /^\d+$/.test(id) ? Number(id) > (Number(s.articleId) || Infinity) : Number(s.at || 0) <= t;
+      if (after) return nextISO;
+    }
+  } catch { /* 저장소 없음 → 올린 날 */ }
+  return postISO;
+}
 function fillPostDay(vp, full, part) {
-  if (!vp || String(vp.dateLabel || '').trim()) return;
-  const t = Number(full && full.writeDate) || Date.parse((full && full.writeDate) || '');
-  if (!Number.isFinite(t) || t <= 0) return;
-  const iso = new Date(t).toLocaleDateString('en-CA', { timeZone: 'Asia/Seoul' });
+  if (!vp) return;
+  const subj = String((full && full.subject) || '');
+  const iso = revisionDay(full);
   const [y, m, d] = iso.split('-').map(Number);
-  vp.dateLabel = `${y}년 ${m}월 ${d}일`;
-  console.log(`·  [${part}부] 날짜 없는 수정본 → 올린 날(${iso})의 것으로 봅니다: ${String((full && full.subject) || '').slice(0, 40)}`);
+  const label = `${y}년 ${m}월 ${d}일`;
+  if (!String(vp.dateLabel || '').trim()) {
+    vp.dateLabel = label;
+    console.log(`·  [${part}부] 날짜 없는 수정본 → ${iso}의 것으로 봅니다: ${subj.slice(0, 40)}`);
+    return;
+  }
+  // ★제목에 날짜가 없는 수정본인데 그림 머리말이 다른 날이면 — 양식에 남은 날짜다.
+  //  11/27 아침 "1부20팀입니다"(#30247)는 그림 머리말이 '11월 28일 토요일'(전날 양식 그대로)이라
+  //  11/27 1부가 19→20팀으로 안 바뀌었다. 본배치표(제목에 날짜)는 여기 오지 않는다.
+  const cur = worklog.labelToISO(vp.dateLabel) || '';
+  if (cur && cur !== iso && !/\d{1,2}\s*월\s*\d{1,2}\s*일|\d{1,2}\s*[./]\s*\d{1,2}/.test(subj)) {
+    console.log(`·  [${part}부] 그림 머리말 날짜(${cur})는 양식에 남은 것으로 봅니다 → ${iso}: ${subj.slice(0, 40)}`);
+    vp.dateLabel = label;
+  }
 }
 
 // ── '몇 팀 추가'만 있는 소식 — 그때만 예약 기록을 살짝 참고한다(사용자 결정 2026-11-26) ──────────
@@ -2037,16 +2070,32 @@ function applyRelAdds(dayISO, part, vp, postedAt = 0, fresh = null) {
   }
   const grid = (vp.teeGrid || []).map((t) => `${_pad5(t.time)}|${String(t.course || '').toUpperCase()}`).filter((k) => !k.startsWith('|'));
   const have = new Set(grid);
-  const add = a.keys.filter((k) => !have.has(k));
-  if (!add.length) return false;
-  const merged = [...grid, ...add].sort(_teeCmp);
+  const add = (a.keys || []).filter((k) => !have.has(k));
+  const drop = (a.drops || []).filter((k) => have.has(k));   // 이미 빠져 있으면(수정본 사진이 반영) 할 일 없음
+  if (!add.length && !drop.length) return false;
+  const merged = [...grid.filter((k) => !drop.includes(k)), ...add].sort(_teeCmp);
   vp.teeGrid = merged.map((k, i) => ({ pos: i + 1, time: k.split('|')[0], course: k.split('|')[1] }));
   vp.teeTimes = [...new Set([...(vp.teeTimes || []).map(_pad5).filter(Boolean), ...add.map((k) => k.split('|')[0])])].sort();
   vp.cutoffPosition = merged.length; vp.teamCount = merged.length;
   // ★늘어난 팀에 들어오는 사람은 '조출 앞'에 선다 — 조출은 늘 그 부 맨 뒤(사용자 11/26).
   //  스페어가 있으면 그 스페어, 모자라면 다음 부 줄 앞사람(8/6 규칙 B), 그래도 없으면 빈 칸이 첫 조출 앞에 낀다.
   //  그러면 조출들은 뒤로 밀리고, 앞에 칸이 늘어난 만큼 티오프는 원래 그대로가 된다.
+  // ★줄어든 팀은 거꾸로 — 조출 바로 앞사람이 스페어 맨 앞으로 내려간다(조출은 그대로 맨 뒤에서 근무).
   if (Array.isArray(vp.part3Roster)) {
+    let work = vp.part3Roster.slice(0, grid.length), rest = vp.part3Roster.slice(grid.length);
+    if (drop.length) {
+      let at = work.findIndex((c) => /\(\s*조출\s*\)/.test(String(c || '')));
+      if (at < 0) at = work.length;
+      const from = Math.max(0, at - drop.length);
+      const down = work.slice(from, at);
+      work = [...work.slice(0, from), ...work.slice(at)];
+      rest = [...down, ...rest];
+      vp._relAdjusted = true;
+      console.log(`·  [${part}부 팀 취소 보정] ${drop.join(', ')} 빠짐 — ${down.map(_occOf).join('·')} 스페어로`);
+    }
+    vp.part3Roster = [...work, ...rest];
+  }
+  if (Array.isArray(vp.part3Roster) && add.length) {
     const oldCut = merged.length - add.length;
     const work = vp.part3Roster.slice(0, oldCut), rest = vp.part3Roster.slice(oldCut);
     const incoming = rest.slice(0, add.length).filter((x) => String(x || '').trim());
@@ -2063,41 +2112,110 @@ function applyRelAdds(dayISO, part, vp, postedAt = 0, fresh = null) {
     vp.part3Roster = [...work.slice(0, at), ...incoming, ...work.slice(at), ...rest.slice(rest.slice(0, add.length).filter((x) => String(x || '').trim()).length)];
     _rebuildBoardNo(vp);
   }
+  if (drop.length && !add.length) _rebuildBoardNo(vp);
   const r = Array.isArray(vp.part3Roster) ? vp.part3Roster : [];
   vp.cutoffName = r[merged.length - 1] ? _occOf(r[merged.length - 1]) : '';
-  console.log(`·  [${part}부 팀 추가 보정] ${a.msg.slice(0, 30)} → ${add.join(', ')} 끼워 넣고 ${merged.length}팀으로 시각순 재매칭`);
+  console.log(`·  [${part}부 팀 변동 보정] ${String(a.msg || '').slice(0, 30)} → ${[add.length ? `${add.join(', ')} 끼워 넣고` : '', drop.length ? `${drop.join(', ')} 빼고` : ''].filter(Boolean).join(' ')} ${merged.length}팀으로 시각순 재매칭`);
   return true;
 }
+// ── 글로 온 칸 변동 풀기 ────────────────────────────────────────────
+//  "내일 1부2팀 추가있습니다" → {part:1, n:2}            (몇 시인지 없음 → 예약 기록으로 칸을 가린다)
+//  "7시19분 1부 1팀 추가있습니다" → {part:1, adds:[07:19]} (코스 없음 → 그 시각에 비어 있는 쪽)
+//  "아웃 8시8분 캔슬 1부29팀입니다" → {part:1, drops:[08:08 OUT], total:29}
+//  못 풀면 null — 그러면 예전처럼 글 판독으로 간다.
+const _NUMK = { 한: 1, 두: 2, 세: 3, 네: 4 };
+function parseTeeEdit(txt) {
+  const s = String(txt || '').replace(/\s+/g, ' ');
+  //  ★"한팀 추가시 조출 남재권"은 '되면 이렇게'라는 예고다 — 늘어난 게 아니다.
+  const rel = s.match(/([12])\s*부\s*(\d+|한|두|세|네)\s*팀\s*(?:추가(?!\s*(?:시|되면|하면|할))|당추|더)/);
+  const isAdd = /추가(?!\s*(?:시|되면|하면|할))|당추/.test(s), isDrop = /캔슬|취소/.test(s);
+  const times = [];
+  const re = /(아웃|OUT|인|IN)?\s*(\d{1,2})\s*(?:시\s*(\d{1,2})\s*분?|:\s*(\d{2}))(?!\d)/gi;
+  let m;
+  while ((m = re.exec(s)) !== null) {
+    const h = Number(m[2]), mi = Number(m[3] ?? m[4]);
+    if (!(h >= 5 && h <= 15) || !(mi >= 0 && mi <= 59)) continue;   // 1·2부 시각만
+    const c = m[1] ? (/^(아웃|out)$/i.test(m[1]) ? 'OUT' : 'IN') : '';
+    times.push({ time: `${String(h).padStart(2, '0')}:${String(mi).padStart(2, '0')}`, course: c });
+  }
+  const pm = rel ? rel[1] : ((s.match(/([12])\s*부/) || [])[1] || (times.length ? (Number(times[0].time.slice(0, 2)) <= 9 ? '1' : '2') : ''));
+  if (!pm) return null;
+  const n = rel ? (_NUMK[rel[2]] || Number(rel[2])) : 0;
+  if (!rel && !times.length) return null;            // 칸 얘기가 없다 — 글 판독으로
+  if (times.length && !isAdd && !isDrop) return null;
+  const tm = s.match(new RegExp(`${pm}\\s*부[^0-9,]{0,14}?(\\d{1,2})\\s*팀(?!\\s*(?:추가|당추|더|취소|캔슬))`));
+  const total = tm && Number(tm[1]) >= 3 ? Number(tm[1]) : 0;
+  return { part: pm, n, adds: isAdd && !isDrop ? times : [], drops: isDrop && !isAdd ? times : [],
+    mixed: isAdd && isDrop && times.length > 0, total };
+}
 const _relAddTold = new Set();
-async function noteRelativeAdd(full, part, n, txt) {
-  if (!(n > 0)) return;
+async function noteTeeEdit(full, ed, txt) {
+  const part = String(ed.part);
   const t = Number(full && full.writeDate) || Date.now();
-  const dayISO = /내일/.test(txt) ? _kstISO(t + 86400000) : _kstISO(t);
-  const tellKey = `${dayISO}|${part}|${n}`;
+  const dayISO = revisionDay(full, txt);
+  const addN = Math.max(ed.n || 0, ed.adds.length);
+  const what = ed.drops.length && !addN ? `${ed.drops.length}팀 취소` : `${addN}팀 추가`;
+  const tellKey = `${dayISO}|${part}|${what}|${[...ed.adds, ...ed.drops].map((x) => x.time).join(',')}`;
   const tell = async (body) => {
     console.warn(`⚠ [팀 추가 소식] "${txt.replace(/\s+/g, ' ').slice(0, 40)}" → ${body}`);
     if (_relAddTold.has(tellKey)) return;
     _relAddTold.add(tellKey);
-    try { await broadcastOps({ title: `${part}부 ${n}팀 추가 소식`, body, url: '/', level: 'check', bypassQuiet: true }); } catch { /* 알림 실패 무시 */ }
+    try { await broadcastOps({ title: `${part}부 ${what} 소식`, body, url: '/', level: 'check', bypassQuiet: true }); } catch { /* 알림 실패 무시 */ }
   };
+  if (ed.mixed) return tell('추가와 취소가 한 글에 섞여 있어 자동 반영하지 않음 — 수정배치표를 기다리거나 손으로 고쳐 주세요.');
   let s = null, d = null;
   try { s = loadBoardPartsStore(); d = s && s.parts && s.parts[part]; if (d && String(d._targetISO || '') !== dayISO) d = null; } catch { /* 없음 */ }
   if (!d) return tell(`${dayISO} ${part}부 배치표를 아직 못 읽어 반영 못 함.`);
   const roster = (d.roster || []).filter((x) => String(x || '').trim());
   const cut = Number(d.cutoffPosition) || Number(d.teamCount) || 0;
   const gridKeys = new Set((d.teeGrid || []).map((x) => `${_pad5(x.time)}|${String(x.course || '').toUpperCase()}`));
-  if (gridKeys.size !== cut) return tell(`${part}부 티오프 칸(${gridKeys.size})과 팀 수(${cut})가 달라 끼워 넣지 않음 — 수정배치표를 기다립니다.`);
-  const b = bookingExtraKeys(dayISO, part, gridKeys);
-  if (b.err) return tell(`${b.err} — 어느 칸이 늘었는지 몰라 반영 안 함. 수정배치표가 오면 자동 반영.`);
-  if (b.keys.length !== n) return tell(`예약 기록엔 배치표에 없는 찬 칸이 ${b.keys.length}개(${b.keys.join(', ') || '없음'})라 글의 ${n}팀과 안 맞아 반영 안 함.`);
+  if (gridKeys.size !== cut) return tell(`${part}부 티오프 칸(${gridKeys.size})과 팀 수(${cut})가 달라 손대지 않음 — 수정배치표를 기다립니다.`);
+  // 빠지는 칸 — 코스가 없으면 그 시각에 칸이 하나뿐일 때만
+  const drops = [];
+  for (const x of ed.drops) {
+    const c = [...gridKeys].filter((k) => k.startsWith(`${x.time}|`) && (!x.course || k.endsWith(`|${x.course}`)));
+    if (c.length !== 1) return tell(`${x.time}${x.course ? ` ${x.course}` : ''} 칸을 배치표에서 ${c.length ? '하나로 못 골라(인·아웃 둘 다 있음)' : '못 찾아'} 반영 안 함.`);
+    drops.push(c[0]);
+  }
+  // 느는 칸 — 시각이 있으면 그 시각에 비어 있는 쪽, 둘 다 비면 예약 기록으로
+  const adds = [], needBook = [];
+  for (const x of ed.adds) {
+    if (x.course) {
+      const k = `${x.time}|${x.course}`;
+      if (gridKeys.has(k)) return tell(`${k} 칸은 이미 배치표에 있어 반영 안 함.`);
+      adds.push(k); continue;
+    }
+    const has = ['OUT', 'IN'].filter((c) => gridKeys.has(`${x.time}|${c}`));
+    if (has.length === 1) { adds.push(`${x.time}|${has[0] === 'OUT' ? 'IN' : 'OUT'}`); continue; }
+    if (has.length === 2) return tell(`${x.time} 인·아웃이 이미 다 차 있어 어느 칸이 늘었는지 몰라 반영 안 함.`);
+    needBook.push(x.time);
+  }
+  const rest = addN - adds.length;
+  if (rest > 0) {
+    const b = bookingExtraKeys(dayISO, part, gridKeys);
+    if (b.err) return tell(`${b.err} — 어느 칸이 늘었는지 몰라 반영 안 함. 수정배치표가 오면 자동 반영.`);
+    let pool = b.keys.filter((k) => !adds.includes(k));
+    if (needBook.length) pool = pool.filter((k) => needBook.includes(k.split('|')[0]));
+    if (pool.length !== rest) return tell(`예약 기록엔 배치표에 없는 찬 칸이 ${pool.length}개(${pool.join(', ') || '없음'})라 글의 ${rest}팀과 안 맞아 반영 안 함.`);
+    adds.push(...pool);
+  }
+  const newN = cut - drops.length + adds.length;
+  if (ed.total && ed.total !== newN) return tell(`글에는 ${ed.total}팀인데 지금 배치표 ${cut}팀에서 계산하면 ${newN}팀이라 반영 안 함 — 수정배치표를 기다립니다.`);
+  if (!adds.length && !drops.length) return;
+  // 같은 날 같은 부의 앞선 보정과 합친다(하루에 여러 번 온다)
   const all = loadJSON(REL_ADDS_FILE, {});
   for (const k of Object.keys(all)) if (k.split('|')[0] < _kstISO(Date.now())) delete all[k];
-  all[`${dayISO}|${part}`] = { at: t, keys: b.keys, n, msg: txt.replace(/\s+/g, ' ').slice(0, 80), articleId: String(s.articleId || '') };
+  const key = `${dayISO}|${part}`, prev = all[key] || { keys: [], drops: [] };
+  const keys = [...new Set([...(prev.keys || []), ...adds])].filter((k) => !drops.includes(k));
+  const dr = [...new Set([...(prev.drops || []), ...drops])].filter((k) => !adds.includes(k));
+  const srcId = String(d._articleId || s.articleId || '');
+  all[key] = { at: t, keys, drops: dr, n: keys.length, msg: txt.replace(/\s+/g, ' ').slice(0, 80), articleId: srcId };
   saveJSON(REL_ADDS_FILE, all);
-  const fill = roster.slice(cut, cut + n).map((c) => String(c).replace(/\(.*?\)/g, ''));
-  const who = fill.length >= n ? `스페어 ${fill.join('·')} 근무` : `${cut + fill.length + 1}~${cut + n}번은 ${part}부에 스페어가 없어 다른 부에서 올 사람(배치표 수정본을 기다림)${fill.length ? ` · ${fill.join('·')} 근무` : ''}`;
-  await tell(`예약 기록으로 ${b.keys.join(', ')} 칸을 끼워 넣어 ${cut}→${cut + n}팀으로 반영. 앞사람 티오프는 시각순으로 다시 맞춤. ${who}.`);
-  if (s.articleId && /^\d+$/.test(String(s.articleId))) runDabaFor({ id: s.articleId }).catch((e) => console.error('[팀 추가 반영 오류]', e.message));
+  const fill = roster.slice(cut, cut + adds.length).map((c) => String(c).replace(/\(.*?\)/g, ''));
+  const who = !adds.length ? '' : fill.length >= adds.length ? ` 스페어 ${fill.join('·')} 근무.`
+    : ` ${cut + fill.length + 1}~${cut + adds.length}번은 ${part}부에 스페어가 없어 다음 부 줄 앞사람이 올라옴${fill.length ? ` · ${fill.join('·')} 근무` : ''}.`;
+  await tell(`${[adds.length ? `${adds.join(', ')} 칸 넣음` : '', drops.length ? `${drops.join(', ')} 칸 뺌` : ''].filter(Boolean).join(' · ')} → ${cut}→${newN}팀으로 반영. 티오프는 시각순으로 다시 맞춤.${who}`);
+  if (/^\d+$/.test(srcId)) runDabaFor({ id: srcId }).catch((e) => console.error('[팀 추가 반영 오류]', e.message));
 }
 
 function partFrozen(part, iso, opts) {
@@ -2126,6 +2244,17 @@ async function handleStandalonePartBoard(full, part, opts = {}) {
   applyRelAdds(worklog.labelToISO(vp.dateLabel || '') || '', String(part), vp, Number(full.writeDate) || 0);   // ★'몇 팀 추가' 보정(예약 기록 참고)
   const crewDuty = vp.crewDuty || {};
   const okRoster = Array.isArray(vp.part3Roster) && vp.part3Roster.length > 0;
+  // ★제목은 1부인데 그림은 2부 표인 글 — 11/28 "1부 권미영님 순번까지 나갔습니다"(#30283)는 2부 시간표(42팀)를
+  //  실었다. 1부 표가 없다고 그냥 넘겨 2부 변동까지 버렸다. 그림에 실린 다른 부가 하나면 그 부로 처리한다.
+  if (!okRoster && !opts._rerouted) {
+    let ps = null;
+    try { ps = await claudeBoardParts(full); } catch { /* 모름 */ }
+    const other = (ps || []).filter((p) => p !== String(part) && (p === '1' || p === '2'));
+    if (other.length === 1) {
+      console.log(`·  [단독 ${part}부 배치표] 그림엔 ${part}부 표가 없고 ${other[0]}부 표가 있습니다 → ${other[0]}부로 처리: ${full.subject}`);
+      return handleStandalonePartBoard(full, other[0], { ...opts, _rerouted: true });
+    }
+  }
   // ★시간표만 있는 글이 명단을 통째로 덮지 못하게 한다 ─────────────────────────────
   //  실사고 2026-08-19 2부: 본배치표가 명단 31명을 제대로 읽어놨는데, 그 뒤 올라온
   //  "2부 8팀 시간표입니다"가 명단을 8명으로 덮었다. 근무 순번엔 엉뚱한 이름이 앉고
@@ -2733,18 +2862,23 @@ async function notifyForArticle(full, result = {}, opts = {}) {
       if (opts.previewMode) await sendDailyPreview(boardISO, full, opts);
       return primaryRet;
     }
-    const isBoardImg = !!(full.images && full.images.length) && /배치표|시간표|번호표/.test(full.subject || '');
+    // ★제목에 '배치표'가 없어도 판독기가 그림에서 부 표를 읽어 냈으면 배치표 사진이다.
+    //  11/27 "1부20팀입니다"(#30247)는 수정배치표 사진이었는데 제목에 그 말이 없어 사진도 글도 아닌 것으로
+    //  떨어져 아무 데도 반영이 안 됐다.
+    const isBoardImg = !!(full.images && full.images.length)
+      && (/배치표|시간표|번호표/.test(full.subject || '') || (Array.isArray(readParts) && readParts.length > 0));
     const txt = `${full.subject || ''} ${full.text || ''}`;
-    const chgKw = /당추|당일\s*추가|커트|취소|변경|배정|콜|님\s*까지/.test(txt);
-    // ★"내일 1부2팀 추가있습니다"처럼 '몇 팀 늘었다'만 있는 글 — 누구까지인지·몇 시인지가 없다(11/26 카톡).
-    //  이걸 그냥 판독에 넣으면 '2팀'을 그 부 팀 수로 읽어 거의 전원을 스페어로 만든다. 그래서 반영하지 않고,
-    //  아는 것(지금 커트·스페어 유무·늘어난 수)을 정리해 관리자에게 알린다 — 조용히 버리지 않는다.
-    //  수정배치표 사진이 오면 그건 자동 반영된다(11/26 잠금 해제).
+    // ★'캔슬'·'N부 M팀'도 변동 신호다 — 11/28 "아웃 8시8분 캔슬 1부29팀입니다"가 아무 길에도 안 걸렸다.
+    let chgKw = /당추|당일\s*추가|커트|취소|캔슬|변경|배정|콜|님\s*까지|[12]\s*부\s*\d{1,2}\s*팀/.test(txt);
+    // ★사진 없이 글로만 온 '칸' 변동 — "내일 1부2팀 추가"(몇 시인지 없음) · "7시19분 1부 1팀 추가"(코스 없음) ·
+    //  "아웃 8시8분 캔슬 1부29팀"(칸 빠짐). 그냥 판독에 넣으면 '2팀'을 그 부 팀 수로 읽어 거의 전원을 스페어로
+    //  만든다(11/26). 그래서 글을 직접 풀어 티오프 칸을 넣고·빼고 시각순으로 다시 맞춘다. 모르는 게 있으면
+    //  (예약 기록으로도 못 가리면) 반영하지 않고 관리자에게 이유를 알린다 — 조용히 버리지 않는다.
     if (!isBoardImg && !/님\s*까지/.test(txt)) {
-      const NUM = { 한: 1, 두: 2, 세: 3, 네: 4 };
-      const rm = txt.match(/([12])\s*부\s*(\d+|한|두|세|네)\s*팀\s*(?:추가|당추|더)/);
-      if (rm) {
-        try { await noteRelativeAdd(full, rm[1], NUM[rm[2]] || Number(rm[2]), txt); } catch (e) { console.error('[팀 추가 소식 오류]', e.message); }
+      const ed = parseTeeEdit(txt);
+      if (ed) {
+        chgKw = false;   // 판독(글 해석)으로는 보내지 않는다 — 위 이유
+        try { await noteTeeEdit(full, ed, txt); } catch (e) { console.error('[팀 추가 소식 오류]', e.message); }
       }
     }
     const boardTables = Array.isArray(out.rawVerdict?.boardTables) ? out.rawVerdict.boardTables : [];

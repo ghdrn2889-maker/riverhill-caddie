@@ -287,13 +287,15 @@ const TEE_RESCUE_SPILL = 0.02;            // 다음 부 시작점 너머로 더 
 async function rescueTee({ img, tee, bx0, next, part, cut }) {
   try {
     if (String(process.env.TEE_RESCUE || '1') === '0') return tee;
-    if (!next || !(Number(cut) > 0)) return tee;             // 마지막 부는 이미 우측 여유(margin)가 있다
+    if (!(Number(cut) > 0)) return tee;
     const have = new Set((tee || []).map((t) => Number(t.pos)).filter((n) => n > 0));
     const miss = [];
     for (let n = 1; n <= cut; n++) if (!have.has(n)) miss.push(n);
     if (!miss.length) return tee;                            // 빈 자리가 없으면 손대지 않는다
     if (claudeBudgetLeft() < TEE_SHADOW_MIN_BUDGET) { console.log(`·  [티오프 구제] 부${part} 예산 부족(${claudeBudgetLeft()}) — 건너뜀`); return tee; }
-    const x1 = Math.min(1, (Number(next.x0) || 0) + TEE_RESCUE_SPILL);
+    // ★마지막 부(부 하나만 올린 수정본 포함)도 구제한다 — 잘려서가 아니라 '뚝 떨어진 칸을 흘려서' 빈다
+    //  (11/30 #30354: 13:14 뒤 빈 줄 넷 건너 13:49 IN). 그땐 그림 끝까지 다시 읽는다.
+    const x1 = next ? Math.min(1, (Number(next.x0) || 0) + TEE_RESCUE_SPILL) : 1;
     if (!(x1 > Number(bx0))) return tee;
     const tmp = path.join(TMP, `teerescue_${part}_${Date.now()}.png`);
     try { await runPy({ image: img, crop_only: tmp, slice: { x0: bx0, x1, margin: 0, y1: 0.73 }, scale: 6 }, 30000); }
@@ -1150,11 +1152,27 @@ function incrRemember(img, { bounds, cuts, parts, offList, roleList, dutyList, h
 
 // ── 합본 배치표: Claude 경계 → 부별 크롭 → Claude 부 판독. 경계 흔들림 대비 검증+재시도(최대 3회). ──
 //  반환 { boundaries, parts: { '1': {roster,tee,cut}, ... }, _claudeCalls }
-export async function readBoardByClaude(imageOrUrl, { known = confirmedCaddies(), summaryCuts = {}, maxTries = 3 } = {}) {
+// ★글 제목의 부별 팀 수 — "2부 21팀, 배문숙님까지" · "1부30팀, 2부42팀" · "2부 시간표입니다. 38팀".
+//  부 하나만 잘라 올린 수정본엔 상단 요약 상자가 없어, 커트를 판독기가 센 티오프 수에 맡겨 왔다.
+//  그런데 판독기는 뚝 떨어진 칸을 흘린다(11/30 #30354: 13:14 뒤 빈 줄 넷 건너 13:49 IN 21번을 놓쳐 20팀,
+//  11/29 #30322: 38팀을 33팀). 사람이 제목에 적은 팀 수는 그 글이 말하려는 바로 그 숫자다.
+//  '몇 팀 추가/캔슬'(상대값)은 팀 수가 아니라 늘어난 수라 뺀다.
+export function titleCutsOf(subject) {
+  const s = String(subject || '');
+  const out = {};
+  //  ★1·2부만 — 3부는 인턴(순번 없는 팀)이 섞여 팀 수 ≠ 순번 커트인 날이 있다(8/21 #27495).
+  const re = /([12])\s*부[^0-9,]{0,14}?(\d{1,2})\s*팀(?!\s*(?:추가|당추|더|취소|캔슬|빠|줄))/g;
+  let m;
+  while ((m = re.exec(s)) !== null) { const n = Number(m[2]); if (n >= 3 && !out[m[1]]) out[m[1]] = n; }
+  return out;
+}
+
+export async function readBoardByClaude(imageOrUrl, { known = confirmedCaddies(), summaryCuts = {}, titleCuts = {}, maxTries = 3 } = {}) {
   const img = await ensureLocal(imageOrUrl);
   if (!img) return null;
   const startBudget = claudeBudgetLeft();
   let cuts = { ...summaryCuts };
+  let _titleUsed = false;
   let best = null, bestBounds = null, bestScore = -1, lastFault = '';
   let bestIssues = [];   // ★채택된 시도의 손상만 관리자에게 알린다(버려진 시도의 손상은 오경보).
   // ★증분 판독 계획 — 직전 배치표와 픽셀로 견줘 '안 바뀐 구역'을 찾는다(Claude 호출 0회).
@@ -1216,6 +1234,14 @@ export async function readBoardByClaude(imageOrUrl, { known = confirmedCaddies()
         try { fs.unlinkSync(sumPath); } catch { /* noop */ }
         if (sc) { cuts = sc; console.log(`[boardreader] 요약 커트 확정: ${Object.entries(sc).map(([p, n]) => `${p}부 ${n}`).join(', ')}${sc.total ? ` (총 ${sc.total}팀)` : ''}`); }
       } catch (e) { console.error('[boardreader] 요약 판독 실패:', e.message); }
+    }
+    // ★요약 상자가 없는 부(부 하나만 잘라 올린 수정본)는 글 제목의 팀 수를 커트로 쓴다.
+    //  요약 상자가 읽혔으면 그게 이긴다(그림 > 제목). 그림에 실린 부에만 적용한다.
+    if (!_titleUsed && titleCuts && Object.keys(titleCuts).length) {
+      const bandSet = new Set(sorted.map((b) => String(b.part)));
+      const used = [];
+      for (const [p, n] of Object.entries(titleCuts)) if (bandSet.has(String(p)) && !cuts[p]) { cuts[p] = n; used.push(`${p}부 ${n}`); }
+      if (used.length) { _titleUsed = true; console.log(`[boardreader] 제목 팀 수를 커트로: ${used.join(', ')} (요약 상자 없는 부)`); }
     }
     // ★3부 휴장날 — 1·2부만 실린 배치표(2026-11-02 #29569 실측). 경계 추정이 2부 둘째 명단 열이나 근무표를
     //  '3부'로 헛짚으면, 2부 크롭이 그 앞에서 잘려 2부 티오프표의 IN 칸이 통째로 빠진다(29팀 중 15팀).
@@ -1517,7 +1543,7 @@ export async function readBoardClaudeVerdict(article, member) {
   const budgetBefore = claudeBudgetLeft();
   const toBefore = claudeTimeouts();
   let board;
-  try { board = await readBoardByClaudeCached(img); }
+  try { board = await readBoardByClaudeCached(img, { titleCuts: titleCutsOf(article?.subject) }); }
   catch (e) {
     console.error('[claude] board 판독 오류:', e.message);
     _noteReadFault(img, `판독 오류(${String(e.message || '').slice(0, 60)})`);
