@@ -362,11 +362,21 @@ export async function readRosterVerbatim(imagePath) {
   } catch { return null; }
 }
 
-export async function readPartWithClaude(imagePath) {
+// ★1·2부 티오프 구제용 넛지 — 빈 줄 여러 개 아래 홀로 떨어진 칸을 흘린다(11/30 #30354: 13:21~13:42 빈 줄 넷 아래
+//  13:49 IN '21'). 몇 번을 못 찾았는지 콕 집어 그 아래까지 다시 보게 한다.
+const PART_GAP_NUDGE = (positions) => (
+  `\n\n★RETRY: your previous read of this tee table has NO tee for these team numbers: [${positions.join(', ')}]. `
+  + 'They ARE printed somewhere in the OUT or IN columns. Typical miss: a lone number far BELOW a run of EMPTY time rows '
+  + '(several rows with both OUT and IN blank, then one row with a number). Keep scanning past empty rows all the way to the LAST time row. '
+  + 'For EACH listed number report its exact time + course. Return the FULL tee list.'
+);
+
+export async function readPartWithClaude(imagePath, opts = {}) {
   if (!imagePath || !fs.existsSync(imagePath)) return null;
   if (claudeBudgetLeft() <= 0) { console.warn(`[claude] 캡(${DAILY_CAP}) 도달 — 부 판독 스킵`); return null; }
   let out;
-  try { out = await runClaude(`${PART_PROMPT}\nImage path: ${imagePath}`, '부판독'); }
+  const nudge = Array.isArray(opts.gapPositions) && opts.gapPositions.length ? PART_GAP_NUDGE(opts.gapPositions) : '';
+  try { out = await runClaude(`${PART_PROMPT}${nudge}\nImage path: ${imagePath}`, '부판독'); }
   catch (e) { console.error('[claude] 부 판독 오류:', e.message); return null; }
   bumpCalls();
   const m = String(out || '').match(/\{[\s\S]*\}/);

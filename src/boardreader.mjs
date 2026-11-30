@@ -300,7 +300,7 @@ async function rescueTee({ img, tee, bx0, next, part, cut }) {
     const tmp = path.join(TMP, `teerescue_${part}_${Date.now()}.png`);
     try { await runPy({ image: img, crop_only: tmp, slice: { x0: bx0, x1, margin: 0, y1: 0.73 }, scale: 6 }, 30000); }
     catch (e) { console.error('[티오프 구제] 크롭 실패:', e.message); return tee; }
-    const wide = await readPartWithClaude(tmp);              // ★명단은 안 쓴다 — tee만 꺼낸다
+    const wide = await readPartWithClaude(tmp, { gapPositions: miss });   // ★명단은 안 쓴다 — tee만 꺼낸다(못 찾은 번호를 콕 집어)
     try { fs.unlinkSync(tmp); } catch { /* noop */ }
     if (!wide || !Array.isArray(wide.tee)) return tee;
     // ★덮어쓰지 않는다 — 빈 자리만 채운다.
