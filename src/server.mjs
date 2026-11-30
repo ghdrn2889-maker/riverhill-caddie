@@ -56,7 +56,7 @@ import { minorReadFrozen, keptCount } from './minorfreeze.mjs';
 import { resolvePrimary, buildMemberRounds, minorPartActive } from './rounds.mjs';
 import { dayPlanFor, planCommute } from './dayplan.mjs';
 import { collectPartRosters, buildCrossPartSwaps, swapBare } from './crossparts.mjs';
-import { useClaudeReader, claudeMonitorParts, claudeDutyList, claudeHeadcount, claudeBoardParts, teeGaps } from './boardreader.mjs';
+import { useClaudeReader, claudeMonitorParts, claudeDutyList, claudeHeadcount, claudeBoardParts, claudeBoardDate, teeGaps } from './boardreader.mjs';
 import { ingestVerdict as dayboardIngest, summarize as dayboardSummary, overlayDayboardOnVerdict } from './dayboard.mjs';
 import { extractChangeSet, changeSetHasContent } from './changeset.mjs';
 
@@ -2781,6 +2781,35 @@ async function notifyForArticle(full, result = {}, opts = {}) {
       const mout = interpretForMember(full, out.rawVerdict, member, loadToday(m.id));
       await processForMember(m.id, member, mout, full, opts);
     } catch (e) { console.error(`[회원 ${m.id} 판독 처리 오류]`, e.message); }
+  }
+  // ★3부 표가 없는 날에도 휴무는 휴무다 — 근태칸(휴무·휴가·병가)을 회원 카드에 적는다.
+  //  휴무 카드는 지금까지 3부 판독 길에서만 만들어졌다. 겨울(11/23~) 3부 표가 없어지자 그 길이 통째로 안 돌아,
+  //  휴무인 날 앱이 '배치표 확인 중'만 띄웠다(사용자 11/30 — 11/28·29 김홍구 휴무, 12/1 연승준 휴무 카드 없음).
+  //  근태는 1·2부와 같은 판에서 이미 읽어 두었다(추가 호출 0). 근태칸에 적힌 회원만, 그 날짜로.
+  if (_noPart3) {
+    try {
+      const mp12 = await claudeMonitorParts(full, ['1', '2']);
+      const any = mp12 && (mp12['1'] || mp12['2']);
+      const crewDuty = (any && any.crewDuty) || {};
+      const dl = (await claudeBoardDate(full)) || ((String(full.subject || '').match(/\d{4}년\s*\d{1,2}월\s*\d{1,2}일/) || [])[0] || '');
+      const offRe = /휴무|휴가|병가|격리|연차|반차|월차/;
+      if (dl && Object.values(crewDuty).some((x) => offRe.test(String(x || '')))) {
+        const shared = { relevant: true, part: '3', category: '배치표', dateLabel: dl, crewDuty, part3Roster: [], boardTables: [] };
+        const nk = (x) => String(x || '').replace(/\s/g, '');
+        const done = [];
+        for (const m of activeMembers()) {
+          if (!offRe.test(String(crewDuty[nk(m.board_name)] || ''))) continue;
+          try {
+            const member = { name: m.board_name, part: String(m.part || '3'), commuteMin: Number(m.commute_min) };
+            const mout = interpretForMember(full, JSON.parse(JSON.stringify(shared)), member, loadToday(m.id));
+            if (mout.status !== 'off') continue;
+            await processForMember(m.id, member, mout, full, opts);
+            done.push(`${m.board_name}(${crewDuty[nk(m.board_name)]})`);
+          } catch (e) { console.error(`[근태 카드 회원${m.id} 오류]`, e.message); }
+        }
+        if (done.length) console.log(`·  [근태 카드] 3부 표 없는 날 — ${dl} 휴무 카드: ${done.join(', ')}`);
+      }
+    } catch (e) { console.error('[근태 카드 오류]', e.message); }
   }
   // ★못 읽은 글은 관리자에게만, 그것도 회원 수와 무관하게 한 번만 알린다.
   //  ★'판독 실패'라고 부르지 않는다 — 판독기가 아예 안 도는 경우도 여기로 오기 때문이다.
