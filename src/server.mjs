@@ -2080,15 +2080,14 @@ function applyRelAdds(dayISO, part, vp, postedAt = 0, fresh = null) {
   // ★늘어난 팀에 들어오는 사람은 '조출 앞'에 선다 — 조출은 늘 그 부 맨 뒤(사용자 11/26).
   //  스페어가 있으면 그 스페어, 모자라면 다음 부 줄 앞사람(8/6 규칙 B), 그래도 없으면 빈 칸이 첫 조출 앞에 낀다.
   //  그러면 조출들은 뒤로 밀리고, 앞에 칸이 늘어난 만큼 티오프는 원래 그대로가 된다.
-  // ★줄어든 팀은 거꾸로 — 조출 바로 앞사람이 스페어 맨 앞으로 내려간다(조출은 그대로 맨 뒤에서 근무).
+  // ★팀이 캔슬되면 근무 줄의 '가장 뒷 순번'이 스페어 1번으로 내려간다(사용자 확정 11/30).
+  //  순번은 그대로, 티오프만 시각순으로 다시 맞춘다 — 그러면 맨 뒤 칸이 남는다.
   if (Array.isArray(vp.part3Roster)) {
     let work = vp.part3Roster.slice(0, grid.length), rest = vp.part3Roster.slice(grid.length);
     if (drop.length) {
-      let at = work.findIndex((c) => /\(\s*조출\s*\)/.test(String(c || '')));
-      if (at < 0) at = work.length;
-      const from = Math.max(0, at - drop.length);
-      const down = work.slice(from, at);
-      work = [...work.slice(0, from), ...work.slice(at)];
+      const from = Math.max(0, work.length - drop.length);
+      const down = work.slice(from);
+      work = work.slice(0, from);
       rest = [...down, ...rest];
       vp._relAdjusted = true;
       console.log(`·  [${part}부 팀 취소 보정] ${drop.join(', ')} 빠짐 — ${down.map(_occOf).join('·')} 스페어로`);
