@@ -298,7 +298,8 @@ async function rescueTee({ img, tee, bx0, next, part, cut }) {
     const x1 = next ? Math.min(1, (Number(next.x0) || 0) + TEE_RESCUE_SPILL) : 1;
     if (!(x1 > Number(bx0))) return tee;
     const tmp = path.join(TMP, `teerescue_${part}_${Date.now()}.png`);
-    try { await runPy({ image: img, crop_only: tmp, slice: { x0: bx0, x1, margin: 0, y1: 0.73 }, scale: 6 }, 30000); }
+    //  ★마지막 부는 세로도 끝까지 — 부 하나만 올린 사진은 표가 그림 바닥까지 내려간다(0.73에서 자르면 13:49 줄이 잘렸다).
+    try { await runPy({ image: img, crop_only: tmp, slice: { x0: bx0, x1, margin: 0, y1: next ? 0.73 : 0.98 }, scale: next ? 6 : 4 }, 30000); }
     catch (e) { console.error('[티오프 구제] 크롭 실패:', e.message); return tee; }
     const wide = await readPartWithClaude(tmp, { gapPositions: miss });   // ★명단은 안 쓴다 — tee만 꺼낸다(못 찾은 번호를 콕 집어)
     try { fs.unlinkSync(tmp); } catch { /* noop */ }
@@ -523,7 +524,10 @@ async function readPartsOnce(img, sorted, cuts, issues = [], attempt = 0, reusab
       const lmargin = b.exact ? 0.003 : 0.025;
       const cropPath = path.join(TMP, `part_${b.part}_${Date.now()}_${i}.png`);
       // ★y1=0.73 — 명단 세로 전체 포착(공지영역 위까지). crop_only가 실제 사용 경계(x0/x1/y1)를 함께 반환.
-      const meta = await runPy({ image: img, crop_only: cropPath, slice: { x0: b.x0, x1, margin, lmargin, y1: 0.73 }, scale: 6 }, 30000);
+      //  ★부 하나만 올린 사진(색 띠가 하나)은 아래 공지 구역이 없고 표가 바닥까지 내려간다 — 0.73에서 자르면
+      //   아래 줄이 통째로 잘린다(11/29 #30322 38팀→33팀, 11/30 #30354 13:49 21번). 그땐 끝까지.
+      const _solo = sorted.length === 1;
+      const meta = await runPy({ image: img, crop_only: cropPath, slice: { x0: b.x0, x1, margin, lmargin, y1: _solo ? 0.98 : 0.73 }, scale: _solo ? 4 : 6 }, 30000);
       // ★3부 홀리스틱 우선(토글) — 명단·티오프를 이 크롭에서 '한 번에' 대응 판독(순번↔시각 어긋남 원천 차단).
       //  부실(명단 심각부족)하면 아래 기존 분할 판독으로 폴백. 티오프 배열은 verdictFromPart이 그대로 소비.
       if (String(b.part) === '3' && useHolisticP3()) {
