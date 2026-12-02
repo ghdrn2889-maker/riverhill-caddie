@@ -1451,7 +1451,17 @@ function verdictFromPart(article, member, pd, allParts, offList = [], roleList =
     ...teeGrid.map((t) => t.time),
   ].filter(Boolean))].sort((a, b) => _tmin(a) - _tmin(b));
   const gridMax = teeGrid.reduce((mx, t) => Math.max(mx, t.pos), 0);
-  const cutPos = Number(pd.cut) || 0;
+  let cutPos = Number(pd.cut) || 0;
+  // ★1·2부: 티오프가 적힌 순번은 근무다 — 배치표는 스페어 옆에 시각을 쓰지 않는다.
+  //  12/2 #2부 "인 13시22분 추가": 사진 속 티오프는 34칸(33 천예영 13:22 OUT·34 전호성 13:22 IN)을 다 읽었는데,
+  //  확정선은 '위쪽 요약 칸이 그대로'라며 이전 값 32를 다시 써서 두 사람이 시각만 달린 채 스페어로 남았다.
+  //  커트 뒤 순번이 빈틈없이 티오프를 갖고 있으면 그 끝까지 확정선을 올린다(3부는 인턴 칸이 섞여 제외).
+  if (part !== '3' && cutPos > 0 && gridMax > cutPos && gridMax <= roster.length) {
+    const has = new Set(teeGrid.map((t) => t.pos));
+    let ok = true;
+    for (let q = cutPos + 1; q <= gridMax; q++) if (!has.has(q)) { ok = false; break; }
+    if (ok) { console.log(`[boardreader] ${part}부 확정선 ${cutPos} → ${gridMax} — 티오프가 ${gridMax}번까지 적혀 있음(커트 뒤 칸도 근무)`); cutPos = gridMax; }
+  }
   const cut = cutPos || gridMax || 0;
   const dm = String(article?.subject || '').match(/(?:\d{4}년\s*)?\d{1,2}월\s*\d{1,2}일(?:\s*[월화수목금토일]요일)?/);
   const nk = String(member?.name || '').replace(/\s/g, '');
