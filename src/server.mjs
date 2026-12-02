@@ -2201,6 +2201,13 @@ async function noteTeeEdit(full, ed, txt) {
   const newN = cut - drops.length + adds.length;
   if (ed.total && ed.total !== newN) return tell(`글에는 ${ed.total}팀인데 지금 배치표 ${cut}팀에서 계산하면 ${newN}팀이라 반영 안 함 — 수정배치표를 기다립니다.`);
   if (!adds.length && !drops.length) return;
+  // ★'○○님까지'가 적혀 있으면 검산 — 늘린 뒤 마지막 근무자가 그 사람이어야 한다(아니면 대바·순번 변동이 섞인 것).
+  if (ed.until) {
+    const last = String(roster[newN - 1] || '').replace(/\(.*?\)/g, '').replace(/\s/g, '');
+    const occ = (String(roster[newN - 1] || '').match(/\(([^)]+)\)/) || [])[1] || '';
+    if (last !== ed.until && occ.replace(/\s/g, '') !== ed.until)
+      return tell(`글은 ${ed.until}님까지인데 ${newN}번은 ${last || '빈 칸'}이라 반영 안 함 — 수정배치표를 기다립니다.`);
+  }
   // 같은 날 같은 부의 앞선 보정과 합친다(하루에 여러 번 온다)
   const all = loadJSON(REL_ADDS_FILE, {});
   for (const k of Object.keys(all)) if (k.split('|')[0] < _kstISO(Date.now())) delete all[k];
@@ -2902,8 +2909,14 @@ async function notifyForArticle(full, result = {}, opts = {}) {
     //  "아웃 8시8분 캔슬 1부29팀"(칸 빠짐). 그냥 판독에 넣으면 '2팀'을 그 부 팀 수로 읽어 거의 전원을 스페어로
     //  만든다(11/26). 그래서 글을 직접 풀어 티오프 칸을 넣고·빼고 시각순으로 다시 맞춘다. 모르는 게 있으면
     //  (예약 기록으로도 못 가리면) 반영하지 않고 관리자에게 이유를 알린다 — 조용히 버리지 않는다.
-    if (!isBoardImg && !/님\s*까지/.test(txt)) {
-      const ed = parseTeeEdit(txt);
+    //  ★"아웃 13시29분 추가 박태영님까지"처럼 시각+코스+'님까지'가 함께 온 글도 칸 변동이다(12/2 — 13:22 OUT·13:29 OUT
+    //   두 글이 '님까지' 때문에 이 길을 건너뛰어 글 판독으로 갔고, 글 판독은 명단 없이 2부 칸을 못 늘려 둘 다 놓쳤다).
+    //   이때는 시각 칸을 넣고, '님까지'의 이름이 새 마지막 근무자와 맞는지로 검산한다.
+    if (!isBoardImg) {
+      const until = (txt.match(/([가-힣]{2,4})\s*님\s*까지/) || [])[1] || '';
+      let ed = parseTeeEdit(txt);
+      if (ed && until && !(ed.adds.length && !ed.drops.length)) ed = null;   // '님까지' 글은 시각이 적힌 추가만
+      if (ed && until) ed.until = until;
       if (ed) {
         chgKw = false;   // 판독(글 해석)으로는 보내지 않는다 — 위 이유
         try { await noteTeeEdit(full, ed, txt); } catch (e) { console.error('[팀 추가 소식 오류]', e.message); }
