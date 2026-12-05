@@ -1835,7 +1835,7 @@ async function backfillPartsFromStore(userId, member) {
         teeTimes: Array.isArray(d.teeTimes) ? d.teeTimes.slice() : [],
         teamCount: Number(d.teamCount) || 0,
         cutoffPosition: Number(d.cutLine || d.cutoffPosition) || 0,
-        cutoffName: d.cutoffName || '', crewDuty: { ...(d.crewDuty || {}) } };
+        cutoffName: d.cutoffName || String(d.roster[(Number(d.cutLine || d.cutoffPosition) || 0) - 1] || '').replace(/\(.*?\)/g, '').trim(), crewDuty: { ...(d.crewDuty || {}) } };
       if (Array.isArray(d.internTees) && d.internTees.length) { vp.internTees = d.internTees.slice(); vp.internCount = d.internTees.length; }
       const pseudo = { id: 'signup-' + iso + '-' + p + '-' + Date.now(), subject: p + '부 가입 소급', text: '', writeDate: Date.now(), images: [] };
       const win = partWindow(p);
