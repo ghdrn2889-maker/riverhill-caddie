@@ -108,7 +108,7 @@ export function daySettle(dateISO, userId = 1) {
   if (!day) return null;
   const parts = partsForDay(day, d);
   const hole = d.holeSettle[dateISO] || null;
-  return { parts, revenue: dayRevenue(parts, hole), tip: Math.max(0, Number(d.tips[dateISO]) || 0) };
+  return { parts, revenue: dayRevenue(parts, hole, dateISO), tip: Math.max(0, Number(d.tips[dateISO]) || 0) };
 }
 
 // 수동보정 존재 여부(일지의 '직접 지정' 표시용).
