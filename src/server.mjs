@@ -295,6 +295,7 @@ app.post('/api/profile', requireAuth, (req, res) => {
   }
   // 가입/이름 변경 직후 현재 배치표를 즉시 소급 반영(백대기 중간 가입 등으로 상황판이 비는 빈틈 방지).
   backfillFromLastBoard(req.user.id, { name: prof.board_name, part: String(prof.part || '3'), commuteMin: Number(prof.commute_min) });
+  backfillPartsFromStore(req.user.id, { name: prof.board_name, commuteMin: Number(prof.commute_min) });
   res.json({ ok: true, approved, boardName: prof.board_name, profile: { boardName: prof.board_name, part: prof.part, caddieType: prof.caddie_type, homeKm: prof.home_km, commuteMin: prof.commute_min, carNo: prof.car_no } });
 });
 
@@ -1812,6 +1813,40 @@ function backfillFromLastBoard(userId, member) {
     console.log(`↩️  회원 ${userId}(${member.name}) 가입 소급: 최신 배치표 #${lb.id} 반영`);
     return true;
   } catch (e) { console.error('가입 소급 오류:', e.message); return false; }
+}
+// ★1·2부도 소급 — 위 소급은 3부(lastboard)만 본다. 겨울처럼 3부 표가 없는 날 가입하면 상황판이
+//  다음 배치표가 올 때까지 통째로 비었다(2026-12-05 이하늘: 11:23 가입, 2부 30번인데 빈 화면).
+//  1·2부 정본(board-parts-store)을 이 회원 하나에만 다시 적용한다. 알림 없음. 오늘·미래 날짜만.
+async function backfillPartsFromStore(userId, member) {
+  try {
+    const bp = loadBoardPartsStore();
+    if (!bp || !bp.parts) return 0;
+    const todayK = todayISOKST().replace(/\D/g, '');
+    const win0 = {};
+    let n = 0;
+    for (const p of ['1', '2']) {
+      const d = bp.parts[p];
+      if (!d || !Array.isArray(d.roster) || !d.roster.length) continue;
+      const iso = String(d._targetISO || bp.targetISO || '').replace(/\D/g, '').slice(0, 8);
+      if (!iso || iso < todayK) continue;                       // 지난 날 배치표는 소급 안 함
+      const vp = { part: p, category: '배치표', relevant: true, rosterReliable: !!d.rosterReliable,
+        dateLabel: d.dateLabel || bp.dateLabel || '', part3Roster: d.roster.slice(),
+        teeGrid: Array.isArray(d.teeGrid) ? d.teeGrid.slice() : [],
+        teeTimes: Array.isArray(d.teeTimes) ? d.teeTimes.slice() : [],
+        teamCount: Number(d.teamCount) || 0,
+        cutoffPosition: Number(d.cutLine || d.cutoffPosition) || 0,
+        cutoffName: d.cutoffName || '', crewDuty: { ...(d.crewDuty || {}) } };
+      if (Array.isArray(d.internTees) && d.internTees.length) { vp.internTees = d.internTees.slice(); vp.internCount = d.internTees.length; }
+      const pseudo = { id: 'signup-' + iso + '-' + p + '-' + Date.now(), subject: p + '부 가입 소급', text: '', writeDate: Date.now(), images: [] };
+      const win = partWindow(p);
+      const mp = { name: member.name, part: p, commuteMin: Number(member.commuteMin), teeMin: win.min, teeMax: win.max };
+      const mo = interpretForMember(pseudo, vp, mp, loadToday(userId, p));
+      await processForMemberPart(userId, mp, mo, pseudo, { noPush: true, crewDuty: vp.crewDuty });
+      const t = loadToday(userId, p);
+      if (t && Number(t.myPosition) > 0) { n++; console.log(`↩️  회원 ${userId}(${member.name}) 가입 소급: ${p}부 ${t.date} ${t.myPosition}번 ${statusKo(t.status)}`); }
+    }
+    return n;
+  } catch (e) { console.error('가입 소급(1·2부) 오류:', e.message); return 0; }
 }
 
 // ── ★단독 부-배치표 라우터(1·2부) ── "2부배치표입니다"처럼 특정 부만 온 배치표를 3부 판독경로에 넣으면
