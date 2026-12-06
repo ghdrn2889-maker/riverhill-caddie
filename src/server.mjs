@@ -2100,8 +2100,10 @@ async function pullUpToPart1(prev1, vp1) {
   const bp = loadBoardPartsStore(), d2 = bp?.parts?.['2'];
   if (!d2 || !Array.isArray(d2.roster) || _partISO(d2, bp) !== dk) return 0;
   const r1 = vp1.part3Roster || [], cut1 = (vp1.teeGrid || []).length || Number(vp1.cutoffPosition) || 0;
-  const before1 = new Set((prev1.roster || []).slice(0, (prev1.teeGrid || []).length || Number(prev1.cutoffPosition) || 0).map(_occOf));
-  const in2 = new Map(d2.roster.map((c) => [_occOf(c), c]));
+  const before1 = new Set((prev1.roster || []).map(_occOf));   // 전 1부 명단에 아예 없던 사람만(1부 스페어가 근무로 오른 건 이동이 아니다)
+  // ★2부 근무 줄 앞쪽(확정선 안)에 있던 사람만 — 2부 줄 맨 뒤엔 1부 근무자들이 원래 다시 줄 서 있다.
+  const cutPrev2 = Number(d2.cutoffPosition) || (d2.teeGrid || []).length || 0;
+  const in2 = new Map(d2.roster.slice(0, cutPrev2).map((c) => [_occOf(c), c]));
   const moved = r1.slice(0, cut1).filter((c) => { const o = _occOf(c); return o && !before1.has(o) && in2.has(o) && !_multiTag(c) && !_multiTag(in2.get(o)); }).map(_occOf);
   if (!moved.length) return 0;
   const set = new Set(moved);
