@@ -2073,6 +2073,52 @@ function _rebuildBoardNo(vp) {
   (vp.part3Roster || []).forEach((c, i) => { const o = _occOf(c); if (o) bn[o] = i + 1; });
   vp.boardNo = bn;
 }
+// ── 1부로 올라간 사람 → 2부 줄에서 빼기(사진으로 온 1부 변동) ─────────────────────
+//  1부 근무 줄(티오프가 있는 칸)에 새로 선 사람이 저장된 2부 줄에도 있으면, 2부에서 그 칸을 빼고 뒤 사람이 한 칸씩 당겨진다.
+//  ★여러 부 표시(1,2·54 등)나 당번이 붙은 칸은 원래 두 부를 다 뛰는 사람이라 건드리지 않는다.
+//  ★같은 날 1부가 이미 있었을 때만(변동) — 첫 판은 본배치표가 두 부를 함께 정하므로 끼어들지 않는다.
+const PART_MOVES_FILE = 'part-moves.json';
+const _isoKey = (l) => String(worklog.labelToISO(l || '') || '').replace(/\D/g, '');
+const _partISO = (d, bp) => String((d && d._targetISO) || (bp && bp.targetISO) || '').replace(/\D/g, '').slice(0, 8);
+const _multiTag = (c) => /\(\s*(?:\d|54|당번|벌당)/.test(String(c || ''));
+function dropMovedUp(roster2, dateLabel) {
+  const dk = _isoKey(dateLabel || ''); if (!dk || !Array.isArray(roster2)) return null;
+  const mv = (loadJSON(PART_MOVES_FILE, {})[dk] || []).filter((x) => x.from === '2' && x.to === '1');
+  if (!mv.length) return null;
+  const bp = loadBoardPartsStore(), d1 = bp?.parts?.['1'];
+  if (!d1 || _partISO(d1, bp) !== dk) return null;
+  const cut1 = (d1.teeGrid || []).length || Number(d1.cutoffPosition) || 0;
+  const work1 = new Set((d1.roster || []).slice(0, cut1).map(_occOf));
+  const names = new Set(mv.map((x) => x.name).filter((n) => work1.has(n)));   // 지금도 1부 근무 줄에 있는 사람만
+  const out = roster2.filter((c) => !(names.has(_occOf(c)) && !_multiTag(c)));
+  if (out.length === roster2.length) return null;
+  console.log(`·  [2부] 1부로 올라간 ${[...names].join('·')} — 이 2부 사진에도 있지만 빼고 당깁니다`);
+  return { roster: out };
+}
+async function pullUpToPart1(prev1, vp1) {
+  const dk = _isoKey(vp1.dateLabel || ''); if (!dk || !prev1 || _partISO(prev1, null) !== dk) return 0;
+  const bp = loadBoardPartsStore(), d2 = bp?.parts?.['2'];
+  if (!d2 || !Array.isArray(d2.roster) || _partISO(d2, bp) !== dk) return 0;
+  const r1 = vp1.part3Roster || [], cut1 = (vp1.teeGrid || []).length || Number(vp1.cutoffPosition) || 0;
+  const before1 = new Set((prev1.roster || []).slice(0, (prev1.teeGrid || []).length || Number(prev1.cutoffPosition) || 0).map(_occOf));
+  const in2 = new Map(d2.roster.map((c) => [_occOf(c), c]));
+  const moved = r1.slice(0, cut1).filter((c) => { const o = _occOf(c); return o && !before1.has(o) && in2.has(o) && !_multiTag(c) && !_multiTag(in2.get(o)); }).map(_occOf);
+  if (!moved.length) return 0;
+  const set = new Set(moved);
+  d2.roster = d2.roster.filter((c) => !set.has(_occOf(c)));
+  const cut2 = Number(d2.cutoffPosition) || (d2.teeGrid || []).length || 0;
+  if (cut2 && d2.roster[cut2 - 1]) d2.cutoffName = _occOf(d2.roster[cut2 - 1]);
+  d2._movedUp = [...new Set([...(d2._movedUp || []), ...moved])];
+  saveBoardPartsStore(bp);
+  const all = loadJSON(PART_MOVES_FILE, {});
+  Object.keys(all).sort().slice(0, -10).forEach((k) => { delete all[k]; });   // 최근 열흘 치만 남긴다
+  all[dk] = [...(all[dk] || []).filter((x) => !set.has(x.name)), ...moved.map((name) => ({ name, from: '2', to: '1', at: Date.now() }))];
+  saveJSON(PART_MOVES_FILE, all);
+  console.log(`·  [1부 변동] ${moved.join('·')} 2부 → 1부로 올라감 — 2부 줄에서 빼고 한 칸씩 당김(2부 확정선 ${cut2}번 ${d2.cutoffName || '-'})`);
+  try { await recomputeInternPart('2', dk, d2.internTees || [], { by: '1부 이동' }); } catch (e) { console.error('[1부 이동 → 2부 재계산 오류]', e.message); }
+  try { reconcileCrossPartConsistency(vp1.dateLabel || ''); } catch { /* 무해 */ }
+  return moved.length;
+}
 // 판독 결과(vp)에 저장된 보정을 얹는다. fresh = 같은 판의 1·2부 명단(대바 반영) — 부 사이 이동에 쓴다.
 function applyRelAdds(dayISO, part, vp, postedAt = 0, fresh = null) {
   if (!vp || !dayISO) return false;
@@ -2319,6 +2365,14 @@ async function handleStandalonePartBoard(full, part, opts = {}) {
       }
     } catch (e) { console.error('[단독부 명단 보호 검사 오류]', e.message); }
   }
+  // ★1부로 올라간 사람은 2부 줄에서 빠진다 — 1부에 팀이 늘면 2부 선발(줄 앞)이 1부로 넘어간다(12/6 문태익).
+  //  1부 변동표를 읽고도 2부를 '범위 밖'이라 보존만 해서, 같은 사람이 1부·2부 두 줄에 다 서 있었다.
+  //  옛 2부 사진이 나중에 다시 읽혀도 그 사람을 되살리지 않도록, 옮긴 기록(part-moves)으로 걸러 낸다.
+  let prevPart1 = null;
+  if (okRoster && String(part) === '1') { try { prevPart1 = JSON.parse(JSON.stringify((loadBoardPartsStore()?.parts || {})['1'] || null)); } catch { /* 없음 */ } }
+  if (okRoster && String(part) === '2' && !keepRoster) {
+    try { const left = dropMovedUp(vp.part3Roster, vp.dateLabel || ''); if (left) { vp.part3Roster = left.roster; const c2 = Number(vp.cutoffPosition) || (vp.teeGrid || []).length || 0; if (c2 && vp.part3Roster[c2 - 1]) vp.cutoffName = _occOf(vp.part3Roster[c2 - 1]); } } catch (e) { console.error('[1부 이동 거르기 오류]', e.message); }
+  }
   if (okRoster) {
     try {
       const partData = {
@@ -2347,6 +2401,9 @@ async function handleStandalonePartBoard(full, part, opts = {}) {
     } catch (e) { console.error('[단독부 board-parts 저장 오류]', e.message); }
   } else {
     console.log(`·  [단독 ${part}부 배치표] 판독 명단 없음 → 모니터 스킵: ${full.subject}`);
+  }
+  if (okRoster && String(part) === '1' && !keepRoster) {
+    try { await pullUpToPart1(prevPart1, vp); } catch (e) { console.error('[1부 이동 반영 오류]', e.message); }
   }
   // ★회원 처리 — MINOR_PART_PUSH 켜졌을 때만(트라이얼). 꺼지면 모니터 저장까지만(3부 불변·유령 알림 0).
   if (minorPartOn && okRoster) {
