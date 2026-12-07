@@ -35,8 +35,15 @@ export function isMarker(text) {
   return t === '반영' || t === '반영완료' || t === '반영했습니다' || t === '반영합니다';
 }
 // 대바 댓글일 수 있나 — 잡담·인사엔 Claude 를 부르지 않는다
+//  ★'받'은 어미를 다 받는다 — "A대기 B가 받는다"·"받겠습니다"·"받을게요"가 거름망에서 잡담으로 빠졌다(12/7).
 export function maybeSwap(text) {
-  return /대기\s*바꿈|대바|바꿈|휴무|받습니다|받아|넘깁|넘겨|\d+\s*번|[123]\s*부\s*\d+/.test(String(text || ''));
+  return /대기|대바|바꿈|휴무|받(?:습|는|겠|을|음|았|아|어|기)|넘깁|넘겨|\d+\s*번|[123]\s*부\s*\d+/.test(String(text || ''));
+}
+// ★그날 근태칸에 휴무·병가·휴가(연차·월차·격리 포함)로 적힌 사람은 절대 대바로 순번에 들어올 수 없다(사용자 12/7).
+//  반차는 일부 근무라 막지 않는다.
+const OFF_RE = /휴무|병가|휴가|연차|월차|격리/;
+export function offNamesOf(offList) {
+  return new Set((Array.isArray(offList) ? offList : []).filter((o) => o && o.name && OFF_RE.test(String(o.reason || ''))).map((o) => bare(o.name)));
 }
 
 function loadSteps(id) { try { return JSON.parse(fs.readFileSync(path.join(DIR, `${id}.json`), 'utf8')); } catch { return { steps: {} }; } }
@@ -123,6 +130,16 @@ export function applyStep(rosters, step, display = {}) {
   for (const p of Object.keys(next)) {
     const seen = new Set();
     for (const x of next[p]) { const b = bare(x); if (!b) continue; if (seen.has(b)) return { problem: `${p}부에 '${b}'가 두 자리` }; seen.add(b); }
+  }
+  // ★근태칸 휴무·병가·휴가인 사람은 줄 밖에서 들어올 수 없다 — 이 댓글은 통째로 반영하지 않는다.
+  if (step._off && step._off.size) {
+    const before = new Set(Object.values(rosters).flat().map(bare).filter(Boolean));
+    for (const p of Object.keys(next)) {
+      for (const x of next[p]) {
+        const b = bare(x);
+        if (b && step._off.has(b) && !before.has(b)) return { problem: `'${b}'는 오늘 근태칸 ${step._offWhy?.[b] || '휴무'} — 대바로 순번에 들어올 수 없음` };
+      }
+    }
   }
   return { rosters: next };
 }
@@ -269,6 +286,8 @@ export async function withDaba(article, board) {
     const log = [];
     let official = [];
     try { official = [...new Set((confirmedCaddies() || []).map(bare).filter(Boolean))]; } catch { /* 명단 없으면 배치표 안 이름만 */ }
+    const offSet = offNamesOf(board.offList);
+    const offWhy = {}; for (const o of (board.offList || [])) if (o && o.name) offWhy[bare(o.name)] = o.reason;
     let lastMarker = -1;
     comments.forEach((t, i) => { if (isMarker(t)) lastMarker = i; });
     for (let i = 0; i < comments.length; i++) {
@@ -278,7 +297,7 @@ export async function withDaba(article, board) {
       let step = store.steps[key];
       if (!step) {
         const onBoard = new Set(Object.values(cur).flat().map(bare).filter(Boolean));
-        const out = await runClaudeText(PROMPT(stateText(cur), t, official.filter((n) => !onBoard.has(n))));
+        const out = await runClaudeText(PROMPT(stateText(cur), t, official.filter((n) => !onBoard.has(n) && !offSet.has(n))));
         const m = String(out || '').match(/\{[\s\S]*\}/);
         if (!m) { log.push({ i, text: t, status: 'unread' }); continue; }   // 못 불렀으면 저장하지 않는다 — 다음에 다시
         try { step = JSON.parse(m[0]); } catch { log.push({ i, text: t, status: 'unread' }); continue; }
@@ -289,7 +308,7 @@ export async function withDaba(article, board) {
       //  맞는지는 아래 applyStep 이 따진다(두 자리·없는 이름·자리 밖).
       const hasWork = (step.changes || []).length || (step.off || []).length;
       if (!step.swap && !hasWork) { log.push({ i, text: t, status: 'skip' }); continue; }
-      const r = applyStep(cur, { ...step, _known: official }, display);
+      const r = applyStep(cur, { ...step, _known: official, _off: offSet, _offWhy: offWhy }, display);
       if (r.problem) { log.push({ i, text: t, status: 'problem', problem: r.problem, note: step.note || '' }); continue; }
       const doubt = String(step.doubt || '').trim();
       log.push({ i, text: t, status: 'applied', confirmed: i < lastMarker, note: step.note || '', ...(doubt ? { doubt } : {}), moves: movesBetween(cur, r.rosters) });
