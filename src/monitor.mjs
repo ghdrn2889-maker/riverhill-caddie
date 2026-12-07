@@ -709,9 +709,11 @@ app.post('/api/board-correct', gate, async (req, res) => {
       const p = Number(r.pos); if (!p) continue;
       const nm = String(r.name || '').trim();
       const teeM = String(r.tee || '').match(/\d{1,2}:\d{2}/); const tee = teeM ? teeM[0] : '';
-      const course = /IN/i.test(String(r.course || '')) ? 'IN' : (tee ? 'OUT' : '');
+      //  ★코스 미정(예상 티오프 — 글로 온 1부 추가)은 손대지 않은 채 다시 저장돼도 미정으로 남긴다. OUT으로 바꾸면 짐작이 사실이 된다.
+      const _wasEst = (pd.teeGrid || []).some((g) => Number(g.pos) === p && g.est && !g.course);
+      const course = /IN/i.test(String(r.course || '')) ? 'IN' : /OUT/i.test(String(r.course || '')) ? 'OUT' : (tee && !_wasEst ? 'OUT' : '');
       roster[p - 1] = nm;
-      if (tee) grid.push({ pos: p, time: tee, course: course || 'OUT' });
+      if (tee) grid.push(course ? { pos: p, time: tee, course } : { pos: p, time: tee, course: '', est: true });
       // ★근태는 '보낸 행'만 만진다(boardcorrect와 같은 규칙). 안 보내는 것과 '해제하라'는 다르다 —
       //  근태를 안 싣는 화면이 반영하면 판독이 제대로 읽어둔 휴무가 통째로 지워졌다.
       const key = nkey(nm);

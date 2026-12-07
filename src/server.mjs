@@ -2174,11 +2174,20 @@ async function textMoveUpToPart1(full, txt) {
   const cut1 = Number(d1.cutoffPosition) || (d1.teeGrid || []).length || 0;
   const add = movers.map(_occOf);
   d1.roster = [...d1.roster.slice(0, cut1), ...add, ...d1.roster.slice(cut1)];
+  // ★티오프는 '1부 마지막 확정 시각'으로 넣고 코스는 비운다(사용자 12/7).
+  //  올라온 사람은 1부 맨 뒤에 선다 — 마지막 시각보다 늦게 나갈 수는 없으니, 이 시각에 맞추면 늦지 않는다
+  //  (실제가 더 앞이면 일찍 도착할 뿐). 코스는 글에 없으니 짐작하지 않는다. est=짐작 표시 — 다음 1부 배치표가 덮는다.
+  const _mins = (t) => { const m = String(t || '').match(/(\d{1,2}):(\d{2})/); return m ? +m[1] * 60 + +m[2] : -1; };
+  const lastTee = (d1.teeGrid || []).reduce((b, g) => (_mins(g?.time) > _mins(b) ? String(g.time).match(/\d{1,2}:\d{2}/)[0] : b), '');
+  if (lastTee) {
+    const keep = (d1.teeGrid || []).filter((g) => Number(g?.pos) <= cut1);
+    d1.teeGrid = [...keep, ...add.map((_, i) => ({ pos: cut1 + 1 + i, time: lastTee, course: '', est: true }))];
+  }
   const newCut = cut1 + add.length;
   d1.cutoffPosition = newCut; d1.teamCount = Math.max(Number(d1.teamCount) || 0, newCut); d1.cutoffName = name;
   if (d1.cutLine) d1.cutLine = newCut;
   saveBoardPartsStore(bp);
-  console.log(`·  [1부 추가(글)] ${add.join('·')} 2부 → 1부 (1부 확정선 ${cut1} → ${newCut}번 ${name}) — 티오프는 다음 1부 배치표가 채웁니다`);
+  console.log(`·  [1부 추가(글)] ${add.join('·')} 2부 → 1부 (1부 확정선 ${cut1} → ${newCut}번 ${name}) — 티오프는 1부 마지막 ${lastTee || '-'}로 예상(코스 미정) · 다음 1부 배치표가 덮습니다`);
   const [yy, mm, dd] = iso.split('-').map(Number);   // 날짜는 글이 올라온 날로 못박는다(저장소 머리 날짜는 다른 날일 수 있다)
   const moved = await pullUpToPart1(prev1, { part3Roster: d1.roster, cutoffPosition: newCut, dateLabel: `${yy}년 ${mm}월 ${dd}일` });
   try { await recomputeInternPart('1', iso.replace(/-/g, ''), d1.internTees || [], { by: '1부 이동' }); } catch (e) { console.error('[1부 추가(글) → 1부 재계산 오류]', e.message); }

@@ -78,10 +78,12 @@ export function boardIntegrity(rows, cutLine) {
     const tee = String(r.tee || '').trim();
     const name = String(r.name || '').trim();
     if (!tee) continue;
+    if (!name) bad.push(`${r.pos}번 — 티오프는 있는데 이름이 없음`);
+    // ★코스 미정(예상 티오프 — 1부 마지막 시각에 같이 넣은 사람)은 칸이 정해진 게 아니라 겹침 검사에서 뺀다.
+    if (!/IN|OUT/i.test(String(r.course || ''))) continue;
     const k = `${tee}|${/IN/i.test(String(r.course)) ? 'IN' : 'OUT'}`;
     if (seen.has(k)) bad.push(`${k.replace('|', ' ')} — ${seen.get(k)}번과 ${r.pos}번이 같은 칸`);
     else seen.set(k, r.pos);
-    if (!name) bad.push(`${r.pos}번 — 티오프는 있는데 이름이 없음`);
   }
   const names = (rows || []).filter((r) => String(r.name || '').trim()).length;
   if (Number(cutLine) > names) bad.push(`커트 ${cutLine} — 명단 ${names}명보다 큼`);
