@@ -247,17 +247,59 @@ export function applySwapAssignments(roster, ops) {
 //  사용자 원칙: 괄호 안 이름이 그 자리의 실제 주인. display(표기 이름)와 holder(위치 기준 사람)를 분리.
 //  괄호는 "이름(점유자)님까지"·"이름님(점유자)까지" 두 위치 다 허용 → holder(점유자) 우선.
 // ★님 선택적('님?') — "심영운까지 근무"처럼 님 없이 오는 카톡 관례도 잡는다. 필러어(여기/저기…)는 아래서 제외.
-const CUTOFF_RE = /(?:(\d{1,3})\s*번\s*)?([가-힣]{2,4})\s*(?:\(\s*([가-힣]{2,4})\s*\)\s*)?님?\s*(?:\(\s*([가-힣]{2,4})\s*\)\s*)?까지\s*[^가-힣]*(?:근무|일\s*됩|일됩|나가|나감|나갑|콜|배정|출근)/;
+// ★'입니다'도 받는다 — 12/7 "2부 연승준님까지 입니다"가 동사가 없다고 문장으로 안 쳐져, 앞 부의 이름이 2부 커트가 됐다.
+const CUTOFF_RE = /(?:(\d{1,3})\s*번\s*)?([가-힣]{2,4})\s*(?:\(\s*([가-힣]{2,4})\s*\)\s*)?님?\s*(?:\(\s*([가-힣]{2,4})\s*\)\s*)?까지\s*[^가-힣]*(?:근무|일\s*됩|일됩|나가|나감|나갑|콜|배정|출근|입니다)/;
 const CUT_FILLER = /^(여기|저기|거기|이거|그거|저거|어디|지금|오늘|내일|현재|이번|다음|우리|끝)$/;   // '님' 완화로 생길 오검 제외
 const stripNim = (s) => String(s || '').replace(/님$/, '').trim();   // '님?' 완화로 이름에 님이 붙어 잡힐 때(≤3자+님) 제거 → 명단 대조 정확
-function parseCutoffText(article) {
+export function parseCutoffText(article) {
   const t = `${article?.subject || ''} ${article?.text || article?.contentText || article?.content || ''}`;
   const m = t.match(CUTOFF_RE);
   if (!m) return null;
   const display = stripNim(m[2]);
   if (CUT_FILLER.test(display) && !m[1]) return null;   // "여기까지 근무" 등 필러(단, 'N번' 붙으면 유효)
-  return { display, holder: stripNim(m[4] || m[3] || m[2]), pos: m[1] ? Number(m[1]) : null };
+  return { display, holder: stripNim(m[4] || m[3] || m[2]), pos: m[1] ? Number(m[1]) : null, paren: !!(m[3] || m[4]) };
 }
+
+// ★한 글에 두 부 소식이 같이 오면 그 부 몫만 읽는다.
+//  12/7 "1부 추가 정민철님까지 나갑니다 2부 연승준님까지 입니다" — 글 전체에서 첫 '님까지'만 집어
+//  2부 커트가 1부 이야기인 '정민철'이 됐다. 부 표기가 둘 이상일 때만 자르고, 하나면 글 그대로.
+const PART_TAG_RE = /([1-3])\s*부/g;
+export function partSegment(text, part) {
+  const t = String(text || '');
+  const p = String(part || '').replace(/\D/g, '');
+  if (!p) return t;
+  const tags = [...t.matchAll(PART_TAG_RE)];
+  if (new Set(tags.map((m) => m[1])).size < 2) return t;
+  const i = tags.findIndex((m) => m[1] === p);
+  if (i < 0) return '';
+  let j = i + 1;
+  while (j < tags.length && tags[j][1] === p) j++;
+  return t.slice(tags[i].index, j < tags.length ? tags[j].index : t.length);
+}
+export function partArticle(article, part) {
+  const blob = `${article?.subject || ''}\n${article?.text || article?.contentText || article?.content || ''}`;
+  const seg = partSegment(blob, part);
+  if (seg === blob) return article;
+  return { ...article, subject: seg, text: '', contentText: '', content: '' };
+}
+// ★괄호 없이 이름만 온 커트("연승준님까지")는 칸 이름(괄호 앞)일 수도, 그 사람이 서 있는 자리(괄호 안)일 수도 있다.
+//  12/7 2부: 8번 칸이 "연승준(곽호완)", 35번 칸이 "곽호완(연승준)". 경기과는 칸 이름으로 말했다(8번).
+//  둘 다 후보로 잡고 지금 확정선에 가까운 쪽을 고른다 — 커트 공지는 몇 칸씩 움직이지, 스무 칸을 뛰지 않는다.
+//  ref가 없으면 예전처럼 서 있는 자리(괄호 안)를 먼저 본다.
+function cutPosNear(roster, name, ref = 0) {
+  if (!Array.isArray(roster) || !name) return 0;
+  const key = String(name).replace(/\s/g, '');
+  const occ = rosterHitsOf(roster, key);
+  const all = [...occ];
+  roster.forEach((c, i) => {
+    const base = String(c || '').replace(/\s/g, '').replace(/\(.*$/, '');
+    if (base === key && !all.includes(i + 1)) all.push(i + 1);
+  });
+  if (!all.length) return 0;
+  if (!(Number(ref) > 0) || all.length === 1) return occ.length ? occ[0] : all[0];
+  return all.reduce((b, h) => (Math.abs(h - ref) < Math.abs(b - ref) ? h : b), all[0]);
+}
+const _gridMaxOf = (g) => (Array.isArray(g) ? g.reduce((m, x) => Math.max(m, Number(x?.pos) || 0), 0) : 0);
 
 // ★이름 없이 숫자만으로 오는 커트 — "28번까지 근무", "25팀까지", "현재 25팀 근무" 등. (사장님 지적: 텍스트 숫자 커트 감지)
 //  · "N번까지 …근무동사" → 순번(pos) 커트   · "N팀 …까지" 또는 "현재 N팀 근무/진행" → 팀수(=커트)
@@ -328,13 +370,16 @@ export function resolveCutoff(verdict, article, today = null) {   // export는 �
   // ★같은 배치표에 이미 있는 다른 사람으로는 고치지 않는다 — 11/23: 23번 '최인아'(정본에 없는 실존 캐디)를
   //  1글자 차 '최수아'(27번에 따로 있음)로 고쳐 '최수아님까지 근무'가 됐다.
   const snapCut = (n) => { const s2 = snapName(n); return (s2 && s2 !== n && roster.some((c) => normRosterName(c).name === s2)) ? n : s2; };
+  if (verdict.part) article = partArticle(article, verdict.part);   // ★두 부 소식이 섞인 글은 이 부 몫만
   const pc = parseCutoffText(article);
   if (pc) {
     verdict.cutoffAnnounced = true;
     // 위치: 명단에서 홀더(괄호 점유자) 자리 → 없으면 이미지가 준 기존 위치 유지 → 그것도 없으면 텍스트 'N번'.
     //  (raw 홀더로 조회 — 점유자가 명단에 두 번(자기 자리+빌린 자리) 나오는 이름은 스냅하면 자기 홈 자리로 오조회됨.)
-    const cposHolder = roster.length ? rosterPosOf(roster, pc.holder) : 0;  // 괄호 점유자 자리
-    const cposDisp = roster.length ? rosterPosOf(roster, pc.display) : 0;   // 앞 이름 자리
+    //  ★괄호 없이 이름만 왔으면 칸 이름·서 있는 자리 둘 다 보고 지금 확정선에 가까운 쪽(cutPosNear).
+    const ref = Number(today?.cutLine) || _gridMaxOf(verdict.teeGrid) || _gridMaxOf(today?.teeGrid) || 0;
+    const cposHolder = !roster.length ? 0 : (pc.paren ? rosterPosOf(roster, pc.holder) : cutPosNear(roster, pc.holder, ref));
+    const cposDisp = !roster.length ? 0 : (pc.paren ? rosterPosOf(roster, pc.display) : cposHolder);
     const teams = announcedTeams(article);
     let cpos = cposHolder;
     let who = pc.holder;
@@ -383,10 +428,14 @@ export function resolveCutoff(verdict, article, today = null) {   // export는 �
 //  ★오탐 방지 3중 가드: (1)다른 부만 명시되고 내 부 언급 없으면 포기, (2)커트 홀더가 내 부 명단에 있거나
 //   (3)팀수(N팀)가 명시됐을 때만 relevant. 그 외(잡담·사진·모호)는 null → 기존 Gemini/‘직접 확인’ 폴백에 위임.
 function codeReadTextVerdict(article, member, today = null) {
-  const blob = `${article?.subject || ''}\n${article?.text || article?.contentText || article?.content || ''}`;
   const p = String(member?.part || '3').replace(/\D/g, '') || '3';
+  const fullBlob = `${article?.subject || ''}\n${article?.text || article?.contentText || article?.content || ''}`;
   // 다른 부만 언급되고 내 부 언급이 없으면 → 남의 부 소식 → 코드판독 포기(안전).
-  if (new RegExp('[1-9]\\s*부').test(blob) && !new RegExp(`${p}\\s*부`).test(blob)) return null;
+  if (new RegExp('[1-9]\\s*부').test(fullBlob) && !new RegExp(`${p}\\s*부`).test(fullBlob)) return null;
+  // ★두 부 소식이 한 글에 섞였으면 내 부 몫만 읽는다(12/7). 날짜는 원래 제목에서 읽는다.
+  const origSubject = article?.subject || '';
+  article = partArticle(article, p);
+  const blob = `${article?.subject || ''}\n${article?.text || article?.contentText || article?.content || ''}`;
   const pc = parseCutoffText(article);
   let team = extractTeamCount(blob, member)
     || extractBareTeamCount(article?.subject, article?.text || article?.contentText || article?.content, member);
@@ -399,13 +448,13 @@ function codeReadTextVerdict(article, member, today = null) {
   const numCut = parseNumericCut(blob);
   if (!team && numCut && numCut.team) team = numCut.team;
   const roster = Array.isArray(today?.roster3) ? today.roster3 : [];
-  const holderPos = pc && roster.length ? rosterPosOf(roster, pc.holder) : 0;
+  const holderPos = pc && roster.length ? (pc.paren ? rosterPosOf(roster, pc.holder) : cutPosNear(roster, pc.holder, Number(today?.cutLine) || _gridMaxOf(today?.teeGrid))) : 0;
   // ★스페어 앵커("도대영님 스페어 1번"·"스페어1번 장성원") → 컷 = 그 사람 순번 − N. 카톡 실시간 컷이동의 핵심 신호.
   const sa = spareAnchorCut(article, roster);
   const saCut = sa ? sa.cut : 0;
   const saName = sa ? normRosterName(roster[sa.cut - 1] || '').name : '';
   if (!team && !(holderPos > 0) && !saCut && !numCut) return null;       // 부 신호 불충분 → 위임
-  const dm = String(article?.subject || '').match(/(?:\d{4}년\s*)?\d{1,2}월\s*\d{1,2}일(?:\s*[월화수목금토일]요일)?/);
+  const dm = String(origSubject).match(/(?:\d{4}년\s*)?\d{1,2}월\s*\d{1,2}일(?:\s*[월화수목금토일]요일)?/);
   // 커트 위치: 이름커트 > 이름홀더순번 > 숫자순번커트(N번) > 스페어앵커 > 팀수
   const cutPos = (pc && pc.pos != null) ? pc.pos : (holderPos > 0 ? holderPos : ((numCut && numCut.pos) || saCut || team || null));
   const myPos = Number(today?.myPosition) || 0;

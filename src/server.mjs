@@ -12,7 +12,7 @@ import { startCrawler } from './crawler.mjs';
 import { isScheduleWriter, PERSONAL_REQUEST_RE, looksLikeBoardPost } from './analyzer.mjs';
 import { fetchArticle } from './naverArticle.mjs';
 import { analyzeTurn, analyzeSchedule, analyzeReceipt } from './gemini.mjs';
-import { judge, interpretForMember, relocateOnRoster, decide, commuteInfo, scheduleHint, cheapRelevance, partWindow, dayWordFor, dutyToParts, crossPartWorkMap, gridLooksRownumbered } from './judge.mjs';
+import { judge, interpretForMember, relocateOnRoster, decide, commuteInfo, scheduleHint, cheapRelevance, partWindow, dayWordFor, dutyToParts, crossPartWorkMap, gridLooksRownumbered, parseCutoffText, partSegment } from './judge.mjs';
 import { loadToday, saveToday, applyVerdict, statusKo, applyAdminLock, clearTodayPart, dayKey } from './today.mjs';
 import * as worklog from './worklog.mjs';
 import * as wd from './workday.mjs';
@@ -572,6 +572,9 @@ async function recomputeInternPart(part, dateKey, effTees, { by = '' } = {}) {
     try {
       const mp = { name: m.board_name, part: p, commuteMin: Number(m.commute_min), teeMin: win.min, teeMax: win.max };
       const mo = interpretForMember(pseudo, JSON.parse(JSON.stringify(vp)), mp, loadToday(m.id, p));
+      // ★부 사이 이동으로 짧아진 명단은 오독이 아니다 — 표식이 없으면 프레임보호가 옛 명단을 지켜
+      //  순번만 바뀌고 카드 속 명단은 옛것으로 남는다(12/7 2부 맨 앞 정민철).
+      if (mo.rawVerdict && by === '1부 이동') { mo.rawVerdict._relAdjusted = true; mo.rawVerdict.rosterReliable = true; }
       if (p === '3') await processForMember(m.id, mp, mo, pseudo, { noPush: true });
       else await processForMemberPart(m.id, mp, mo, pseudo, { noPush: true, crewDuty: vp.crewDuty });
       n++;
@@ -2118,8 +2121,68 @@ async function pullUpToPart1(prev1, vp1) {
   saveJSON(PART_MOVES_FILE, all);
   console.log(`·  [1부 변동] ${moved.join('·')} 2부 → 1부로 올라감 — 2부 줄에서 빼고 한 칸씩 당김(2부 확정선 ${cut2}번 ${d2.cutoffName || '-'})`);
   try { await recomputeInternPart('2', dk, d2.internTees || [], { by: '1부 이동' }); } catch (e) { console.error('[1부 이동 → 2부 재계산 오류]', e.message); }
+  // ★올라간 사람의 2부 카드는 '휴무'가 아니라 '1부로 감'이다(모니터 고치기의 movedOut과 같은 표시).
+  //  2부 명단에서 빠졌다는 이유로 off가 되면 앱이 그 사람을 오늘 쉬는 사람처럼 보여준다.
+  try {
+    const mk = (s) => String(s || '').replace(/\s/g, '');
+    for (const m of activeMembers()) {
+      if (!set.has(mk(m.board_name))) continue;
+      const t2 = loadToday(m.id, '2') || {};
+      const next = { ...t2, status: 'unknown', myPosition: 0, teeTime: '', course: '', cutLine: null,
+        _swappedOut: { to: '1', at: Date.now(), by: '1부 이동' }, updatedAt: Date.now() };
+      delete next.offType; delete next._offReason;
+      saveToday(next, m.id, '2');
+      console.log(`🔁 [1부 변동] ${m.board_name}: 2부 → 1부(2부 카드 비움)`);
+    }
+  } catch (e) { console.error('[1부 이동 → 2부 카드 정리 오류]', e.message); }
   try { reconcileCrossPartConsistency(vp1.dateLabel || ''); } catch { /* 무해 */ }
   return moved.length;
+}
+// ── 글로 온 1부 추가 → 2부 선발을 1부로 올리고 2부를 당긴다 ─────────────────────────
+//  12/7 "1부 추가 정민철님까지 나갑니다 2부 연승준님까지 입니다" — 사진 없이 글만 왔다.
+//  1부 명단에 정민철이 없으니 글 판독은 1부를 버렸고, 2부엔 정민철이 1번으로 그대로 남았다.
+//  1부 스페어는 2부 줄 앞사람이다. 1부 글이 부른 '○○님까지'가 1부 줄엔 없고 2부 근무 줄 앞쪽에 있으면,
+//  2부 맨 앞부터 그 사람까지가 1부로 올라간 것이다. 사진 경로와 같은 pullUpToPart1로 2부를 당긴다.
+//  ★1부 명단에 이미 있는 이름이면 평범한 커트 이동이라 여기선 손대지 않는다(되풀이 처리해도 한 번만 옮겨짐).
+//  ★한 번에 4명 넘게 올라가는 건 글 한 줄로는 믿지 않는다 — 관리자에게 넘긴다.
+async function textMoveUpToPart1(full, txt) {
+  const seg = partSegment(txt, '1');
+  if (!seg || !/1\s*부|조출/.test(seg)) return 0;
+  const pc = parseCutoffText({ subject: seg });
+  if (!pc || !pc.holder) return 0;
+  const name = pc.holder;
+  const iso = revisionDay(full);
+  const bp = loadBoardPartsStore(), d1 = bp?.parts?.['1'], d2 = bp?.parts?.['2'];
+  if (!d1 || !d2 || !Array.isArray(d1.roster) || !Array.isArray(d2.roster)) return 0;
+  if (String(d1._targetISO || '') !== iso || String(d2._targetISO || '') !== iso) return 0;
+  const _base = (c) => String(c || '').replace(/\(.*$/, '').trim();
+  if (d1.roster.some((c) => _occOf(c) === name || _base(c) === name)) return 0;   // 1부 안의 커트 이동
+  const cut2 = Number(d2.cutoffPosition) || (d2.teeGrid || []).length || 0;
+  const head2 = d2.roster.slice(0, cut2);
+  const idx = head2.findIndex((c) => _occOf(c) === name || _base(c) === name);
+  if (idx < 0) return 0;
+  const here1 = new Set(d1.roster.map(_occOf));
+  const movers = head2.slice(0, idx + 1).filter((c) => _occOf(c) && !_multiTag(c) && !here1.has(_occOf(c)));
+  if (!movers.length) return 0;
+  if (movers.length > 4) {
+    console.warn(`⚠️ [1부 추가(글)] ${name}님까지면 2부에서 ${movers.length}명이 올라가야 합니다 — 글 한 줄로는 옮기지 않습니다: ${String(full.subject || '').slice(0, 40)}`);
+    raiseBoardIssue({ kind: 'part1_text_add', part: 1, articleId: String(full.id || ''),
+      note: `1부 추가 글이 '${name}님까지'인데 2부에서 ${movers.length}명이 올라가야 맞아요 — 대조판에서 확인해주세요.` });
+    return 0;
+  }
+  const prev1 = JSON.parse(JSON.stringify(d1));
+  const cut1 = Number(d1.cutoffPosition) || (d1.teeGrid || []).length || 0;
+  const add = movers.map(_occOf);
+  d1.roster = [...d1.roster.slice(0, cut1), ...add, ...d1.roster.slice(cut1)];
+  const newCut = cut1 + add.length;
+  d1.cutoffPosition = newCut; d1.teamCount = Math.max(Number(d1.teamCount) || 0, newCut); d1.cutoffName = name;
+  if (d1.cutLine) d1.cutLine = newCut;
+  saveBoardPartsStore(bp);
+  console.log(`·  [1부 추가(글)] ${add.join('·')} 2부 → 1부 (1부 확정선 ${cut1} → ${newCut}번 ${name}) — 티오프는 다음 1부 배치표가 채웁니다`);
+  const [yy, mm, dd] = iso.split('-').map(Number);   // 날짜는 글이 올라온 날로 못박는다(저장소 머리 날짜는 다른 날일 수 있다)
+  const moved = await pullUpToPart1(prev1, { part3Roster: d1.roster, cutoffPosition: newCut, dateLabel: `${yy}년 ${mm}월 ${dd}일` });
+  try { await recomputeInternPart('1', iso.replace(/-/g, ''), d1.internTees || [], { by: '1부 이동' }); } catch (e) { console.error('[1부 추가(글) → 1부 재계산 오류]', e.message); }
+  return moved || add.length;
 }
 // 판독 결과(vp)에 저장된 보정을 얹는다. fresh = 같은 판의 1·2부 명단(대바 반영) — 부 사이 이동에 쓴다.
 function applyRelAdds(dayISO, part, vp, postedAt = 0, fresh = null) {
@@ -3067,6 +3130,13 @@ async function notifyForArticle(full, result = {}, opts = {}) {
       }
       if (!hasTable && isFullBoard) console.log(`·  [${p}부] 안전망 판독 — 전체 배치표라 boardTables와 무관하게 ${p}부 확인: ${full.subject}`);
       if (isText) console.log(`·  [${p}부] 텍스트 변동 감지 — 이미지 없이 글로 온 ${p}부 변동 판독: ${full.subject}`);
+      // ★글로 온 1부 추가가 2부 선발을 부르면 → 2부에서 빼서 1부로 올리고, 두 부 회원 카드를 다시 계산한다(12/7).
+      //  옮겼으면 이 부의 글 판독은 건너뛴다 — 저장된 판에서 이미 다시 계산했다.
+      if (p === '1' && isText) {
+        let mv = 0;
+        try { mv = await textMoveUpToPart1(full, txt); } catch (e) { console.error('[1부 추가(글) 오류]', e.message); }
+        if (mv) continue;
+      }
       const win = partWindow(p);
       const mp = { name: primary.name, part: p, commuteMin: primary.commuteMin, teeMin: win.min, teeMax: win.max };
       const outP = await judge(full, loadToday(1, p), mp);   // 공유 부 판독(비싼 부분, board당 1회)

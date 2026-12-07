@@ -803,6 +803,10 @@ app.post('/api/board-correct', gate, async (req, res) => {
       const base = { ...today }; delete base._adminLock;
       try {
         const mout = interpretForMember(article, JSON.parse(JSON.stringify(vpart)), member, base);
+        // ★교정본 표식을 다시 붙인다(3부 boardcorrect.mjs와 같은 규칙) — interpretForMember가 떨어뜨리면
+        //  프레임보호가 '짧아진 명단'으로 보고 막아, 순번만 바뀌고 카드 속 명단은 옛것으로 남는다
+        //  (12/7: 2부에서 정민철을 빼고 당겼는데 회원 카드 명단 1번에 정민철이 그대로 있었다).
+        if (mout.rawVerdict) { mout.rawVerdict._adminCorrected = pd._adminCorrected; mout.rawVerdict.rosterReliable = true; }
         next = applyVerdict(base, mout.rawVerdict, article, { teeMin: win.min, teeMax: win.max, name: m.board_name, part }).next;
       } catch (e) { console.error(`${part}부교정 재계산 오류(회원 ${m.id}):`, e.message); continue; }
       const isOff = next.status === 'off';
