@@ -1792,6 +1792,14 @@ function memberPositionFromShared(shared, member, today) {
 
 export function interpretForMember(article, shared, member, today = null) {
   if (!shared) return { ...decide(article, null, member), rawVerdict: null };
+  // ★어제 카드는 오늘 판단의 근거가 아니다(12/8). 새 날짜 배치표를 읽는데 회원 카드가 어제 것이면,
+  //  명단에 이름이 없는 사람에게 어제 순번이 그대로 넘어갔다 — 연승준(어제 1부 7번)이 오늘 1부 '7번 대기',
+  //  장성원(어제 1부 1번)이 오늘 1부 명단에 없는데 '1부 근무 8:24 OUT'(문태익 자리)으로 잡혔다.
+  //  날짜가 다르면 순번·상태·티오프는 비우고 새로 시작한다(applyVerdict도 날짜가 바뀌면 새 카드를 연다).
+  //  병가·휴가(offType)는 여러 날 이어지는 근태라 남긴다.
+  if (today && shared.dateLabel && today.date && !sameDayLabel(today.date, shared.dateLabel)) {
+    today = { ...today, myPosition: null, status: 'unknown', teeTime: '', course: '' };
+  }
   // 다른 부(部)로 판명된 board면 이 회원과도 무관(같은 부만 공유 대상).
   const v = {
     relevant: shared.relevant,
