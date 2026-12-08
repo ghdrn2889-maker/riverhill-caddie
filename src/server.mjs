@@ -1567,7 +1567,7 @@ app.post('/api/notice/seen', requireAuth, (req, res) => {
 //  배치표 한 번만으로는 '오늘 마친 근무'를 놓친다. 새 게 없으면 아무 일도 안 일어난다.
 setInterval(() => { sweepTrophies().catch(() => {}); }, 60 * 60 * 1000);
 // ★회원 카드 전원 대조 — 5분마다. 검수 교정·카카오·댓글 등 배치표 글 밖에서 카드가 바뀐 것도 잡는다.
-setInterval(() => { runMemberAudit('정기').catch(() => {}); }, 5 * 60 * 1000);
+setInterval(() => { runMemberAudit('정기').catch(() => {}); comparePart3Shadow('정기'); }, 5 * 60 * 1000);
 setTimeout(() => { runMemberAudit('시작').catch(() => {}); }, 60 * 1000);
 setTimeout(() => { sweepTrophies({ notify: false }).catch(() => {}); }, 20 * 1000);  // 기동 직후 1회는 조용히(재시작 스팸 방지)
 
@@ -1896,6 +1896,77 @@ async function rememberBoard(full, out) {
     latestImage: newImg, latestImageId: String(full.id), latestImageAt: Date.now() });
   // ★카페가 새 배치표를 실제 판독·기록함 → 카톡 '낡음' 경보 해제(카페가 따라잡음). 카톡 전용이면 경보 유지.
   try { const st = loadJSON('board-stale.json', null); if (st && st.since) { saveJSON('board-stale.json', null); console.log('·  [신선도] 카페 새 배치표 기록 — 카톡 낡음 경보 해제'); } } catch { /* noop */ }
+}
+
+// ★부 차별 없는 저장 2단계(12/8) — 3부도 1·2부와 '같은 저장소·같은 모양·같은 규칙'으로 기록한다.
+//  지금까지 3부는 lastboard.json(따로 모양·따로 덮어쓰기 규칙)에만 있었고, 그 기록이 자주 얼어서 빈틈을
+//  '가장 최근 3부 회원 카드'로 메웠다(effectivePart3Verdict) — 배치표가 회원 카드에 기대는 거꾸로 된 구조.
+//  ★이 단계는 '나란히 기록'만 한다: 회원 카드·화면은 아직 lastboard를 읽는다. 두 기록이 어디서 갈리는지
+//   data/part3-shadow.jsonl에 남겨, 읽는 쪽을 하나씩 옮길 때 근거로 쓴다(숫자로 확인 후 전환).
+//  규칙은 1·2부 저장(부별 판독 루프의 setBoardPart)과 한 글자도 다르지 않게 — 범위·옛 배치표 막기·같은 날 나중 글 우선·
+//  수정본 명단 반토막 막기. 단 섀도 기간엔 관리자 알림을 띄우지 않는다(같은 일이 lastboard 쪽에서 이미 알린다).
+function recordPart3InCommonStore(full, out, readParts, isBoardWithPart3) {
+  const vp = out && out.rawVerdict;
+  if (!vp || !Array.isArray(vp.part3Roster) || !vp.part3Roster.length) return;
+  if ((full.images || []).length && !isBoardWithPart3) return;   // 3부 표가 없는 사진
+  const boardTables = Array.isArray(vp.boardTables) ? vp.boardTables : [];
+  const isFullBoard = /전체|전부/.test(full.subject || '') || boardTables.length >= 2 || (readParts || []).length >= 2;
+  const nISO = worklog.labelToISO(vp.dateLabel || '') || '';
+  if (!isFullBoard) {
+    const prev = (loadBoardPartsStore()?.parts || {})['3'] || null;
+    const prevN = (prev?.roster || []).filter((x) => String(x || '').trim()).length;
+    if (prev && prevN >= 5 && String(prev._targetISO || '') === nISO && vp.part3Roster.length < prevN * 0.6) {
+      console.warn(`⚠️ [3부 공용 저장] 수정본 명단 ${prevN}명 → ${vp.part3Roster.length}명 — 못 읽은 것으로 보고 예전 그대로 둡니다(1·2부와 같은 규칙)`);
+      return;
+    }
+  }
+  const scope = boardScope(full, vp, null, readParts);
+  setBoardPart(full.id, { at: Date.now(), dateLabel: vp.dateLabel || '', subject: full.subject || '',
+    image: (full.images && full.images[0]) || '', url: full.url || '', scope: scope.parts, scopeSource: scope.source }, full, '3', {
+    roster: vp.part3Roster.slice(),
+    teeGrid: Array.isArray(vp.teeGrid) ? vp.teeGrid : [],
+    teeTimes: Array.isArray(vp.teeTimes) ? vp.teeTimes : [],
+    teamCount: Number(vp.teamCount) || 0,
+    internTees: Array.isArray(vp.internTees) ? vp.internTees : [],
+    internCount: Number(vp.internCount) || 0,
+    cutoffPosition: Number(vp.cutoffPosition) || null,
+    cutoffName: vp.cutoffName || '',
+    crewDuty: vp.crewDuty || {},
+    rosterReliable: !!vp.rosterReliable,
+    uncertain: vp._uncertain || '',
+    ...(vp._adminCorrected ? { _adminCorrected: vp._adminCorrected } : {}),
+  });
+  comparePart3Shadow('board');
+}
+
+// 3부 두 기록(옛 lastboard 최신본 vs 공용 저장소)이 갈리는 곳을 남긴다 — 바뀔 때만 한 줄.
+let _p3ShadowSig = '';
+function comparePart3Shadow(reason) {
+  try {
+    const st = loadBoardPartsStore();
+    const p3 = st?.parts?.['3'];
+    const lb = loadJSON('lastboard.json', null);
+    if (!p3 || !lb || !lb.rawVerdict) return;
+    const ev = effectivePart3Verdict(lb) || {};
+    const isoA = worklog.labelToISO(ev.dateLabel || lb.dateLabel || '') || '';
+    const isoB = String(p3._targetISO || '');
+    const nk = (x) => String(x || '').replace(/\s/g, '');
+    const A = (ev.part3Roster || []).map(nk), B = (p3.roster || []).map(nk);
+    const nameDiff = [];
+    for (let i = 0; i < Math.max(A.length, B.length); i++) if ((A[i] || '') !== (B[i] || '')) nameDiff.push(`${i + 1}:${A[i] || '-'}/${B[i] || '-'}`);
+    const tees = (g) => new Set((g || []).filter((t) => t && t.time).map((t) => `${t.pos}@${t.time}${/IN/i.test(t.course) ? 'I' : 'O'}`));
+    const ta = tees(ev.teeGrid), tb = tees(p3.teeGrid);
+    const teeDiff = [...ta].filter((x) => !tb.has(x)).map((x) => `옛만 ${x}`).concat([...tb].filter((x) => !ta.has(x)).map((x) => `새만 ${x}`));
+    const cutA = Number(ev.cutoffPosition) || 0, cutB = Number(p3.cutoffPosition) || 0;
+    const same = isoA === isoB && !nameDiff.length && !teeDiff.length && cutA === cutB;
+    const sig = same ? `same|${isoA}` : `${isoA}/${isoB}|${nameDiff.join(',')}|${teeDiff.join(',')}|${cutA}/${cutB}`;
+    if (sig === _p3ShadowSig) return;
+    _p3ShadowSig = sig;
+    appendJSONL('part3-shadow.jsonl', { at: Date.now(), reason, same, day: { old: isoA, new: isoB },
+      cut: { old: cutA, new: cutB }, names: nameDiff.slice(0, 40), tees: teeDiff.slice(0, 40),
+      oldId: String(ev._effArticleId || lb.id || ''), newId: String(p3._articleId || '') });
+    console.log(`·  [3부 두 기록 비교] ${same ? '같음' : `다름 — 날짜 ${isoA}/${isoB} · 이름 ${nameDiff.length}칸 · 티오프 ${teeDiff.length} · 커트 ${cutA}/${cutB}`}`);
+  } catch (e) { console.error('[3부 두 기록 비교 오류]', e.message); }
 }
 
 // 가입/프로필 저장 직후: 현재 감시 중인 최신 배치표를 이 회원 기준으로 즉시 소급 반영.
@@ -3111,6 +3182,7 @@ async function notifyForArticle(full, result = {}, opts = {}) {
     } catch (e) { console.error('판독 실패 관리자 알림 오류:', e.message); }
   }
   await rememberBoard(full, out); // 이 글이 본배치표면, 이후 '조용한 수정'을 감시하도록 기록
+  try { recordPart3InCommonStore(full, out, readParts, _isBoardImg && !_noPart3); } catch (e) { console.error('[3부 공용 저장 오류]', e.message); }
 
   // ── 1·2부 감지(다중 라운드: 조출·2탕·세 탕 등) — 각 부 창으로 board를 추가 판독해 today{1,2}.json에 반영. ──
   //  ★3부(위 primary 경로)와 '완전 분리'된 평행 슬롯. 각 부: Gate C(그 부 표가 보일 때만) + 전체배치표 안전망
