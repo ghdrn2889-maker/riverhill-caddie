@@ -34,7 +34,7 @@ import { isKnownCaddie, seedOfficial, retireOfficial, caddieStats } from './rost
 import { OFFICIAL_ROSTER, OFFICIAL_RETIRED } from './roster-official.mjs';
 import { pendingFor as noticePendingFor, markSeen as noticeMarkSeen } from './notices.mjs';
 import { raiseBoardIssue } from './boardalert.mjs';
-import { noteFromText as noteProvisional, boardIsProvisional } from './provisional.mjs';
+import { noteFromText as noteProvisional, boardIsProvisional, holdOn as provisionalHoldOn } from './provisional.mjs';
 import { checkPending, keyFromLabel } from './boardpending.mjs';
 import { kakaoAssist, assistOn, markBoardNoshow } from './kakaobridge.mjs';
 import { internTeesFor, setManual as setInternTees, clearManual as clearInternTees, toggle as toggleInternTee, manualFor as internManualFor, clearIfBoardChanged as clearInternsOnNewBoard } from './interns.mjs';
@@ -1888,6 +1888,60 @@ async function rememberBoard(full, out) {
   try { const st = loadJSON('board-stale.json', null); if (st && st.since) { saveJSON('board-stale.json', null); console.log('·  [신선도] 카페 새 배치표 기록 — 카톡 낡음 경보 해제'); } } catch { /* noop */ }
 }
 
+// ★짧은 수정본 막기(프레임 보호)의 '정본 틀' — 그 부 배치표 기록(판독 순간 기록). 모든 부 같은 출처(12/8).
+//  예전엔 1번 회원 카드의 명단(today.roster3)을 틀로 썼고 3부에만 걸었다 — 회원 카드가 배치표의 기준이 되는 거꾸로 된 구조.
+function frameOf(part) {
+  try {
+    const b = readPart(part, { snapshot: true });
+    if (!b || !b.roster.length) return null;
+    // 근무일은 부별 도장(targetISO)이 가장 정확하다 — 저장소 맨 위 날짜라벨은 다른 부의 것일 수 있다.
+    const iso = String(b.targetISO || '');
+    const dl = /^\d{4}-\d{2}-\d{2}$/.test(iso) ? `${Number(iso.slice(5, 7))}월 ${Number(iso.slice(8, 10))}일` : (b.dateLabel || '');
+    return { roster: b.roster, teeGrid: b.teeGrid, dateLabel: dl };
+  } catch { return null; }
+}
+
+// ★검수 교정 소급 — 모든 부 같은 규칙(12/8 3단계). 예전엔 3부(lastboard)만 이 보호가 있어서, 1·2부는 검수에서
+//  고쳐 놓아도 같은 날 다음 사진이 오면 판독기의 옛 오독으로 되돌아갔다.
+//  규칙(3부에서 실사고로 다듬어진 것 그대로):
+//   · 이 부 배치표가 검수에서 교정됐고(_adminCorrected), 같은 날이며,
+//   · 같은 글을 다시 읽었거나 이번 판독이 정본만 못하면(약한 변동·부분 크롭) → 교정 명단·근태·티오프를 얹는다.
+//   · 단 '더 많이 읽은' 판독은 덮지 않는다 — 교정본이 짧다는 건 그 교정이 옛 배치표의 것이라는 뜻(8/26 사고).
+//   · 덮은 뒤 근무선 안 티오프 구멍을 다시 세어 관리자에게 알린다.
+//  돌려주는 값: 얹었으면 true.
+function carryCorrection(v, full, part) {
+  if (!v) return false;
+  const c = readPart(part, { snapshot: true });
+  if (!c || !c.adminCorrected) return false;
+  // ★대바는 사진에 찍히지 않는다. 관리자가 검수에서 사람을 바꿔 넣어도 원본 사진엔 옛 이름이 그대로라,
+  //  그 사진을 다시 읽는 순간 언제나 교정 전으로 돌아간다(8/21 #27496: 조하빈↔김홍구 대바가 1분 만에 되돌아감).
+  const sameArticle = String(c.partArticleId || '') === String(full.id || '');
+  const weaker = !isAuthoritativeBoard(v);
+  if (!(sameArticle || weaker)) return false;
+  const isoC = String(c.targetISO || ''), isoV = worklog.labelToISO(v.dateLabel || '') || '';
+  if (isoC && isoV && isoC !== isoV) return false;   // 같은 날만
+  const tag = `${part}부`;
+  const newRoster = Array.isArray(v.part3Roster) ? v.part3Roster : [];
+  if (c.roster.length && c.roster.length >= newRoster.length) v.part3Roster = c.roster.slice();
+  else if (c.roster.length) console.log(`·  [교정소급 ${tag}] 명단은 안 덮음 — 이번 판독이 더 길다(교정 ${c.roster.length}명 < 판독 ${newRoster.length}명)`);
+  if (c.crewDuty && Object.keys(c.crewDuty).length) v.crewDuty = { ...c.crewDuty };
+  const newTees = Array.isArray(v.teeGrid) ? v.teeGrid : [];
+  if (c.teeGrid.length && c.teeGrid.length >= newTees.length) v.teeGrid = c.teeGrid.slice();
+  else if (c.teeGrid.length) console.log(`·  [교정소급 ${tag}] 티오프는 안 덮음 — 이번 판독이 더 많다(교정 ${c.teeGrid.length}칸 < 판독 ${newTees.length}칸)`);
+  v._adminCorrected = c.adminCorrected;
+  console.log(`·  [교정소급 ${tag}] #${full.id} 검수 교정 명단/티오프를 회원 처리에 적용(검수·대시보드·알림 일치)`);
+  // ★덮은 뒤에 다시 센다 — 소급이 표를 바꿔놓고도 아무도 다시 안 세던 자리.
+  const cutNow = Number(v.cutLine) || Number(v.cutoffPosition) || 0;
+  const gapNow = teeGaps(v.teeGrid || [], cutNow);
+  if (gapNow.length) {
+    console.warn(`⚠️ [교정소급 ${tag}] 근무선 ${cutNow}번까지인데 티오프가 없는 순번 ${gapNow.slice(0, 8).join('·')}${gapNow.length > 8 ? ` 외 ${gapNow.length - 8}개` : ''} — 검수에서 확인이 필요합니다.`);
+    raiseBoardIssue({ kind: 'grid_short', part: Number(part) || 3,
+      teeMax: (v.teeGrid || []).reduce((m, t) => Math.max(m, Number(t.pos) || 0), 0),
+      cut: cutNow, miss: gapNow.slice(0, 20), articleId: full.id });
+  }
+  return true;
+}
+
 // ★부 차별 없는 저장 2단계(12/8) — 3부도 1·2부와 '같은 저장소·같은 모양·같은 규칙'으로 기록한다.
 //  지금까지 3부는 lastboard.json(따로 모양·따로 덮어쓰기 규칙)에만 있었고, 그 기록이 자주 얼어서 빈틈을
 //  '가장 최근 3부 회원 카드'로 메웠다(effectivePart3Verdict) — 배치표가 회원 카드에 기대는 거꾸로 된 구조.
@@ -1925,6 +1979,7 @@ function recordPart3InCommonStore(full, out, readParts, isBoardWithPart3) {
     rosterReliable: !!vp.rosterReliable,
     uncertain: vp._uncertain || '',
     ...(vp._adminCorrected ? { _adminCorrected: vp._adminCorrected } : {}),
+    ...(vp._gridFlaw ? { _gridFlaw: vp._gridFlaw } : {}),
   });
   comparePart3Shadow('board');
 }
@@ -2557,8 +2612,9 @@ async function handleStandalonePartBoard(full, part, opts = {}) {
   }
   const win = partWindow(part);
   const mp = { name: primary.name, part, commuteMin: primary.commuteMin, teeMin: win.min, teeMax: win.max };
-  const outP = await judge(full, loadToday(1, part), mp);   // 그 부로만 판독(3부 판독 안 함)
+  const outP = await judge(full, loadToday(1, part), mp, { frame: frameOf(part) });   // 그 부로만 판독(3부 판독 안 함) · 틀=그 부 배치표 기록(12/8)
   if (outP.sharedVerdict) outP.rawVerdict = outP.sharedVerdict;   // ★공용 판(12/8)
+  try { carryCorrection(outP.rawVerdict, full, String(part)); } catch (e) { console.error(`[교정소급 ${part}부 오류]`, e.message); }   // ★모든 부 같은 보호(12/8)
   const vp = outP.rawVerdict || {};
   fillPostDay(vp, full, part);   // ★날짜 없는 수정본 = 올린 날(11/26)
   applyRelAdds(worklog.labelToISO(vp.dateLabel || '') || '', String(part), vp, Number(full.writeDate) || 0);   // ★'몇 팀 추가' 보정(예약 기록 참고)
@@ -2614,6 +2670,8 @@ async function handleStandalonePartBoard(full, part, opts = {}) {
         teamCount: Number(vp.teamCount) || 0, internTees: Array.isArray(vp.internTees) ? vp.internTees : [],
         internCount: Number(vp.internCount) || 0, cutoffPosition: Number(vp.cutoffPosition) || null,
         cutoffName: vp.cutoffName || '', crewDuty, rosterReliable: !!vp.rosterReliable, uncertain: vp._uncertain || '',
+        ...(vp._adminCorrected ? { _adminCorrected: vp._adminCorrected } : {}),   // ★교정 표식을 지켜야 다음 글에도 소급된다
+        ...(vp._gridFlaw ? { _gridFlaw: vp._gridFlaw } : {}),   // ★티오프표 자가검산 경고 — 3부처럼 검수 화면에 뜨게(12/8)
       };
       // 명단을 지킨 경우 커트도 그 명단의 것이어야 한다 — 8명짜리 커트를 31명 명단에 얹으면 또 어긋난다.
       if (keepRoster) {
@@ -2929,7 +2987,7 @@ async function notifyForArticle(full, result = {}, opts = {}) {
 //  ★1·2부라고 무주공산이 아니다 — (1,3)·(2,3) 두 탕을 뛰는 회원이 그 부 카드를 들고 있다
 //   (2026-08-23 실측 6명). 그래서 이 단계에서는 절대 반영하지 않는다.
 // ★board 1회 읽기(비싼 부분) — 1번 회원 기준. 이 rawVerdict를 다른 회원이 재사용.
-  const out = await judge(full, loadToday(1), primary);
+  const out = await judge(full, loadToday(1), primary, { frame: frameOf('3') });   // 틀=3부 배치표 기록(회원 카드 아님, 12/8)
   // ★공용 판 — 1번 회원 이름으로 마무리된 판정 대신, 회원 판단 전의 '배치표 전체의 사실'만 넘긴다.
   //  아래 교정소급·칠판·카카오 보정도 이 공용 판에 얹히고, 전원(1번 포함)이 같은 절차로 카드를 뽑는다(12/8).
   if (out.sharedVerdict) out.rawVerdict = out.sharedVerdict;
@@ -2948,48 +3006,8 @@ async function notifyForArticle(full, result = {}, opts = {}) {
   //  회원 처리 '전에' 교정 명단·근태·티오프를 out.rawVerdict에 얹는다. (기존엔 교정이 lastboard=검수만
   //  지키고 회원은 매번 새 판독(같은 오독)으로 처리돼, 검수에서 고친 걸 회원 알림이 무시하던 문제.)
   try {
-    const _lbCorr = loadJSON('lastboard.json', null);
-    const _cv = _lbCorr && _lbCorr.rawVerdict;
-    // ★같은 글이 아니어도 소급한다 — 이번 판독이 '정본만 못하면'(약한 변동·부분 크롭).
-    //  대바는 사진에 찍히지 않는다. 관리자가 검수에서 사람을 바꿔 넣어도 원본 사진엔 옛 이름이 그대로라,
-    //  그 사진을 다시 읽는 순간 언제나 교정 전으로 돌아간다.
-    //  실측 2026-08-21: 14:31 조하빈(27) → 김홍구으로 대바 교정. 1분 뒤 글 #27496이 같은 사진을 다시 읽어
-    //   회원 카드를 옛 명단으로 되돌렸다 — 검수·대조표는 김홍구, 앱만 조하빈이었다.
-    //  정본 가드(rememberBoard)는 lastboard만 지켰고 회원 카드는 안 지켰다. 같은 판정을 여기서도 쓴다.
-    const _sameArticle = String(_lbCorr && _lbCorr.id) === String(full.id);
-    const _weakerThanCorrected = !isAuthoritativeBoard(out.rawVerdict);
-    if (_cv && _cv._adminCorrected && (_sameArticle || _weakerThanCorrected) && out.rawVerdict) {
-      const pd = String(_cv.dateLabel || '').trim(), nd = String(out.rawVerdict.dateLabel || '').trim();
-      if (!(pd && nd && pd !== nd)) {   // 같은 날만
-        // ★교정은 '덜 읽은 판독'만 구제한다 — 이번 판독이 더 많이 읽었으면 그건 오독이 아니라 새 사실이다.
-        //  실측 2026-08-26: 3부 수정배치표를 판독기가 14칸·컷14로 정확히 읽었는데, 어제 본배치표(컷 9)를
-        //  검수에서 고쳐둔 티오프 9칸이 통째로 덮어써 10~14번이 빈칸이 됐다. 그 빈칸이 그대로
-        //  "근무 예정이에요. 티오프가 매칭되면 확정 알림 드릴게요"로 도대영·홍준표에게 세 번 나갔고,
-        //  사람이 손으로 채울 때까지 시스템은 스스로 회복하지 못했다.
-        //  ★교정본이 새 판독보다 짧다는 건 '그 교정은 다른(옛) 배치표의 것'이라는 뜻이다.
-        //   대바 보호(같은 사진 재판독이 교정을 되돌리는 문제)는 길이가 같을 때 그대로 살아 있다.
-        const _newRoster = Array.isArray(out.rawVerdict.part3Roster) ? out.rawVerdict.part3Roster : [];
-        const _corrRoster = Array.isArray(_cv.part3Roster) ? _cv.part3Roster : [];
-        if (_corrRoster.length && _corrRoster.length >= _newRoster.length) out.rawVerdict.part3Roster = _corrRoster.slice();
-        else if (_corrRoster.length) console.log(`·  [교정소급] 명단은 안 덮음 — 이번 판독이 더 길다(교정 ${_corrRoster.length}명 < 판독 ${_newRoster.length}명)`);
-        if (_cv.crewDuty) out.rawVerdict.crewDuty = { ..._cv.crewDuty };
-        const _newTees = Array.isArray(out.rawVerdict.teeGrid) ? out.rawVerdict.teeGrid : [];
-        const _corrTees = Array.isArray(_cv.teeGrid) ? _cv.teeGrid : [];
-        if (_corrTees.length && _corrTees.length >= _newTees.length) out.rawVerdict.teeGrid = _corrTees.slice();
-        else if (_corrTees.length) console.log(`·  [교정소급] 티오프는 안 덮음 — 이번 판독이 더 많다(교정 ${_corrTees.length}칸 < 판독 ${_newTees.length}칸)`);
-        out.rawVerdict._adminCorrected = _cv._adminCorrected;
-        console.log(`·  [교정소급] #${full.id} 검수 교정 명단/티오프를 회원 처리에 적용(검수·대시보드·알림 일치)`);
-        // ★덮은 뒤에 다시 센다 — 근무선 안인데 티오프가 빈 순번이 남으면 조용히 넘기지 않는다.
-        //  판독 직후의 검산(auditTeeGrid)은 여기보다 앞에서 끝난다. 소급이 표를 바꿔놓고도
-        //  아무도 다시 안 세던 자리가 이 자리였다.
-        const _cutNow = Number(out.rawVerdict.cutLine) || Number(out.rawVerdict.cutoffPosition) || 0;
-        const _gapNow = teeGaps(out.rawVerdict.teeGrid || [], _cutNow);
-        if (_gapNow.length) {
-          console.warn(`⚠️ [교정소급] 근무선 ${_cutNow}번까지인데 티오프가 없는 순번 ${_gapNow.slice(0, 8).join('·')}${_gapNow.length > 8 ? ` 외 ${_gapNow.length - 8}개` : ''} — 검수에서 확인이 필요합니다.`);
-          raiseBoardIssue({ kind: 'grid_short', part: Number(String(out.rawVerdict.part || '3').replace(/\D/g, '')) || 3,
-            teeMax: (out.rawVerdict.teeGrid || []).reduce((m, t) => Math.max(m, Number(t.pos) || 0), 0),
-            cut: _cutNow, miss: _gapNow.slice(0, 20), articleId: full.id });
-        }
+    if (carryCorrection(out.rawVerdict, full, '3')) {
+      {
         // ★명단을 갈았으면 '내 자리'도 그 명단에서 다시 뽑는다.
         //  1번 회원은 이 out.rawVerdict가 곳 자기 판정이라, 명단만 바꾸면 순번은 판독 당시(교정 전) 값에 멈췄다.
         //  실측 2026-08-21 #27498: 명단 27번은 김홍구인데 myPosition은 옛 30 → 순번표는 근무,
@@ -3025,13 +3043,16 @@ async function notifyForArticle(full, result = {}, opts = {}) {
   //  가배치표에는 아무 표시가 없다(사용자 확인). 사람이 남긴 "가배치" 한 마디가 유일한 단서라,
   //  예고가 살아 있는 동안 그 날짜 배치표는 회원에게 반영하지 않는다.
   //  ★같은 날짜의 '다음' 배치표는 본배치로 본다 — 가배치 뒤엔 반드시 본배치가 온다(provisional.mjs 참조).
-  {
+  //  ★부 차별 없음(12/8) — 예전엔 3부 티오프표를 읽었을 때만 물었다. 3부 없는 날(겨울·1·2부만) 가배치는
+  //   그대로 통과했다. 이제 어느 부든 배치표 사진이면 묻고, 막으면 그 글 전체(모든 부)를 막는다(원래도 그랬다).
+  if (_isBoardImg && (full.images || []).length) {
     const _v = out.rawVerdict || {};
-    const _isBoard = (full.images || []).length && Array.isArray(_v.teeGrid) && _v.teeGrid.length;
-    const _prov = _isBoard ? boardIsProvisional(_v.dateLabel || '', `${full.subject || ''} ${full.text || ''}`, String(full.id || '')) : null;
+    let _dl = String(_v.dateLabel || '').trim();
+    if (!_dl && provisionalHoldOn()) { try { _dl = String((await claudeBoardDate(full)) || '').trim(); } catch { /* 날짜 모르면 못 묻는다 */ } }
+    const _prov = _dl ? boardIsProvisional(_dl, `${full.subject || ''} ${full.text || ''}`, String(full.id || '')) : null;
     if (_prov) {
-      console.warn(`⚠️ [가배치] ${_v.dateLabel} 배치표 보류 — 회원 반영·알림 안 함(예고: "${_prov.text.slice(0, 30)}", #${full.id})`);
-      raiseBoardIssue({ kind: 'provisional_hold', part: 3, dateLabel: _v.dateLabel || '', notice: _prov.text.slice(0, 60) });
+      console.warn(`⚠️ [가배치] ${_dl} 배치표 보류 — 회원 반영·알림 안 함(모든 부, 예고: "${_prov.text.slice(0, 30)}", #${full.id})`);
+      raiseBoardIssue({ kind: 'provisional_hold', part: 0, dateLabel: _dl, notice: _prov.text.slice(0, 60) });
       return { pushed: false, push: 'low', relevant: true, title: '', body: full.subject || '', provisionalHeld: true, rawVerdict: _v };
     }
   }
@@ -3324,8 +3345,9 @@ async function notifyForArticle(full, result = {}, opts = {}) {
       }
       const win = partWindow(p);
       const mp = { name: primary.name, part: p, commuteMin: primary.commuteMin, teeMin: win.min, teeMax: win.max };
-      const outP = await judge(full, loadToday(1, p), mp);   // 공유 부 판독(비싼 부분, board당 1회)
+      const outP = await judge(full, loadToday(1, p), mp, { frame: frameOf(p) });   // 공유 부 판독(비싼 부분, board당 1회) · 틀=그 부 배치표 기록(12/8)
       if (outP.sharedVerdict) outP.rawVerdict = outP.sharedVerdict;   // ★공용 판 — 1번 이름 기준 판단을 떼어낸 것(12/8)
+      try { carryCorrection(outP.rawVerdict, full, p); } catch (e) { console.error(`[교정소급 ${p}부 오류]`, e.message); }   // ★모든 부 같은 보호(12/8)
       // ★board 레벨 부별 순번표 저장 — 모니터 판독검증·배치표 검수가 3부처럼 1·2부도 보고 고치게(재판독 0).
       const vp = outP.rawVerdict || {};
       if (!isFullBoard) fillPostDay(vp, full, p);   // ★날짜 없는 수정본 = 올린 날(11/26)
@@ -3364,6 +3386,8 @@ async function notifyForArticle(full, result = {}, opts = {}) {
             crewDuty: crewDuty || {},
             rosterReliable: !!vp.rosterReliable,
             uncertain: vp._uncertain || '',
+            ...(vp._adminCorrected ? { _adminCorrected: vp._adminCorrected } : {}),   // ★교정 표식 유지(다음 글 소급용)
+            ...(vp._gridFlaw ? { _gridFlaw: vp._gridFlaw } : {}),   // ★티오프표 자가검산 경고 — 3부처럼 검수 화면에(12/8)
           });
         } catch (e) { console.error('[board-parts 저장 오류]', e.message); }
       }

@@ -13,7 +13,7 @@ import { seedTesterData } from './testerseed.mjs';
 import { startWatchdog } from './watchdog.mjs';
 import { broadcast, broadcastOps, getSubscriptions, initPush } from './push.mjs';
 import { loadToday, saveToday, dayKey, applyVerdict, clearTodayPart } from './today.mjs';
-import { commuteInfo, dayWordFor, interpretForMember, partWindow } from './judge.mjs';
+import { commuteInfo, dayWordFor, interpretForMember, partWindow, auditTeeGrid } from './judge.mjs';
 import * as worklog from './worklog.mjs';
 import { DATA_DIR, loadJSON } from './store.mjs';
 import { loadBoardPartsStore, saveBoardPartsStore } from './boardparts.mjs';
@@ -712,6 +712,13 @@ app.post('/api/board-correct', gate, async (req, res) => {
       pd._adminCorrected = { at: Date.now(), by: 'admin', names: keptNames };
     }
     pd.rosterReliable = true; delete pd.uncertain;
+    // ★교정본에도 티오프표 검산(3부와 같은 규칙, 12/8) — 사람이 고쳤다고 표가 맞아지는 건 아니다.
+    //  고쳤으면 경고가 저절로 사라지고, 어긋난 채로 저장했으면 검수 화면에 경고가 그대로 남는다.
+    try {
+      const _av = { teeGrid: pd.teeGrid, cutoffPosition: pd.cutoffPosition, teamCount: pd.teamCount, part3Roster: pd.roster };
+      auditTeeGrid(_av);
+      if (_av._gridFlaw) pd._gridFlaw = _av._gridFlaw; else delete pd._gridFlaw;
+    } catch (e) { console.error(`[${part}부 교정 검산 오류]`, e.message); }
     saveBoardPartsStore(bp);
     if (cellDiffs.length || _lostP.length) {
       const line = { at: Date.now(), type: 'board', part, boardArticleId: bp.articleId, date: pd.dateLabel || bp.dateLabel || '', cutLine, changes: cellDiffs,

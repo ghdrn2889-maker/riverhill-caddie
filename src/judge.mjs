@@ -1393,7 +1393,10 @@ function buildPositionalRoster(ordered, verdict) {
   return { roster: arr, cross, guaranteed };
 }
 
-export async function judge(article, today = null, member = memberFromEnv()) {
+// opts.frame: { roster, teeGrid, dateLabel } — 그 부의 '정본 틀'(배치표 기록). 짧게 읽힌 변동 크롭을 이 틀에 맞춘다.
+//  ★12/8 — 예전엔 1번 회원 카드(today.roster3)를 틀로 썼고 3부만 했다. 이제 서버가 그 부 배치표 기록을 넘기고
+//   모든 부가 같은 보호를 받는다. 안 넘기면(옛 호출) 예전처럼 카드 틀을 쓴다.
+export async function judge(article, today = null, member = memberFromEnv(), opts = {}) {
   const img = article.images?.[0] || null;
   //  ★board(전체 명단 이미지) 판정 — 명단 harvest(괄호 교환 해석)를 태울지 결정.
   //   "배치표/번호표" 키워드뿐 아니라 "N팀"·"○○님까지 근무" 컷 공지도 전체 순번판이 붙어 오므로 포함.
@@ -1607,18 +1610,21 @@ export async function judge(article, today = null, member = memberFromEnv()) {
   //  버리고 정본(today.roster3/teeGrid) 프레임으로 교체하고, 팀수는 프레임 무관한 공지 텍스트("24팀")로 재산출.
   //  이래야 순번·컷·티오프가 한 프레임에서 일관 — 컷은 아래 resolveCutoff의 앵커(스페어N번·○○까지)로 확정.
   //  ★주회원(judge) verdict가 곧 shared → interpretForMember가 그대로 물려받아 전 회원이 같은 정본 프레임을 씀.
-  if (verdict && Array.isArray(today?.roster3) && today.roster3.length && String(member.part) === '3') {
+  const _frame = (opts && opts.frame && Array.isArray(opts.frame.roster) && opts.frame.roster.length)
+    ? { roster: opts.frame.roster, teeGrid: Array.isArray(opts.frame.teeGrid) ? opts.frame.teeGrid : [], date: opts.frame.dateLabel || '' }
+    : (Array.isArray(today?.roster3) && today.roster3.length ? { roster: today.roster3, teeGrid: Array.isArray(today.teeGrid) ? today.teeGrid : [], date: today.date || '' } : null);
+  if (verdict && _frame) {
     const cropLen = Array.isArray(verdict.part3Roster) ? verdict.part3Roster.filter(Boolean).length : 0;
     const auth = verdict.rosterReliable === true && !!String(verdict.dateLabel || '').trim()
       && (Number(verdict.teamCount) > 0 || Number(verdict.cutoffPosition) > 0) && cropLen >= 9;
     const nd = String(verdict.dateLabel || '').match(/(\d{1,2})\s*월\s*(\d{1,2})\s*일/);
-    const cdd = String(today.date || '').match(/(\d{1,2})\s*월\s*(\d{1,2})\s*일/);
-    const sameDay = !nd || !cdd || (nd[1] === cdd[1] && nd[2] === cdd[2]);   // 크롭은 날짜 없음 → 같은 날 취급
-    if (cropLen > 0 && cropLen < today.roster3.filter(Boolean).length && !auth && sameDay) {
+    const cdd = String(_frame.date || '').match(/(\d{1,2})\s*월\s*(\d{1,2})\s*일/);
+    const sameDay = !nd || !cdd || (Number(nd[1]) === Number(cdd[1]) && Number(nd[2]) === Number(cdd[2]));   // 크롭은 날짜 없음 → 같은 날 취급
+    if (cropLen > 0 && cropLen < _frame.roster.filter(Boolean).length && !auth && sameDay) {
       // ★크롭 티오프표를 '정본 프레임'으로 재매핑 — 크롭↔정본 순번 오프셋을 공유 이름 위치차 최빈값으로 검출.
       //  크롭이 상단 N명을 덜 읽어 전원 −N 시프트여도, 크롭이 읽은 '현재(당추) 티오프 시각'을 정본 순번에 정확히 얹는다.
       const cropRoster = verdict.part3Roster;
-      const canonRoster = today.roster3;
+      const canonRoster = _frame.roster;
       const nrm = (s) => String(s || '').replace(/\s/g, '').replace(/\(.*$/, '');
       const canonPos = {};
       canonRoster.forEach((n, i) => { const k = nrm(n); if (k && !(k in canonPos)) canonPos[k] = i + 1; });
@@ -1632,9 +1638,9 @@ export async function judge(article, today = null, member = memberFromEnv()) {
           .map((g) => ({ pos: Number(g.pos) + off, time: g.time, course: g.course || '' }))
           .filter((g) => g.pos >= 1 && g.pos <= canonLen && /\d{1,2}:\d{2}/.test(String(g.time || '')));
       } else {
-        verdict.teeGrid = Array.isArray(today.teeGrid) ? today.teeGrid.slice() : [];   // 오프셋 불명 → 정본(직전) 유지
+        verdict.teeGrid = _frame.teeGrid.slice();   // 오프셋 불명 → 정본(직전) 유지
       }
-      verdict.part3Roster = today.roster3.slice();       // 정본 프레임(순번 일관)
+      verdict.part3Roster = _frame.roster.slice();       // 정본 프레임(순번 일관)
       const blob = `${article.subject || ''}\n${article.text || article.contentText || article.content || ''}`;
       const tc = extractTeamCount(blob, member) || extractBareTeamCount(article.subject, article.text || article.contentText || article.content, member);
       verdict.teamCount = tc || 0;                        // 크롭 저팀수 폐기 → 공지 텍스트 팀수(예:24)로, 없으면 앵커가 채움
