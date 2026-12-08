@@ -52,6 +52,8 @@ import { dabaOn } from './daba.mjs';
 import { noteClosures } from './closure.mjs';
 import { attachUser, requireAuth, requireAdmin, beginNaverLogin, naverCallback, beginGoogleLogin, googleCallback, logout, soloMode, authConfigured, naverConfigured, googleConfigured, startLoginHandoff, pollLoginHandoffRoute, exchangeLoginHandoff, testerEnter } from './auth.mjs';
 import { setBoardPart, loadBoardPartsStore, boardScope } from './boardparts.mjs';
+import { auditPart, confirmMismatches } from './memberaudit.mjs';
+import { effectivePart3Verdict } from './analytics.mjs';
 import { minorReadFrozen, keptCount } from './minorfreeze.mjs';
 import { resolvePrimary, buildMemberRounds, minorPartActive } from './rounds.mjs';
 import { dayPlanFor, planCommute } from './dayplan.mjs';
@@ -170,6 +172,51 @@ app.post('/api/trophies/ack', (req, res) => {
 //  ★설명률(87명 중 몇 명이 설명되나)은 기록만 하고 알리지 않는다.
 //   지금은 근태 칸이 캡처에 안 들어와 매일 낮게 나온다 — 그걸 매일 알리면 알림이 배경음이 된다.
 //   알리는 건 '셀 수 있고 반드시 틀린' 둘뿐이다: 근무자 수 ≠ 팀 수, 정본에 없는 이름.
+// ── 회원 카드 전원 대조(12/8) ─────────────────────────────────────────────
+//  배치표 기록(1·2부 store, 3부 lastboard)과 회원 카드를 '전원'(1번 포함) 같은 잣대로 맞춰 본다.
+//  두 번 연속(3분 이상) 같은 어긋남이 보이면 관리자에게 알린다. 고치지는 않는다(src/memberaudit.mjs).
+let _auditBusy = false;
+async function runMemberAudit(reason = '') {
+  if (_auditBusy) return null;
+  _auditBusy = true;
+  try {
+    const nowISO = todayISOKST();
+    const tmrISO = new Date(Date.parse(nowISO) + 86400000).toISOString().slice(0, 10);
+    const live = (iso) => iso === nowISO || iso === tmrISO;   // 지난 배치표는 대조하지 않는다
+    const members = activeMembers().map((m) => ({ id: m.id, name: m.board_name }));
+    const boards = [];
+    const st = loadBoardPartsStore();
+    for (const p of ['1', '2']) {
+      const d = st?.parts?.[p];
+      if (!d || !live(String(d._targetISO || ''))) continue;
+      boards.push({ part: p, iso: d._targetISO, roster: d.roster || [], cut: d.cutoffPosition, teeGrid: d.teeGrid || [], crewDuty: d.crewDuty || {}, checkTee: true });
+    }
+    try {
+      const lb = loadJSON('lastboard.json', null);
+      const v = lb && lb.rawVerdict ? effectivePart3Verdict(lb) : null;
+      const iso3 = v ? worklog.labelToISO(v.dateLabel || lb.dateLabel || '') : '';
+      // ★3부 티오프는 회원 카드에서 거꾸로 얹히므로(overlayMemberTees) 대조하지 않는다 — 순번·근무/대기만.
+      if (v && live(iso3)) boards.push({ part: '3', iso: iso3, roster: v.part3Roster || [], cut: Number(v.cutLine) || Number(v.cutoffPosition) || 0, teeGrid: [], crewDuty: v.crewDuty || {}, checkTee: false });
+    } catch (e) { console.error('[전원 카드 대조] 3부 읽기 오류:', e.message); }
+    const list = [];
+    for (const b of boards) {
+      list.push(...auditPart(b, members, (id) => { try { return b.part === '3' ? loadToday(id) : loadToday(id, b.part); } catch { return null; } }));
+    }
+    const state = loadJSON('member-audit.json', {}) || {};
+    const fresh = confirmMismatches(list, state);
+    state.last = { at: Date.now(), reason, checked: boards.map((b) => `${b.part}부 ${b.iso}`), members: members.length, list };
+    saveJSON('member-audit.json', state);
+    if (list.length) console.warn(`🔎 [전원 카드 대조] ${list.length}건 어긋남(${reason}): ${list.map((x) => `${x.part}부 ${x.name}`).join(', ')}`);
+    if (fresh.length) {
+      const lines = fresh.slice(0, 6).map((x) => `${x.name} ${x.part}부 — 배치표 ${x.want} · 카드 ${x.got}`);
+      if (fresh.length > 6) lines.push(`외 ${fresh.length - 6}명`);
+      await broadcastAdmins({ title: `회원 카드 ${fresh.length}장이 배치표와 다릅니다`, body: lines.join('\n'), url: '/', level: 'check' });
+    }
+    return { checked: boards.length, mismatches: list.length, alerted: fresh.length };
+  } catch (e) { console.error('[전원 카드 대조] 오류:', e.message); return null; }
+  finally { _auditBusy = false; }
+}
+
 async function runRollCall(article = null) {
   // ★배치표가 스스로 적어둔 인원 요약(총원·가용·제외인원)을 채점표로 쓴다.
   //  추가 Claude 호출 0 — 판독 때 이미 읽어 캐시에 있다. 없으면(부분 크롭) 채점만 건너뛴다.
@@ -1472,6 +1519,9 @@ app.post('/api/notice/seen', requireAuth, (req, res) => {
 // ★한 시간마다 업적을 본다 — 3부는 밤늦게 끝나고 배치표는 그 전에 올라오므로,
 //  배치표 한 번만으로는 '오늘 마친 근무'를 놓친다. 새 게 없으면 아무 일도 안 일어난다.
 setInterval(() => { sweepTrophies().catch(() => {}); }, 60 * 60 * 1000);
+// ★회원 카드 전원 대조 — 5분마다. 검수 교정·카카오·댓글 등 배치표 글 밖에서 카드가 바뀐 것도 잡는다.
+setInterval(() => { runMemberAudit('정기').catch(() => {}); }, 5 * 60 * 1000);
+setTimeout(() => { runMemberAudit('시작').catch(() => {}); }, 60 * 1000);
 setTimeout(() => { sweepTrophies({ notify: false }).catch(() => {}); }, 20 * 1000);  // 기동 직후 1회는 조용히(재시작 스팸 방지)
 
 app.listen(PORT, HOST, () => console.log(`🌐 서버 실행: http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}`));
@@ -3246,6 +3296,7 @@ async function notifyForArticle(full, result = {}, opts = {}) {
   //  판독 중에 끼어들지 않게 맨 끝에서 한 번만(전 회원 한 바퀴는 파일 몇 개 읽는 정도).
   // ★전원 대조 — 고치지 않고 잰다. 이 숫자가 있어야 다음에 무엇을 고쳤을 때 효과를 알 수 있다.
   try { await runRollCall(full); } catch (e) { console.error('[전원대조] 오류:', e.message); }
+  try { await runMemberAudit(`글 #${full.id}`); } catch (e) { console.error('[전원 카드 대조] 오류:', e.message); }
   try { await sweepTrophies(); } catch (e) { console.error('[업적] 배치표 후 판정 오류:', e.message); }
 
   return primaryRet; // 호출부 호환(1번 회원 결과 반환)
