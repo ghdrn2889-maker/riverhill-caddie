@@ -600,6 +600,48 @@ export async function readCrewColumn(imagePath) {
   } catch { return null; }
 }
 
+// ── 이름별 1대1 확인(12/8) ───────────────────────────────────────────────
+//  본 판독은 명단을 통째로 읽는다. 여기서는 회원 한 사람 한 사람의 이름을 주고 '이 이름이 어느 부 몇 번 칸에
+//  찍혀 있나'를 따로 찾게 한다. 회원 전원을 한 번의 호출에 묶는다(하루 상한 보호) — 1번 회원도 똑같이.
+//  crops: [{ part:'1', path }] · names: ['김홍구', ...]
+//  돌려주는 것: { '김홍구': [{ part:'2', no:39, cell:'김홍구' }], ... } 또는 null(못 함)
+const NAME_CHECK_PROMPT = (crops, names) => (
+  'Read EACH of the local images below with the Read tool. Each is the section of ONE part (부) of a Korean golf caddie '
+  + 'assignment board (배치표). Each section has one or two vertical [순번 이름] roster columns (a printed number, then a name).\n'
+  + crops.map((c) => `- ${c.part}부 image: ${c.path}`).join('\n') + '\n'
+  + 'TASK: For EACH name in the list below, search EVERY roster column in EVERY image and report every row where that exact '
+  + 'name is printed. A name may appear 0 times, once, or in more than one part. For each hit, give the part, the printed 순번 '
+  + 'number on that same row, and the full cell text exactly as printed (keep tags like (54)/(1,3)/(조출)/(후출)/(찾근) and any '
+  + 'second substitute name in the cell, e.g. 남재권(정민철) or 차은경(1,3)구경은). Count a name as present when it is the main '
+  + 'name OR the substitute name in a cell. Look at the roster columns only — ignore tee-time tables and crew grids.\n'
+  + 'Do NOT guess. If a name is not printed anywhere, return an empty list for it. Do not return names that are not in the list.\n'
+  + `NAMES: ${JSON.stringify(names)}\n`
+  + 'Output STRICT JSON only, no prose: {"found":{"<name>":[{"part":2,"no":39,"cell":"<exact cell>"}], ...one key for EVERY name...}}'
+);
+export async function readNamesOnBoard(crops, names) {
+  const ok = (crops || []).filter((c) => c && c.path && fs.existsSync(c.path));
+  if (!ok.length || !Array.isArray(names) || !names.length) return null;
+  if (claudeBudgetLeft() <= 0) { console.warn(`[claude] 하루 하드캡(${DAILY_CAP}) 도달 — 이름 확인 스킵`); return null; }
+  let out;
+  try { out = await runClaude(NAME_CHECK_PROMPT(ok, names), '이름확인'); }
+  catch (e) { console.error('[claude] 이름 확인 오류:', e.message); return null; }
+  bumpCalls();
+  const m = String(out || '').match(/\{[\s\S]*\}/);
+  if (!m) return null;
+  try {
+    const j = JSON.parse(m[0]);
+    const f = j && typeof j.found === 'object' ? j.found : null;
+    if (!f) return null;
+    const res = {};
+    for (const n of names) {
+      const arr = Array.isArray(f[n]) ? f[n] : [];
+      res[n] = arr.map((h) => ({ part: String(h?.part ?? '').replace(/\D/g, ''), no: Number(h?.no) || 0, cell: String(h?.cell || '').trim() }))
+        .filter((h) => /^[123]$/.test(h.part) && h.no > 0);
+    }
+    return res;
+  } catch { return null; }
+}
+
 // 텍스트-only 클로드 호출(구두 변동 해석 등). 하루 캡 공유 — 폭주 방지. 예산 없으면 null.
 export async function runClaudeText(prompt) {
   if (claudeBudgetLeft() <= 0) { console.warn(`[claude] 하루 하드캡(${DAILY_CAP}) 도달 — 텍스트 호출 스킵`); return null; }

@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { withDaba } from './daba.mjs';
-import { getPartBoundaries, readPartWithClaude, readColumnRoster, getRosterColumns, readSummaryCounts, readOffList, getCrewColumns, readCrewColumn, claudeBudgetLeft, claudeTimeouts, readPart3Holistic, readRosterVerbatim, readDutyBox, readTeeRows, readHeadcountBox, readHeaderDate } from './claudereader.mjs';
+import { getPartBoundaries, readPartWithClaude, readColumnRoster, getRosterColumns, readSummaryCounts, readOffList, getCrewColumns, readCrewColumn, claudeBudgetLeft, claudeTimeouts, readPart3Holistic, readRosterVerbatim, readDutyBox, readTeeRows, readHeadcountBox, readHeaderDate, readNamesOnBoard } from './claudereader.mjs';
 import { snapStrong, snapName, confirmedCaddies, officialNearCandidates } from './roster.mjs';
 import { DATA_DIR, appendJSONL, loadJSON, saveJSON } from './store.mjs';
 import { raiseBoardIssue } from './boardalert.mjs';
@@ -1595,6 +1595,67 @@ export async function readBoardClaudeVerdict(article, member) {
   }
   _clearReadFault(img);
   return verdictFromPart(article, member, pd, Object.keys(board.parts), board.offList, board.roleList, board.dateLabel || '');
+}
+
+// ── 이름별 1대1 확인(12/8) ───────────────────────────────────────────────
+//  본 판독과 '같은 그림·같은 부별 확대'로, 회원 이름 하나하나를 따로 찾게 해 본 판독과 맞춰 본다.
+//  ★본 판독의 '그림 그대로' 명단(댓글 대바를 얹기 전)과 비교한다 — 대바는 그림에 없으니 얹은 뒤와 비교하면 헛경보.
+//  돌려주는 것: { found: {이름: [{part,no,cell}]}, main: {이름: [{part,no,cell}]}, parts: ['1','2'] } 또는 null(확인 못 함)
+const _cellNames = (cell) => {
+  const s = String(cell || '').replace(/\s/g, '');
+  const out = [];
+  for (const t of s.split(/[()]/)) {
+    const n = t.replace(/[\d,.]+/g, '');
+    if (n && /^[가-힣]{2,4}$/.test(n) && !/^(찾근|조출|후출|정출|선발|당번|프리|벌당|배치|정근|중복|휴무|휴가|병가|연차|반차|월차|격리)$/.test(n)) out.push(n);
+  }
+  // "차은경(1,3)구경은"처럼 괄호 뒤에 붙은 대체자도 위 split이 잡는다.
+  return out;
+};
+export async function nameCheckBoard(article, names, { board: given = null } = {}) {
+  const src = article?.images?.[0] || article?.image || '';
+  if (!src || !Array.isArray(names) || !names.length) return null;
+  let board = given;                                            // 시험용: 본 판독을 직접 넘길 수 있다
+  if (!board) {
+    if (!_boardCache.has(src)) return null;                    // 본 판독이 없으면 비교할 것이 없다
+    try { board = await _boardCache.get(src); } catch { return null; }
+  }
+  if (!board || !board.parts) return null;
+  const img = await ensureLocal(src);
+  if (!img) return null;
+  const px = await pixelPartBands(img);
+  if (!px.parts.length) return null;                            // 색 띠 없는 그림(카톡 조각·옛 양식)은 확인하지 않는다
+  const sorted = px.parts.slice().sort((a, b) => a.x0 - b.x0).filter((b) => board.parts[String(b.part)]);
+  if (!sorted.length) return null;
+  const crops = [];
+  try {
+    for (let i = 0; i < sorted.length; i++) {
+      const b = sorted[i];
+      const next = sorted[i + 1];
+      const x1 = b.exact ? b.x1 : (next ? next.x0 : b.x1);
+      const margin = b.exact ? 0.004 : 0.0;
+      const lmargin = b.exact ? 0.003 : 0.025;
+      const _solo = sorted.length === 1;
+      const p = path.join(TMP, `name_${b.part}_${Date.now()}_${i}.png`);
+      await runPy({ image: img, crop_only: p, slice: { x0: b.x0, x1, margin, lmargin, y1: _solo ? 0.98 : 0.73 }, scale: _solo ? 4 : 6 }, 30000);
+      crops.push({ part: String(b.part), path: p });
+    }
+    const found = await readNamesOnBoard(crops, names);
+    if (!found) return null;
+    const main = {};
+    for (const n of names) main[n] = [];
+    for (const [p, pd] of Object.entries(board.parts)) {
+      (pd.roster || []).forEach((cell, i) => {
+        for (const nm of _cellNames(cell)) if (main[nm]) main[nm].push({ part: String(p), no: i + 1, cell: String(cell) });
+      });
+    }
+    // 확인 쪽 칸 글자도 정본 이름으로 스냅(본 판독과 같은 규칙) — 글자 하나 오독을 '다른 사람'으로 세지 않게.
+    for (const n of names) {
+      found[n] = (found[n] || []).filter((h) => _cellNames(h.cell).map((x) => snapOfficial(x)).includes(n) || _cellNames(h.cell).includes(n));
+    }
+    return { found, main, parts: sorted.map((b) => String(b.part)) };
+  } finally {
+    for (const c of crops) { try { fs.unlinkSync(c.path); } catch { /* noop */ } }
+  }
 }
 
 // ★이 배치표에 실제로 실린 부(部) 목록 — 이미 캐시된 whole-board 판독에서 꺼낸다(추가 Claude 호출 0).

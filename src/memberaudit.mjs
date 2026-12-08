@@ -99,6 +99,23 @@ export function auditPart(board, members, cardOf) {
   return out;
 }
 
+// ── 이름별 1대1 확인 결과와 본 판독을 맞춰 본다(12/8) ─────────────────────
+//  nc: { found:{이름:[{part,no}]}, main:{이름:[{part,no}]}, parts:['1','2'] }
+//  확인한 부(parts)마다, 그 이름이 찍힌 순번 집합이 두 판독에서 같은지 본다.
+//  돌려주는 것: [{ name, part, main:[번호], found:[번호] }] — 다른 것만
+export function compareNameCheck(nc) {
+  const out = [];
+  if (!nc || !nc.found || !nc.main) return out;
+  for (const name of Object.keys(nc.main)) {
+    for (const p of nc.parts || []) {
+      const a = [...new Set((nc.main[name] || []).filter((h) => String(h.part) === String(p)).map((h) => Number(h.no)))].sort((x, y) => x - y);
+      const b = [...new Set((nc.found[name] || []).filter((h) => String(h.part) === String(p)).map((h) => Number(h.no)))].sort((x, y) => x - y);
+      if (a.join(',') !== b.join(',')) out.push({ name, part: String(p), main: a, found: b });
+    }
+  }
+  return out;
+}
+
 // 두 번 연속 보인 어긋남만 경보로 올린다.
 //  state: { seen: {sig: firstAt}, alerted: {sig: at} } — 호출자가 저장한다.
 export function confirmMismatches(list, state, now = Date.now(), { minGapMs = 3 * 60 * 1000 } = {}) {
