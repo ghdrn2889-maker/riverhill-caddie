@@ -29,9 +29,9 @@ console.log('\n── 서버: 앱이 받는 값에 인턴이 실린다 ──');
     '검수·대조와 같은 함수(internTeesFor)를 쓴다',
     '앱만 따로 계산하면 화면마다 다른 인턴을 보게 된다 — 그게 이번 사고의 모양이다');
   ok(/interns: internsFor\(boardInterns, targetISO, part\),/.test(BV), '부마다 payload에 interns를 담는다');
-  ok(/push\(p, d\.roster, d\.teeGrid, cutOf\(d\), d\.cutoffName, teamsOf\(d\), label, d\._at \|\| s\.at, d\.internTees\);/.test(BV),
-    '1·2부는 저장소의 internTees를 넘긴다');
-  ok(/lb\.dateLabel \|\| v\.dateLabel \|\| '', lb\.at, v\.internTees\);/.test(BV), '3부는 lastboard의 internTees를 넘긴다');
+  // ★12/8 부 차별 없는 읽기 문 — 세 부가 같은 줄(readParts)로 각자의 internTees를 넘긴다.
+  ok(/push\(p, b\.roster, b\.teeGrid, cutOf\(b\), b\.cutoffName, teamsOf\(b\), label, b\.at, b\.internTees\);/.test(BV)
+    && /const all = readParts\(\);/.test(BV), '세 부 모두 그 부 배치표의 internTees를 넘긴다(한 문)');
 
   const parts = buildBoardsView({ labelToISO: () => '' });
   ok(Array.isArray(parts), 'buildBoardsView가 돈다');

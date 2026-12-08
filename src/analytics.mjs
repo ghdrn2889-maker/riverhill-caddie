@@ -7,6 +7,7 @@ import { DATA_DIR, appendJSONL, loadJSON, loadUserJSON } from './store.mjs';
 import { all, get, run } from './db.mjs';
 import { analyzeRoster, analyzeInterns, analyzePartTeams } from './gemini.mjs';
 import { getBoardPart, loadBoardPartsStore } from './boardparts.mjs';
+import { readParts } from './partboard.mjs';
 import { loadDayboard, teamsArray as dayboardTeams } from './dayboard.mjs';
 import { labelToISO } from './worklog.mjs';
 
@@ -129,25 +130,17 @@ function buildLatestBoard() {
   //  ★★핵심: 3부는 effectivePart3Verdict로 today.json(대시보드 소스)을 얹어 '얼어붙은 lastboard'가 아닌 최신 상태를 쓴다.
   let partsSrc = (lbp && lbp.parts) || null;
   if (!partsSrc) {
-    const v = effectivePart3Verdict(lb) || {};      // 대시보드와 동일한 최신 3부
-    const bp = loadBoardPartsStore();               // 1·2부: 메인 파이프라인 저장분(재판독 0)
-    partsSrc = { 3: {
-      roster: (Array.isArray(v.part3Roster) && v.part3Roster.length) ? v.part3Roster : [],
-      teamCount: v.teamCount, teeGrid: Array.isArray(v.teeGrid) ? v.teeGrid : [],
-      cutoffName: v.cutoffName, cutoffPosition: v.cutoffPosition, cutLine: v.cutLine,
-      internCount: v.internCount, internTees: v.internTees,
-      swaps: v._swaps, reliable: v.rosterReliable, uncertain: v._uncertain,
-    } };
-    for (const p of ['1', '2']) {                   // 1·2부도 즉시 렌더(store에 있으면) — 3부만 뜨던 지연 제거
-      const pd = bp && bp.parts && bp.parts[p];
-      if (pd && Array.isArray(pd.roster) && pd.roster.length) {
-        partsSrc[p] = {
-          roster: pd.roster, teamCount: pd.teamCount, teeGrid: pd.teeGrid,
-          cutoffName: pd.cutoffName, cutoffPosition: pd.cutoffPosition,
-          internCount: pd.internCount, internTees: pd.internTees,
-          reliable: pd.rosterReliable || pd.roster.length > 0, uncertain: pd.uncertain,
-        };
-      }
+    // ★부 차별 없는 읽기 문(12/8) — 세 부 같은 모양·같은 규칙. 예전엔 1·2부만 '명단이 있으면 신뢰'로 쳐서
+    //  판독기가 '못 믿겠다'고 한 1·2부도 '명단 신뢰 판독'으로 표시됐다. 이제 모든 부가 판독기 판단 그대로.
+    partsSrc = {};
+    for (const [p, b] of Object.entries(readParts({ lastboard: lb }))) {
+      if (!b.roster.length) continue;
+      partsSrc[p] = {
+        roster: b.roster, teamCount: b.teamCount, teeGrid: b.teeGrid,
+        cutoffName: b.cutoffName, cutoffPosition: b.cutoffPosition, cutLine: b.cutLine,
+        internCount: b.internCount, internTees: b.internTees,
+        swaps: b.swaps, reliable: b.rosterReliable, uncertain: b.uncertain,
+      };
     }
   }
   const parts = {};
@@ -396,30 +389,17 @@ export async function computeBoardParts() {
     //  팀수는 이미 저장돼 있다: 3부=대시보드 v3(teamCount/cutLine), 1·2부=board-parts-store(pd.teamCount, 아래 324행).
     const teams = {};
     const partsSrc = {};
+    // ★부 차별 없는 읽기 문(12/8) — 세 부 같은 규칙: 근무 팀 수 = 확정선 → 헤더 팀 수 → 판독 커트 순.
+    //  (예전엔 3부와 1·2부가 다른 식으로 셌고, 1·2부만 '명단이 있으면 신뢰'로 쳤다.)
+    const _all = readParts({ lastboard: lb, store: bpStore });
     for (const p of ['1', '2', '3']) {
-      let tc = Number(teams[p]) || (p === '3' ? (Number(v3.cutLine) || Number(v3.teamCount) || 0) : 0);   // ★let — 아래 1·2부에서 재할당(const면 예외 → 1·2부 판독 전체가 죽고 3부만 뜨던 버그)
-      let roster = [], teeGrid = [], internCount = 0, internTees = [], cutoffName = '', cutoffPosition = null, cutLine = 0, swaps = [], reliable = false, uncertain = '';
-      if (p === '3') {                                             // 3부는 대시보드와 같은 최신본(v3) 재사용(추가 판독 없음)
-        roster = (Array.isArray(v3.part3Roster) && v3.part3Roster.length) ? v3.part3Roster : [];   // ★죽은 Gemini(analyzeRoster) 폴백 제거 — part3Roster는 today.json에서 항상 채워짐
-        teeGrid = Array.isArray(v3.teeGrid) ? v3.teeGrid : [];
-        internCount = Number(v3.internCount) || 0; internTees = Array.isArray(v3.internTees) ? v3.internTees : [];
-        cutoffName = v3.cutoffName || ''; cutoffPosition = Number(v3.cutoffPosition) || null;
-        cutLine = Number(v3.cutLine) || 0;                        // ★대시보드 live 확정선(당추·팀추가 반영)
-        swaps = Array.isArray(v3._swaps) ? v3._swaps : []; reliable = !!v3.rosterReliable; uncertain = v3._uncertain || '';
-      } else {                                                    // ★1·2부는 메인 파이프라인이 저장한 board 순번표 재사용(재판독 0)
-        const pd = getBoardPart(p);
-        if (!pd || !Array.isArray(pd.roster) || !pd.roster.length) continue; // 저장된 그 부 배치표 없음
-        roster = pd.roster.slice();
-        teeGrid = Array.isArray(pd.teeGrid) ? pd.teeGrid : [];
-        internCount = Number(pd.internCount) || 0; internTees = Array.isArray(pd.internTees) ? pd.internTees : [];
-        cutoffName = pd.cutoffName || ''; cutoffPosition = Number(pd.cutoffPosition) || null;
-        reliable = !!pd.rosterReliable || roster.length > 0; uncertain = pd.uncertain || '';
-        cutLine = Number(pd.cutLine) || 0;                        // 관리자가 확인한 근무선(있으면 이게 지금의 진실)
-        // ★확정선이 헤더 판독값을 이긴다 — teamCount는 처음 사진의 숫자라 당추·교정 뒤에도 옛값에 멈춘다.
-        tc = cutLine || Number(pd.teamCount) || Number(pd.cutoffPosition) || tc;
-      }
-      if (!roster.length) continue;
-      partsSrc[p] = { roster, teamCount: tc || null, teeGrid, internCount, internTees, cutoffName, cutoffPosition, cutLine, swaps, reliable, uncertain };
+      const b = _all[p];
+      if (!b || !b.roster.length) continue;
+      const cutLine = Number(b.cutLine) || 0;
+      // ★확정선이 헤더 판독값을 이긴다 — teamCount는 처음 사진의 숫자라 당추·교정 뒤에도 옛값에 멈춘다.
+      const tc = Number(teams[p]) || cutLine || Number(b.teamCount) || Number(b.cutoffPosition) || 0;
+      partsSrc[p] = { roster: b.roster.slice(), teamCount: tc || null, teeGrid: b.teeGrid, internCount: b.internCount, internTees: b.internTees,
+        cutoffName: b.cutoffName, cutoffPosition: b.cutoffPosition, cutLine, swaps: b.swaps, reliable: b.rosterReliable, uncertain: b.uncertain };
     }
     // 교차확인(두 탕): 각 부 근무자(순번≤팀수) 이름을 교차. baseName으로 듀티태그 제거.
     const acc = {};

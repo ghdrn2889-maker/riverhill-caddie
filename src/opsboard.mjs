@@ -19,6 +19,7 @@ import path from 'node:path';
 import { DATA_DIR, loadJSON, saveJSON } from './store.mjs';
 import { labelToISO } from './worklog.mjs';
 import { loadBoardPartsStore, saveBoardPartsStore, getBoardPart } from './boardparts.mjs';
+import { readPart } from './partboard.mjs';
 
 export const ABSTYPES = ['휴무', '휴가', '병가'];          // 경기과 프로그램과 같은 말을 쓴다
 const PARTS = ['1', '2', '3'];                             // 앱이 아는 부. 4부는 아직 받을 자리가 없다
@@ -185,16 +186,12 @@ export function seedPart(part, dateLabel, dateISO) {
 
 // ── 지금 앱이 그 날 그 부에 대해 들고 있는 명단(없거나 딴 날 것이면 빈 것) ──
 export function currentRoster(part, dateISO) {
+  // ★한 문(12/8) — 세 부 같은 규칙. 경기과 배치표를 앱에 옮길 때 '이미 있는 명단'을 보는 자리라
+  //  판독 순간 기록(snapshot)으로 본다(예전 3부와 같음, 1·2부는 저장소가 곧 기록).
   try {
-    if (String(part) === '3') {
-      const lb = loadJSON('lastboard.json', null);
-      if (!lb || !lb.rawVerdict) return [];
-      if (labelToISO(lb.rawVerdict.dateLabel || lb.dateLabel || '') !== dateISO) return [];
-      return (lb.rawVerdict.part3Roster || []).filter(Boolean);
-    }
-    const pd = getBoardPart(part);
-    if (!pd || String(pd._targetISO || '') !== dateISO) return [];
-    return (pd.roster || []).filter(Boolean);
+    const b = readPart(part, { snapshot: true });
+    if (!b || String(b.targetISO || '') !== dateISO) return [];
+    return b.roster.filter(Boolean);
   } catch (e) { return []; }
 }
 

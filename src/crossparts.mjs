@@ -3,7 +3,7 @@
 //  예) 2부 "박선하(연승준)" → 연승준이 대바로 2부 근무(괄호 안=실제 점유자), 박선하는 연승준의 3부 자리로.
 import { loadBoardPartsStore } from './boardparts.mjs';
 import { loadJSON } from './store.mjs';
-import { effectivePart3Verdict } from './analytics.mjs';
+import { readParts } from './partboard.mjs';
 
 // 셀에서 괄호·공백 제거한 '맨이름'("박선하(연승준)"→"박선하")
 export const swapBare = (cell) => String(cell || '').replace(/\s*\([^)]*\)\s*/g, '').replace(/\s/g, '').trim();
@@ -13,8 +13,7 @@ export const SWAP_TAGWORDS = new Set(['조출', '후출', '찾근', '조퇴', '�
 // 현재 각 부의 명단(canonical store) — 1·2부=board-parts-store, 3부=lastboard(effectivePart3Verdict 최신본).
 export function collectPartRosters() {
   const out = {};
-  try { const bp = loadBoardPartsStore(); if (bp && bp.parts) for (const p of ['1', '2']) { const d = bp.parts[p]; if (d && Array.isArray(d.roster)) out[p] = d.roster.slice(); } } catch { /* noop */ }
-  try { const lb = loadJSON('lastboard.json', null); const v = lb && lb.rawVerdict ? effectivePart3Verdict(lb) : null; if (v && Array.isArray(v.part3Roster)) out['3'] = v.part3Roster.slice(); } catch { /* noop */ }
+  for (const [p, b] of Object.entries(readParts())) out[p] = b.roster.slice();   // ★한 문으로(12/8)
   return out;
 }
 

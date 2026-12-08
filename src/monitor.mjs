@@ -7,6 +7,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { loadEnv, ROOT_DIR } from './env.mjs';
 import { computeStats, computeBoardParts, effectivePart3Verdict } from './analytics.mjs';
+import { readPart } from './partboard.mjs';
 import { listMembersForAdmin, setUserStatus, setUserRole, getUser, getProfile, activeMembers, deleteUser } from './users.mjs';
 import { seedTesterData } from './testerseed.mjs';
 import { startWatchdog } from './watchdog.mjs';
@@ -410,49 +411,17 @@ app.get('/api/board-review', gate, (req, res) => {
       ...(Array.isArray(teeTimes) ? teeTimes : []).map((t) => (String(t).match(/\d{1,2}:\d{2}/) || [''])[0]),
       ...(Array.isArray(grid) ? grid : []).map((g) => (String(g && g.time).match(/\d{1,2}:\d{2}/) || [''])[0]),
     ].filter(Boolean))].sort((a, b) => _mn(a) - _mn(b));
-    // ★1·2부 — 메인 파이프라인이 저장한 board 순번표(board-parts-store)에서 3부와 동일한 검수 뷰 구성.
-    if (part !== '3') {
-      const bp = loadBoardPartsStore();
-      const pd = bp && bp.parts && bp.parts[part];
-      if (!pd || !Array.isArray(pd.roster) || !pd.roster.length) return res.json({ ok: true, part, board: null });
-      const roster = pd.roster, grid = Array.isArray(pd.teeGrid) ? pd.teeGrid : [], crew = pd.crewDuty || {};
-      const memberSet = new Set(activeMembers().map((m) => nkey(m.board_name)));
-      const teeAt = (p) => { const g = grid.find((x) => Number(x.pos) === p); return g ? { time: (String(g.time).match(/\d{1,2}:\d{2}/) || [''])[0], course: (/IN/i.test(String(g.course)) ? 'IN' : 'OUT') } : { time: '', course: '' }; };
-      const gridMax = grid.reduce((mx, g) => (/\d{1,2}:\d{2}/.test(String(g?.time || '')) ? Math.max(mx, Number(g?.pos) || 0) : mx), 0);
-      const cutLine = Number(pd.cutoffPosition) || gridMax || 0;
-      const maxPos = Math.max(roster.length, grid.reduce((mx, g) => Math.max(mx, Number(g.pos) || 0), 0));
-      const rows = [];
-      for (let p = 1; p <= maxPos; p++) {
-        const t = teeAt(p); const name = roster[p - 1] || '';
-        rows.push({ pos: p, name, tee: t.time, course: t.course, isMember: memberSet.has(nkey(name)), duty: dutyKind(crew[nkey(name)]) });
-      }
-      // ★3부와 같은 규칙 — 수동 지정이 판독을 이긴다. 이제 1·2부에도 부별 수동 지정이 생길 수 있다.
-      const boardInterns = (Array.isArray(pd.internTees) ? pd.internTees : []).map((x) => ({ time: (String(x.time).match(/\d{1,2}:\d{2}/) || [''])[0], course: (/IN/i.test(String(x.course)) ? 'IN' : 'OUT') })).filter((x) => x.time);
-      const _ikeyP = String(pd._targetISO || bp.targetISO || '').replace(/\D/g, '').slice(0, 8);
-      const interns = _ikeyP ? internTeesFor(_ikeyP, boardInterns, part).map((t) => ({ time: t.time, course: /IN/i.test(t.course) ? 'IN' : 'OUT' })) : boardInterns;
-      const internSource = _ikeyP && internManualFor(_ikeyP, part) ? '수동' : '자동';
-      flagMisreads(rows);   // 쌍둥이 이름 오독 표시(1·2부)
-      reflectCrossPartSwaps(part, rows, memberSet);   // 대바 셀을 실제 배치 캐디 이름으로 단순화(rawName 보존)
-      return res.json({ ok: true, part, board: {
-        articleId: bp.articleId, dateLabel: pd.dateLabel || bp.dateLabel || '', subject: bp.subject || '',
-        image: bp.image || '', url: bp.url || '', at: bp.at, corrected: pd._adminCorrected || null,
-        syncSig: `${bp.at || ''}|${(pd._adminCorrected && pd._adminCorrected.at) || ''}`,   // 신선도(store 기준)
-        uncertain: pd.uncertain || '', teamCount: Number(pd.teamCount) || 0, cutLine, cutoffName: pd.cutoffName || '', rows, interns, boardInterns, internSource,
-        dayTimes: buildDayTimes(pd.teeTimes, grid),
-      } });
-    }
-    const lb = loadLastBoard();
-    if (!lb || !lb.rawVerdict) return res.json({ ok: true, part, board: null });
-    // ★검수 3부도 대시보드와 같은 최신 상태를 본다 — lastboard 스냅샷(얼어있음)에 1번 회원 today.json(적용된 최신본)을 병합.
-    //  당추·커트 변동이 대시보드엔 반영되는데 검수만 옛 배치표에 멈추던 근본원인 제거.
-    const v = effectivePart3Verdict(lb);
-    const roster = Array.isArray(v.part3Roster) ? v.part3Roster : [];
-    const grid = Array.isArray(v.teeGrid) ? v.teeGrid : [];
-    const crew = v.crewDuty || {};
+    // ★부 차별 없는 읽기 문(12/8) — 예전엔 3부와 1·2부가 갈래가 따로였다(커트 식·인턴 날짜 열쇠·원본 이미지·
+    //  티오프표 자가검산이 부마다 달랐다). 이제 한 갈래로 같은 검수 뷰를 만든다.
+    const b = readPart(part);
+    if (!b || !b.roster.length) return res.json({ ok: true, part, board: null });
+    const roster = b.roster;
+    const grid = b.teeGrid;
+    const crew = b.crewDuty || {};
     const memberSet = new Set(activeMembers().map((m) => nkey(m.board_name)));
     const teeAt = (p) => { const g = grid.find((x) => Number(x.pos) === p); return g ? { time: (String(g.time).match(/\d{1,2}:\d{2}/) || [''])[0], course: (/IN/i.test(String(g.course)) ? 'IN' : 'OUT') } : { time: '', course: '' }; };
     const gridMax = grid.reduce((mx, g) => (/\d{1,2}:\d{2}/.test(String(g?.time || '')) ? Math.max(mx, Number(g?.pos) || 0) : mx), 0);
-    const cutLine = Number(v.cutoffPosition) || Number(v.cutLine) || gridMax || 0;
+    const cutLine = Number(b.cutoffPosition) || Number(b.cutLine) || gridMax || 0;
     const maxPos = Math.max(roster.length, grid.reduce((mx, g) => Math.max(mx, Number(g.pos) || 0), 0));
     const rows = [];
     for (let p = 1; p <= maxPos; p++) {
@@ -464,27 +433,24 @@ app.get('/api/board-review', gate, (req, res) => {
     //  판독값으로 덮여 사라진다 — 대조판이 같은 사고를 겪고 이미 고친 자리다(boardcorrect.mjs 주석).
     //  boardInterns(사진이 읽은 칸)는 따로 준다. 그게 '실제 배치표의 팀'이고, 저장할 때
     //  팀 없는 칸이 인턴으로 섞여 들어가는 걸 막는 기준이 된다.
-    const boardInterns = (Array.isArray(v.internTees) ? v.internTees : []).map((x) => ({ time: (String(x.time).match(/\d{1,2}:\d{2}/) || [''])[0], course: (/IN/i.test(String(x.course)) ? 'IN' : 'OUT') })).filter((x) => x.time);
-    const _ikey = keyFromLabel(v.dateLabel || lb.dateLabel || '') || '';
+    const boardInterns = b.internTees.map((x) => ({ time: (String(x.time).match(/\d{1,2}:\d{2}/) || [''])[0], course: (/IN/i.test(String(x.course)) ? 'IN' : 'OUT') })).filter((x) => x.time);
+    const _ikey = String(b.targetISO || '').replace(/\D/g, '').slice(0, 8);
     const interns = _ikey
-      ? internTeesFor(_ikey, boardInterns, '3').map((t) => ({ time: t.time, course: /IN/i.test(t.course) ? 'IN' : 'OUT' }))
+      ? internTeesFor(_ikey, boardInterns, part).map((t) => ({ time: t.time, course: /IN/i.test(t.course) ? 'IN' : 'OUT' }))
       : boardInterns;
-    const internSource = _ikey && internManualFor(_ikey, '3') ? '수동' : '자동';
-    flagMisreads(rows);   // 쌍둥이 이름 오독 표시(3부)
+    const internSource = _ikey && internManualFor(_ikey, part) ? '수동' : '자동';
+    flagMisreads(rows);   // 쌍둥이 이름 오독 표시
     reflectCrossPartSwaps(part, rows, memberSet);   // 대바 셀을 실제 배치 캐디 이름으로 단순화(rawName 보존)
-    // ★원본 이미지: '전체 배치표'(article 본문) 우선. latestImage는 3부만 잘린 당추 변동 크롭이라
-    //  관리자가 "옛날/이상한 사진"으로 인지 → 전체판을 원본으로 주고, 변동 크롭은 variantImage로 별도 제공.
-    const baseImg = (lb.article && lb.article.images && lb.article.images[0]) || '';
+    // ★원본 이미지: '전체 배치표'(article 본문) 우선. latestImage는 잘린 변동 크롭이라 variantImage로 별도 제공.
     res.json({ ok: true, part, board: {
-      articleId: v._effArticleId || lb.id, dateLabel: v.dateLabel || lb.dateLabel || '', subject: (lb.article && lb.article.subject) || '',
-      image: baseImg || lb.latestImage, variantImage: lb.latestImage || '', imageId: lb.id, imageAt: lb.at,
-      url: (lb.article && lb.article.url) || '',
-      // ★신선도 서명 — 얼어붙은 at 대신 today.json(_t1Sig) 기준 → 당추·커트로 대시보드가 바뀌면 검수도 재렌더.
-      syncSig: `${v._t1Sig || ''}|${(v._adminCorrected && v._adminCorrected.at) || ''}`,
-      at: lb.at, corrected: v._adminCorrected || null, uncertain: v._uncertain || '', teamCount: Number(v.teamCount) || 0,
-      gridFlaw: (v._gridFlaw && v._gridFlaw.text) || '',   // 티오프표 자가 검산 — 표가 앞뒤가 안 맞는다고 스스로 말한 내용
-      cutLine, cutoffName: v.cutoffName || '', rows, interns, boardInterns, internSource,
-      dayTimes: buildDayTimes(v.teeTimes, grid),
+      articleId: b.articleId, dateLabel: b.dateLabel, subject: b.subject,
+      image: b.image, variantImage: b.latestImage, imageId: b.articleId, imageAt: b.at,
+      url: b.url,
+      syncSig: b.syncSig,   // ★신선도 서명 — board-correct 판본검사(boardSigOf)와 같은 값
+      at: b.boardAt, corrected: b.adminCorrected, uncertain: b.uncertain, teamCount: b.teamCount,
+      gridFlaw: b.gridFlaw,   // 티오프표 자가 검산 — 표가 앞뒤가 안 맞는다고 스스로 말한 내용
+      cutLine, cutoffName: b.cutoffName, rows, interns, boardInterns, internSource,
+      dayTimes: buildDayTimes(b.teeTimes, grid),
     } });
   } catch (e) { console.error('board-review 오류:', e.message); res.status(500).json({ ok: false, error: e.message }); }
 });
@@ -492,9 +458,10 @@ app.get('/api/board-review', gate, (req, res) => {
 //  토큰에 담아 관리자에게 미리보기로 돌려준다. /api/board-notify 로 확인해야 실제 발송.
 // currentStateMsg는 boardpush.mjs에 있다 — 자동 발송과 손으로 보내는 알림이 같은 문구를 써야 한다.
 function boardCtxForPart(part) {
-  if (part === '3') { const lb = loadLastBoard(); if (!lb || !lb.rawVerdict) return null; const v = lb.rawVerdict; return { articleId: String(lb.id), dk: dayKey(v.dateLabel || lb.dateLabel || ''), roster: v.part3Roster || [], dateLabel: v.dateLabel || lb.dateLabel || '' }; }
-  const bp = loadBoardPartsStore(); const pd = bp && bp.parts && bp.parts[part]; if (!pd || !Array.isArray(pd.roster)) return null;
-  return { articleId: String(bp.articleId), dk: dayKey(pd.dateLabel || bp.dateLabel || ''), roster: pd.roster || [], dateLabel: pd.dateLabel || bp.dateLabel || '' };
+  // ★부 차별 없는 읽기 문(12/8) — '이 글'의 문맥이라 판독 순간 기록(snapshot)으로, 세 부 같은 문.
+  const b = readPart(part, { snapshot: true });
+  if (!b) return null;
+  return { articleId: b.articleId, dk: dayKey(b.dateLabel), roster: b.roster, dateLabel: b.dateLabel };
 }
 // 대바(크로스파트)용 — 부의 명단을 읽고 쓸 수 있는 핸들. 3부=lastboard, 1·2부=board-parts-store.
 function loadPartBoardRW(part) {
@@ -581,17 +548,10 @@ const autoBrief = (a) => (a ? { on: a.ok, held: a.held, reason: a.reason,
 //  ★관리자가 검수에서 고친 직후에만 돈다(자동 판독 뒤에는 안 돈다) — 판독이 흔들리는 날
 //   시스템이 스스로 명단에서 사람을 빼면 그게 더 위험하다.
 function partRowsFromStore(part) {
-  let roster = [], cut = 0, grid = [];
-  if (String(part) === '3') {
-    const lb = loadJSON('lastboard.json', null);
-    const v = lb && lb.rawVerdict ? effectivePart3Verdict(lb) : null;
-    if (!v) return null;
-    roster = (v.part3Roster || []).slice(); cut = Number(v.cutoffPosition) || 0; grid = v.teeGrid || [];
-  } else {
-    const pd = loadBoardPartsStore()?.parts?.[String(part)];
-    if (!pd) return null;
-    roster = (pd.roster || []).slice(); cut = Number(pd.cutLine || pd.cutoffPosition) || 0; grid = pd.teeGrid || [];
-  }
+  // ★한 문(12/8) — 세 부 같은 커트 식(확정선 우선).
+  const b = readPart(part);
+  if (!b) return null;
+  const roster = b.roster.slice(), cut = b.cut, grid = b.teeGrid;
   const slot = {};
   for (const g of grid) {
     const t = (String(g.time).match(/\d{1,2}:\d{2}/) || [''])[0];
@@ -645,16 +605,8 @@ async function reconcilePulls(justCorrected, token) {
 function boardSigOf(part) {
   const p = String(part);
   try {
-    if (p !== '3') {
-      const bp = loadBoardPartsStore();
-      const pd = bp && bp.parts && bp.parts[p];
-      if (!pd) return '';
-      return `${bp.at || ''}|${(pd._adminCorrected && pd._adminCorrected.at) || ''}`;
-    }
-    const lb = loadLastBoard();
-    if (!lb || !lb.rawVerdict) return '';
-    const v = effectivePart3Verdict(lb);
-    return `${v._t1Sig || ''}|${(v._adminCorrected && v._adminCorrected.at) || ''}`;
+    const b = readPart(p);   // ★한 문(12/8) — board-review가 내려준 syncSig와 같은 값
+    return b ? b.syncSig : '';
   } catch { return ''; }
 }
 
@@ -1353,19 +1305,14 @@ app.post('/api/daejo-reset', gate, (req, res) => {
 function _autoInternTees(dateKey, part = '3') {
   // 그 날짜 그 부가 판독한 노란 칸 — 부마다 티오프표가 따로다.
   //  3부는 lastboard, 1·2부는 board-parts-store에 있다.
+  // ★한 문(12/8) — 세 부 같은 규칙: 그 날짜 배치표가 아니면 빈 목록.
+  //  (예전엔 3부만 날짜가 달라도 판독 기록의 인턴을 돌려줘, 다른 날 인턴이 섞일 수 있었다.)
   try {
-    if (String(part) !== '3') {
-      const bp = loadBoardPartsStore();
-      const d = bp && bp.parts && bp.parts[String(part)];
-      if (!d) return [];
-      const iso = String(d._targetISO || bp.targetISO || '').replace(/\D/g, '').slice(0, 8);
-      if (iso && iso !== dateKey) return [];
-      return d.internTees || [];
-    }
-    const lb = loadJSON('lastboard.json', {}) || {};
-    const v = lb.rawVerdict ? effectivePart3Verdict(lb) : null;
-    if (v && String(v.dateLabel || lb.dateLabel || '').replace(/\D/g, '').slice(0, 8) === dateKey) return v.internTees || [];
-    return (lb.rawVerdict?.internTees) || [];
+    const b = readPart(part);
+    if (!b) return [];
+    const iso = String(b.targetISO || '').replace(/\D/g, '').slice(0, 8);
+    if (iso && iso !== dateKey) return [];
+    return b.internTees;
   } catch { return []; }
 }
 app.get('/api/admin/intern-tees', gate, (req, res) => {

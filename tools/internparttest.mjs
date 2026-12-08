@@ -89,7 +89,9 @@ console.log('\n[★인턴이 바뀌면 회원 카드를 다시 세는가]');
     '같은 값을 다시 저장하는데 회원 13명을 다시 도는 건 낭비다');
   ok(/const part = String\(req\.body\?\.part \|\| '3'\);/.test(srv) && /part는 1·2·3 중 하나/.test(srv),
     '인턴 API가 부를 받는다');
-  ok(/function _autoInternTees\(dateKey, part = '3'\)/.test(srv) && /loadBoardPartsStore\(\)/.test(srv.slice(srv.indexOf('function _autoInternTees'), srv.indexOf('function _autoInternTees') + 900)),
+  // ★12/8 — 읽기 문(readPart)으로 세 부 같은 규칙. 문 안에서 1·2부는 board-parts-store를 읽는다.
+  ok(/function _autoInternTees\(dateKey, part = '3'\)/.test(srv) && /readPart\(part\)/.test(srv.slice(srv.indexOf('function _autoInternTees'), srv.indexOf('function _autoInternTees') + 900))
+    && /loadBoardPartsStore\(\)/.test(read('src/partboard.mjs')),
     '★1·2부 자동값은 board-parts-store에서 읽는다', '예전엔 3부 lastboard만 봐서 1·2부는 언제나 빈 값이었다');
 }
 

@@ -41,7 +41,10 @@ console.log('\n[★판본 검사 — 불러온 뒤 바뀌었으면 덮지 않는
 {
   ok(/function boardSigOf\(part\)/.test(mon), '서명을 세는 곳이 서버에 하나 있다');
   const g = mon.slice(mon.indexOf('function boardSigOf'), mon.indexOf('function boardSigOf') + 900);
-  ok(/bp\.at \|\| ''\}\|\$\{\(pd\._adminCorrected/.test(g) && /v\._t1Sig \|\| ''\}\|\$\{\(v\._adminCorrected/.test(g),
+  // ★12/8 부 차별 없는 읽기 문 — 서명 식은 partboard.mjs 한 곳에만 있고, board-review와 boardSigOf가 둘 다 그걸 쓴다.
+  const pb = read('src/partboard.mjs');
+  ok(/return b \? b\.syncSig : ''/.test(g) && /syncSig: b\.syncSig/.test(mon)
+    && /syncSig: `\$\{bp\.at \|\| ''\}\|\$\{corrAt\}`/.test(pb) && /syncSig: `\$\{\(!snapshot && v\._t1Sig\) \|\| ''\}\|\$\{corrAt\}`/.test(pb),
     '서명 식이 board-review가 내려주는 것과 같다',
     '식이 다르면 검사가 늘 걸려 아무도 저장을 못 한다 — 안전장치가 자물쇠가 된다');
   ok(/if \(baseSig && nowSig && baseSig !== nowSig\)/.test(mon), '★다르면 저장하지 않는다');
@@ -56,7 +59,7 @@ console.log('\n[★판본 검사 — 불러온 뒤 바뀌었으면 덮지 않는
   ok(/syncSig: S\[p\]\.syncSig/.test(bkc) && /baseSig: String\(v\.syncSig \|\| ''\)/.test(mon),
     '★예약 구성판이 서명을 싣는다');
   ok(/syncSig: String\(src\?\.syncSig \|\| ''\)/.test(bkg), '구성판 화면에 서명이 실려 나간다');
-  ok(/out\[p\]\.syncSig =/.test(dad) && /out\['3'\]\.syncSig =/.test(dad),
+  ok(/syncSig: b\.syncSig,/.test(dad) && /for \(const p of \['1', '2', '3'\]\)/.test(dad),
     '대조판·구성판이 읽는 데이터가 서명을 들고 있다');
 
   ok(/if\(res\.stale\)/.test(idx), '검수 탭이 막혔을 때 사람 말로 알려준다');
@@ -69,9 +72,9 @@ console.log('\n[★인턴 — 말하지 않은 것을 추측하지 않는다]');
   ok(/: null;\n  if \(ikey && manTees\) \{/.test(bc),
     '★안 실은 호출은 인턴을 손대지 않은 것으로 본다',
     "예전엔 '넘어온 게 곧 전부'로 추측해서, 이름만 고친 교정이 그날 수동 지정을 지웠다");
-  ok(/const internSource = _ikey && internManualFor\(_ikey, '3'\)/.test(mon)
-    && /const internSource = _ikeyP && internManualFor\(_ikeyP, part\)/.test(mon), '수동 지정이 있는 날인지 화면에 말해준다');
-  ok(mon.includes("internTeesFor(_ikey, boardInterns, '3')") && mon.includes('internTeesFor(_ikeyP, boardInterns, part)'),
+  // ★12/8 — 세 부가 한 갈래(같은 코드)로 검수 뷰를 만든다.
+  ok(/const internSource = _ikey && internManualFor\(_ikey, part\)/.test(mon), '수동 지정이 있는 날인지 화면에 말해준다');
+  ok(mon.includes('internTeesFor(_ikey, boardInterns, part)'),
     '★검수 탭이 실제로 쓰이는 인턴을 본다(세 부 모두)', '판독값만 보여주면 관리자가 틀린 걸 보고 틀린 걸 저장한다');
   ok(/rows, interns, boardInterns, internSource,/.test(mon), '사진이 읽은 칸은 따로 준다');
   ok(/function rvInternSplit\(rows, interns\)/.test(idx), '검수 탭이 두 갈래로 나눠 싣는다');

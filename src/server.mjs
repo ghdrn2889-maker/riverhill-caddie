@@ -52,6 +52,7 @@ import { dabaOn } from './daba.mjs';
 import { noteClosures } from './closure.mjs';
 import { attachUser, requireAuth, requireAdmin, beginNaverLogin, naverCallback, beginGoogleLogin, googleCallback, logout, soloMode, authConfigured, naverConfigured, googleConfigured, startLoginHandoff, pollLoginHandoffRoute, exchangeLoginHandoff, testerEnter } from './auth.mjs';
 import { setBoardPart, loadBoardPartsStore, boardScope } from './boardparts.mjs';
+import { readPart, readParts } from './partboard.mjs';
 import { auditPart, confirmMismatches, compareNameCheck } from './memberaudit.mjs';
 import { effectivePart3Verdict } from './analytics.mjs';
 import { minorReadFrozen, keptCount } from './minorfreeze.mjs';
@@ -185,23 +186,17 @@ async function runMemberAudit(reason = '') {
     const tmrISO = new Date(Date.parse(nowISO) + 86400000).toISOString().slice(0, 10);
     const live = (iso) => iso === nowISO || iso === tmrISO;   // 지난 배치표는 대조하지 않는다
     const members = activeMembers().map((m) => ({ id: m.id, name: m.board_name }));
+    // ★부 차별 없는 읽기 문(12/8) — 세 부 같은 잣대(같은 커트 식, 티오프까지 대조).
+    //  예전엔 3부만 티오프 대조를 뺐다(3부 판이 회원 카드 티오프를 거꾸로 얹어서). 같은 값을 보는 건 해가 없고,
+    //  3부 판이 공용 저장소로 옮겨지면(2c) 진짜 대조가 된다.
     const boards = [];
-    const st = loadBoardPartsStore();
-    for (const p of ['1', '2']) {
-      const d = st?.parts?.[p];
-      if (!d || !live(String(d._targetISO || ''))) continue;
-      boards.push({ part: p, iso: d._targetISO, roster: d.roster || [], cut: d.cutoffPosition, teeGrid: d.teeGrid || [], crewDuty: d.crewDuty || {}, checkTee: true });
+    for (const b of Object.values(readParts())) {
+      if (!live(String(b.targetISO || ''))) continue;
+      boards.push({ part: b.part, iso: b.targetISO, roster: b.roster, cut: b.cut, teeGrid: b.teeGrid, crewDuty: b.crewDuty || {}, checkTee: true });
     }
-    try {
-      const lb = loadJSON('lastboard.json', null);
-      const v = lb && lb.rawVerdict ? effectivePart3Verdict(lb) : null;
-      const iso3 = v ? worklog.labelToISO(v.dateLabel || lb.dateLabel || '') : '';
-      // ★3부 티오프는 회원 카드에서 거꾸로 얹히므로(overlayMemberTees) 대조하지 않는다 — 순번·근무/대기만.
-      if (v && live(iso3)) boards.push({ part: '3', iso: iso3, roster: v.part3Roster || [], cut: Number(v.cutLine) || Number(v.cutoffPosition) || 0, teeGrid: [], crewDuty: v.crewDuty || {}, checkTee: false });
-    } catch (e) { console.error('[전원 카드 대조] 3부 읽기 오류:', e.message); }
     const list = [];
     for (const b of boards) {
-      list.push(...auditPart(b, members, (id) => { try { return b.part === '3' ? loadToday(id) : loadToday(id, b.part); } catch { return null; } }));
+      list.push(...auditPart(b, members, (id) => { try { return loadToday(id, b.part); } catch { return null; } }));
     }
     const state = loadJSON('member-audit.json', {}) || {};
     const fresh = confirmMismatches(list, state);
@@ -568,18 +563,13 @@ app.post('/api/test', requireAdmin, async (req, res) => {
 function _autoInternTees(dateKey, part = '3') {
   // 그 날짜 그 부의 배치표 판독이 잡은 노란 칸 — 수동 지정이 없을 때의 기본값이자, 편집 화면의 출발점.
   //  ★부마다 티오프표가 따로다. 3부는 lastboard, 1·2부는 board-parts-store에 있다.
+  // ★한 문(12/8) — 모니터의 같은 함수와 같은 규칙(그 날짜 배치표가 아니면 빈 목록).
   try {
-    if (String(part) === '3') {
-      const lb = loadJSON('lastboard.json', {}) || {};
-      if (keyFromLabel(lb.dateLabel || '') === dateKey) return (lb.rawVerdict?.internTees) || [];
-      return [];
-    }
-    const bp = loadBoardPartsStore();
-    const d = bp && bp.parts && bp.parts[String(part)];
-    if (!d) return [];
-    const iso = String(d._targetISO || bp.targetISO || '').replace(/\D/g, '').slice(0, 8);
+    const b = readPart(part);
+    if (!b) return [];
+    const iso = String(b.targetISO || '').replace(/\D/g, '').slice(0, 8);
     if (iso && iso !== dateKey) return [];
-    return d.internTees || [];
+    return b.internTees;
   } catch { /* noop */ }
   return [];
 }
@@ -704,8 +694,8 @@ app.post('/api/admin/user-status', requireAdmin, (req, res) => {
 function flagStaleBoardPhoto(src) {
   try {
     const now = Date.now();
-    const lb = loadJSON('lastboard.json', null);
-    const boardAt = (lb && Number(lb.at)) || 0;
+    // ★한 문(12/8) — '현재 배치표' = 어느 부든 가장 최근에 기록된 배치표(예전엔 3부 기록 시각만 봤다).
+    const boardAt = Math.max(0, ...Object.values(readParts()).map((b) => Number(b.boardAt) || 0));
     if (boardAt && now <= boardAt) return;                         // 사진이 현재 배치표보다 이전이면 무시
     const prev = loadJSON('board-stale.json', null);
     if (prev && prev.since && now - prev.since < 5 * 60 * 1000) return; // 중복 경보 억제(5분)
@@ -4564,11 +4554,14 @@ console.log(`📅 부 날짜 엇갈림 감시: ${PARTS_DATE_CHECK_MS / 60000}분
 const PENDING_CHECK_MS = Number(process.env.PENDING_CHECK_MS || 5 * 60 * 1000);
 // 지금 시스템이 실제로 들고 있는 배치표 날짜들 — 여기 있으면 목적이 이뤄진 것이다.
 function reflectedBoardKeys() {
+  // ★한 문(12/8) — 세 부 모두. 예전 코드는 저장소 '맨 위 칸들'을 돌아 1·2부 날짜를 한 번도 못 셌다
+  //  (1·2부만 있는 겨울 배치표는 3부 기록 날짜에 기대 '반영됨'으로 보였다).
   const keys = new Set();
-  try { const k = keyFromLabel(loadJSON('lastboard.json', {})?.dateLabel || ''); if (k) keys.add(k); } catch { /* noop */ }
   try {
-    const store = loadBoardPartsStore() || {};
-    for (const v of Object.values(store)) { const k = keyFromLabel(v?.dateLabel || ''); if (k) keys.add(k); }
+    for (const b of Object.values(readParts())) {
+      const k = String(b.targetISO || '').replace(/\D/g, '').slice(0, 8) || keyFromLabel(b.dateLabel || '');
+      if (k) keys.add(k);
+    }
   } catch { /* noop */ }
   return [...keys];
 }

@@ -13,6 +13,7 @@
 //  ★한 글에 한 번. 다만 '못 읽음'으로 한 번 알린 글을 나중에 읽어 내면 그때 한 번 더 알린다 —
 //   크롤러가 실패한 글을 몇 번 다시 시도하는데, 처음 실패만 알리고 끝나면 성공을 모른다.
 import { loadJSON, saveJSON } from './store.mjs';
+import { readParts } from './partboard.mjs';
 import { broadcastOps } from './push.mjs';
 import { looksLikeBoardPost } from './analyzer.mjs';
 
@@ -52,21 +53,14 @@ export function readSummary(articleId) {
   const id = String(articleId || '');
   const lines = [];
   let date = '';
+  // ★부 차별 없는 읽기 문(12/8) — '이 글이 말한 것'이라 판독 순간 기록(snapshot)으로 읽는다(세 부 같은 문).
   try {
-    const st = loadJSON('board-parts-store.json', null);
-    if (st && String(st.articleId || '') === id) {
-      date = date || shortDate(st.dateLabel);
-      for (const p of ['1', '2']) {
-        const l = partLine(p, (st.parts || {})[p]);
-        if (l) lines.push(l);
-      }
-    }
-  } catch { /* 없으면 없는 대로 */ }
-  try {
-    const lb = loadJSON('lastboard.json', null);
-    if (lb && String(lb.id || '') === id && lb.rawVerdict) {
-      date = date || shortDate(lb.rawVerdict.dateLabel || lb.dateLabel);
-      const l = partLine('3', lb.rawVerdict);
+    const all = readParts({ snapshot: true });
+    for (const p of ['1', '2', '3']) {
+      const b = all[p];
+      if (!b || b.articleId !== id) continue;
+      date = date || shortDate(b.dateLabel);
+      const l = partLine(p, b);
       if (l) lines.push(l);
     }
   } catch { /* 없으면 없는 대로 */ }

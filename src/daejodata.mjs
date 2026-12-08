@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { loadJSON, DATA_DIR } from './store.mjs';
 import { loadBoardPartsStore } from './boardparts.mjs';
-import { effectivePart3Verdict } from './analytics.mjs';
+import { readParts } from './partboard.mjs';
 import { loadSnapshot, kakaoHealth, fixedSlots } from './kakaogolf.mjs';
 import { keyFromLabel } from './boardpending.mjs';
 import { internTeesFor } from './interns.mjs';
@@ -54,44 +54,26 @@ function partsOf() {
   const out = {};
   const freshAt = {};
   let dateLabel = '';
-  try {
-    const bp = loadBoardPartsStore();
-    for (const p of ['1', '2']) {
-      const d = bp?.parts?.[p];
-      if (!d || !Array.isArray(d.roster)) continue;
-      out[p] = {
-        roster: d.roster.slice(),
-        cut: Number(d.cutLine || d.cutoffPosition) || 0,
-        teeGrid: (d.teeGrid || []).map((g) => ({ pos: Number(g.pos), time: norm(g.time), course: /IN/i.test(g.course) ? 'IN' : 'OUT' })).filter((g) => g.pos && g.time),
-        internTees: (d.internTees || []).map((t) => ({ time: norm(t.time), course: /IN/i.test(t.course) ? 'IN' : 'OUT' })).filter((t) => t.time),
-        // ★근태(휴무·휴가·병가) — 배치표의 별개 축이다. 이름은 명단에 있는데 그날 안 나오는 사람이 있다.
-        //  이걸 안 실으면 대조판은 그 사람을 스페어로 보여주고, 반영하면 근태가 통째로 지워진다.
-        crewDuty: { ...(d.crewDuty || {}) },
-      };
-      // ★판본 서명 — board-review가 검수 탭에 주는 것과 같은 식이라야 한다.
-      //  이걸 반영 요청에 실어 보내면 서버가 '그 사이 바뀌었는지'를 대신 세어준다.
-      out[p].syncSig = `${bp.at || ''}|${(d._adminCorrected && d._adminCorrected.at) || ''}`;
-      freshAt[p] = Math.max(Number(d._adminCorrected?.at) || 0, Number(d._at) || 0, Number(bp.at) || 0);
-      dateLabel = dateLabel || d.dateLabel || bp.dateLabel || '';
-    }
-  } catch { /* 1·2부가 아직 없을 수 있다 — 3부만으로도 대조는 성립한다 */ }
-  try {
-    const lb = loadJSON('lastboard.json', null);
-    const v = lb && lb.rawVerdict ? effectivePart3Verdict(lb) : null;
-    if (v && Array.isArray(v.part3Roster)) {
-      out['3'] = {
-        roster: v.part3Roster.slice(),
-        cut: Number(v.cutoffPosition) || 0,
-        teeGrid: (v.teeGrid || []).map((g) => ({ pos: Number(g.pos), time: norm(g.time), course: /IN/i.test(g.course) ? 'IN' : 'OUT' })).filter((g) => g.pos && g.time),
-        internTees: [],   // 아래에서 수동 지정을 얹는다
-        crewDuty: { ...(v.crewDuty || {}) },
-        _autoInterns: (v.internTees || []).map((t) => ({ time: norm(t.time), course: /IN/i.test(t.course) ? 'IN' : 'OUT' })).filter((t) => t.time),
-      };
-      out['3'].syncSig = `${v._t1Sig || ''}|${(v._adminCorrected && v._adminCorrected.at) || ''}`;
-      freshAt['3'] = Math.max(Number(v._adminCorrected?.at) || 0, Number(lb.at) || 0);
-      dateLabel = v.dateLabel || lb.dateLabel || dateLabel;
-    }
-  } catch { /* noop */ }
+  // ★부 차별 없는 읽기 문(12/8) — 세 부 같은 모양. 판본 서명(syncSig)·신선도도 문이 같은 식으로 준다
+  //  (board-review·board-correct가 쓰는 것과 같은 값이라야 '그 사이 바뀌었나' 검사가 맞물린다).
+  const all = readParts();
+  for (const p of ['1', '2', '3']) {
+    const b = all[p];
+    if (!b) continue;
+    out[p] = {
+      roster: b.roster.slice(),
+      cut: b.cut,
+      teeGrid: b.teeGrid.map((g) => ({ pos: Number(g.pos), time: norm(g.time), course: /IN/i.test(g.course) ? 'IN' : 'OUT' })).filter((g) => g.pos && g.time),
+      internTees: [],   // 아래에서 수동 지정을 얹는다(모든 부 같게)
+      // ★근태(휴무·휴가·병가) — 배치표의 별개 축이다. 이름은 명단에 있는데 그날 안 나오는 사람이 있다.
+      //  이걸 안 실으면 대조판은 그 사람을 스페어로 보여주고, 반영하면 근태가 통째로 지워진다.
+      crewDuty: { ...(b.crewDuty || {}) },
+      _autoInterns: b.internTees.map((t) => ({ time: norm(t.time), course: /IN/i.test(t.course) ? 'IN' : 'OUT' })).filter((t) => t.time),
+      syncSig: b.syncSig,
+    };
+    freshAt[p] = b.freshAt;
+    dateLabel = p === '3' ? (b.dateLabel || dateLabel) : (dateLabel || b.dateLabel);
+  }
   return { parts: out, dateLabel, freshAt };
 }
 
@@ -116,12 +98,12 @@ export function buildDaejoData(date = '') {
   //  ★단, 사진이 읽은 인턴 칸(boardInternTees)은 따로 남긴다 — 그게 '실제 배치표의 팀'이다.
   //   수동 인턴은 카카오 예상 칸에 찍힐 수도 있는데(17:07처럼 본배치표엔 팀이 없는 시각),
   //   그걸 실제 팀 목록에 더하면 없는 팀이 유령으로 생겨 밀림이 통째로 어긋난다.
-  if (parts['3']) {
-    parts['3'].boardInternTees = (parts['3']._autoInterns || []).map((t) => ({ time: t.time, course: t.course }));
-    parts['3'].internTees = internTeesFor(dateKey, parts['3']._autoInterns || [], '3').map((t) => ({ time: t.time, course: t.course }));
-    delete parts['3']._autoInterns;
+  //  ★부 차별 없음(12/8) — 예전엔 3부만 수동 인턴을 얹고 1·2부는 사진 판독값 그대로였다(1·2부 수동 지정이 대조판에 안 보임).
+  for (const p of Object.keys(parts)) {
+    parts[p].boardInternTees = (parts[p]._autoInterns || []).map((t) => ({ time: t.time, course: t.course }));
+    parts[p].internTees = internTeesFor(dateKey, parts[p]._autoInterns || [], p).map((t) => ({ time: t.time, course: t.course }));
+    delete parts[p]._autoInterns;
   }
-  for (const p of ['1', '2']) if (parts[p]) parts[p].boardInternTees = parts[p].internTees.slice();
   // ★관리자 테스트판을 마지막에 덮는다 — 이 값은 대조판 밖으로 나가지 않는다(회원 앱·알림·엔진 무관).
   const sb = applySandbox(parts, dateKey, freshAt);
   const sched = schedShape(dateKey);

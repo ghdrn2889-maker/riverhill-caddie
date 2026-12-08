@@ -4,7 +4,7 @@
 //   확인할 방법이 없다. 실제로 여기서 '확정선 38번'과 '30팀 편성'이 한 화면에 같이 뜨는
 //   모순을 오래 못 봤다. 함수로 있으면 매번 기계가 확인한다(correctPart3와 같은 이유).
 import { loadJSON } from './store.mjs';
-import { loadBoardPartsStore } from './boardparts.mjs';
+import { readParts } from './partboard.mjs';
 import { internTeesFor } from './interns.mjs';
 import { isPartClosed } from './closure.mjs';
 
@@ -67,21 +67,17 @@ export function buildBoardsView({ labelToISO = () => '' } = {}) {
       at: Number(at) || 0,
     });
   };
+  // ★부 차별 없는 읽기 문(12/8) — 세 부 모두 '지금'의 배치표. 예전엔 3부만 판독 순간 기록(당추·교정 전)을 보여줘
+  //  대시보드와 달랐다. 근무일은 그 부의 도장(targetISO)이 있으면 그것, 없으면 날짜라벨.
   try {
-    const s = loadBoardPartsStore();
-    for (const p of ['1', '2']) {
-      const d = s && s.parts && s.parts[p];
-      if (!d) continue;
-      // 부별 도장(_targetISO)이 있으면 그 근무일을, 없으면(옛 저장본) 저장소 날짜라벨을 쓴다.
-      const label = d._targetISO ? isoToLabel(d._targetISO) : (s.dateLabel || '');
-      push(p, d.roster, d.teeGrid, cutOf(d), d.cutoffName, teamsOf(d), label, d._at || s.at, d.internTees);
+    const all = readParts();
+    for (const p of ['1', '2', '3']) {
+      const b = all[p];
+      if (!b) continue;
+      const label = b.targetISO ? isoToLabel(b.targetISO) : (b.dateLabel || '');
+      push(p, b.roster, b.teeGrid, cutOf(b), b.cutoffName, teamsOf(b), label, b.at, b.internTees);
     }
-  } catch (e) { console.error('[boards 1·2부 오류]', e.message); }
-  try {
-    const lb = loadJSON('lastboard.json', null);
-    const v = (lb && lb.rawVerdict) || null;
-    if (v) push('3', v.part3Roster, v.teeGrid, cutOf(v), v.cutoffName, teamsOf(v), lb.dateLabel || v.dateLabel || '', lb.at, v.internTees);
-  } catch (e) { console.error('[boards 3부 오류]', e.message); }
+  } catch (e) { console.error('[boards 오류]', e.message); }
   out.sort((a, b) => Number(a.part) - Number(b.part));
   markStaleParts(out);
   // ★배치표에 없는 부는 그날 운영하지 않는 부다(사용자 11/23 "3부가 배치표에 없을 때는 그날 3부 자체를 운영을 안한다").

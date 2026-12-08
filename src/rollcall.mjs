@@ -9,7 +9,7 @@
 //   (근태 캡처 복구·판독 다수결·정본 보강 — 셋 다 이 숫자로 효과를 확인할 수 있다.)
 import { loadJSON, saveJSON } from './store.mjs';
 import { loadBoardPartsStore } from './boardparts.mjs';
-import { effectivePart3Verdict } from './analytics.mjs';
+import { readParts } from './partboard.mjs';
 import { resolveWorkParts } from './boardreader.mjs';
 import { OFFICIAL_ROSTER } from './roster-official.mjs';
 import { keyFromLabel } from './boardpending.mjs';
@@ -24,25 +24,15 @@ const bare = (c) => String(c || '').replace(/\([^)]*\)/g, '').replace(/\s/g, '')
 export function currentBoard() {
   const parts = {}; const duty = {};
   let dateLabel = '';
-  try {
-    const bp = loadBoardPartsStore();
-    for (const p of ['1', '2']) {
-      const d = bp?.parts?.[p];
-      if (!d || !Array.isArray(d.roster)) continue;
-      parts[p] = { roster: d.roster.slice(), cut: Number(d.cutLine || d.cutoffPosition) || 0 };
-      Object.assign(duty, d.crewDuty || {});
-      dateLabel = dateLabel || d.dateLabel || bp.dateLabel || '';
-    }
-  } catch { /* 1·2부가 없을 수 있다 */ }
-  try {
-    const lb = loadJSON('lastboard.json', null);
-    const v = lb && lb.rawVerdict ? effectivePart3Verdict(lb) : null;
-    if (v && Array.isArray(v.part3Roster)) {
-      parts['3'] = { roster: v.part3Roster.slice(), cut: Number(v.cutoffPosition) || 0 };
-      Object.assign(duty, v.crewDuty || {});
-      dateLabel = v.dateLabel || lb.dateLabel || dateLabel;
-    }
-  } catch { /* noop */ }
+  // ★부 차별 없는 읽기 문(12/8) — 세 부 같은 모양·같은 커트 식(확정선 우선). 날짜는 3부가 있으면 3부(예전과 같음).
+  const all = readParts();
+  for (const p of ['1', '2', '3']) {
+    const b = all[p];
+    if (!b) continue;
+    parts[p] = { roster: b.roster.slice(), cut: b.cut };
+    Object.assign(duty, b.crewDuty || {});
+    dateLabel = p === '3' ? (b.dateLabel || dateLabel) : (dateLabel || b.dateLabel);
+  }
   return { parts, duty, dateLabel };
 }
 
