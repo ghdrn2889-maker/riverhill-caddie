@@ -43,6 +43,7 @@ function nearOfficial(db, name) {
   return Object.keys(db).some((k) => db[k]?.official && hamming1(name, k));
 }
 function isConfirmed(db, name) {
+  if (db[name]?.retired) return false;          // ★나간 캐디 — 스냅 후보에서 뺀다(12/8)
   if (db[name]?.official) return true;
   if (name.length < 3 || (db[name]?.n || 0) < CONFIRM_MIN) return false;
   if (nearOfficial(db, name)) {
@@ -115,7 +116,7 @@ function editDist(a, b) {
 // ★강확정(자주 등장, 기본 n≥20) 이름 목록 — 2글자 오독까지 교정할 때의 '안전한' 후보군.
 export function strongCaddies(minN = 20) {
   const db = load();
-  return Object.keys(db).filter((k) => k.length >= 3 && (db[k]?.n || 0) >= minN);
+  return Object.keys(db).filter((k) => k.length >= 3 && !db[k]?.retired && (db[k]?.n || 0) >= minN);
 }
 
 // 폐쇄어휘 2차 교정: 확정 명단에 없는 이름을, '강확정' 후보 중 편집거리≤2로 '유일'하게 가까운 것에 스냅.
@@ -199,7 +200,25 @@ export function seedOfficial(entries) {
     e.n = Math.max(e.n || 0, STRONG_SEED);   // 강확정 이상 → 스냅 후보 확정
     if (phone) e.phone = phone;
     e.official = true;                        // 정본(폐쇄어휘) 표식
+    delete e.retired;                         // 돌아온 사람이면 내림 표시를 푼다
     cnt++;
+  }
+  save(db);
+  return cnt;
+}
+
+// ★나간 캐디를 정본에서 내린다(12/8) — 지우지 않고 표시만(이력·통계 보존). 멱등.
+//  내린 이름은 확정·강확정 후보에서 빠져, 남의 오독을 빨아들이지도 남의 스냅을 막지도 않는다.
+export function retireOfficial(names) {
+  const db = load();
+  let cnt = 0;
+  for (const raw of names || []) {
+    const name = String(raw || '').trim();
+    if (!name) continue;
+    const e = db[name] || (db[name] = { n: 0, duties: {} });
+    if (e.official || !e.retired) cnt++;
+    e.official = false;
+    e.retired = true;
   }
   save(db);
   return cnt;

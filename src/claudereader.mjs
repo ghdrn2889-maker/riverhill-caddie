@@ -27,19 +27,20 @@ export function claudeBudgetLeft() { return Math.max(0, DAILY_CAP - callsToday()
 // ── 홀리스틱 판독(감독관) — 한 부(部)의 명단·티오프·컷을 '한 번의 호출로 함께' 판독 ─────────────
 //  기존 크롭-파이프라인은 명단(순번+이름)과 티오프 그리드를 '따로' 읽어 짝이 어긋나던(순번↔시각) 게 최대 오류원.
 //  여기선 순번↔이름↔티오프를 한 이미지에서 통째로 대응시켜 어긋남을 원천 차단. 호출도 부당 1회.
-const HOLISTIC_P3_PROMPT = (
-  'Read the local image with the Read tool. It is the 3부(Part 3) section of a Korean golf caddie assignment board (배치표).\n'
+// ★부 무관(2026-12-08) — 예전엔 3부 전용 문구였다. 1·2·3부·단부제 모두 같은 지시로 읽고 부 이름만 바꾼다.
+const HOLISTIC_PROMPT = (part) => (
+  `Read the local image with the Read tool. It is the ${part}부(Part ${part}) section of a Korean golf caddie assignment board (배치표).\n`
   + 'LAYOUT:\n'
   + '- Left: one or two vertical [순번 이름] roster columns listing caddies in ascending 순번(number) order (e.g. "1 차은경(54)", "2 신지현(1,3)" ... continuing into a second column like "21 양태록"). Grey-shaded name rows mean 대기/spare (working but no tee assigned yet). Read each printed name EXACTLY as written and preserve parenthetical tags EXACTLY: (54)/(1,3)/(조출)/(후출)/(찾근). Do NOT guess or add a name that is not printed.\n'
-  + '- Right: a tee-time grid with three columns [OUT | time | IN]. Each row shows a tee time (e.g. 16:32). The OUT cell and/or the IN cell of a row may contain a 순번 number. That number identifies which caddie (by their 순번) tees off at that time on that course. A blank/yellow cell means no one on that course/row.\n'
+  + '- Right: a tee-time grid with three columns [OUT | time | IN]. Each row shows a tee time (HH:MM). The OUT cell and/or the IN cell of a row may contain a 순번 number. That number identifies which caddie (by their 순번) tees off at that time on that course. A blank/yellow cell means no one on that course/row.\n'
   + 'TASK: Match 순번 -> name (from roster) and 순번 -> tee time+course (from the grid).\n'
   + '★★CRITICAL — scan the tee grid ALL THE WAY DOWN to its LAST time row. Do NOT stop early.\n'
-  + '  The grid gets SPARSE near the bottom (many rows have a number in ONLY the OUT cell or ONLY the IN cell, and some rows are fully blank). Those single-side rows STILL count — read every one to the very last printed time (e.g. 18:17, 18:31, 18:38, 18:45).\n'
-  + '  INVARIANT: the LARGEST 순번 that has a tee MUST reach the last working caddie — i.e. max(tees.pos) should equal teamCount (the number after "3부"). If your tees stop well short of teamCount, you missed the sparse bottom rows — go back and read them.\n'
+  + '  The grid gets SPARSE near the bottom (many rows have a number in ONLY the OUT cell or ONLY the IN cell, and some rows are fully blank). Those single-side rows STILL count — read every one to the very last printed time row.\n'
+  + `  INVARIANT: the LARGEST 순번 that has a tee MUST reach the last working caddie — i.e. max(tees.pos) should equal teamCount (the number after "${part}부"). If your tees stop well short of teamCount, you missed the sparse bottom rows — go back and read them.\n`
   + 'Output STRICT JSON ONLY, no prose:\n'
-  + '{"teamCount": <integer after "3부" in the header if visible, else null>,\n'
+  + `{"teamCount": <integer after "${part}부" in the header if visible, else null>,\n`
   + ' "roster": [{"pos":1,"name":"차은경(54)","spare":false}, ... EVERY numbered roster row in order ...],\n'
-  + ' "tees": [{"pos":1,"time":"16:32","course":"OUT"}, ... ONE entry for EACH OUT/IN cell that contains a 순번, INCLUDING the sparse bottom rows, up to max(pos)=teamCount ...]}'
+  + ' "tees": [{"pos":1,"time":"HH:MM","course":"OUT"}, ... ONE entry for EACH OUT/IN cell that contains a 순번, INCLUDING the sparse bottom rows, up to max(pos)=teamCount ...]}'
 );
 
 // 재판독 넛지 — 직전 판독이 티오프 하단을 놓쳤을 때 덧붙이는 교정 지시(꼬리 집중).
@@ -65,16 +66,18 @@ const HOLISTIC_SLIP_NUDGE = (times) => (
   + `Conflicting times: [${times.join(', ')}]. Re-read the [OUT|time|IN] grid CAREFULLY row by row, matching each 순번 to its EXACT printed time and course; do NOT shift numbers between adjacent time rows. Return the FULL corrected tees list.`
 );
 
-// 로컬 이미지(전체판 또는 3부 크롭) → { teamCount, roster:[{pos,name,spare}], tees:[{pos,time,course}] } 또는 null.
-export async function readPart3Holistic(imagePath, opts = {}) {
+// 로컬 이미지(한 부 크롭) → { teamCount, roster:[{pos,name,spare}], tees:[{pos,time,course}] } 또는 null.
+//  opts.part: '1'|'2'|'3' — 어느 부든 같은 지시·같은 절차(부 차별 금지, 12/8).
+export async function readPartHolistic(imagePath, opts = {}) {
   if (!imagePath || !fs.existsSync(imagePath)) return null;
   if (claudeBudgetLeft() <= 0) { console.warn(`[claude] 하루 하드캡(${DAILY_CAP}) 도달 — 홀리스틱 스킵`); return null; }
-  const prompt = HOLISTIC_P3_PROMPT
+  const part = /^[123]$/.test(String(opts.part || '')) ? String(opts.part) : '3';
+  const prompt = HOLISTIC_PROMPT(part)
     + (opts.tailRetry ? HOLISTIC_TAIL_NUDGE : '')
     + (Array.isArray(opts.gapPositions) && opts.gapPositions.length ? HOLISTIC_GAP_NUDGE(opts.gapPositions) : '')
     + (Array.isArray(opts.conflictTimes) && opts.conflictTimes.length ? HOLISTIC_SLIP_NUDGE(opts.conflictTimes) : '');
   let out;
-  try { out = await runClaude(`${prompt}\nImage path: ${imagePath}`, '홀리스틱'); }
+  try { out = await runClaude(`${prompt}\nImage path: ${imagePath}`, `홀리스틱${part}부`); }
   catch (e) { console.error('[claude] 홀리스틱 호출 오류:', e.message); return null; }
   bumpCalls();
   const m = String(out || '').match(/\{[\s\S]*\}/);

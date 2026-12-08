@@ -9,8 +9,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { withDaba } from './daba.mjs';
-import { getPartBoundaries, readPartWithClaude, readColumnRoster, getRosterColumns, readSummaryCounts, readOffList, getCrewColumns, readCrewColumn, claudeBudgetLeft, claudeTimeouts, readPart3Holistic, readRosterVerbatim, readDutyBox, readTeeRows, readHeadcountBox, readHeaderDate, readNamesOnBoard } from './claudereader.mjs';
-import { snapStrong, snapName, confirmedCaddies, officialNearCandidates } from './roster.mjs';
+import { getPartBoundaries, readPartWithClaude, readColumnRoster, getRosterColumns, readSummaryCounts, readOffList, getCrewColumns, readCrewColumn, claudeBudgetLeft, claudeTimeouts, readPartHolistic, readRosterVerbatim, readDutyBox, readTeeRows, readHeadcountBox, readHeaderDate, readNamesOnBoard } from './claudereader.mjs';
+import { snapStrong, snapName, confirmedCaddies, officialNearCandidates, officialCaddies } from './roster.mjs';
 import { DATA_DIR, appendJSONL, loadJSON, saveJSON } from './store.mjs';
 import { raiseBoardIssue } from './boardalert.mjs';
 import { fixedSlots, flexSlots } from './kakaogolf.mjs';
@@ -363,6 +363,23 @@ function _rosterHoles(roster) {
 // ★열분할 채택 가드 — 열분할 결과(cand)가 기존 판독(base)과 '같은 순서'인지(겹치는 자리 접두 일치율).
 //  한 행 밀림/드롭으로 어긋났거나, 옆 부를 흡수해 이름이 통째로 다르면 낮은 일치율 → 채택 거부(유령 방지).
 //  base의 채워진 앞자리들을 cand 같은 index와 대조. 표본이 적으면(<3) 신뢰 못해 거부.
+// 두 판독(주=열별, 보조=홀리스틱)을 칸별로 합친다. 주 칸이 정본에 없는 이름인데 보조 칸이 정본 이름이면 보조를 쓴다.
+//  괄호(대바·태그)가 붙은 칸은 주 칸 그대로 — 대바 복구가 따로 돈다. 돌려준 배열의 .kept = 보조를 쓴 칸 수.
+function _voteRoster(primary, secondary) {
+  let off; try { off = new Set(officialCaddies()); } catch { off = new Set(); }
+  const out = (primary || []).slice(); let kept = 0;
+  if (!off.size) { out.kept = 0; return out; }
+  for (let i = 0; i < out.length; i++) {
+    const a = String(out[i] || '').trim(), b = String((secondary || [])[i] || '').trim();
+    if (!a || !b || /[()]/.test(a) || /[()]/.test(b)) continue;
+    const ab = _bare(a), bb = _bare(b);
+    if (ab === bb) continue;
+    if (!off.has(ab) && off.has(bb)) { out[i] = b; kept += 1; }
+  }
+  out.kept = kept;
+  return out;
+}
+
 function _prefixAgrees(cand, base) {
   let checked = 0, matched = 0;
   const n = Math.min((cand || []).length, (base || []).length);
@@ -491,13 +508,9 @@ export function rolesFromCrew(crew) {
 //   명단 구멍·티오프 충돌은 채택이 끝난 뒤 '최종본으로 다시 세서' 쏜다(raiseAdoptedBoardIssues).
 async function readPartsOnce(img, sorted, cuts, issues = [], attempt = 0, reusable = {}) {
   const parts = {};
-  // ★부3(현재 회원 전원의 부)를 '먼저' 판독 — 예산(캡)이 모자라도 우리 회원 부는 절대 굶지 않게.
-  //  경계(x1)는 여전히 x0정렬 이웃으로 계산하므로 크롭 정확도는 그대로. 순서만 3부 우선.
-  const order = sorted.map((_, i) => i).sort((a, b) => {
-    const ra = String(sorted[a].part) === '3' ? 0 : 1;
-    const rb = String(sorted[b].part) === '3' ? 0 : 1;
-    return ra - rb || a - b;
-  });
+  // ★부 차별 금지(12/8) — 예전엔 3부를 '먼저' 읽었다(우리 회원 부라며). 회원은 어느 부에든 서고,
+  //  어느 부도 덜 중요하지 않다. 인쇄된 순서(1→2→3) 그대로 읽는다.
+  const order = sorted.map((_, i) => i);
   for (const i of order) {
     const b = sorted[i];
     // ★안 바뀐 부는 건너뛴다 — 이 부의 화면 구역이 직전 배치표와 픽셀 하나까지 같다는 게 증명된 경우뿐이다.
@@ -528,20 +541,22 @@ async function readPartsOnce(img, sorted, cuts, issues = [], attempt = 0, reusab
       //   아래 줄이 통째로 잘린다(11/29 #30322 38팀→33팀, 11/30 #30354 13:49 21번). 그땐 끝까지.
       const _solo = sorted.length === 1;
       const meta = await runPy({ image: img, crop_only: cropPath, slice: { x0: b.x0, x1, margin, lmargin, y1: _solo ? 0.98 : 0.73 }, scale: _solo ? 4 : 6 }, 30000);
-      // ★3부 홀리스틱 우선(토글) — 명단·티오프를 이 크롭에서 '한 번에' 대응 판독(순번↔시각 어긋남 원천 차단).
+      // ★홀리스틱 우선(토글) — 명단·티오프를 이 크롭에서 '한 번에' 대응 판독(순번↔시각 어긋남 원천 차단).
       //  부실(명단 심각부족)하면 아래 기존 분할 판독으로 폴백. 티오프 배열은 verdictFromPart이 그대로 소비.
-      if (String(b.part) === '3' && useHolisticP3()) {
+      //  ★부 무관(12/8) — 예전엔 3부만 이 길(빈칸·겹침 다시 읽기 포함)로 읽고 1·2부는 다시 읽기 없는 옛 길이었다.
+      if (useHolisticP3() && holisticPart(b.part)) {
         // ★홀리스틱 전용 크롭 — 티오프표 '전체 세로'(하단 18:45까지)가 필요하다. y1:0.73(공지영역 배제용)로
         //  자르면 그리드 하단 티오프가 통째로 잘려, 무거운 scale6 업스케일과 겹쳐 판독기가 timeout/null →
         //  분할판독(하단 누락 18개)으로 '조용히' 폴백하던 근원(8/5 #26994 사고). 전체높이+가벼운 업스케일로 읽는다.
         //  (실증: 원본 전체이미지 홀리스틱 = 티오프 25개 정확·빠름 / y1:0.73·scale6 = 타임아웃.)
         const holPath = path.join(TMP, `part3hol_${b.part}_${Date.now()}_${i}.png`);
         let holReady = false;
-        try { await runPy({ image: img, crop_only: holPath, slice: { x0: b.x0, x1, margin, lmargin, y1: 0.98 }, scale: 3 }, 30000); holReady = true; }
+        // ★부 하나만 올린 작은 사진은 4배(분할 판독과 같은 배율) — 3배로는 이름 한 글자를 흘렸다(12/8 실측 최인아→최이아).
+        try { await runPy({ image: img, crop_only: holPath, slice: { x0: b.x0, x1, margin, lmargin, y1: 0.98 }, scale: _solo ? 4 : 3 }, 30000); holReady = true; }
         catch (e) { console.error('[boardreader] 홀리스틱 크롭 오류 → 기본 크롭 사용:', e.message); }
         const holImg = holReady ? holPath : cropPath;
         try {
-          let h = await readPart3Holistic(holImg);
+          let h = await readPartHolistic(holImg, { part: b.part });
           if (h && Array.isArray(h.roster) && h.roster.length) {
             const maxPos = h.roster.reduce((mx, x) => Math.max(mx, x.pos), 0);
             let names = new Array(maxPos).fill('');
@@ -558,9 +573,9 @@ async function readPartsOnce(img, sorted, cuts, issues = [], attempt = 0, reusab
               // ★시각까지 읽힌 칸만 '있다'로 센다 — 순번만 있고 시각이 빈 칸은 회원에게 줄 게 없다.
               const gaps = teeGaps(h.tees || [], cut);
               if (gaps.length) {
-                console.log(`[boardreader] 3부 티오프 누락 감지(컷 이내 티없음 ${gaps.join(',')}) → 집중 재판독`);
+                console.log(`[boardreader] ${b.part}부 티오프 누락 감지(컷 이내 티없음 ${gaps.join(',')}) → 집중 재판독`);
                 try {
-                  const h2 = await readPart3Holistic(holImg, { gapPositions: gaps, tailRetry: gridMax < cut });
+                  const h2 = await readPartHolistic(holImg, { part: b.part, gapPositions: gaps, tailRetry: gridMax < cut });
                   if (h2 && Array.isArray(h2.tees) && h2.tees.length) {
                     const byPos = new Map((h.tees || []).map((t) => [t.pos, t]));
                     let rec = 0;
@@ -579,9 +594,9 @@ async function readPartsOnce(img, sorted, cuts, issues = [], attempt = 0, reusab
             if (claudeBudgetLeft() > 0) {
               const conf = _teeConflicts(h.tees);
               if (conf.length) {
-                console.log(`[boardreader] 3부 티오프 밀림 감지(${conf.join(',')}) → 티오프 재판독`);
+                console.log(`[boardreader] ${b.part}부 티오프 밀림 감지(${conf.join(',')}) → 티오프 재판독`);
                 try {
-                  const h3 = await readPart3Holistic(holImg, { conflictTimes: conf });
+                  const h3 = await readPartHolistic(holImg, { part: b.part, conflictTimes: conf });
                   const h3t = (h3 && Array.isArray(h3.tees)) ? h3.tees : [];
                   if (h3t.length && !_teeConflicts(h3t).length && h3t.length >= (h.tees || []).length) {
                     h = { ...h, tees: h3t.slice().sort((a, z) => (Number(a.pos) || 0) - (Number(z.pos) || 0)) };
@@ -596,20 +611,34 @@ async function readPartsOnce(img, sorted, cuts, issues = [], attempt = 0, reusab
             // ★명단 완전성 보완 — 홀리스틱이 순번명단 '2번째 서브컬럼(뒤 스페어)'을 통째 놓치는 경우가 있다
             //  (8/7: 왼쪽 1~20 + 오른쪽 첫줄 21만 읽고 22~35 유실). 열분할로 전체 명단을 다시 읽어 '더 완전하면'
             //  명단만 교체한다(티오프는 홀리스틱 값 유지). 열분할은 서브컬럼을 좌→우로 이어붙여 순번 순서 보존.
+            // ★12/8 비교 실측 — 홀리스틱은 부 전체를 작은 배율로 한 번에 보느라 이름 한 글자를 틀린다
+            //  (지난 배치표 4장: 이수련→이수현·천예영→전애영·김상미→김상민·최인아→최이아, 열별 판독은 0건).
+            //  그래서 이름은 '항상' 열별 큰 크롭으로 다시 읽어 바꾼다(티오프는 홀리스틱 그대로). 모든 부 같은 절차.
             try {
-              if (claudeBudgetLeft() > 0 && cut > 0 && filled <= cut + 3) {   // 스페어가 거의 안 읽힘 = 뒤 서브컬럼 유실 의심일 때만
-                const rc = await getRosterColumns(holImg);
-                if (rc && rc.length) {
-                  const colR = await readColumnsAssemble(img, rc, b.x0, x1, 0.98, b.part);
-                  // ★채택 가드 강화 — 첫 이름만이 아니라 겹치는 앞자리가 홀리스틱과 '접두 일치'할 때만 채택
-                  //  (밀림/옆부 침범 판독 배제). 유실이 진짜면 앞자리는 그대로라 접두 일치하며 뒤만 늘어난다.
-                  if (colR && colR.length > filled && colR.length <= 60 && _prefixAgrees(colR, names)) {
-                    console.log(`[boardreader] 3부 명단 열분할 보완: ${filled}→${colR.length}명(뒤 스페어 복구)`);
-                    names = colR.slice(); filled = names.filter(Boolean).length;
+              if (claudeBudgetLeft() > 0) {
+                // ★열 경계·세로 범위는 분할 판독과 똑같이 잡는다(기본 크롭에서 열을 재고, 세로는 ROSTER_COL_Y1).
+                //  홀리스틱 크롭(작은 배율)에서 잰 열로 자르면 이름 끝이 걸려 한 글자를 흘렸다(12/8 실측:
+                //  같은 2부 사진을 분할 판독 3/3 전부 정답, 홀리스틱 열 1/3).
+                const rc = await getRosterColumns(cropPath);
+                const cx0 = Number(meta?.x0), cx1 = Number(meta?.x1);
+                if (rc && rc.length && Number.isFinite(cx0) && Number.isFinite(cx1) && cx1 > cx0) {
+                  const colR = await readColumnsAssemble(img, rc, cx0, cx1, ROSTER_COL_Y1, b.part);
+                  const colFilled = (colR || []).filter(Boolean).length;
+                  // ★채택 가드 — 겹치는 앞자리가 홀리스틱과 '접두 일치'할 때만(밀림/옆부 침범 판독 배제).
+                  //  한 글자 오독 몇 칸은 85% 일치를 넘으므로 통과하고, 칸이 통째 밀린 판독만 걸러진다.
+                  if (colR && colFilled >= filled && colR.length <= 60 && _prefixAgrees(colR, names)) {
+                    // ★칸별 투표 — 두 판독이 다른 칸에서, 열별 쪽이 정본(83명)에 없는 이름이고 홀리스틱 쪽이
+                    //  정본 이름이면 홀리스틱 칸을 쓴다(12/8 실측: 열별도 가끔 최인아→최이아·정용호→전유호).
+                    const merged = _voteRoster(colR, names);
+                    const diff = merged.reduce((n, x, k) => n + (_bare(x) !== _bare(names[k]) ? 1 : 0), 0);
+                    console.log(`[boardreader] ${b.part}부 명단 열별 판독 채택: ${filled}→${colFilled}명(홀리스틱과 다른 칸 ${diff}${merged.kept ? ` · 정본 이름이라 홀리스틱 유지 ${merged.kept}` : ''})`);
+                    names = merged.slice(); filled = names.filter(Boolean).length;
+                  } else if (colR) {
+                    console.log(`[boardreader] ${b.part}부 명단 열별 판독 미채택(${colFilled}명·앞자리 ${_prefixAgrees(colR, names) ? '일치' : '불일치'}) — 홀리스틱 명단 유지`);
                   }
                 }
               }
-            } catch (e) { console.error('[boardreader] 3부 명단 열분할 보완 오류:', e.message); }
+            } catch (e) { console.error(`[boardreader] ${b.part}부 명단 열분할 보완 오류:`, e.message); }
             // ★대바 복구 — 무거운 홀리스틱이 버린 마젠타 '주인(태그)대체자' 셀을 명단전용 재판독으로 순번별 오버레이.
             names = await recoverSubstitutes(holImg, names);
             // 사니티: 컷 대비 명단 심각부족이면 채택 안 함(폴백). 인턴 여유(_rosterFloor) 재사용.
@@ -617,20 +646,20 @@ async function readPartsOnce(img, sorted, cuts, issues = [], attempt = 0, reusab
               try { fs.unlinkSync(cropPath); } catch { /* noop */ }
               try { if (holReady) fs.unlinkSync(holPath); } catch { /* noop */ }
               parts[String(b.part)] = { roster: snapRoster(names), tee: h.tees, cut, x0: b.x0, x1: b.x1 };
-              console.log(`[boardreader] 3부 홀리스틱 채택: 명단${filled}·티${(h.tees || []).length}·컷${cut}(스페어첫 ${Number.isFinite(firstSpare) ? firstSpare : '-'})`);
+              console.log(`[boardreader] ${b.part}부 홀리스틱 채택: 명단${filled}·티${(h.tees || []).length}·컷${cut}(스페어첫 ${Number.isFinite(firstSpare) ? firstSpare : '-'})`);
               // ★재판독 후에도 티오프가 컷보다 짧으면 이상 기록 — 감시 클로드·모니터가 잡아 사람이 정정하도록(무음 통과 금지).
               //  ★'가장 큰 순번'이 아니라 '실제로 찬 칸'을 본다. 꼬리가 닿아도 가운데가 비면 그 사람은 티오프가 없다
               //   (gridMax만 보면 1~9번과 14번만 읽어도 14≥14라 그냥 통과했다).
               const _adoptGaps = teeGaps(h.tees || [], cut);
               if (_adoptGaps.length) {
-                appendJSONL('dayboard-anomaly.jsonl', { at: Date.now(), kind: 'grid_short', part: 3, teeMax: gridMax, cut, miss: _adoptGaps.slice(0, 20), articleHint: '3부 홀리스틱', note: '티오프 누락 — 꼬리 재판독 후에도 컷 이내 빈 순번(사람 확인 필요)' });
-                issues.push({ kind: 'grid_short', part: 3, teeMax: gridMax, cut, miss: _adoptGaps.slice(0, 20) });
+                appendJSONL('dayboard-anomaly.jsonl', { at: Date.now(), kind: 'grid_short', part: Number(b.part), teeMax: gridMax, cut, miss: _adoptGaps.slice(0, 20), articleHint: `${b.part}부 홀리스틱`, note: '티오프 누락 — 꼬리 재판독 후에도 컷 이내 빈 순번(사람 확인 필요)' });
+                issues.push({ kind: 'grid_short', part: Number(b.part), teeMax: gridMax, cut, miss: _adoptGaps.slice(0, 20) });
               }
               continue;
             }
-            console.log(`[boardreader] 3부 홀리스틱 부실(명단${filled}<floor ${_rosterFloor(cut || filled)}) → 분할판독 폴백`);
+            console.log(`[boardreader] ${b.part}부 홀리스틱 부실(명단${filled}<floor ${_rosterFloor(cut || filled)}) → 분할판독 폴백`);
           }
-        } catch (e) { console.error('[boardreader] 3부 홀리스틱 오류 → 폴백:', e.message); }
+        } catch (e) { console.error(`[boardreader] ${b.part}부 홀리스틱 오류 → 폴백:`, e.message); }
         try { if (holReady) fs.unlinkSync(holPath); } catch { /* noop */ }
       }
       const r = await readPartWithClaude(cropPath);
@@ -1413,8 +1442,16 @@ export function useClaudeReader() {
   try { return fs.existsSync(path.join(DATA_DIR, 'use-claude-reader')); } catch { return false; }
 }
 
-// ★홀리스틱 3부 판독 토글 — data/use-holistic-p3 있으면 3부는 '명단+티오프 1회 통합 판독'(어긋남 원천 차단).
-//  즉시 토글(재시작 불필요). 실패·부실하면 기존 크롭-분할 경로로 자동 폴백. 롤백=rm 파일.
+// ★어느 부를 홀리스틱 길로 읽나 — 기본은 전부(부 차별 금지, 12/8). 되돌리기용 비상 스위치만 둔다:
+//  환경변수 HOLISTIC_PARTS='3' 이면 예전처럼 3부만(문제 생겼을 때 즉시 복구용, 평소엔 비워 둔다).
+export function holisticPart(part) {
+  const env = String(process.env.HOLISTIC_PARTS || '').replace(/\s/g, '');
+  if (!env) return true;
+  return env.split(',').includes(String(part));
+}
+
+// ★홀리스틱 판독 토글 — data/use-holistic-p3 있으면 '명단+티오프 1회 통합 판독'(어긋남 원천 차단).
+//  이름은 옛것(처음엔 3부 전용)이지만 지금은 모든 부에 건다(holisticPart). 실패·부실하면 분할 판독으로 폴백. 롤백=rm 파일.
 export function useHolisticP3() {
   if (['1', 'true', 'yes'].includes(String(process.env.HOLISTIC_P3 || '').toLowerCase())) return true;
   try { return fs.existsSync(path.join(DATA_DIR, 'use-holistic-p3')); } catch { return false; }
