@@ -47,18 +47,18 @@ import { recordDay as recordKakaoScore } from './kakaoscore.mjs';
 import { reqReady, listMine, addMine, cancelMine } from './dayoffreq.mjs';
 import { sendLost, dropLost, lostKey } from './lostreq.mjs';
 import { alertBoardNews } from './boardnews.mjs';
-import { onClaudeAuthLost } from './claudereader.mjs';
+import { onClaudeAuthLost, claudeBudgetLeft } from './claudereader.mjs';
 import { dabaOn } from './daba.mjs';
 import { noteClosures } from './closure.mjs';
 import { attachUser, requireAuth, requireAdmin, beginNaverLogin, naverCallback, beginGoogleLogin, googleCallback, logout, soloMode, authConfigured, naverConfigured, googleConfigured, startLoginHandoff, pollLoginHandoffRoute, exchangeLoginHandoff, testerEnter } from './auth.mjs';
 import { setBoardPart, loadBoardPartsStore, boardScope } from './boardparts.mjs';
-import { auditPart, confirmMismatches } from './memberaudit.mjs';
+import { auditPart, confirmMismatches, compareNameCheck } from './memberaudit.mjs';
 import { effectivePart3Verdict } from './analytics.mjs';
 import { minorReadFrozen, keptCount } from './minorfreeze.mjs';
 import { resolvePrimary, buildMemberRounds, minorPartActive } from './rounds.mjs';
 import { dayPlanFor, planCommute } from './dayplan.mjs';
 import { collectPartRosters, buildCrossPartSwaps, swapBare } from './crossparts.mjs';
-import { useClaudeReader, claudeMonitorParts, claudeDutyList, claudeHeadcount, claudeBoardParts, claudeBoardDate, teeGaps } from './boardreader.mjs';
+import { useClaudeReader, claudeMonitorParts, claudeDutyList, claudeHeadcount, claudeBoardParts, claudeBoardDate, teeGaps, nameCheckBoard } from './boardreader.mjs';
 import { ingestVerdict as dayboardIngest, summarize as dayboardSummary, overlayDayboardOnVerdict } from './dayboard.mjs';
 import { extractChangeSet, changeSetHasContent } from './changeset.mjs';
 
@@ -215,6 +215,52 @@ async function runMemberAudit(reason = '') {
     return { checked: boards.length, mismatches: list.length, alerted: fresh.length };
   } catch (e) { console.error('[전원 카드 대조] 오류:', e.message); return null; }
   finally { _auditBusy = false; }
+}
+
+// ── 이름별 1대1 확인(12/8) ───────────────────────────────────────────────
+//  배치표 사진 한 장마다 Claude를 한 번 더 불러, 회원 전원(1번 포함)의 이름을 하나씩 찾게 한다.
+//  본 판독과 순번이 다르면 그 회원의 그 부 카드는 이번 글로 바꾸지 않고(보류) 관리자에게 알린다.
+//  ★확인을 못 하면(상한·고장·색 띠 없는 그림) 아무것도 보류하지 않는다 — 확인은 덤이지 관문이 아니다.
+//  끄기: touch data/no-name-check (재시작 없이)
+const nameCheckOn = () => !['0', 'false', 'no', 'off'].includes(String(process.env.NAME_CHECK ?? '1').toLowerCase())
+  && !fs.existsSync(path.join(DATA_DIR, 'no-name-check'));
+const _nameCheckMemo = new Map();   // 그림 주소 → 결과(같은 그림을 다시 확인하지 않는다)
+async function runNameCheck(full) {
+  const src = (full && full.images && full.images[0]) || '';
+  if (!src || !nameCheckOn() || !useClaudeReader()) return null;
+  if (_nameCheckMemo.has(src)) return _nameCheckMemo.get(src);
+  if (claudeBudgetLeft() < 10) { console.warn(`[이름 확인] Claude 남은 횟수 ${claudeBudgetLeft()} — 본 판독 몫을 남기려고 건너뜀`); return null; }
+  const members = activeMembers();
+  const names = [...new Set(members.map((m) => String(m.board_name || '').replace(/\s/g, '')).filter(Boolean))];
+  let nc = null;
+  try { nc = await nameCheckBoard(full, names); } catch (e) { console.error('[이름 확인] 오류:', e.message); }
+  if (!nc) { console.log(`·  [이름 확인] 이번 그림은 확인하지 못함 — 보류 없이 진행: ${String(full.subject || '').slice(0, 30)}`); return null; }
+  const diffs = compareNameCheck(nc);
+  const hold = new Map();
+  for (const d of diffs) {
+    for (const m of members) {
+      if (String(m.board_name || '').replace(/\s/g, '') !== d.name) continue;
+      hold.set(`${m.id}|${d.part}`, d);
+    }
+  }
+  appendJSONL('namecheck.jsonl', { at: Date.now(), id: String(full.id || ''), parts: nc.parts, names: names.length,
+    agree: names.length * nc.parts.length - diffs.length, diffs });
+  if (diffs.length) {
+    const fmt = (a) => (a.length ? a.map((n) => `${n}번`).join('·') : '없음');
+    const lines = diffs.slice(0, 6).map((d) => `${d.name} ${d.part}부 — 판독 ${fmt(d.main)} · 이름 확인 ${fmt(d.found)}`);
+    if (diffs.length > 6) lines.push(`외 ${diffs.length - 6}건`);
+    console.warn(`🔎 [이름 확인] 본 판독과 다름 ${diffs.length}건 → 그 회원 카드 보류: ${lines.join(' / ')}`);
+    try {
+      await broadcastAdmins({ title: `이름 확인이 판독과 다릅니다 — ${diffs.length}건 카드 보류`,
+        body: `${lines.join('\n')}\n검수에서 확인해 주세요. 고치면 그 회원 카드도 다시 계산됩니다.`, url: '/', level: 'check' });
+    } catch (e) { console.error('[이름 확인] 알림 오류:', e.message); }
+  } else {
+    console.log(`·  [이름 확인] 회원 ${names.length}명 · ${nc.parts.join('·')}부 — 본 판독과 모두 같음`);
+  }
+  const res = { hold, diffs };
+  _nameCheckMemo.set(src, res);
+  if (_nameCheckMemo.size > 8) _nameCheckMemo.delete(_nameCheckMemo.keys().next().value);
+  return res;
 }
 
 async function runRollCall(article = null) {
@@ -2536,7 +2582,9 @@ async function handleStandalonePartBoard(full, part, opts = {}) {
       // ★회원 전원(1번 포함) 같은 절차(12/8).
       const _ms = activeMembers();
       if (!_ms.some((m) => m.id === 1)) _ms.unshift({ id: 1, board_name: primary.name, commute_min: primary.commuteMin });
+      const _nh = await runNameCheck(full);   // ★이름별 1대1 확인(12/8)
       for (const m of _ms) {
+        if (_nh?.hold?.has(`${m.id}|${part}`)) { console.log(`·  [이름 확인] ${m.board_name} ${part}부 카드 보류 — 본 판독과 이름 확인이 다름`); continue; }
         const memberP = { name: m.board_name, part, commuteMin: Number(m.commute_min), teeMin: win.min, teeMax: win.max };
         const moutP = interpretForMember(full, vp, memberP, loadToday(m.id, part));
         await processForMemberPart(m.id, memberP, moutP, full, { ...opts, crewDuty, crossPart: null });
@@ -2977,11 +3025,14 @@ async function notifyForArticle(full, result = {}, opts = {}) {
   //  전엔 1번만 judge()의 꼼꼼한 판정을 받고, 나머지는 그걸 옮겨 적었다(명단 신뢰 표시·본인 취소 글 감지가 빠지고,
   //  1번 이름 기준 '확인 필요'·'관련 없음'이 전원에게 묻었다).
   let primaryRet = null;
+  // ★이름별 1대1 확인 — 사진 배치표면 회원 전원의 이름을 하나씩 다시 찾아 본 판독과 맞춰 본다(12/8).
+  const _nameHold = _isBoardImg ? await runNameCheck(full) : null;
   {
     const readerRan = out.readerRan !== false;
     const members = activeMembers();
     if (!members.some((m) => m.id === 1)) members.unshift({ id: 1, board_name: primary.name, part: primary.part, commute_min: primary.commuteMin });
     for (const m of members) {
+      if (_nameHold?.hold?.has(`${m.id}|3`)) { console.log(`·  [이름 확인] ${m.board_name} 3부 카드 보류 — 본 판독과 이름 확인이 다름`); continue; }
       try {
         const member = { name: m.board_name, part: String(m.part || '3'), commuteMin: Number(m.commute_min) };
         const mout = interpretForMember(full, out.rawVerdict, member, loadToday(m.id), { readerRan });
@@ -3262,6 +3313,7 @@ async function notifyForArticle(full, result = {}, opts = {}) {
       const _ms = activeMembers();
       if (!_ms.some((m) => m.id === 1)) _ms.unshift({ id: 1, board_name: primary.name, commute_min: primary.commuteMin });
       for (const m of _ms) {
+        if (isBoardImg && _nameHold?.hold?.has(`${m.id}|${p}`)) { console.log(`·  [이름 확인] ${m.board_name} ${p}부 카드 보류 — 본 판독과 이름 확인이 다름`); continue; }
         try {
           const memberP = { name: m.board_name, part: p, commuteMin: Number(m.commute_min), teeMin: win.min, teeMax: win.max };
           const moutP = interpretForMember(full, outP.rawVerdict, memberP, loadToday(m.id, p), { readerRan: outP.readerRan !== false });
