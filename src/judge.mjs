@@ -1453,6 +1453,8 @@ export async function judge(article, today = null, member = memberFromEnv()) {
   }
   // 합의 판독(_resolved)은 이미 표결 안에서 순번→티오프 확정 + 결론기준 불확실 판정을 마쳤다.
   //  그걸 다시 resolveTeeByGrid 하면 구조적 잡음(행번호매기기 등)이 '불확실'로 재주입되므로 건너뛴다.
+  // ★판독기가 붙인 '확인 필요'만 배치표 전체의 것이다. 이 아래에서 붙는 것은 이 회원 순번 기준이다(공용 판 분리용).
+  const _readerUncertain = verdict ? verdict._uncertain : undefined;
   if (!verdict?._resolved) resolveTeeByGrid(verdict, member);
   // ★순번별 '이름' 명단 — 통합 판독이 자주 놓쳐서(타임아웃·부분) 전용 판독으로 다시 뽑아 위치정렬로 저장.
   //  신뢰할 만큼 완전할 때만 채택. 부실하면 []로 비워, today가 이전(마지막 정상) 명단을 보존하게 한다.
@@ -1642,17 +1644,38 @@ export async function judge(article, today = null, member = memberFromEnv()) {
   }
   // ★커트라인 위치를 (교환 후) 명단에서 괄호 점유자 기준으로 확정 → 본인 순번·근무/스페어 최종 재확정.
   //  명단이 있으면(배치표/대바) authoritative. 없으면 no-op(기존 판독 유지).
+  let sharedVerdict = null;
   if (verdict) {
     resolveCutoff(verdict, article, today);
     // ★컷이 정해진 다음에 티오프표를 스스로 검산한다 — 컷이 있어야 '구멍'을 판별할 수 있다.
     auditTeeGrid(verdict);
+    // ★공용 판(배치표 전체의 사실)은 여기까지다. 이 아래는 '이 회원' 한 사람의 판단이다.
+    //  전원(이 회원 포함)이 이 공용 판에서 같은 절차(interpretForMember)로 자기 카드를 뽑는다(12/8 사용자 원칙).
+    sharedVerdict = boardOnlyVerdict(verdict, _readerUncertain);
     fixMemberPosByRoster(verdict, member, today);   // today = 이전 상태 → '순번에 있었다 사라짐'(off:removed) 감지
   }
-  if (verdict && verdict._dabaLeft) return { ...decide(article, verdict, member, { readerRan }), status: 'off', rawVerdict: verdict };   // 댓글로 이 부를 넘김
+  if (verdict && verdict._dabaLeft) return { ...decide(article, verdict, member, { readerRan }), status: 'off', rawVerdict: verdict, sharedVerdict, readerRan };   // 댓글로 이 부를 넘김
   applyBoardParts(verdict, member);               // ★표 헤더(OUT|N부|IN)로 부(部) 이중검증(환각 교정)
   applyRoster(verdict, today, article, member);    // 3부 명단 화이트리스트 정밀 필터
   applySelfCancel(verdict, article, today, member); // ★텍스트 취소("내 이름+취소") → 순번 제외(off:removed), AI 추가 없음
-  return { ...decide(article, verdict, member, { readerRan }), rawVerdict: verdict };
+  return { ...decide(article, verdict, member, { readerRan }), rawVerdict: verdict, sharedVerdict, readerRan };
+}
+
+// ── 공용 판: 판정에서 '배치표 전체의 사실'만 떼어낸다 ──────────────────────
+//  judge()는 판독을 한 회원(member) 이름으로 마무리한다. 그 결과를 그대로 다른 회원에게 넘기면
+//  그 회원 한 사람 기준의 판단이 전원에게 묻는다 — 그 사람 이름이 흐리게 읽혀 붙은 '확인 필요',
+//  그 사람 부 기준의 '관련 없음', 그 사람 순번·티오프. 그래서 회원 판단 전의 판만 복사해 둔다.
+const MEMBER_FIELDS = ['myPosition', 'myStatus', 'teeTime', 'course', 'myCellColor', 'myAssign', 'offType',
+  '_teeSource', '_posFixed', '_absent', '_nameMisread', '_ambiguousIdentity', '_dutyOff', '_offReason',
+  '_prevPosition', '_dabaLeft', '_selfCancel', 'rosterConfirmed', '_rosterDrop', '_partFixed', '_partSource'];
+export function boardOnlyVerdict(verdict, readerUncertain) {
+  if (!verdict) return null;
+  let s;
+  try { s = structuredClone(verdict); } catch { s = JSON.parse(JSON.stringify(verdict)); }
+  for (const k of MEMBER_FIELDS) delete s[k];
+  if (readerUncertain) s._uncertain = readerUncertain; else delete s._uncertain;
+  s._boardOnly = true;
+  return s;
 }
 
 // ── ★티오프표 자가 검산 ────────────────────────────────────────────────────
@@ -1790,8 +1813,8 @@ function memberPositionFromShared(shared, member, today) {
   return Number(today?.myPosition) || null;
 }
 
-export function interpretForMember(article, shared, member, today = null) {
-  if (!shared) return { ...decide(article, null, member), rawVerdict: null };
+export function interpretForMember(article, shared, member, today = null, { readerRan = true } = {}) {
+  if (!shared) return { ...decide(article, null, member, { readerRan }), rawVerdict: null };
   // ★어제 카드는 오늘 판단의 근거가 아니다(12/8). 새 날짜 배치표를 읽는데 회원 카드가 어제 것이면,
   //  명단에 이름이 없는 사람에게 어제 순번이 그대로 넘어갔다 — 연승준(어제 1부 7번)이 오늘 1부 '7번 대기',
   //  장성원(어제 1부 1번)이 오늘 1부 명단에 없는데 '1부 근무 8:24 OUT'(문태익 자리)으로 잡혔다.
@@ -1829,6 +1852,11 @@ export function interpretForMember(article, shared, member, today = null) {
     teeTime: null, course: '',
     myPosition: memberPositionFromShared(shared, member, today),
     assignMap: shared.assignMap,         // 1부 배정유형 맵(배경색) — 하위 조회용
+    // ★'명단을 제대로 읽었다'는 배치표 전체의 사실이다 — 전원에게 똑같이 넘긴다(12/8).
+    //  전엔 1번 회원(judge)만 이 표시를 받아, 명단에서 이름이 빠지면 1번만 '순번 빠짐'으로 정리되고
+    //  다른 회원은 옛 순번을 붙들었다. ★3부만 — 1·2부는 사람이 부를 오가서(1부 이동·두 부 근무)
+    //  한 부 명단에서 빠진 게 곧 '제외'가 아니다. 부에 따른 규칙이지 사람에 따른 규칙이 아니다.
+    rosterReliable: String(shared.part || '').replace(/\D/g, '') === '3' ? shared.rosterReliable : undefined,
   };
   // ★1부 배정유형: 이 회원 이름으로 assignMap 조회(조출/1,3/54/1부전용). 대시보드 배지 근거.
   if (String(member.part) === '1' && shared.assignMap) {
@@ -1889,5 +1917,8 @@ export function interpretForMember(article, shared, member, today = null) {
       }
     }
   }
-  return { ...decide(article, v, member), rawVerdict: v };
+  // ★본인 취소 글("OOO 오늘 못 나갑니다") — 전엔 1번 회원만 알아챘다. 전원 같은 절차(12/8).
+  //  맨 끝에 둔다 — 위 칠판 정합화가 컷 안 순번을 근무로 되돌려 취소를 덮지 않게.
+  applySelfCancel(v, article, today, member);
+  return { ...decide(article, v, member, { readerRan }), rawVerdict: v };
 }

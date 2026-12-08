@@ -2400,6 +2400,7 @@ async function handleStandalonePartBoard(full, part, opts = {}) {
   const win = partWindow(part);
   const mp = { name: primary.name, part, commuteMin: primary.commuteMin, teeMin: win.min, teeMax: win.max };
   const outP = await judge(full, loadToday(1, part), mp);   // 그 부로만 판독(3부 판독 안 함)
+  if (outP.sharedVerdict) outP.rawVerdict = outP.sharedVerdict;   // ★공용 판(12/8)
   const vp = outP.rawVerdict || {};
   fillPostDay(vp, full, part);   // ★날짜 없는 수정본 = 올린 날(11/26)
   applyRelAdds(worklog.labelToISO(vp.dateLabel || '') || '', String(part), vp, Number(full.writeDate) || 0);   // ★'몇 팀 추가' 보정(예약 기록 참고)
@@ -2482,10 +2483,10 @@ async function handleStandalonePartBoard(full, part, opts = {}) {
   // ★회원 처리 — MINOR_PART_PUSH 켜졌을 때만(트라이얼). 꺼지면 모니터 저장까지만(3부 불변·유령 알림 0).
   if (minorPartOn && okRoster) {
     try {
-      const m1 = interpretForMember(full, vp, mp, loadToday(1, part));
-      await processForMemberPart(1, mp, m1, full, { ...opts, crewDuty, crossPart: null });
-      for (const m of activeMembers()) {
-        if (m.id === 1) continue;
+      // ★회원 전원(1번 포함) 같은 절차(12/8).
+      const _ms = activeMembers();
+      if (!_ms.some((m) => m.id === 1)) _ms.unshift({ id: 1, board_name: primary.name, commute_min: primary.commuteMin });
+      for (const m of _ms) {
         const memberP = { name: m.board_name, part, commuteMin: Number(m.commute_min), teeMin: win.min, teeMax: win.max };
         const moutP = interpretForMember(full, vp, memberP, loadToday(m.id, part));
         await processForMemberPart(m.id, memberP, moutP, full, { ...opts, crewDuty, crossPart: null });
@@ -2769,6 +2770,9 @@ async function notifyForArticle(full, result = {}, opts = {}) {
 //   (2026-08-23 실측 6명). 그래서 이 단계에서는 절대 반영하지 않는다.
 // ★board 1회 읽기(비싼 부분) — 1번 회원 기준. 이 rawVerdict를 다른 회원이 재사용.
   const out = await judge(full, loadToday(1), primary);
+  // ★공용 판 — 1번 회원 이름으로 마무리된 판정 대신, 회원 판단 전의 '배치표 전체의 사실'만 넘긴다.
+  //  아래 교정소급·칠판·카카오 보정도 이 공용 판에 얹히고, 전원(1번 포함)이 같은 절차로 카드를 뽑는다(12/8).
+  if (out.sharedVerdict) out.rawVerdict = out.sharedVerdict;
 
   // ★내일 예고(통합) 판단 — '전체 배치표'가 그 날짜로 처음 판독되면 previewMode:
   //  개별 부 알림을 억제하고, 아래에서 판독된 전 회원에게 통합 예고 1건씩. (재판독은 dedup으로 재발송 안 함.)
@@ -2831,7 +2835,8 @@ async function notifyForArticle(full, result = {}, opts = {}) {
         //  실측 2026-08-21 #27498: 명단 27번은 김홍구인데 myPosition은 옛 30 → 순번표는 근무,
         //  히어로만 '스페어 · 30번째'. 다른 회원(interpretForMember)은 명단에서 매번 다시 뽑아 멀지 않았다.
         //  ★커트는 그대로 둔다 — 관리자가 검수에서 손으로 정한 근무선을 명단 순서로 재해석하면 안 된다.
-        try {
+        //  ★공용 판이면 할 일이 없다 — 1번 회원도 아래에서 명단으로 다시 뽑는다(12/8).
+        if (!out.sharedVerdict) try {
           const _p0 = Number(out.rawVerdict.myPosition) || 0, _s0 = String(out.rawVerdict.myStatus || '');
           relocateOnRoster(out.rawVerdict, primary, loadToday(1));
           const _p1 = Number(out.rawVerdict.myPosition) || 0, _s1 = String(out.rawVerdict.myStatus || '');
@@ -2918,8 +2923,24 @@ async function notifyForArticle(full, result = {}, opts = {}) {
     } catch (e) { console.error('[보조] 오류:', e.message); }
   }
 
-  // 1번 회원(김홍구) 처리 — 기존과 동일한 결과.
-  const primaryRet = await processForMember(1, primary, out, full, opts);
+  // ★회원 전원(1번 포함) — 같은 공용 판에서 같은 절차로(12/8 사용자 원칙: 차별 없이 같은 정확성·같은 정보).
+  //  전엔 1번만 judge()의 꼼꼼한 판정을 받고, 나머지는 그걸 옮겨 적었다(명단 신뢰 표시·본인 취소 글 감지가 빠지고,
+  //  1번 이름 기준 '확인 필요'·'관련 없음'이 전원에게 묻었다).
+  let primaryRet = null;
+  {
+    const readerRan = out.readerRan !== false;
+    const members = activeMembers();
+    if (!members.some((m) => m.id === 1)) members.unshift({ id: 1, board_name: primary.name, part: primary.part, commute_min: primary.commuteMin });
+    for (const m of members) {
+      try {
+        const member = { name: m.board_name, part: String(m.part || '3'), commuteMin: Number(m.commute_min) };
+        const mout = interpretForMember(full, out.rawVerdict, member, loadToday(m.id), { readerRan });
+        const r = await processForMember(m.id, member, mout, full, opts);
+        if (m.id === 1) primaryRet = r;
+      } catch (e) { console.error(`[회원 ${m.id} 판독 처리 오류]`, e.message); }
+    }
+    if (!primaryRet) primaryRet = { pushed: false, push: 'low', relevant: !!out.relevant, title: '', body: full.subject || '' };
+  }
   // ★이 배치표에 실제로 실린 부(部) 목록 — 판독기가 이미 부별로 읽어 둔 것을 캐시에서 꺼낸다(추가 호출 0).
   //  주회원(3부) verdict만 보고 판단하면, 3부가 없는 날 배치표 전체를 못 읽은 것으로 오해한다.
   let readParts = null;
@@ -2946,15 +2967,6 @@ async function notifyForArticle(full, result = {}, opts = {}) {
     }
   }
 
-  // 다른 활성 회원들 — Gemini 재호출 없이 공유 rawVerdict(칠판 오버레이된)를 코드로 재해석.
-  for (const m of activeMembers()) {
-    if (m.id === 1) continue;
-    try {
-      const member = { name: m.board_name, part: String(m.part || '3'), commuteMin: Number(m.commute_min) };
-      const mout = interpretForMember(full, out.rawVerdict, member, loadToday(m.id));
-      await processForMember(m.id, member, mout, full, opts);
-    } catch (e) { console.error(`[회원 ${m.id} 판독 처리 오류]`, e.message); }
-  }
   // ★3부 표가 없는 날에도 휴무는 휴무다 — 근태칸(휴무·휴가·병가)을 회원 카드에 적는다.
   //  휴무 카드는 지금까지 3부 판독 길에서만 만들어졌다. 겨울(11/23~) 3부 표가 없어지자 그 길이 통째로 안 돌아,
   //  휴무인 날 앱이 '배치표 확인 중'만 띄웠다(사용자 11/30 — 11/28·29 김홍구 휴무, 12/1 연승준 휴무 카드 없음).
@@ -3149,6 +3161,7 @@ async function notifyForArticle(full, result = {}, opts = {}) {
       const win = partWindow(p);
       const mp = { name: primary.name, part: p, commuteMin: primary.commuteMin, teeMin: win.min, teeMax: win.max };
       const outP = await judge(full, loadToday(1, p), mp);   // 공유 부 판독(비싼 부분, board당 1회)
+      if (outP.sharedVerdict) outP.rawVerdict = outP.sharedVerdict;   // ★공용 판 — 1번 이름 기준 판단을 떼어낸 것(12/8)
       // ★board 레벨 부별 순번표 저장 — 모니터 판독검증·배치표 검수가 3부처럼 1·2부도 보고 고치게(재판독 0).
       const vp = outP.rawVerdict || {};
       if (!isFullBoard) fillPostDay(vp, full, p);   // ★날짜 없는 수정본 = 올린 날(11/26)
@@ -3195,13 +3208,13 @@ async function notifyForArticle(full, result = {}, opts = {}) {
       if (!minorPartOn) continue;
       // ★member 1도 다른 회원과 '동일하게' 그 부 명단 기반으로 재해석 — 전체 배치표의 3부 섹션 본인을
       //  1·2부로 오검출하는 것을 차단(그 부 명단에 없으면 순번 없음 = 무관). (opts.boardISO=이번 배치표 날짜)
-      const m1outP = interpretForMember(full, outP.rawVerdict, mp, loadToday(1, p));
-      await processForMemberPart(1, mp, m1outP, full, { ...opts, crewDuty, crossPart });
-      for (const m of activeMembers()) {
-        if (m.id === 1) continue;
+      // ★회원 전원(1번 포함) 같은 절차·같은 줄에서(12/8).
+      const _ms = activeMembers();
+      if (!_ms.some((m) => m.id === 1)) _ms.unshift({ id: 1, board_name: primary.name, commute_min: primary.commuteMin });
+      for (const m of _ms) {
         try {
           const memberP = { name: m.board_name, part: p, commuteMin: Number(m.commute_min), teeMin: win.min, teeMax: win.max };
-          const moutP = interpretForMember(full, outP.rawVerdict, memberP, loadToday(m.id, p));
+          const moutP = interpretForMember(full, outP.rawVerdict, memberP, loadToday(m.id, p), { readerRan: outP.readerRan !== false });
           await processForMemberPart(m.id, memberP, moutP, full, { ...opts, crewDuty, crossPart });
         } catch (e) { console.error(`[회원 ${m.id} ${p}부 처리 오류]`, e.message); }
       }
