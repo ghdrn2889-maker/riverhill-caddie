@@ -77,7 +77,8 @@ export function buildMemberRounds({ uid, primaryPart, base, minorPartOn, tISO, t
   return rounds;
 }
 
-// MINOR_PART_PUSH(1·2부 대시보드 노출) 플래그 — 앱·모니터가 같은 값을 쓰도록 공용.
+// 1·2부 대시보드 노출 — 늘 켬(12/9). 예전 MINOR_PART_PUSH 스위치(1·2부 시험운영)는 없앴다: 부를 가려 숨기는 스위치는
+//  '모든 부 같은 수준' 원칙에 어긋나고, 이미 켜져 있었으므로 화면은 그대로다. 호출부 모양은 남겨 둔다.
 export function minorPartActive() {
-  return ['1', 'true', 'yes'].includes(String(process.env.MINOR_PART_PUSH || '').toLowerCase());
+  return true;
 }

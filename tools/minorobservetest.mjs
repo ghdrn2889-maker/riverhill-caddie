@@ -53,7 +53,7 @@ console.log('\n[멈춰둔 1·2부 수정 판독을 카카오가 대신하는가]
   ok(!!UPD, '갱신 함수가 있다');
   ok(/loadBoardPartsStore\(\)/.test(UPD), '베이스는 저장소(사진 판독본)에서 가져온다',
     '카카오는 이름을 만들지 못한다 — 명단은 언제나 사진에서 온다');
-  ok(/setBoardPart\(/.test(UPD) && /processForMemberPart\(/.test(UPD),
+  ok(/setBoardPart\(/.test(UPD) && /processMemberRound\(/.test(UPD),   // 12/9 모든 부 같은 회원 처리
     '모니터와 회원 카드가 함께 간다', '한쪽만 바뀌면 같은 날 배치표가 두 개가 된다');
 }
 

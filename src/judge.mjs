@@ -427,7 +427,7 @@ export function resolveCutoff(verdict, article, today = null) {   // export는 �
 //  비전 모델이 아니라 정규식으로 읽는 게 맞다. 여기서 잡으면 Gemini 호출 0(크레딧 소진 무관) + 13명 스팸 제거.
 //  ★오탐 방지 3중 가드: (1)다른 부만 명시되고 내 부 언급 없으면 포기, (2)커트 홀더가 내 부 명단에 있거나
 //   (3)팀수(N팀)가 명시됐을 때만 relevant. 그 외(잡담·사진·모호)는 null → 기존 Gemini/‘직접 확인’ 폴백에 위임.
-function codeReadTextVerdict(article, member, today = null) {
+function codeReadTextVerdict(article, member, today = null, bref = today) {   // bref = 배치표 사실(명단·근무선), today = 이 회원 값
   const p = String(member?.part || '3').replace(/\D/g, '') || '3';
   const fullBlob = `${article?.subject || ''}\n${article?.text || article?.contentText || article?.content || ''}`;
   // 다른 부만 언급되고 내 부 언급이 없으면 → 남의 부 소식 → 코드판독 포기(안전).
@@ -447,8 +447,8 @@ function codeReadTextVerdict(article, member, today = null) {
   // ★이름 없는 숫자 커트("28번까지 근무"·"25팀까지") — 이름 커트가 없어도 감지(사장님 지적).
   const numCut = parseNumericCut(blob);
   if (!team && numCut && numCut.team) team = numCut.team;
-  const roster = Array.isArray(today?.roster3) ? today.roster3 : [];
-  const holderPos = pc && roster.length ? (pc.paren ? rosterPosOf(roster, pc.holder) : cutPosNear(roster, pc.holder, Number(today?.cutLine) || _gridMaxOf(today?.teeGrid))) : 0;
+  const roster = Array.isArray(bref?.roster3) ? bref.roster3 : [];
+  const holderPos = pc && roster.length ? (pc.paren ? rosterPosOf(roster, pc.holder) : cutPosNear(roster, pc.holder, Number(bref?.cutLine) || _gridMaxOf(bref?.teeGrid))) : 0;
   // ★스페어 앵커("도대영님 스페어 1번"·"스페어1번 장성원") → 컷 = 그 사람 순번 − N. 카톡 실시간 컷이동의 핵심 신호.
   const sa = spareAnchorCut(article, roster);
   const saCut = sa ? sa.cut : 0;
@@ -563,10 +563,11 @@ function fixMemberPosByRoster(v, member = memberFromEnv(), today = null) {
     return;
   }
   if (rp <= 0) {
-    // ★댓글(대바)로 이 부를 넘기고 떠난 사람 — 오독이 아니다. 이 부와는 상관없어졌다(1·2부만; 카드를 지운다).
+    // ★댓글(대바)로 이 부를 넘기고 떠난 사람 — 오독이 아니다. 이 부와는 상관없어졌다(카드를 비운다).
     //  11/25 김홍구: 1부 선발을 넘기고 2부로 갔는데 '이름 안 보임 = 오독 의심'으로 다뤄 1부 2번이 남아 1·2부 둘로 잡혔다.
+    //  ★모든 부(12/9) — 예전엔 3부를 뺐다(3부 기본 카드는 지울 수 없어서). 이제 memberround가 3부 카드도 '넘김'으로 비운다.
     const _dl = (Array.isArray(v.dabaLeft) ? v.dabaLeft : []).map((n) => String(n || '').replace(/\s/g, ''));
-    if (_dl.includes(String(member.name || '').replace(/\s/g, '')) && String(v.part || '') !== '3') {
+    if (_dl.includes(String(member.name || '').replace(/\s/g, ''))) {
       v.myPosition = 0; v.myStatus = 'off'; v.teeTime = ''; v.course = '';
       v._dabaLeft = true;
       v._posFixed = '대바 댓글로 이 부를 넘김';
@@ -1405,6 +1406,15 @@ export async function judge(article, today = null, member = memberFromEnv(), opt
   // ★배치표 판정 = 공용 게이트(analyzer.looksLikeBoardPost) — 제목 키워드뿐 아니라 번호표작성자·부표기까지.
   //  (제목이 "3부"뿐인 갱신 배치표를 놓쳐 옛 배치표에 동결되던 근원 차단. server._isBoardImg와 동일 기준.)
   const isBoard = looksLikeBoardPost(article);
+  // ★배치표 사실(명단·근무선·티오프표)은 그 부 배치표 기록(opts.frame)에서 꺼낸다 — 1번 회원 카드가 아니라(12/9).
+  //  예전엔 판독을 부른 회원(1번) 카드의 명단으로 "○○님까지"·"스페어 N번" 글을 풀었다. 그 회원이 그날 그 부에
+  //  없으면(겨울 1부 등) 명단이 비어 그 부 글을 회원 전원이 놓쳤다. 회원 개인 값(순번·교환 표식)만 today에서.
+  //  frame이 없으면(옛 호출) 예전처럼 today.
+  const _fr = (opts && opts.frame && Array.isArray(opts.frame.roster) && opts.frame.roster.length) ? opts.frame : null;
+  const bref = _fr
+    ? { roster3: _fr.roster, teeGrid: Array.isArray(_fr.teeGrid) ? _fr.teeGrid : [], cutLine: Number(_fr.cut) || 0,
+        date: _fr.dateLabel || '', crossPart3: Array.isArray(today?.crossPart3) ? today.crossPart3 : [] }
+    : today;
   // ★배치표(이미지)는 여러 번 읽어 '표결'(신뢰도↑·정직한 불확실). 텍스트/카톡/일반 글은 1회(기본 모델).
   //  ★로컬 VLM 스위치(data/use-local-vlm) — 배치표 판독을 홈 GPU(qwen2.5vl)로. 비용0. 실패하면 Gemini 폴백.
   //   롤백: rm data/use-local-vlm (즉시). 로컬 verdict는 _local=true → 아래 Gemini 명단 재판독 블록을 건너뛴다.
@@ -1449,7 +1459,7 @@ export async function judge(article, today = null, member = memberFromEnv(), opt
     if (useGeminiFallback()) verdict = await readBoardConsensus(article, member);
   } else {
     // ★텍스트 당추·커트라인 글: 코드 정규식으로 먼저 판독(Gemini 0·크레딧 무관·스팸 제거). 신호 없으면 Gemini(기본 OFF).
-    verdict = codeReadTextVerdict(article, member, today);
+    verdict = codeReadTextVerdict(article, member, today, bref);
     if (verdict) console.log(`[codetext] 코드 판독 채택(cut=${verdict.cutoffName || '-'}, team=${verdict.teamCount || '-'})`);
     else if (useGeminiFallback()) verdict = await callGeminiJSON(buildPrompt(article, member), img, null);
     else readerRan = false;   // 코드가 "읽을 값이 없다"며 물러났고, 넘겨받을 판독기가 없었다 = 실패가 아니다
@@ -1573,8 +1583,8 @@ export async function judge(article, today = null, member = memberFromEnv(), opt
   //  → '위치 모름'으로 애매하게 넘기지 않고, 내 순번과 비교해 정확히 남은 인원을 계산(사용자 요구).
   if (verdict && verdict.cutoffAnnounced && verdict.cutoffName
       && !(Number(verdict.cutoffPosition) > 0)
-      && Array.isArray(today?.roster3) && today.roster3.length) {
-    const idx = today.roster3.findIndex((n) => String(n).includes(verdict.cutoffName));
+      && Array.isArray(bref?.roster3) && bref.roster3.length) {
+    const idx = bref.roster3.findIndex((n) => String(n).includes(verdict.cutoffName));
     if (idx >= 0) verdict.cutoffPosition = idx + 1;
   }
   // ★대바(대기바꿈) 반영 — ★"반영" 마커 댓글이 확인될 때만 명단에 못박는다(엄격 게이트, 사용자 결정 A).
@@ -1584,7 +1594,7 @@ export async function judge(article, today = null, member = memberFromEnv(), opt
   if (verdict && hasReflectionMarker(article.comments) && useGeminiFallback()) {   // ★대바 스왑 해석은 아직 Gemini(parseDaebaByModel) — 크레딧 고갈로 OFF. Claude 파서로 이관 예정(감독관 구조).
     const fresh = !!verdict.rosterReliable && Array.isArray(verdict.part3Roster) && verdict.part3Roster.length;
     const base = fresh ? verdict.part3Roster
-      : (Array.isArray(today?.roster3) && today.roster3.length ? today.roster3 : []);
+      : (Array.isArray(bref?.roster3) && bref.roster3.length ? bref.roster3 : []);
     if (base.length) {
       const ops = await parseDaebaByModel(base, article.comments, member.part);
       const swapKey = `${article.id || ''}:반영:${ops.map((o) => `${o.name}${o.pos}`).join('|')}`;
@@ -1652,7 +1662,7 @@ export async function judge(article, today = null, member = memberFromEnv(), opt
   //  명단이 있으면(배치표/대바) authoritative. 없으면 no-op(기존 판독 유지).
   let sharedVerdict = null;
   if (verdict) {
-    resolveCutoff(verdict, article, today);
+    resolveCutoff(verdict, article, bref);   // ★배치표 기록 기준(12/9)
     // ★컷이 정해진 다음에 티오프표를 스스로 검산한다 — 컷이 있어야 '구멍'을 판별할 수 있다.
     auditTeeGrid(verdict);
     // ★공용 판(배치표 전체의 사실)은 여기까지다. 이 아래는 '이 회원' 한 사람의 판단이다.

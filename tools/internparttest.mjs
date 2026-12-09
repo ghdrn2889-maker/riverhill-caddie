@@ -79,8 +79,8 @@ console.log('\n[★인턴이 바뀌면 회원 카드를 다시 세는가]');
   const body = srv.slice(srv.indexOf('async function recomputeInternPart'));
   const end = body.indexOf('\n}\n');
   const fn = end < 0 ? body : body.slice(0, end + 2);
-  ok(/interpretForMember\(pseudo/.test(fn) && /processForMember(Part)?\(/.test(fn), '회원별로 다시 판정한다');
-  ok(/\{ noPush: true \}/.test(fn), '★알림은 보내지 않는다',
+  ok(/interpretForMember\(pseudo/.test(fn) && /processMemberRound\(/.test(fn), '회원별로 다시 판정한다');
+  ok(/\{ noPush: true[ ,}]/.test(fn), '★알림은 보내지 않는다',
     '인턴 정정은 사람이 배치표를 다시 본 결과지 새 사건이 아니다');
   ok(/if \(!v \|\| keyFromLabel\(v\.dateLabel \|\| lb\.dateLabel \|\| ''\) !== dateKey\) return 0;/.test(fn),
     '다른 날 배치표는 손대지 않는다');

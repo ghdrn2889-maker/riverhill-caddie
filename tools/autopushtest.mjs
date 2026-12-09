@@ -33,8 +33,9 @@ const bothCourses = [
 ok(boardIntegrity(bothCourses, 2).length === 0, '같은 시각 OUT·IN은 겹침이 아니다');
 
 // ── ② 서명 일치 ─────────────────────────────────────────────────────
-//  server.mjs가 실제로 쓰는 식을 소스에서 뽑아 그대로 돌려본다(주석이 아니라 코드를 본다).
-const src = fs.readFileSync(new URL('../src/server.mjs', import.meta.url), 'utf8');
+//  회원 알림이 실제로 쓰는 식을 소스에서 뽑아 그대로 돌려본다(주석이 아니라 코드를 본다).
+//  ★12/9 — 모든 부 같은 회원 처리(memberround.mjs)로 옮겨졌다.
+const src = fs.readFileSync(new URL('../src/memberround.mjs', import.meta.url), 'utf8');
 const grab = (marker) => {
   const i = src.indexOf(marker);
   if (i < 0) return null;
@@ -43,7 +44,7 @@ const grab = (marker) => {
 };
 const confirmedTpl = grab("? `${ns.status}|${ns.teeTime");
 const spareTpl = grab("`${ns.status}|${ns.teeTime || ''}|${ns.course || ''}|${ns.cutLine");
-ok(!!confirmedTpl && !!spareTpl, `server.mjs에서 서명 식을 찾았다`);
+ok(!!confirmedTpl && !!spareTpl, `memberround.mjs에서 서명 식을 찾았다`);
 if (confirmedTpl && spareTpl) {
   const mk = (tpl) => new Function('ns', 'return ' + tpl.replace(/ns\./g, 'ns.'));
   const cases = [

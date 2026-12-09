@@ -57,6 +57,7 @@ import { auditPart, confirmMismatches, compareNameCheck } from './memberaudit.mj
 import { effectivePart3Verdict } from './analytics.mjs';
 import { minorReadFrozen, keptCount } from './minorfreeze.mjs';
 import { resolvePrimary, buildMemberRounds, minorPartActive } from './rounds.mjs';
+import { processMemberRound, setMemberRoundDeps, offNotified, markOffNotified } from './memberround.mjs';   // ★회원 카드·알림 — 모든 부 같은 절차(12/9)
 import { dayPlanFor, planCommute } from './dayplan.mjs';
 import { collectPartRosters, buildCrossPartSwaps, swapBare } from './crossparts.mjs';
 import { useClaudeReader, claudeMonitorParts, claudeDutyList, claudeHeadcount, claudeBoardParts, claudeBoardDate, teeGaps, nameCheckBoard } from './boardreader.mjs';
@@ -383,8 +384,7 @@ app.post('/api/profile', requireAuth, (req, res) => {
     }
   }
   // 가입/이름 변경 직후 현재 배치표를 즉시 소급 반영(백대기 중간 가입 등으로 상황판이 비는 빈틈 방지).
-  backfillFromLastBoard(req.user.id, { name: prof.board_name, part: String(prof.part || '3'), commuteMin: Number(prof.commute_min) });
-  backfillPartsFromStore(req.user.id, { name: prof.board_name, commuteMin: Number(prof.commute_min) });
+  backfillFromBoards(req.user.id, { name: prof.board_name, home: String(prof.part || '3'), commuteMin: Number(prof.commute_min) });
   res.json({ ok: true, approved, boardName: prof.board_name, profile: { boardName: prof.board_name, part: prof.part, caddieType: prof.caddie_type, homeKm: prof.home_km, commuteMin: prof.commute_min, carNo: prof.car_no } });
 });
 
@@ -659,8 +659,7 @@ async function recomputeInternPart(part, dateKey, effTees, { by = '' } = {}) {
       // ★부 사이 이동으로 짧아진 명단은 오독이 아니다 — 표식이 없으면 프레임보호가 옛 명단을 지켜
       //  순번만 바뀌고 카드 속 명단은 옛것으로 남는다(12/7 2부 맨 앞 정민철).
       if (mo.rawVerdict && by === '1부 이동') { mo.rawVerdict._relAdjusted = true; mo.rawVerdict.rosterReliable = true; }
-      if (p === '3') await processForMember(m.id, mp, mo, pseudo, { noPush: true });
-      else await processForMemberPart(m.id, mp, mo, pseudo, { noPush: true, crewDuty: vp.crewDuty });
+      await processMemberRound(m.id, { ...mp, home: String(m.part || '3') }, mo, pseudo, { noPush: true, crewDuty: vp.crewDuty });   // ★모든 부 같은 절차(12/9)
       n++;
     } catch (e) { console.error('[인턴] ' + p + '부 회원 ' + m.id + ' 재계산 오류:', e.message); }
   }
@@ -924,7 +923,7 @@ app.post('/api/judge', async (req, res) => {
   if (!id) return res.status(400).json({ error: 'id 필요 (예: /api/judge?id=26299)' });
   try {
     const full = await fetchArticle(id);
-    const out = await judge(full, loadToday());
+    const out = await judge(full, loadToday(), undefined, { frame: frameOf('3') });
     res.json({ ok: true, subject: full.subject, writer: full.writer, menuId: full.menuId,
       push: out.push, title: out.title, body: out.body, verdict: out.rawVerdict });
   } catch (e) {
@@ -1691,6 +1690,7 @@ function saveRecentV2(full, out, userId = 1) {
     category: v.category || null,
     relevant: !!out.relevant,
     push: out.push,
+    part: out.part || null,
     priority: out.push === 'high' ? 'high' : 'info',
     detectedAt: Date.now(),
   });
@@ -1699,6 +1699,7 @@ function saveRecentV2(full, out, userId = 1) {
 
 // 카톡(단톡방 포워더)發 글인가? — 소식 피드에서 원문·방이름을 숨기고 '배치표 변동'으로만 표기하기 위한 판별.
 const isKakaoSource = (full) => String(full?.id || '').startsWith('ingest-') || full?.menuName === '카톡';
+setMemberRoundDeps({ saveRecent: saveRecentV2, isKakao: isKakaoSource });
 
 // 배치표 판정에서 '오늘 내 기준(부/역할/순번/티오프)'을 뽑아 저장 → 다음 글 판단 앵커.
 function saveBaselineFromVerdict(full, v) {
@@ -1897,7 +1898,9 @@ function frameOf(part) {
     // 근무일은 부별 도장(targetISO)이 가장 정확하다 — 저장소 맨 위 날짜라벨은 다른 부의 것일 수 있다.
     const iso = String(b.targetISO || '');
     const dl = /^\d{4}-\d{2}-\d{2}$/.test(iso) ? `${Number(iso.slice(5, 7))}월 ${Number(iso.slice(8, 10))}일` : (b.dateLabel || '');
-    return { roster: b.roster, teeGrid: b.teeGrid, dateLabel: dl };
+    // 근무선(cut)은 지금 값(live)으로 — 글로 온 커트 이동이 반영된 선이어야 "○○님까지"의 같은 이름 두 자리 중 맞는 쪽을 고른다.
+    let cut = 0; try { cut = Number(readPart(part)?.cut) || Number(b.cut) || 0; } catch { cut = Number(b.cut) || 0; }
+    return { roster: b.roster, teeGrid: b.teeGrid, dateLabel: dl, cut };
   } catch { return null; }
 }
 
@@ -2014,60 +2017,41 @@ function comparePart3Shadow(reason) {
   } catch (e) { console.error('[3부 두 기록 비교 오류]', e.message); }
 }
 
-// 가입/프로필 저장 직후: 현재 감시 중인 최신 배치표를 이 회원 기준으로 즉시 소급 반영.
-//  (백대기 도중 가입 등, 배치표 처리가 끝난 뒤 들어온 회원의 상황판이 비어보이는 빈틈 방지 — Gemini 재호출 없음)
-function backfillFromLastBoard(userId, member) {
+// 가입/프로필 저장 직후: 지금 배치표(모든 부)를 이 회원 하나에만 다시 적용한다. 알림 없음. 오늘·미래 날짜만.
+//  (백대기 도중 가입 등, 배치표 처리가 끝난 뒤 들어온 회원의 상황판이 비어 보이는 빈틈 방지 — 판독 재호출 없음)
+//  ★모든 부 한 벌(12/9) — 예전엔 3부(lastboard·18시간 이내·카드 직접 덮기)와 1·2부(공용 저장소·오늘 이후·회원 처리)
+//   두 벌이었다. 이제 같은 읽기 문(readParts)·같은 날짜 기준·같은 회원 처리(processMemberRound)로.
+async function backfillFromBoards(userId, member) {
+  let n = 0;
   try {
-    const lb = loadJSON('lastboard.json', null);
-    if (!lb || !lb.rawVerdict || !lb.article) return false;
-    if (Date.now() - (lb.at || 0) > 18 * 3600 * 1000) return false; // 하루 지난 배치표는 소급 안 함
-    const mout = interpretForMember(lb.article, lb.rawVerdict, member, loadToday(userId));
-    const v = mout.rawVerdict;
-    if (!mout.relevant || !v) return false;
-    const merged = applyVerdict(loadToday(userId), v, lb.article, { name: member.name, part: member.part || '3' });
-    saveToday(merged.next, userId);
-    console.log(`↩️  회원 ${userId}(${member.name}) 가입 소급: 최신 배치표 #${lb.id} 반영`);
-    return true;
-  } catch (e) { console.error('가입 소급 오류:', e.message); return false; }
-}
-// ★1·2부도 소급 — 위 소급은 3부(lastboard)만 본다. 겨울처럼 3부 표가 없는 날 가입하면 상황판이
-//  다음 배치표가 올 때까지 통째로 비었다(2026-12-05 이하늘: 11:23 가입, 2부 30번인데 빈 화면).
-//  1·2부 정본(board-parts-store)을 이 회원 하나에만 다시 적용한다. 알림 없음. 오늘·미래 날짜만.
-async function backfillPartsFromStore(userId, member) {
-  try {
-    const bp = loadBoardPartsStore();
-    if (!bp || !bp.parts) return 0;
-    const todayK = todayISOKST().replace(/\D/g, '');
-    const win0 = {};
-    let n = 0;
-    for (const p of ['1', '2']) {
-      const d = bp.parts[p];
-      if (!d || !Array.isArray(d.roster) || !d.roster.length) continue;
-      const iso = String(d._targetISO || bp.targetISO || '').replace(/\D/g, '').slice(0, 8);
+    const todayK = todayISOKST();
+    const all = readParts();
+    for (const p of ['1', '2', '3']) {
+      const b = all[p];
+      if (!b || !b.roster.length) continue;
+      const iso = b.targetISO || worklog.labelToISO(b.dateLabel || '') || '';
       if (!iso || iso < todayK) continue;                       // 지난 날 배치표는 소급 안 함
-      const vp = { part: p, category: '배치표', relevant: true, rosterReliable: !!d.rosterReliable,
-        dateLabel: d.dateLabel || bp.dateLabel || '', part3Roster: d.roster.slice(),
-        teeGrid: Array.isArray(d.teeGrid) ? d.teeGrid.slice() : [],
-        teeTimes: Array.isArray(d.teeTimes) ? d.teeTimes.slice() : [],
-        teamCount: Number(d.teamCount) || 0,
-        cutoffPosition: Number(d.cutLine || d.cutoffPosition) || 0,
-        cutoffName: d.cutoffName || String(d.roster[(Number(d.cutLine || d.cutoffPosition) || 0) - 1] || '').replace(/\(.*?\)/g, '').trim(), crewDuty: { ...(d.crewDuty || {}) } };
-      if (Array.isArray(d.internTees) && d.internTees.length) { vp.internTees = d.internTees.slice(); vp.internCount = d.internTees.length; }
+      const cut = Number(b.cut) || 0;
+      const vp = { part: p, category: '배치표', relevant: true, rosterReliable: !!b.rosterReliable,
+        dateLabel: b.dateLabel || '', part3Roster: b.roster.slice(), teeGrid: b.teeGrid.slice(), teeTimes: b.teeTimes.slice(),
+        teamCount: Number(b.teamCount) || 0, cutoffPosition: cut,
+        cutoffName: b.cutoffName || String(b.roster[cut - 1] || '').replace(/\(.*?\)/g, '').trim(), crewDuty: { ...(b.crewDuty || {}) } };
+      if (b.internTees.length) { vp.internTees = b.internTees.slice(); vp.internCount = b.internTees.length; }
       const pseudo = { id: 'signup-' + iso + '-' + p + '-' + Date.now(), subject: p + '부 가입 소급', text: '', writeDate: Date.now(), images: [] };
       const win = partWindow(p);
-      const mp = { name: member.name, part: p, commuteMin: Number(member.commuteMin), teeMin: win.min, teeMax: win.max };
+      const mp = { name: member.name, part: p, home: String(member.home || '3'), commuteMin: Number(member.commuteMin), teeMin: win.min, teeMax: win.max };
       const mo = interpretForMember(pseudo, vp, mp, loadToday(userId, p));
-      await processForMemberPart(userId, mp, mo, pseudo, { noPush: true, crewDuty: vp.crewDuty });
+      await processMemberRound(userId, mp, mo, pseudo, { noPush: true, crewDuty: vp.crewDuty });
       const t = loadToday(userId, p);
       if (t && Number(t.myPosition) > 0) { n++; console.log(`↩️  회원 ${userId}(${member.name}) 가입 소급: ${p}부 ${t.date} ${t.myPosition}번 ${statusKo(t.status)}`); }
     }
-    return n;
-  } catch (e) { console.error('가입 소급(1·2부) 오류:', e.message); return 0; }
+  } catch (e) { console.error('가입 소급 오류:', e.message); }
+  return n;
 }
 
 // ── ★단독 부-배치표 라우터(1·2부) ── "2부배치표입니다"처럼 특정 부만 온 배치표를 3부 판독경로에 넣으면
 //  3부로 오독해 정본(lastboard)·3부 회원을 오염시킨다. 제목의 명시 부를 감지해 3부 코드에 진입시키지 않고,
-//  '그 부'만 판독→모니터(board-parts) 저장 + (MINOR_PART_PUSH 켜지면)그 부 회원 처리. 3부 경로 완전 불변.
+//  '그 부'만 판독→모니터(board-parts) 저장 + 그 부 회원 처리(모든 부 같은 processMemberRound).
 function detectDeclaredBoardPart(full) {
   const s = String(full?.subject || '');
   const m = s.match(/([123])\s*부\s*(?:배치표|번호표|시간표)/);
@@ -2601,7 +2585,7 @@ function partFrozen(part, iso, opts) {
 
 async function handleStandalonePartBoard(full, part, opts = {}) {
   const primary = envMember();
-  const minorPartOn = ['1', 'true', 'yes'].includes(String(process.env.MINOR_PART_PUSH || '').toLowerCase()) || !!opts.minorOverride;
+  const minorPartOn = true;   // ★1·2부 회원 처리 스위치(MINOR_PART_PUSH) 폐지(12/9) — 모든 부 같은 절차. 기록용 값만 남김.
   // ★판독(judge) 앞에서 막는다 — 뒤에서 막으면 크레딧은 이미 쓴 뒤다.
   if (partFrozen(part, '', opts)) {
     const kept = keptCount(part);
@@ -2696,8 +2680,8 @@ async function handleStandalonePartBoard(full, part, opts = {}) {
   if (okRoster && String(part) === '1' && !keepRoster) {
     try { await pullUpToPart1(prevPart1, vp); } catch (e) { console.error('[1부 이동 반영 오류]', e.message); }
   }
-  // ★회원 처리 — MINOR_PART_PUSH 켜졌을 때만(트라이얼). 꺼지면 모니터 저장까지만(3부 불변·유령 알림 0).
-  if (minorPartOn && okRoster) {
+  // ★회원 처리 — 명단을 읽었으면 언제나(12/9 1·2부 스위치 폐지).
+  if (okRoster) {
     try {
       // ★회원 전원(1번 포함) 같은 절차(12/8).
       const _ms = activeMembers();
@@ -2705,9 +2689,9 @@ async function handleStandalonePartBoard(full, part, opts = {}) {
       const _nh = await runNameCheck(full);   // ★이름별 1대1 확인(12/8)
       for (const m of _ms) {
         if (_nh?.hold?.has(`${m.id}|${part}`)) { console.log(`·  [이름 확인] ${m.board_name} ${part}부 카드 보류 — 본 판독과 이름 확인이 다름`); continue; }
-        const memberP = { name: m.board_name, part, commuteMin: Number(m.commute_min), teeMin: win.min, teeMax: win.max };
+        const memberP = { name: m.board_name, part, home: String(m.part || '3'), commuteMin: Number(m.commute_min), teeMin: win.min, teeMax: win.max };
         const moutP = interpretForMember(full, vp, memberP, loadToday(m.id, part));
-        await processForMemberPart(m.id, memberP, moutP, full, { ...opts, crewDuty, crossPart: null });
+        await processMemberRound(m.id, memberP, moutP, full, { ...opts, crewDuty, crossPart: null });
       }
       reconcileCrossPartConsistency(vp.dateLabel || '');   // ★대바 점유자의 다른 부 스페어 잔재 정리(전 부 store 기준)
     } catch (e) { console.error(`[단독 ${part}부 회원 처리 오류]`, e.message); }
@@ -2824,9 +2808,9 @@ async function kakaoUpdatePart(part, dateISO, { reason = '', opts = {} } = {}) {
   const win = partWindow(p);
   for (const m of activeMembers()) {
     try {
-      const memberP = { name: m.board_name, part: p, commuteMin: Number(m.commute_min), teeMin: win.min, teeMax: win.max };
+      const memberP = { name: m.board_name, part: p, home: String(m.part || '3'), commuteMin: Number(m.commute_min), teeMin: win.min, teeMax: win.max };
       const moutP = interpretForMember(pseudo, JSON.parse(JSON.stringify(vp)), memberP, loadToday(m.id, p));
-      await processForMemberPart(m.id, memberP, moutP, pseudo, { ...opts, crewDuty: vp.crewDuty });
+      await processMemberRound(m.id, memberP, moutP, pseudo, { ...opts, crewDuty: vp.crewDuty });
     } catch (e) { console.error(`[카카오 갱신 ${p}부] 회원 ${m.id} 오류:`, e.message); }
   }
   try { reconcileCrossPartConsistency(vp.dateLabel || ''); } catch { /* 무해 */ }
@@ -3108,6 +3092,29 @@ async function notifyForArticle(full, result = {}, opts = {}) {
   //  전엔 1번만 judge()의 꼼꼼한 판정을 받고, 나머지는 그걸 옮겨 적었다(명단 신뢰 표시·본인 취소 글 감지가 빠지고,
   //  1번 이름 기준 '확인 필요'·'관련 없음'이 전원에게 묻었다).
   let primaryRet = null;
+  // ★이 배치표에 실제로 실린 부(部) 목록 — 판독기가 이미 부별로 읽어 둔 것을 캐시에서 꺼낸다(추가 호출 0).
+  //  주회원(3부) verdict만 보고 판단하면, 3부가 없는 날 배치표 전체를 못 읽은 것으로 오해한다.
+  //  ★회원 처리 앞에서 꺼낸다(12/9) — 아래 두 부 교차확인을 모든 부 회원 처리에 같이 넘기려고.
+  let readParts = null;
+  if (_isBoardImg) {
+    try { readParts = await claudeBoardParts(full); }
+    catch (e) { console.error('[부 목록 조회 오류]', e.message); }
+  }
+  // ★이름 중복 교차확인(두 부 근무) — board당 1회. 각 부 근무자 집합(순번≤팀수)을 교차해 '이름→뛰는 부' 맵.
+  //  ★모든 부 회원 처리에 같은 맵(12/9) — 예전엔 1·2부만 받았다. 전체·다부 배치표에서만(비용).
+  let crossPart = null;
+  {
+    const _bt = Array.isArray(out.rawVerdict?.boardTables) ? out.rawVerdict.boardTables : [];
+    const _img = !!(full.images && full.images.length)
+      && (/배치표|시간표|번호표/.test(full.subject || '') || (Array.isArray(readParts) && readParts.length > 0));
+    const _fullB = /전체|전부/.test(full.subject || '') || _bt.length >= 2 || (readParts || []).length >= 2;
+    if (_img && (_fullB || _bt.length >= 2)) {
+      try {
+        crossPart = await crossPartWorkMap(full);
+        if (crossPart?.twoRounds?.length) console.log(`🔁 두 탕 감지(교차확인): ${crossPart.twoRounds.map((nm) => `${nm}(${crossPart.byName[nm].duty})`).join(', ')}`);
+      } catch (e) { console.error('[교차확인 오류]', e.message); }
+    }
+  }
   // ★이름별 1대1 확인 — 사진 배치표면 회원 전원의 이름을 하나씩 다시 찾아 본 판독과 맞춰 본다(12/8).
   const _nameHold = _isBoardImg ? await runNameCheck(full) : null;
   {
@@ -3117,20 +3124,16 @@ async function notifyForArticle(full, result = {}, opts = {}) {
     for (const m of members) {
       if (_nameHold?.hold?.has(`${m.id}|3`)) { console.log(`·  [이름 확인] ${m.board_name} 3부 카드 보류 — 본 판독과 이름 확인이 다름`); continue; }
       try {
-        const member = { name: m.board_name, part: String(m.part || '3'), commuteMin: Number(m.commute_min) };
+        // ★이 라운드는 3부다 — 회원 소속(프로필 부)이 아니다. 예전엔 소속이 '1부'인 회원은 3부 표에 이름이 있어도
+        //  '내 부 아님'으로 빠졌다(12/9). 소속은 home으로 따로 넘긴다(근태 휴무를 어느 카드에 적을지).
+        const w3 = partWindow('3');
+        const member = { name: m.board_name, part: '3', home: String(m.part || '3'), commuteMin: Number(m.commute_min), teeMin: w3.min, teeMax: w3.max };
         const mout = interpretForMember(full, out.rawVerdict, member, loadToday(m.id), { readerRan });
-        const r = await processForMember(m.id, member, mout, full, opts);
+        const r = await processMemberRound(m.id, member, mout, full, { ...opts, crewDuty: out.rawVerdict?.crewDuty || null, crossPart });
         if (m.id === 1) primaryRet = r;
       } catch (e) { console.error(`[회원 ${m.id} 판독 처리 오류]`, e.message); }
     }
     if (!primaryRet) primaryRet = { pushed: false, push: 'low', relevant: !!out.relevant, title: '', body: full.subject || '' };
-  }
-  // ★이 배치표에 실제로 실린 부(部) 목록 — 판독기가 이미 부별로 읽어 둔 것을 캐시에서 꺼낸다(추가 호출 0).
-  //  주회원(3부) verdict만 보고 판단하면, 3부가 없는 날 배치표 전체를 못 읽은 것으로 오해한다.
-  let readParts = null;
-  if (_isBoardImg) {
-    try { readParts = await claudeBoardParts(full); }
-    catch (e) { console.error('[부 목록 조회 오류]', e.message); }
   }
   // ★'3부가 없는 배치표'와 '배치표를 못 읽음'은 다르다.
   //  2026-08-25 청송 군수배는 샷건이라 3부가 아예 없었다(1부 13팀·2부 44팀).
@@ -3169,10 +3172,12 @@ async function notifyForArticle(full, result = {}, opts = {}) {
         for (const m of activeMembers()) {
           if (!offRe.test(String(crewDuty[nk(m.board_name)] || ''))) continue;
           try {
-            const member = { name: m.board_name, part: String(m.part || '3'), commuteMin: Number(m.commute_min) };
-            const mout = interpretForMember(full, JSON.parse(JSON.stringify(shared)), member, loadToday(m.id));
+            // ★근태는 사람 단위 — 회원 소속 부 카드에 적는다(12/9). 예전엔 3부 길로만 돌아 소속 1부 회원은 빠졌다.
+            const hp = String(m.part || '3'), hw = partWindow(hp);
+            const member = { name: m.board_name, part: hp, home: hp, commuteMin: Number(m.commute_min), teeMin: hw.min, teeMax: hw.max };
+            const mout = interpretForMember(full, { ...JSON.parse(JSON.stringify(shared)), part: hp }, member, loadToday(m.id, hp));
             if (mout.status !== 'off') continue;
-            await processForMember(m.id, member, mout, full, opts);
+            await processMemberRound(m.id, member, mout, full, opts);
             done.push(`${m.board_name}(${crewDuty[nk(m.board_name)]})`);
           } catch (e) { console.error(`[근태 카드 회원${m.id} 오류]`, e.message); }
         }
@@ -3199,67 +3204,7 @@ async function notifyForArticle(full, result = {}, opts = {}) {
   //  ★3부(위 primary 경로)와 '완전 분리'된 평행 슬롯. 각 부: Gate C(그 부 표가 보일 때만) + 전체배치표 안전망
   //   + 텍스트-only(이미지 없이 글로 온 변동). 3부 판독의 boardTables 재사용 → "그 부 표가 있나" 판단은 추가 비용 0.
   try {
-    // ★크레딧 절감(최대 레버) — MINOR_PART_PUSH 꺼지면 1·2부 판독을 '통째로' 생략(judge·명단·교차확인·setBoardPart 전부).
-    //  1·2부 board 1건 = readBoardConsensus+명단+인턴 = Gemini 여러 회. 부가 2개면 배치표당 호출이 ~5→~10으로 배증한다.
-    //  → 2026-08-03 크레딧 급소진 대응으로 '모니터 2부 판독 갱신'(직전 시도)을 되돌림: 돈>2부 판독 최신화.
-    //   모니터 1·2부는 마지막 성공 판독본에 머무름(허용). Phase 2에서 =1 켜면 회원 알림+모니터 갱신 함께 재개.
-    const minorPartOn = ['1', 'true', 'yes'].includes(String(process.env.MINOR_PART_PUSH || '').toLowerCase()) || !!opts.minorOverride;
-    if (!minorPartOn) {
-      // ★Claude 판독 ON이면: 1·2부 발송은 여전히 잠그되(회원 처리 X), 이미 읽은 whole-board 캐시에서
-      //  1·2부를 뽑아 '모니터에만' 반영(setBoardPart). 추가 Claude 호출 0(캐시 히트). 유령 2부 오알림 위험 없음(발송 없음).
-      if (useClaudeReader() && full.images && full.images.length) {
-        try {
-          const mparts = await claudeMonitorParts(full, ['1', '2']);
-          if (mparts) {
-            const _sc = boardScope(full, out.rawVerdict, null, readParts);   // 판독기가 읽어낸 부도 근거로(3부 없는 날 '미상' 방지)
-            const meta = { at: Date.now(), dateLabel: out.rawVerdict?.dateLabel || '', subject: full.subject || '',
-              image: (full.images && full.images[0]) || '', url: full.url || '', scope: _sc.parts, scopeSource: _sc.source };
-            // ★명단이 있는 부만 저장 — 빈 명단으로 형제 부를 덮지 않도록(오독 방어).
-            const _fISO = worklog.labelToISO(out.rawVerdict?.dateLabel || '') || '';
-            for (const p of ['1', '2']) {
-              if (!(mparts[p] && Array.isArray(mparts[p].roster) && mparts[p].roster.length)) continue;
-              if (partFrozen(p, _fISO, opts)) { frozenLog(p, full.subject); continue; }
-              setBoardPart(full.id, meta, full, p, mparts[p]);
-            }
-            console.log(`·  [모니터 1·2부] Claude 캐시에서 반영(발송 잠금 유지): ${Object.keys(mparts).map((p) => `${p}부 ${mparts[p].roster.length}명`).join(', ')}`);
-            // ★조출(1부) 회원 대시보드 복구 — MINOR_PART_PUSH 꺼져도 '조출'처럼 배치표에 명시 태그된 고신뢰
-            //  1부 배정은 회원 today1에 반영(대시보드·일지). 이미 읽은 1부 캐시만 사용(추가 판독·Gemini 0),
-            //  발송은 안 함(noPush). 유령 위험 큰 2부는 계속 잠금. 조출은 명시 태그라 오검출 위험 없음.
-            try {
-              const p1 = mparts['1'];
-              const bare = (c) => String(c || '').replace(/\([^)]*\)/g, '').replace(/\s/g, '');
-              if (p1 && Array.isArray(p1.roster) && p1.roster.length) {
-                const win = partWindow('1');
-                const p1v = {
-                  part: '1', category: '배치표', relevant: true, rosterReliable: true,
-                  part3Roster: p1.roster.slice(), teeGrid: Array.isArray(p1.teeGrid) ? p1.teeGrid.slice() : [],
-                  teamCount: Number(p1.teamCount) || 0, cutoffPosition: Number(p1.cutoffPosition) || null,
-                  cutoffName: p1.cutoffName || '', internTees: p1.internTees || [], internCount: p1.internCount || 0,
-                  crewDuty: p1.crewDuty || out.rawVerdict?.crewDuty || {}, dateLabel: out.rawVerdict?.dateLabel || '',
-                };
-                for (const m of activeMembers()) {
-                  const key = bare(m.board_name);
-                  const isChulgn = p1.roster.some((c) => /\(조출\)/.test(String(c)) && bare(c) === key);
-                  if (!isChulgn) continue;   // 이 배치표에서 '조출'로 명시된 회원만(고신뢰)
-                  try {
-                    const memberP = { name: m.board_name, part: '1', commuteMin: Number(m.commute_min), teeMin: win.min, teeMax: win.max };
-                    const moutP = interpretForMember(full, p1v, memberP, loadToday(m.id, '1'));
-                    if (moutP.rawVerdict) { moutP.rawVerdict.assign = 'chulgn'; moutP.rawVerdict.myAssign = 'chulgn'; }  // 조출 배지 근거
-                    await processForMemberPart(m.id, memberP, moutP, full, { ...opts, crewDuty: p1v.crewDuty, noPush: true });
-                    console.log(`·  [조출·회원${m.id}] ${m.board_name} 1부 조출 대시보드 반영(발송X)`);
-                  } catch (e) { console.error(`[조출 회원${m.id} 처리 오류]`, e.message); }
-                }
-              }
-            } catch (e) { console.error('[조출 반영 오류]', e.message); }
-          }
-        } catch (e) { console.error('[모니터 1·2부 반영 오류]', e.message); }
-      } else if (full.images && full.images.length) {
-        console.log(`·  [1·2부 판독 스킵] MINOR_PART_PUSH 꺼짐 — 크레딧 절약(배치표당 Gemini ~5회 유지): ${full.subject}`);
-      }
-      await observeMinorKakao(boardISO);   // 1·2부 카카오 관측(반영 없음)
-      if (opts.previewMode) await sendDailyPreview(boardISO, full, opts);
-      return primaryRet;
-    }
+    // ★1·2부 회원 처리 스위치(MINOR_PART_PUSH)와 꺼짐 갈래는 없앴다(12/9) — 모든 부가 아래 같은 절차를 탄다.
     // ★제목에 '배치표'가 없어도 판독기가 그림에서 부 표를 읽어 냈으면 배치표 사진이다.
     //  11/27 "1부20팀입니다"(#30247)는 수정배치표 사진이었는데 제목에 그 말이 없어 사진도 글도 아닌 것으로
     //  떨어져 아무 데도 반영이 안 됐다.
@@ -3297,15 +3242,7 @@ async function notifyForArticle(full, result = {}, opts = {}) {
     const _scope = boardScope(full, out.rawVerdict, null, readParts);
     console.log(`·  [배치표 범위] ${_scope.parts.length ? _scope.parts.join('·') + '부' : '미상'} (근거: ${_scope.source}) — 범위 밖 부는 이 배치표로 절대 안 바꿈: ${full.subject}`);
     const crewDuty = out.rawVerdict?.crewDuty || null;   // 조배치표 근무표시 맵(3부 판독에서 수확) → 부별 알림 게이트 근거
-    // ★이름 중복 교차확인(두 탕) — board당 1회. 각 부 근무자 집합(순번≤팀수)을 교차해 '이름→뛰는 부' authoritative 맵.
-    //  2부 근무자는 조배치표 근무표시가 빈칸이라 이 교차확인이 두 탕/부소속의 가장 확실한 신호. 전체·다부 배치표에서만(비용).
-    let crossPart = null;
-    if (minorPartOn && isBoardImg && (isFullBoard || boardTables.length >= 2)) {  // 교차확인은 회원 근무배정 게이트용 → 꺼짐이면 불필요(크레딧 절약)
-      try {
-        crossPart = await crossPartWorkMap(full);
-        if (crossPart?.twoRounds?.length) console.log(`🔁 두 탕 감지(교차확인): ${crossPart.twoRounds.map((nm) => `${nm}(${crossPart.byName[nm].duty})`).join(', ')}`);
-      } catch (e) { console.error('[교차확인 오류]', e.message); }
-    }
+    // (두 부 교차확인 crossPart는 위 회원 처리 앞에서 한 번 계산해 모든 부가 같이 쓴다 — 12/9)
     // 부별 텍스트 게이트: '{n}부' 명시(1부는 '조출' 포함) 또는 그 부 창 시각. (1부=5~9시, 2부=10~15시)
     //  3부 시각(16시~)은 어느 게이트에도 안 걸림 → 3부 당추 텍스트가 1·2부 판독을 유발하지 않음.
     const PARTS = [
@@ -3391,9 +3328,6 @@ async function notifyForArticle(full, result = {}, opts = {}) {
           });
         } catch (e) { console.error('[board-parts 저장 오류]', e.message); }
       }
-      // ★MINOR_PART_PUSH 꺼짐: 위 setBoardPart(모니터 판독 저장소)까지만 하고, 회원 상태·저널·알림·대시보드는
-      //  일절 건드리지 않는다(유령 2부 오알림·회원 데이터 오염 0). Phase 2에서 켜면 아래 회원 처리까지 재개.
-      if (!minorPartOn) continue;
       // ★member 1도 다른 회원과 '동일하게' 그 부 명단 기반으로 재해석 — 전체 배치표의 3부 섹션 본인을
       //  1·2부로 오검출하는 것을 차단(그 부 명단에 없으면 순번 없음 = 무관). (opts.boardISO=이번 배치표 날짜)
       // ★회원 전원(1번 포함) 같은 절차·같은 줄에서(12/8).
@@ -3402,9 +3336,9 @@ async function notifyForArticle(full, result = {}, opts = {}) {
       for (const m of _ms) {
         if (isBoardImg && _nameHold?.hold?.has(`${m.id}|${p}`)) { console.log(`·  [이름 확인] ${m.board_name} ${p}부 카드 보류 — 본 판독과 이름 확인이 다름`); continue; }
         try {
-          const memberP = { name: m.board_name, part: p, commuteMin: Number(m.commute_min), teeMin: win.min, teeMax: win.max };
+          const memberP = { name: m.board_name, part: p, home: String(m.part || '3'), commuteMin: Number(m.commute_min), teeMin: win.min, teeMax: win.max };
           const moutP = interpretForMember(full, outP.rawVerdict, memberP, loadToday(m.id, p), { readerRan: outP.readerRan !== false });
-          await processForMemberPart(m.id, memberP, moutP, full, { ...opts, crewDuty, crossPart });
+          await processMemberRound(m.id, memberP, moutP, full, { ...opts, crewDuty, crossPart });
         } catch (e) { console.error(`[회원 ${m.id} ${p}부 처리 오류]`, e.message); }
       }
       reconcileCrossPartConsistency(vp.dateLabel || out.rawVerdict?.dateLabel || '');   // ★대바 점유자의 다른 부 스페어 잔재 정리(전 부 store 기준)
@@ -3441,278 +3375,7 @@ async function notifyForArticle(full, result = {}, opts = {}) {
   return primaryRet; // 호출부 호환(1번 회원 결과 반환)
 }
 
-// 한 회원(userId)에 대해: 피드 저장 → 상황판 병합 → 저널·근무일지 → 중복차단 → 그 회원 기기로 발송.
-//  ★모든 저장·발송이 회원별(userId). 1번 회원은 기존 동작과 동일.
-async function processForMember(userId, member, out, full, opts = {}) {
-  const today = loadToday(userId);
-  const v = out.rawVerdict;
-  let title = out.title, body = out.body;
 
-  if (out.relevant) {
-    if (isKakaoSource(full)) {
-      // 카톡發은 소식 피드에 아무것도 남기지 않는다 — 시스템 내부 감지·상황판 반영만(카톡 관련 항목은 소식에 노출 금지).
-      if (userId === 1) console.log(`·  (카톡 감지 → 소식 미표시, 상황판만 반영) ${full.subject}`);
-    } else {
-      saveRecentV2(full, out, userId);
-    }
-  } else if (userId === 1) console.log(`·  (무관 → 앱에 안 남김) ${full.subject} — ${v?.category || ''}`);
-
-  let change = { reversal: false, material: false, message: '' };
-  let merged = null;
-  if (out.relevant && v) {
-    merged = applyVerdict(today, v, full, { name: member.name, part: member.part || '3' });
-    // ★불안정 판독(_uncertain)은 상황판 baseline을 갱신하지 않는다 — 흔들리는 순번/상태가
-    //  다음 안정 판독과 비교돼 '유령 변경(순번 15→29 등)'을 만드는 것을 원천 차단. (읽기 기록·진단 로그는 아래에서 별도.)
-    if (!v._uncertain) saveToday(merged.next, userId);
-    // ★_absent(명단에 이름 없음/오독 의심): _uncertain이라 위 baseline 저장은 건너뛰지만, 여기선 '순번 비운 중립(대기)'
-    //  상태를 저장해야 대시보드가 스테일 근무(순번7)를 계속 보여주지 않는다. 알림은 아래 low로 억제.
-    else if (v._absent) saveToday(merged.next, userId);
-    change = merged.change;
-    const jIso = worklog.labelToISO(merged.next.date);
-    if (jIso && !v._uncertain && out.push !== 'check') {
-      journal.recordDayStatus(jIso, { status: merged.next.status, teeTime: merged.next.teeTime,
-        course: merged.next.course, myPosition: merged.next.myPosition, cutoffName: merged.next.cutoffName,
-        offReason: merged.next.offReason, prevPosition: merged.next.prevPosition, offType: merged.next.offType }, userId);
-    }
-    if (v._uncertain) {
-      // ★불안정 판독 처리 — 두 갈래.
-      out.push = 'low';
-      const grid = Array.isArray(v.teeGrid) ? v.teeGrid : [];
-      // 티오프표가 '신뢰 가능': 행번호 오독(1,2,3…같은코스)이 아니고 충분한 행 → 표(순번→시각) 자체는 안정.
-      //  이때 불확실은 색/경계 투표만 갈린 것 → 정상 판독 결과(merged.next)를 그대로 반영해 '판독=대시보드' 일치.
-      const gridReliable = grid.length >= 3
-        && !gridLooksRownumbered(grid, Number(v.cutLine) || Number(v.cutoffPosition) || Number(v.teamCount) || 0);
-      const mypN = Number(merged?.next?.myPosition) || 0;
-      if (gridReliable && merged && merged.next && mypN > 0 && today.status !== 'off') {
-        const next = { ...merged.next };
-        // ★근무선 = '실제 티오프가 배정된 최대 순번'(gridMax). 그 뒤 순번은 티오프 예약이 없으니 스페어(사용자 원칙).
-        //   ("38팀" 텍스트가 있어도, 티오프표에 없는 순번은 아직 팀이 안 차 대기 — 예: 스페어1.)
-        const gridMax = grid.reduce((mx, g) => (/\d{1,2}:\d{2}/.test(String(g?.time || '')) ? Math.max(mx, Number(g?.pos) || 0) : mx), 0);
-        if (gridMax > 0) {
-          const hasTee = !!(next.teeTime && /\d{1,2}:\d{2}/.test(String(next.teeTime)));
-          const inWork = mypN <= gridMax;
-          next.cutLine = gridMax;
-          next.status = (inWork && hasTee) ? 'assigned' : (inWork ? 'work' : 'spare');
-          if (!inWork) { next.teeTime = ''; next.course = ''; }
-        }
-        next.updatedAt = Date.now();
-        const wasWait = ['spare', 'waiting', 'near'].includes(today.status);
-        const wasWork = ['work', 'assigned', 'your_turn'].includes(today.status);
-        const nowWork = ['work', 'assigned', 'your_turn'].includes(next.status);
-        const nowSpare = ['spare', 'waiting', 'near'].includes(next.status);
-        const reversal = (wasWait && nowWork) || (wasWork && nowSpare);
-        const teeChanged = wasWork && nowWork && today.teeTime && next.teeTime && today.teeTime !== next.teeTime;
-        applyAdminLock(next, today); // ★관리자 수동 교정값은 유지
-        saveToday(next, userId);   // ★신뢰 grid → 정상 판독 그대로(순번·티오프·커트 전부 grid 일치)
-        const jIso2 = worklog.labelToISO(next.date);
-        if (jIso2) journal.recordDayStatus(jIso2, { status: next.status, teeTime: next.teeTime,
-          course: next.course, myPosition: next.myPosition, cutoffName: next.cutoffName,
-          offReason: next.offReason, prevPosition: next.prevPosition, offType: next.offType }, userId);
-        if (reversal) {
-          title = nowWork ? `${member.part}부 근무 전환` : `${member.part}부 스페어 전환`;
-          body = nowWork
-            ? `${member.name}님, ${member.part}부 근무권에 들었어요${next.teeTime ? ` — 티오프 ${next.teeTime}` : ''}. 배치표를 확인해주세요.`
-            : `${member.name}님, ${member.part}부 스페어로 전환됐어요.`;
-          out.push = 'high';
-          if (nowWork && next.teeTime) rearmTimelineReminders(userId);
-        } else if (teeChanged) {
-          title = '티오프 시간 변경!';
-          body = `${member.name}님, 티오프가 ${today.teeTime} → ${next.teeTime}(으)로 변경됐어요. 출발·백대기 시각도 바뀌었으니 확인해주세요.`;
-          out.push = 'high';
-          rearmTimelineReminders(userId);
-        }
-      } else {
-        // ── 티오프표 자체가 불안정(행번호 오독 등) → 보수 로직: '현재 N팀(텍스트)' 기반 커트/근무판정만,
-        //     저장된 직전 순번으로 안전 갱신하고 티오프는 기존값 보존(흔들리는 표를 반영하지 않음). ──
-        const tcU = Number(v.teamCount);
-        const mypU = Number(today.myPosition) || 0;
-        // ★_absent면 today.myPosition은 '스테일'이라 신뢰 불가 — 이 보수 재계산을 건너뛴다(순번7 근무 되살림 차단).
-        if (!v._absent && Number.isFinite(tcU) && tcU > 0 && mypU > 0 && today.status !== 'off') {
-          const safe = { ...today };
-          const nowWork = mypU <= tcU;
-          const ns = nowWork ? (safe.teeTime ? 'assigned' : 'work') : 'spare';
-          const wasWait = ['spare', 'waiting', 'near'].includes(safe.status);
-          const wasWork = ['work', 'assigned', 'your_turn'].includes(safe.status);
-          const reversal = (wasWait && ['work', 'assigned', 'your_turn'].includes(ns)) || (wasWork && ns === 'spare');
-          safe.cutLine = tcU;
-          if (ns !== safe.status) { safe.status = ns; if (!nowWork) { safe.teeTime = ''; safe.course = ''; } }
-          safe.updatedAt = Date.now();
-          applyAdminLock(safe, today); // ★관리자 수동 교정값은 유지
-          saveToday(safe, userId);
-          if (reversal) {
-            title = nowWork ? `${member.part}부 근무 전환` : `${member.part}부 스페어 전환`;
-            body = nowWork
-              ? `현재 ${member.part}부 ${tcU}팀 — 순번 ${mypU}번이 근무권에 들었어요(커트라인 ${tcU}). 티오프 시각은 배치표에서 확인해주세요.`
-              : `현재 ${member.part}부 ${tcU}팀 — 순번 ${mypU}번이 스페어로 전환됐어요.`;
-            out.push = 'high';
-          }
-        }
-      }
-    } else if (change.reversal) {
-      const teeChg = (change.changes || []).find((c) => c.field === 'tee');
-      if (teeChg) {
-        // 티오프 시각 변경 → 출발·도착·백대기 전부 바뀜. 변경 사실 + 확인 요청 + 갱신된 전체 시각.
-        title = '티오프 시간 변경!';
-        body = `${member.name}님, 티오프가 ${teeChg.from} → ${teeChg.to}(으)로 변경됐어요. 출발·백대기 시각도 바뀌었으니 확인해주세요.\n${out.body}`;
-        rearmTimelineReminders(userId); // 새 시각으로 타임라인 리마인더 다시 울리게
-      } else {
-        title = '변경됐어요!';
-        body = `${change.message}\n${out.body}`;
-      }
-      out.push = 'high';
-    } else if (!v._uncertain && Number(v.teamCount) > 0) {
-      // ★판독 불확실(_uncertain)일 때만 이 분기를 건너뛴다(그땐 순번이 흔들려 '내 앞 N명'이 부정확 →
-      //  '확인 필요' 알림을 그대로 보냄). 그 외엔 '확정선 전진'을 스페어 회원에게 반드시 알린다.
-      const myp = Number(merged.next.myPosition) || 0;
-      const tc = Number(v.teamCount);
-      if (myp && myp > tc) {
-        const ahead = Math.max(0, myp - tc - 1);
-        const part = merged.next.part || `${member.part}부`;
-        title = `${member.part}부 대기 현황`;
-        // 스페어 1번(내 앞 0명)은 '출근 확정' 아니라 '언제든 나갈 1순위'로 구분해 안내.
-        body = ahead === 0
-          ? `현재 ${part} ${tc}팀 — ${member.name}님은 스페어 1번이에요. 팀이 하나만 더 차면 바로 출근이니 준비해두세요.`
-          : `현재 ${part} ${tc}팀 — ${member.name}님은 스페어 ${ahead + 1}번, 앞에 ${ahead}명 남았어요.`;
-        // 확정선이 전진하면(팀 추가) 스페어 회원에게 알림. 너무 멀 때(WATCH 초과)만 피드로.
-        //  같은 팀수 반복은 중복차단(sig에 cutLine 포함)이 걸러줌 → 전진 1회당 알림 1회.
-        const WATCH = Number(process.env.SPARE_WATCH_AHEAD ?? 6);
-        out.push = ahead === 0 ? 'high' : (ahead <= WATCH ? 'check' : 'low');
-      }
-    }
-  }
-
-  // ★★카톡發은 '배치표 감시' 전용 — 소식 피드에 절대 안 뜨고(위에서 미저장), 알림도 '실제 업무 변동'이 있을 때만.
-  //  개인 카톡·잡담·개인 톡방 내용은 상황판만 조용히 스치고 알림을 내지 않는다(변동 없으면 완전 무음).
-  //  변동(reversal)이 있고 그게 '티오프 변경'일 때만 알린다. 원문은 노출하지 않는다.
-  if (isKakaoSource(full)) {
-    // ★'업무 시간 변동'은 없앴다(2026-08-20) — 제목만 보고는 무엇이 바뀌었는지 알 수 없어서
-    //  받는 사람이 앱을 열어야만 알 수 있었다. 그건 알림이 아니라 '앱을 열라는 재촉'이다.
-    //  다만 티오프가 바뀐 건 놓치면 시간을 놓치는 일이라, 그때는 다른 경로와 같은 말로 알린다.
-    const teeChg = (change.changes || []).find((c) => c.field === 'tee');
-    if (out.relevant && change.reversal && !v._uncertain && teeChg && teeChg.to) {
-      const t = composeNotify('tee',
-        notifyContextOf(member.part, member.name, { date: merged?.next?.date || '', teeTime: teeChg.to, course: merged?.next?.course || '' }, { teeFrom: teeChg.from }));
-      title = t.title; body = t.body;
-      out.push = 'high';
-    } else if (out.relevant && change.reversal && !v._uncertain) {
-      // 무엇이 바뀌었는지 구체적으로 말할 수 없으면 아무 말도 안 한다.
-      out.push = 'low';
-    } else {
-      out.push = 'low'; // 변동 없음(또는 무관) → 무음. 소식·알림 어디에도 안 남김.
-    }
-  }
-
-  if (merged && v && !v._uncertain) {
-    const iso = worklog.labelToISO(merged.next.date) || new Date().toISOString().slice(0, 10);
-    if (['assigned', 'work', 'your_turn'].includes(merged.next.status))
-      worklog.recordWorkDay(iso, { teeTime: merged.next.teeTime || '', course: merged.next.course || '', articleId: full.id }, userId);
-    // ★순번 제외(off:removed): 배치표 순번에 있다 최신 배치표에서 빠짐 → 근무일지에 '순번 제외'로 명시.
-    else if (merged.next.status === 'off' && merged.next.offReason === 'removed')
-      worklog.markExcludedDay(iso, userId, { prevPosition: merged.next.prevPosition, articleId: full.id });
-    // ★근무→스페어/취소/오프 번복: 자동 기록된 세무 근무일을 되돌린다(스페어로 끝난 날 '근무했냐' 알림 방지).
-    else if (['spare', 'waiting', 'near', 'off', 'cancelled', 'canceled'].includes(merged.next.status))
-      worklog.unrecordWorkDay(iso, '3', userId);
-  }
-  // 판독 모니터링: 배치표 글의 판독 1건 기록(시스템 이해도 집계용). 카톡/잡담은 제외.
-  if (v && !isKakaoSource(full)) recordBoardRead({ uid: userId, part: member.part, articleId: full.id,
-    subject: full.subject, status: out.status, category: v.category || null,
-    confidence: v.confidence ?? null, uncertain: !!v._uncertain, relevant: !!out.relevant });
-
-  const ret = { push: out.push, title, body, status: out.status, relevant: out.relevant,
-    category: v?.category || null, change: change.message || null, reversal: change.reversal };
-
-  // ★판독 불확실(check) 발생 사유를 진단 로그에 기록 — 얼리액세스 동안 이걸 분석해 불확실 케이스를 줄여간다.
-  //  (불확실 알림 자체가 '앱이 덜 완성됐다'는 신호 → 사유별 빈도를 보고 근본 원인에 대응)
-  if (out.push === 'check') {
-    // ★verdict 없음 = 배치표 자체를 못 읽은 '보드 단위' 실패다. 회원마다(13명) 남기면 판독 실패율이 13배로
-    //  부풀어 착시(#26994 1건이 24건으로 보이던 문제). 보드단위 실패는 1번 회원에서 1회만 기록. 저확신(회원별
-    //  판정)은 그대로 회원별. 라벨도 정정 — Gemini는 꺼둔 상태라 '응답 없음'은 오표기, 실제 원인은 이미지 미판독.
-    const noVerdict = !v;
-    if (!noVerdict || userId === 1) {
-      appendJSONL('uncertain-log.jsonl', {
-        at: Date.now(), userId, part: member.part, articleId: full.id, subject: full.subject,
-        status: out.status, category: v?.category || null,
-        confidence: v?.confidence ?? null,
-        reason: v?._uncertain || (v ? `저확신(confidence=${v?.confidence ?? '-'})` : '배치표 이미지 판독 결과 없음(감지·판독 확인 필요)'),
-        partSource: v?._partSource || null, reads: v?._reads || null, boardLevel: noVerdict || undefined,
-      });
-    }
-  }
-
-  if (out.push === 'low') {
-    if (userId === 1) {
-      const why = v?._rosterDrop ? ` [명단필터: ${v._rosterDrop}]` : '';
-      console.log(`·  (피드만) ${full.subject} — ${v?.category || ''} (relevant=${out.relevant})${why}`);
-    }
-    return { pushed: false, ...ret };
-  }
-
-  // ★당일 off 잠금(사용자 지적) — 그날 off(휴무/휴가/병가/순번 제외) 알림이 이미 나갔으면 날짜가 바뀔 때까지
-  //  off 재알림 금지. dedup(8h)·번복(reversal)보다 우선 — 수정배치표가 뜰 때마다 off가 반복·오분류되던 문제 차단.
-  if (merged && merged.next && merged.next.status === 'off' && !opts.force && !opts.previewMode && !opts.noPush) {
-    const offISO = worklog.labelToISO(merged.next.date) || todayISOKST();
-    if (offNotified(userId, offISO)) {
-      if (userId === 1) console.log(`·  (당일 off 잠금 → 무푸시) ${full.subject} [${offISO}]`);
-      return { pushed: false, ...ret };
-    }
-  }
-
-  // 중복 푸시 방지 — '결과 상태' 기준, 회원별 pushlog.
-  if (!opts.force && !change.reversal) {
-    const ns = merged ? merged.next : null;
-    // ★근무 확정·휴무는 커트라인 무관 → 서명에서 cutLine 제외.
-    //  (이미 근무 확정인데 다른 곳에서 팀이 추가돼 커트라인만 바뀌면 '근무 배정' 알림이 또 나가던 문제 차단)
-    //  스페어/대기는 커트라인 전진이 '내 앞 N명'에 직접 영향 → cutLine 포함(그건 알려야 함).
-    const confirmed = ns && ['assigned', 'work', 'your_turn', 'off'].includes(ns.status);
-    const sig = ns
-      ? (confirmed
-          ? `${ns.status}|${ns.teeTime || ''}|${ns.course || ''}|${ns.myPosition || ''}`
-          : `${ns.status}|${ns.teeTime || ''}|${ns.course || ''}|${ns.cutLine || ''}|${ns.myPosition || ''}`)
-      : `${out.status}|${v?.teeTime || ''}`;
-    const WINDOW = Number(process.env.PUSH_DEDUP_HOURS ?? 8) * 3600 * 1000;
-    const now = Date.now();
-    const log = loadUserJSON(userId, 'pushlog.json', {});
-    for (const k of Object.keys(log)) if (now - log[k] > WINDOW) delete log[k];
-    if (log[sig] != null) {
-      if (userId === 1) console.log(`·  (같은 상태 재알림 억제 → 무푸시) ${full.subject} [${sig}]`);
-      saveUserJSON(userId, 'pushlog.json', log);
-      return { pushed: false, ...ret };
-    }
-    log[sig] = now;
-    saveUserJSON(userId, 'pushlog.json', log);
-  }
-
-  // ★본배치표 최초(previewMode): 개별 부 알림을 억제 — 상태·저널·pushlog는 위에서 이미 반영, 통합 예고로 대체.
-  if (opts.previewMode) {
-    if (userId === 1) console.log(`·  (예고대기·회원${userId}) ${title} — 통합 예고로 발송`);
-    return { pushed: false, previewHeld: true, ...ret };
-  }
-  // ★noPush(관리자 재판독/드라이런) — 상태·저널·상황판·검수는 모두 갱신하되 회원 기기 발송만 억제.
-  if (opts.noPush) { console.log(`·  [noPush·회원${userId}] 발송 억제(상태만 갱신): ${title}`); return { pushed: false, suppressed: true, ...ret }; }
-  // ★관리자 전용 판정(판독 실패 등)은 회원 기기로 안 간다 — 상태·피드·장부는 위에서 이미 다 남겼다.
-  if (out.adminOnly) {
-    console.log(`·  [관리자전용·회원${userId}] 회원 발송 안 함: ${title}`);
-    return { pushed: false, adminOnly: true, ...ret };
-  }
-  await broadcast({ title, body, url: full.url, level: out.push }, userId);
-  console.log(`🔔 [회원${userId}·${out.push}${change.reversal ? '/번복' : ''}] ${title} | ${String(body).replace(/\n/g, ' ')}`);
-  if (merged && merged.next && merged.next.status === 'off')   // off 알림 발송 표식 → 그날 재발송 잠금
-    markOffNotified(userId, worklog.labelToISO(merged.next.date) || todayISOKST());
-  return { pushed: true, ...ret };
-}
-
-// 오늘 이 회원이 '근무'로 잡힌 라운드(부) 목록 — 조합(두 탕/세 탕) 문구·요약용. 1·2·3부 슬롯 전부 확인.
-function workRoundPartsForDay(userId, dayISO) {
-  const parts = [];
-  for (const p of ['1', '2', '3']) {
-    const tp = loadToday(userId, p);
-    if (!tp || !['assigned', 'work', 'your_turn'].includes(tp.status)) continue;
-    const iso = worklog.labelToISO(tp.date);
-    if (dayISO && iso && iso !== dayISO) continue;   // 같은 날 라운드만
-    parts.push(p);
-  }
-  return parts.sort();
-}
 
 // ── 내일 예고(통합) — 본배치표 최초 판독 시 '판독된 전 회원'에게 각자 1건씩 그날 배정 결과를 알린다. ──
 //  두 탕(1·3 등)은 한 건으로 통합. 스페어는 먼 순번도 포함(형식적 확인). 날짜별 dedup(재판독 재발송 방지).
@@ -3749,12 +3412,17 @@ function composePreview(userId, dayISO, dayW) {
     const p = workParts[0], s = slots[p], pl = partLabel(p);
     return { title: `${dayW} ${pl} 근무 배정`, body: `${name}님, ${dayW} ${pl} 근무입니다. 티오프 ${s.teeTime || '미정'}${s.course ? `(${s.course})` : ''}${s.myPosition ? ` · 순번 ${s.myPosition}번` : ''}.` };
   }
-  const t3 = slots['3'];
-  if (t3 && t3.status === 'off') {                               // 휴무/휴가/병가/순번 제외
-    const kind = t3.offType === 'sick' ? '병가' : t3.offType === 'vacation' ? '휴가' : (t3.offReason === 'removed' ? '순번 제외' : t3.offReason === 'closed' ? '3부 휴장' : '휴무');
+  // ★휴무는 사람 단위 — 어느 부 카드에 적혔든 본다(12/9). 예전엔 3부 카드만 봐서 소속 1부 회원 휴무는 예고가 없었다.
+  //  보는 순서는 소속 부 먼저(3부반이면 예전과 같은 3→1→2).
+  const home = String(prof.part || '3');
+  const order = [home, ...['1', '2', '3'].filter((p) => p !== home)];
+  const offP = order.find((p) => slots[p] && slots[p].status === 'off');
+  if (offP) {                                                    // 휴무/휴가/병가/순번 제외
+    const t0 = slots[offP];
+    const kind = t0.offType === 'sick' ? '병가' : t0.offType === 'vacation' ? '휴가' : (t0.offReason === 'removed' ? '순번 제외' : t0.offReason === 'closed' ? `${offP}부 휴장` : '휴무');
     return { off: true, title: `${dayW} ${kind}`, body: `${name}님, ${dayW}은 ${kind}로 확인됐습니다.` };
   }
-  for (const p of ['3', '1', '2']) {                             // 스페어(먼 순번 포함)
+  for (const p of order) {                                       // 스페어(먼 순번 포함)
     const s = slots[p];
     if (s && ['spare', 'waiting', 'near'].includes(s.status) && Number(s.myPosition) > 0) {
       const pos = Number(s.myPosition) || 0, cut = Number(s.cutLine) || 0;
@@ -3768,21 +3436,6 @@ function isPreviewSent(dayISO) {
   if (!dayISO) return true;                                      // 날짜 불명 → 예고 안 함(개별 알림 유지)
   const store = loadJSON('preview-sent.json', {});
   return Array.isArray(store[dayISO]) && store[dayISO].length > 0;
-}
-// ★당일 off 잠금 — 그날 off(휴무/휴가/병가/순번 제외) 알림이 이미 한 번 나갔으면, 날짜가 바뀔 때까지
-//  off 재알림을 금지한다. (본배치표 예고로 off를 안내한 뒤, 수정배치표가 뜰 때마다 off가 8h dedup 창을
-//  넘겨 재발송되고, 재판독 때 근태칸 누락으로 병가→'휴무'로 오분류돼 다시 나가던 문제 차단. 사용자 지적.)
-function offNotified(userId, dISO) {
-  if (!dISO) return false;
-  return !!loadUserJSON(userId, 'offlock.json', {})[dISO];
-}
-function markOffNotified(userId, dISO) {
-  if (!dISO) return;
-  const lock = loadUserJSON(userId, 'offlock.json', {});
-  const today = todayISOKST();
-  for (const k of Object.keys(lock)) if (k < today) delete lock[k];   // 지난 날짜 정리
-  lock[dISO] = Date.now();
-  saveUserJSON(userId, 'offlock.json', lock);
 }
 
 // 본배치표 최초 판독 시 호출 — 판독된 전 회원에게 통합 예고 1건씩(이미 받은 회원·날짜는 건너뜀).
@@ -3812,229 +3465,6 @@ async function sendDailyPreview(dayISO, full, opts = {}) {
   if (count) console.log(`📢 내일 예고 통합 발송: ${count}명 (${dayISO})`);
 }
 
-// ── 부(部)별 평행 슬롯 처리 — 1·2부 라운드(today1/today2.json). 3부(processForMember)와 완전 분리. ──
-//  ★member.part('1'|'2')로 슬롯·pushlog·리마인더 키·문구를 전부 파라미터화. 해당 부 배치표에 이름이 뜬
-//   회원만 상태가 잡히고, 근무 배정/티오프 변동 등 '의미있는 변동'일 때만 알림. 3부 코드는 일절 안 건드림.
-async function processForMemberPart(userId, member, out, full, opts = {}) {
-  const v = out.rawVerdict;
-  if (!out.relevant || !v) return { pushed: false };
-  const part = String(member.part || '2');
-  // ★★옛 라운드 잔재 뿌리 정리 — 이 부 슬롯이 '이번 배치표 날짜'보다 과거면, 이 회원이 이번에 이 부를
-  //  안 뛰어(아래 근무표시·교차 게이트로 스킵)든 뛰든 상관없이 '먼저' 비운다.
-  //  (예: 1,3 근무자의 지난주 2부 today2가 안 지워져 남던 문제 → 게이트 전에 정리해 근본 차단.)
-  try {
-    const boardISO = opts.boardISO || worklog.labelToISO(v.dateLabel || '');
-    const prev = loadToday(userId, part);
-    if (prev && boardISO) {
-      const prevISO = worklog.labelToISO(prev.date || '');
-      if (prevISO && prevISO < boardISO) {
-        clearTodayPart(userId, part);
-        if (userId === 1) console.log(`·  [${part}부] ${member.name} 옛 슬롯(${prev.date}) 정리 — 이번 배치표(${v.dateLabel || boardISO})보다 과거`);
-      }
-    }
-  } catch (e) { /* 정리는 부가기능 — 실패해도 본 처리 계속 */ }
-  // ★옛 배치표는 새 카드를 못 덮는다 — 11/26 사고: 11/27 카드가 옛 11/26 글 재판독에 되돌려졌다.
-  try {
-    const bISO0 = opts.boardISO || worklog.labelToISO(v.dateLabel || '');
-    const p0 = loadToday(userId, part);
-    const pISO0 = p0 ? worklog.labelToISO(p0.date || '') : '';
-    if (bISO0 && pISO0 && bISO0 < pISO0) {
-      if (userId === 1) console.log(`·  [${part}부] ${member.name} 카드 안 건드림 — 이 배치표(${bISO0})가 지금 카드(${pISO0})보다 옛날`);
-      return { pushed: false };
-    }
-    // ★카드가 없을 때도 옛 배치표가 새로 만들지 못한다 — 11/30 재판독 시험에서 내일(12/1) 2부가 아닌 회원 둘에게
-    //  지난(11/30) 2부 카드가 생겼다. 지난 날이거나, (1·2부) 이미 더 나중 날 배치표가 들어와 있으면 만들지 않는다.
-    if (bISO0 && !pISO0) {
-      let tgt = ''; try { tgt = String(loadBoardPartsStore()?.targetISO || ''); } catch { /* 모름 */ }
-      if (bISO0 < _kstISO(Date.now()) || (String(part) !== '3' && tgt && bISO0 < tgt)) {
-        if (userId === 1) console.log(`·  [${part}부] 카드 새로 안 만듦 — 이 배치표(${bISO0})는 지난 것(지금 배치표 ${tgt || '-'})`);
-        return { pushed: false };
-      }
-    }
-    // ★같은 날이면 나중에 올라온 글이 이긴다(당일 수정배치표를 본배치표 댓글 재처리가 되돌리지 않게, 11/26)
-    const aNew = String(full?.id || ''), aOld = String(p0?.articleId || '');
-    if (bISO0 && pISO0 === bISO0 && /^\d+$/.test(aNew) && /^\d+$/.test(aOld) && Number(aNew) < Number(aOld)) {
-      if (userId === 1) console.log(`·  [${part}부] ${member.name} 카드 안 건드림 — 같은 날 더 나중 글 #${aOld} 이 반영돼 있음(이번 #${aNew})`);
-      return { pushed: false };
-    }
-  } catch { /* 판단 못 하면 예전대로 */ }
-  // ★댓글(대바)로 이 부를 넘긴 회원 — 이 부와는 상관없어졌다. 카드·근무 기록을 지우고 끝(알림 없음).
-  //  11/25 김홍구: 1부 선발을 넘기고 2부로 갔는데 1부 2번 카드가 남아 1·2부 둘로 잡혔다.
-  if (v._dabaLeft) {
-    const prev = loadToday(userId, part);
-    const bISO = opts.boardISO || worklog.labelToISO(v.dateLabel || '');
-    const pISO = prev ? worklog.labelToISO(prev.date || '') : '';
-    if (prev && (!bISO || !pISO || pISO === bISO)) {
-      clearTodayPart(userId, part);
-      try { if (bISO) worklog.unrecordWorkDay(bISO, part, userId); } catch { /* 무해 */ }
-      try { if (bISO) journal.recordDayStatus(bISO, { status: 'unknown', part, swappedOut: true }, userId); } catch { /* 무해 */ }
-      console.log(`·  [${part}부] ${member.name} 대바 댓글로 ${part}부를 넘김 → ${part}부 카드 지움`);
-    }
-    return { pushed: false };
-  }
-  // ★근무표시 게이트 — 조 배치표에 이 회원의 근무표시가 있고, 그 표시가 '이 부'를 명시적으로 안 하면 스킵.
-  //  (예: 조하빈 근무표시="3부" → 2부 처리 자체를 안 함. 슬롯·상태·알림 전부 생성 안 됨.)
-  //  근무표시가 없거나(회원이 조배치표 밖) 애매하면 개입 안 함(기존 명단 기반 판단에 맡김).
-  const nameKey = String(member.name || '').replace(/\s/g, '');
-  const duty = opts.crewDuty && opts.crewDuty[nameKey];
-  if (duty) {
-    const dp = dutyToParts(duty);
-    if (dp.size && !dp.has(part)) {
-      if (userId === 1) console.log(`·  [${part}부] ${member.name} 근무표시="${duty}"(${[...dp].join('·')}부) → ${part}부 아님, 스킵`);
-      return { pushed: false, gated: true };
-    }
-  }
-  // ★이름 중복 교차확인 게이트(독립 교차검증) — 각 부 근무자 집합을 교차한 authoritative '두 탕' 맵.
-  //  이 회원이 교차맵에 '근무자'로 잡혔는데(=어느 부의 순번≤팀수) 그 부 집합에 '이 부'가 없으면
-  //  = 다른 부만 뛰는데 이 부 근무로 오검출 → 근무 승격 보류(엉뚱한 두 탕 근무 오알림 방지).
-  //  교차맵에 이름이 아예 없으면(스페어 등 비근무) 개입 안 함(스페어 대기 알림은 기존 로직에 맡김).
-  const crossE = opts.crossPart?.byName?.[nameKey];
-  if (crossE && !crossE.parts.includes(part)) {
-    if (['assigned', 'work', 'your_turn'].includes(v.myStatus)) {
-      if (userId === 1) console.log(`·  [${part}부] ${member.name} 교차확인=${crossE.duty}(${crossE.parts.join('·')}부) → ${part}부 근무 아님, 근무배정 보류`);
-      v.myStatus = 'spare'; v.teeTime = ''; v.course = '';
-    }
-  }
-  if (crossE) v.crossDuty = crossE.duty; // 두 탕 표시·검증용
-  // 1부는 캐디 은어로 '조출'(조기출근) — 번호와 함께 표기해 알아보기 쉽게.
-  const label = part === '1' ? '1부(조출)' : `${part}부`;
-  const win = partWindow(part);
-  const cur = loadToday(userId, part);
-  // 해당 부와 무관한 회원(명단에 이름 없음 + 기존 상태도 없음)이면 슬롯 자체를 만들지 않음(잡음 방지).
-  const hadState = !!(cur && (cur.myPosition || cur.teeTime || (cur.status && cur.status !== 'unknown')));
-  const hasNow = Number(v.myPosition) > 0;
-  if (!hadState && !hasNow) return { pushed: false };
-
-  const merged = applyVerdict(cur, v, full, { teeMin: win.min, teeMax: win.max, name: member.name, part });
-  // ★1부 배정유형(조출/1,3/54/1부전용) 저장 → 대시보드 배지. 값 없으면 이전 값 보존(명단 미판독 글 대비).
-  if (part === '1' && v.myAssign) merged.next.assign = v.myAssign;
-  else if (part === '1' && cur && cur.assign && !merged.next.assign) merged.next.assign = cur.assign;
-  // ★불안정 판독은 이 부 baseline도 미갱신 — 3부 경로와 동일하게 유령 변경 방지.
-  if (!v._uncertain) saveToday(merged.next, userId, part);
-  const n = merged.next, change = merged.change;
-  const isWork = ['assigned', 'work', 'your_turn'].includes(n.status);
-
-  // ── 저널·세무 다탕: 이 부 결과를 part로 기록. 주행거리 왕복은 worklog에서 계산(붙음 1회·떨어짐 2회). ──
-  const jIso = worklog.labelToISO(n.date);
-  if (jIso && !v._uncertain) {
-    journal.recordDayStatus(jIso, { status: n.status, teeTime: n.teeTime, course: n.course, myPosition: n.myPosition, cutoffName: n.cutoffName, part, offReason: n.offReason, prevPosition: n.prevPosition, offType: n.offType }, userId);
-    if (isWork) worklog.recordWorkDay(jIso, { teeTime: n.teeTime || '', course: n.course || '', articleId: full.id, part }, userId);
-    // ★순번 제외(off:removed): 그날 근무 없음 → 근무일지에 '순번 제외'로 명시.
-    else if (n.status === 'off' && n.offReason === 'removed') worklog.markExcludedDay(jIso, userId, { prevPosition: n.prevPosition, articleId: full.id });
-    // ★이 부가 근무→스페어/취소로 번복되면 그 부 자동 기록만 되돌림(다른 부 근무는 유지).
-    else if (['spare', 'waiting', 'near', 'off', 'cancelled', 'canceled'].includes(n.status)) worklog.unrecordWorkDay(jIso, part, userId);
-  }
-  // 판독 모니터링: 이 부 배치표 판독 1건 기록(시스템 이해도 집계용).
-  if (v && !isKakaoSource(full)) recordBoardRead({ uid: userId, part, articleId: full.id,
-    subject: full.subject, status: n.status, category: v.category || null,
-    confidence: v.confidence ?? null, uncertain: !!v._uncertain, relevant: !!v.relevant });
-  // ★1·2부 감지 정확도 전건 로그(유령 2부 판별·실전화 신뢰도 관찰). 관련 회원(순번/상태 있음)만 여기 도달.
-  if (v && !isKakaoSource(full)) appendJSONL('part-detect.jsonl', {
-    at: Date.now(), userId, part, articleId: full.id, subject: full.subject,
-    status: n.status, isWork, myPosition: n.myPosition ?? null, teeTime: n.teeTime || '',
-    teamCount: v.teamCount ?? null, cutoffName: n.cutoffName || '', crossDuty: v.crossDuty || null,
-    duty: (opts.crewDuty && opts.crewDuty[nameKey]) || null,
-    confidence: v.confidence ?? null, uncertain: !!v._uncertain, partSource: v._partSource || null,
-  });
-
-  // 알림: 근무 배정(티오프 신규) · 티오프 변경 · 스페어→근무 승격 등 의미있는 변동만.
-  const chgs = change.changes || [];
-  const teeChg = chgs.find((c) => c.field === 'tee');
-  const gotTee = chgs.some((c) => c.field === 'tee_new');
-  // 이 부 티오프가 바뀌면 이 부 리마인더(p{part}-*)만 재무장 — 다른 부 리마인더는 건드리지 않음.
-  const rprefix = `p${part}-`;
-  if (teeChg) {
-    try {
-      const st = loadUserJSON(userId, 'timeline-remind.json', {});
-      if (st.sent) { for (const k of Object.keys(st.sent)) if (k.startsWith(rprefix)) delete st.sent[k]; saveUserJSON(userId, 'timeline-remind.json', st); }
-    } catch { /* 무해 */ }
-  }
-  const becameWork = chgs.some((c) => ['status', 'cutline', 'teamcount'].includes(c.field) && ['assigned', 'work', 'your_turn'].includes(c.to));
-  let title = '', body = '', push = 'low';
-  // 전날 밤 뜨는 조출 배치표 대응 — '오늘/내일/모레'를 날짜 라벨로 정확히.
-  const dayW = dayWordFor(n.date) || '오늘';
-  if (isWork && (teeChg || gotTee || becameWork) && !v._uncertain) {
-    // 오늘 이 회원의 근무 라운드 조합 안내(예: 2·3부 · 36홀).
-    const wparts = workRoundPartsForDay(userId, jIso);
-    const combo = wparts.length >= 2 ? ` — ${dayW} ${wparts.join('·')}부 근무예요(${wparts.length * 18}홀).` : '';
-    // 출발·백대기·도착 시각 — 특히 새벽 조출(1부)엔 '몇 시에 나가야 하나'가 핵심. 3부 배정 문구와 동일 형식.
-    const c0 = n.teeTime ? commuteInfo(n.teeTime, member.commuteMin) : null;
-    const sched = c0 ? `\n티오프 ${c0.tee}${n.course ? ` (${String(n.course).toUpperCase()}코스)` : ''} · 백대기 ${c0.standby} · 도착 ${c0.arrive} · 집에서 ${c0.leave} 출발` : '';
-    if (teeChg) { title = `${label} 티오프 변경!`; body = `${member.name}님, ${label} 티오프가 ${teeChg.from} → ${teeChg.to}(으)로 변경됐어요. 출발·백대기 시각도 확인해주세요.${sched}`; }
-    else if (n.teeTime) { title = `${label} 근무 배정!`; body = `${member.name}님, ${dayW} ${label} 근무예요.${sched}${combo}`; }
-    else { title = `${label} 근무권!`; body = `${member.name}님, ${dayW} ${label} 근무권에 들었어요. 티오프가 잡히면 바로 알려드릴게요.${combo}`; }
-    push = 'high';
-  }
-  // ── 스페어 대기 진행 — 확정선(teamCount) 전진 시 '앞에 N명' 안내. 아직 근무 배정 전 스페어일 때만. ──
-  if (push === 'low' && !v._uncertain && Number(v.teamCount) > 0) {
-    const myp = Number(n.myPosition) || 0;
-    const tc = Number(v.teamCount);
-    if (myp && myp > tc) {
-      const ahead = Math.max(0, myp - tc - 1);
-      title = `${label} 대기 현황`;
-      body = ahead === 0
-        ? `현재 ${label} ${tc}팀 — ${member.name}님은 ${label} 스페어 1번이에요. 한 팀만 더 차면 ${label} 나가니 준비해두세요.`
-        : `현재 ${label} ${tc}팀 — ${member.name}님은 ${label} 스페어 ${ahead + 1}번, 앞에 ${ahead}명 남았어요.`;
-      const WATCH = Number(process.env.SPARE_WATCH_AHEAD ?? 6);
-      push = ahead === 0 ? 'high' : (ahead <= WATCH ? 'check' : 'low');
-    }
-  }
-  // ★소식 피드(recent.json) — 순수 1·2부 회원용. 3부 경로(processForMember)가 이미 이 글을 저장했으면
-  //  덮어쓰지 않는다(3부 본문 보존). 3부와 무관해 아직 피드에 없는 회원(순수 1·2부 근무)만 이 부 본문으로 채움.
-  //  같은 날 두 탕이면 3부 본문이 우선 노출되고, 이 부 상세는 대시보드 다중 라운드에서 보여준다.
-  if (isWork && push !== 'low' && !isKakaoSource(full)) {
-    try {
-      const feed = loadUserJSON(userId, 'recent.json', []);
-      if (!feed.some((x) => x && x.id === full.id)) {
-        saveRecentV2(full, { relevant: true, body, status: n.status, push, rawVerdict: v }, userId);
-      }
-    } catch { /* 피드 저장 실패는 무해 — 알림 흐름 유지 */ }
-  }
-  // ★판독 불확실(check) 사유 진단 로그 — 1·2부 판독 신뢰도 추적(MINOR_PART_PUSH 켜기 판단 근거).
-  //  3부(processForMember)와 동일 포맷. 섀도(발송억제) 상태에서도 기록돼 며칠치 정확도를 모니터에서 본다.
-  if (push === 'check') {
-    appendJSONL('uncertain-log.jsonl', {
-      at: Date.now(), userId, part, articleId: full.id, subject: full.subject,
-      status: n.status, category: v?.category || null, confidence: v?.confidence ?? null,
-      reason: v?._uncertain || `저확신(confidence=${v?.confidence ?? '-'})`,
-      partSource: v?._partSource || null, reads: v?._reads || null,
-    });
-  }
-  // ★1·2부는 '필요한 알림만' — 저확신(check)·반복 스페어진행(앞에 N명)은 발송 보류, high(근무배정·티오프변경·근무권·스페어 임박)만 발송.
-  //  (상태·저널·근무일지·진단로그는 위에서 이미 반영됨. 3부 경로는 무관하게 기존대로 확인 알림 유지.)
-  if (push !== 'high') {
-    if (userId === 1) console.log(`·  [${label}] ${full.subject} → ${n.status}/${n.teeTime || '-'} 순번${n.myPosition ?? '-'} (${push === 'check' ? '저확신·반복 보류' : '알림없음'})`);
-    return { pushed: false };
-  }
-  // 부 전용 중복 억제(pushlog{part}.json) — 부별·3부 pushlog과 분리.
-  //  ★근무·휴무 확정은 커트라인 무관(서명 제외), 스페어·대기는 커트라인 전진이 '내 앞 N명'에 직접 영향 → 포함.
-  if (!opts.force && !change.reversal) {
-    const confirmed = ['assigned', 'work', 'your_turn', 'off'].includes(n.status);
-    const sig = confirmed
-      ? `${n.status}|${n.teeTime || ''}|${n.course || ''}|${n.myPosition || ''}`
-      : `${n.status}|${n.teeTime || ''}|${n.course || ''}|${n.cutLine || ''}|${n.myPosition || ''}`;
-    const WINDOW = Number(process.env.PUSH_DEDUP_HOURS ?? 8) * 3600 * 1000;
-    const now = Date.now();
-    const pf = `pushlog${part}.json`;
-    const log = loadUserJSON(userId, pf, {});
-    for (const k of Object.keys(log)) if (now - log[k] > WINDOW) delete log[k];
-    if (log[sig] != null) { saveUserJSON(userId, pf, log); return { pushed: false }; }
-    log[sig] = now; saveUserJSON(userId, pf, log);
-  }
-  // ★1·2부 알림 섀도 게이트(기본 OFF=발송 안 함). 상태·저널·로그는 위에서 이미 반영됨.
-  //  이유: 2부 명단/팀수 판독이 아직 불안정(엉뚱한 섹션·팀수 오독)해 2부 안 하는 3부 캐디에게 오발송 발생.
-  //  판독 신뢰도 확보 후 MINOR_PART_PUSH=1 로 재개. (3부 메인 경로는 이 함수와 무관, 정상 발송.)
-  if (!['1', 'true', 'yes'].includes(String(process.env.MINOR_PART_PUSH || '').toLowerCase())) {
-    console.log(`🔕 [회원${userId}·${label}] 섀도(발송억제) — ${title} | ${String(body).replace(/\n/g, ' ').slice(0, 60)}`);
-    return { pushed: false, shadow: true };
-  }
-  // ★본배치표 최초(previewMode): 개별 부 알림 억제 → 통합 예고로 대체(두 탕도 한 건).
-  if (opts.previewMode) { if (userId === 1) console.log(`·  (예고대기·회원${userId}·${label}) ${title} — 통합 예고로 발송`); return { pushed: false, previewHeld: true }; }
-  if (opts.noPush) { console.log(`·  [noPush·회원${userId}·${label}] 발송 억제(상태만 갱신)`); return { pushed: false, suppressed: true }; }
-  await broadcast({ title, body, url: full.url, level: push }, userId);
-  console.log(`🔔 [회원${userId}·${label}${change.reversal ? '/번복' : ''}] ${title} | ${String(body).replace(/\n/g, ' ')}`);
-  return { pushed: true };
-}
 
 // ── 없앤 알림 두 가지(2026-08-20) ──
 //  · '근무 기록 잊지 마세요'(저녁 차량기록 독촉) · '카트 정리 점검하세요'(라운드 종료 점검 독촉)
@@ -4085,19 +3515,12 @@ function timelineReminders(c, name) {
   ];
 }
 
-// 티오프 시각이 바뀌면 그날 보낸 타임라인 리마인더 기록을 비워, 새 시각으로 다시 울리게 한다.
-function rearmTimelineReminders(userId) {
-  try { saveUserJSON(userId, 'timeline-remind.json', { date: todayISOKST(), sent: {} }); }
-  catch (e) { console.error('타임라인 재무장 오류:', e.message); }
-}
 
 // 한 라운드(3부=today.json 또는 2부=today2.json)의 출발/도착/티오프 리마인더 발송.
 //  prefix='' 는 3부(기존 키 그대로, 동작 무변화). prefix='p2-' + roundLabel='2부' 는 2부 라운드(두 탕).
 async function fireRoundReminders(mem, name, t, prefix, roundLabel, store, nowMin, todayISO) {
   if (!t || !t.teeTime) return false;
   if (!['assigned', 'work', 'your_turn'].includes(t.status)) return false;
-  // ★1·2부(prefix 있음) 리마인더도 섀도 게이트 — 2부 판독 불안정으로 잘못된 티오프 출발알림 방지.
-  if (prefix && !['1', 'true', 'yes'].includes(String(process.env.MINOR_PART_PUSH || '').toLowerCase())) return false;
   const tISO = worklog.labelToISO(t.date);
   if (tISO && tISO !== todayISO) return false;           // 오늘 근무만(내일 배치표는 제외)
   // ★히어로가 보는 시간표와 푸시가 보는 시간표가 다르면, 화면은 맞는데 폰만 틀리게 울린다.
