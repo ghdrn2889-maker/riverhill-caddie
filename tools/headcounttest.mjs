@@ -211,7 +211,7 @@ console.log('\n[판독기 계약 — 소스 검사]');
     "'변동' 글은 상자가 없는 부분 크롭이라, 그때마다 점수를 잃으면 안 된다");
 
   const srv = noComment(read('src/server.mjs'));
-  ok(/runRollCall\(full\)/.test(srv), '배치표 처리 끝에서 그 글로 채점한다');
+  ok(/runRollCall\(full[,)]/.test(srv), '배치표 처리 끝에서 그 글로 채점한다');   // 12/9 — 그 글의 근무일도 함께 넘긴다
   ok(/kind: 'headcount_mismatch'/.test(srv), '크게 어긋나면 알린다');
   ok(/rc\.score && rc\.score\.alert/.test(srv), '알림 여부는 채점자가 정한다');
 

@@ -150,7 +150,12 @@ export function setBoardPart(articleId, meta, article, part, data) {
   //  날짜라벨이 없는 단독 수정본('2부 시간표 입니다')은 '지금 추적 중인 근무일'의 수정으로 본다 —
   //  단, 형제 부가 살아남았을 때만(방금 전부 폐기했다면 그 근무일 자체가 낡은 것이라 물려받으면 안 된다).
   const stampISO = newISO || (Object.keys(s.parts).length ? (s.targetISO || '') : '');
-  s.parts[String(part)] = { ...data, _at: meta.at || Date.now(), _targetISO: stampISO, _articleId: id };
+  // ★근태는 본배치표에만 있다 — 같은 날 부분 수정본(근태 칸이 없는 사진)이 빈 근태로 덮지 않게 앞 근태를 잇는다(12/9, 모든 부).
+  let keepDuty = null;
+  const emptyDuty = !data || !data.crewDuty || !Object.keys(data.crewDuty).length;
+  if (emptyDuty && prevPart && stampISO && String(prevPart._targetISO || '') === stampISO
+      && prevPart.crewDuty && Object.keys(prevPart.crewDuty).length) keepDuty = prevPart.crewDuty;
+  s.parts[String(part)] = { ...data, ...(keepDuty ? { crewDuty: keepDuty } : {}), _at: meta.at || Date.now(), _targetISO: stampISO, _articleId: id };
   saveBoardPartsStore(s);
   return s;
 }

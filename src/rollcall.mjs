@@ -20,19 +20,25 @@ const KEEP_DAYS = 60;
 const OFF_RE = /휴무|휴가|병가|격리|연차|반차|월차/;
 const bare = (c) => String(c || '').replace(/\([^)]*\)/g, '').replace(/\s/g, '').trim();
 
-// 지금 저장돼 있는 배치표(회원이 실제로 보는 그것)에서 부별 명단·근태를 모은다.
-export function currentBoard() {
+// 지금 저장돼 있는 배치표(회원이 실제로 보는 그것)에서 '한 근무일'의 부별 명단·근태를 모은다.
+//  dayISO: 그 근무일(YYYY-MM-DD). 없거나 그날 부가 하나도 없으면 저장된 부 중 가장 최근 날.
+//  ★한 날의 부만 모은다(12/9). 예전엔 날짜를 안 가리고 세 부를 다 모았고, 날짜는 3부 것을 썼다. 3부 표가 없는
+//   겨울(11/23~) 내내 오늘 1·2부 명단과 11/22 3부 명단을 섞어 '11/22' 이름으로 기록했고, 그 섞인 판이
+//   '3부 팀 2 ≠ 근무 0' 헛경보를 관리자에게 32번 보냈다.
+export function currentBoard(dayISO = '') {
   const parts = {}; const duty = {};
-  let dateLabel = '';
-  // ★부 차별 없는 읽기 문(12/8) — 세 부 같은 모양·같은 커트 식(확정선 우선). 날짜는 3부가 있으면 3부(예전과 같음).
   const all = readParts();
+  const isoOf = (b) => String(b.targetISO || '');
+  const days = Object.values(all).map(isoOf).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort();
+  const want = (dayISO && days.includes(dayISO)) ? dayISO : (days[days.length - 1] || '');
+  let dateLabel = '';
   for (const p of ['1', '2', '3']) {
     const b = all[p];
-    if (!b) continue;
+    if (!b || (want && isoOf(b) !== want)) continue;
     parts[p] = { roster: b.roster.slice(), cut: b.cut };
     Object.assign(duty, b.crewDuty || {});
-    dateLabel = p === '3' ? (b.dateLabel || dateLabel) : (dateLabel || b.dateLabel);
   }
+  if (want) dateLabel = `${want.slice(0, 4)}년 ${Number(want.slice(5, 7))}월 ${Number(want.slice(8, 10))}일`;
   return { parts, duty, dateLabel };
 }
 

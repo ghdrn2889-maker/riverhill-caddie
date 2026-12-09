@@ -16,7 +16,7 @@ import { judge, interpretForMember, relocateOnRoster, decide, commuteInfo, sched
 import { loadToday, saveToday, applyVerdict, statusKo, applyAdminLock, clearTodayPart, dayKey } from './today.mjs';
 import * as worklog from './worklog.mjs';
 import * as wd from './workday.mjs';
-import { recordRollCall } from './rollcall.mjs';
+import { recordRollCall, currentBoard as rollcallBoard } from './rollcall.mjs';
 import { compose as composeNotify, contextOf as notifyContextOf, partLabel as notifyPartLabel, trophyNotice } from './notifytext.mjs';
 import * as cartcheck from './cartcheck.mjs';
 import * as weather from './weather.mjs';
@@ -260,12 +260,12 @@ async function runNameCheck(full) {
   return res;
 }
 
-async function runRollCall(article = null) {
+async function runRollCall(article = null, dayISO = '') {   // dayISO = 이 배치표의 근무일(12/9 — 한 날의 부만 센다)
   // ★배치표가 스스로 적어둔 인원 요약(총원·가용·제외인원)을 채점표로 쓴다.
   //  추가 Claude 호출 0 — 판독 때 이미 읽어 캐시에 있다. 없으면(부분 크롭) 채점만 건너뛴다.
   let hc = null;
   try { hc = article ? await claudeHeadcount(article) : null; } catch { /* 채점은 있으면 좋은 것이지 필수가 아니다 */ }
-  const rc = recordRollCall(undefined, hc);
+  const rc = recordRollCall(rollcallBoard(dayISO), hc);
   for (const x of rc.partCheck) {
     if (!x.ok && x.cut > 0) await raiseBoardIssue({ kind: 'part_count_mismatch', part: Number(x.part), cut: x.cut, workers: x.workers });
   }
@@ -3287,6 +3287,9 @@ async function notifyForArticle(full, result = {}, opts = {}) {
       try { carryCorrection(outP.rawVerdict, full, p); } catch (e) { console.error(`[교정소급 ${p}부 오류]`, e.message); }   // ★모든 부 같은 보호(12/8)
       // ★board 레벨 부별 순번표 저장 — 모니터 판독검증·배치표 검수가 3부처럼 1·2부도 보고 고치게(재판독 0).
       const vp = outP.rawVerdict || {};
+      // ★이 부의 근태 = 이 부 판독이 읽은 근태 + 3부 판독이 읽은 근태(12/9). 예전엔 3부 판독 것만 넣어
+      //  3부 표가 없는 겨울 내내 1·2부 기록에 근태가 비었다(전원대조·카드 점검·근무표시 게이트가 근태 없이 돌았다).
+      const crewDutyP = { ...(vp.crewDuty || {}), ...(crewDuty || {}) };
       if (!isFullBoard) fillPostDay(vp, full, p);   // ★날짜 없는 수정본 = 올린 날(11/26)
       let _fresh12 = null; try { _fresh12 = await claudeMonitorParts(full, ['1', '2']); } catch { /* 없으면 부 사이 이동 안 함 */ }
       applyRelAdds(worklog.labelToISO(vp.dateLabel || out.rawVerdict?.dateLabel || '') || '', p, vp, Number(full.writeDate) || 0, _fresh12);   // ★'몇 팀 추가' 보정(예약 기록 참고)
@@ -3320,7 +3323,7 @@ async function notifyForArticle(full, result = {}, opts = {}) {
             internCount: Number(vp.internCount) || 0,
             cutoffPosition: Number(vp.cutoffPosition) || null,
             cutoffName: vp.cutoffName || '',
-            crewDuty: crewDuty || {},
+            crewDuty: crewDutyP,
             rosterReliable: !!vp.rosterReliable,
             uncertain: vp._uncertain || '',
             ...(vp._adminCorrected ? { _adminCorrected: vp._adminCorrected } : {}),   // ★교정 표식 유지(다음 글 소급용)
@@ -3338,7 +3341,7 @@ async function notifyForArticle(full, result = {}, opts = {}) {
         try {
           const memberP = { name: m.board_name, part: p, home: String(m.part || '3'), commuteMin: Number(m.commute_min), teeMin: win.min, teeMax: win.max };
           const moutP = interpretForMember(full, outP.rawVerdict, memberP, loadToday(m.id, p), { readerRan: outP.readerRan !== false });
-          await processMemberRound(m.id, memberP, moutP, full, { ...opts, crewDuty, crossPart });
+          await processMemberRound(m.id, memberP, moutP, full, { ...opts, crewDuty: crewDutyP, crossPart });
         } catch (e) { console.error(`[회원 ${m.id} ${p}부 처리 오류]`, e.message); }
       }
       reconcileCrossPartConsistency(vp.dateLabel || out.rawVerdict?.dateLabel || '');   // ★대바 점유자의 다른 부 스페어 잔재 정리(전 부 store 기준)
@@ -3368,7 +3371,7 @@ async function notifyForArticle(full, result = {}, opts = {}) {
   // ★배치표 한 판이 끝나면 업적을 본다 — 어제 마친 근무가 여기서 반영된다.
   //  판독 중에 끼어들지 않게 맨 끝에서 한 번만(전 회원 한 바퀴는 파일 몇 개 읽는 정도).
   // ★전원 대조 — 고치지 않고 잰다. 이 숫자가 있어야 다음에 무엇을 고쳤을 때 효과를 알 수 있다.
-  try { await runRollCall(full); } catch (e) { console.error('[전원대조] 오류:', e.message); }
+  try { await runRollCall(full, boardISO || ''); } catch (e) { console.error('[전원대조] 오류:', e.message); }
   try { await runMemberAudit(`글 #${full.id}`); } catch (e) { console.error('[전원 카드 대조] 오류:', e.message); }
   try { await sweepTrophies(); } catch (e) { console.error('[업적] 배치표 후 판정 오류:', e.message); }
 
