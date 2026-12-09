@@ -853,12 +853,28 @@
         state+'</div>';
     }).join('') : '<div class="muted">회원이 없습니다.</div>';
 
+    // 화면 크기 점검 — 앱이 화면을 꽉 채우는지(아이폰 아래 빈 띠). 브라우저 안은 주소창 몫이라 판정 안 함.
+    function screenTbl(sc){
+      if(!sc.length) return '<div class="note">화면 크기 점검: 아직 보고 없음</div>';
+      var bad = sc.filter(function(x){ return x.standalone && x.gap!=null && Math.abs(x.gap)>2; }).length;
+      return '<div class="note" style="margin-top:10px"><b>화면 크기 점검</b> — 보고 '+sc.length+'명'+(bad? ' · <span style="color:var(--bad)">아래 빈 띠 '+bad+'명</span>':' · 빈 띠 없음')+'</div>'+
+        '<table><thead><tr><th>회원</th><th>기기</th><th>화면</th><th>앱 높이</th><th>판정</th><th>시각</th></tr></thead><tbody>'+
+        sc.map(function(x){
+          var dev = x.platform==='ios' ? ('아이폰'+(x.ios?' iOS '+esc(x.ios):'')) : (x.platform==='android'?'안드로이드':esc(x.platform||'?'));
+          dev += x.standalone? ' · 홈 화면' : ' · 브라우저';
+          var full = x.ref!=null ? x.ref : (x.portrait? Math.max(x.screenW||0,x.screenH||0) : Math.min(x.screenW||0,x.screenH||0));
+          var v = !x.standalone ? '<span class="tag">판정 안 함</span>'
+            : (Math.abs(x.gap||0)<=2 ? '<span class="tag g">꽉 참</span>' : '<span class="tag b">'+(x.gap>0? '아래 '+x.gap+'px 빔':'넘침 '+(-x.gap)+'px')+'</span>');
+          return '<tr><td>'+esc(x.name||('#'+x.uid))+'</td><td class="tx">'+dev+'</td><td class="num">'+(x.screenW||'?')+'×'+(x.screenH||'?')+'</td><td class="num">'+(x.bodyH||'?')+' / '+full+'</td><td>'+v+'</td><td class="num">'+rel(x.at)+'</td></tr>';
+        }).join('')+'</tbody></table>';
+    }
     // 기기·시스템
     var d = s.devices||{}; var pl = d.platforms||[]; var plTot = pl.reduce(function(a,x){return a+x.count;},0);
     $('devices').innerHTML =
       (pl.length? pl.map(function(x){ return hbar(x.k||'기타', x.count, plTot, 'info'); }).join('') : '<div class="muted">기기 텔레메트리 없음</div>') +
       '<div class="note">구독 기기 '+n(d.subsInDb)+'대 · 홈화면 설치 '+n(d.standalone)+' · 알림 구독 '+n(d.subscribed)+' / 보고 '+n(d.reported)+'</div>' +
-      '<div class="note">크롤러: '+(h.lastPollAt? '마지막 폴링 '+rel(h.lastPollAt):'—')+(h.lastError? ' · <span style="color:var(--bad)">오류: '+esc(h.lastError)+'</span>':' · 오류 없음')+'</div>';
+      '<div class="note">크롤러: '+(h.lastPollAt? '마지막 폴링 '+rel(h.lastPollAt):'—')+(h.lastError? ' · <span style="color:var(--bad)">오류: '+esc(h.lastError)+'</span>':' · 오류 없음')+'</div>' +
+      screenTbl(d.screens||[]);
 
     // 최근 불확실 판독
     var un = b.recentUncertain||[];

@@ -590,6 +590,9 @@ export function computeStats(now = Date.now()) {
     standalone: telArr.filter((t) => t.standalone).length,
     platforms: tally(telArr, (t) => t.platform || '기타'),
     subsInDb: (get('SELECT COUNT(*) c FROM push_subscriptions') || {}).c || 0,
+    // 화면 크기 점검 — 회원별 최신(모자란 사람 먼저)
+    screens: Object.values(loadJSON('screen-check.json', {}) || {})
+      .sort((a, b) => (Math.abs(b.gap || 0) > 2) - (Math.abs(a.gap || 0) > 2) || (b.at || 0) - (a.at || 0)),
   };
 
   // 시스템 상태(크롤러 하트비트)

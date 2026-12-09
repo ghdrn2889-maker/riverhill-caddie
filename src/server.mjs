@@ -406,6 +406,28 @@ app.post('/api/telemetry', requireAuth, (req, res) => {
   saveJSON('telemetry.json', rec);
   res.json({ ok: true });
 });
+// ── 화면 크기 점검 — 앱이 화면을 꽉 채우는지(12/9 아이폰 아래 빈 띠). 회원별 최신 1건 + 모자란 경우만 기록 파일에 ──
+app.post('/api/screen-check', requireAuth, (req, res) => {
+  const b = req.body || {};
+  const num = (v) => (Number.isFinite(Number(v)) ? Math.round(Number(v) * 100) / 100 : null);
+  const prof = getProfile(req.user.id) || {};
+  const s = {
+    uid: req.user.id, name: prof.board_name || '',
+    platform: String(b.platform || '').slice(0, 16), ios: String(b.ios || '').slice(0, 8),
+    standalone: !!b.standalone, portrait: !!b.portrait,
+    screenW: num(b.screenW), screenH: num(b.screenH), innerW: num(b.innerW), innerH: num(b.innerH),
+    vvH: num(b.vvH), bodyH: num(b.bodyH), docH: num(b.docH), dpr: num(b.dpr),
+    safeTop: num(b.safeTop), safeBottom: num(b.safeBottom), ref: num(b.ref), gap: b.gap == null ? null : num(b.gap),
+    at: Date.now(),
+  };
+  const all = loadJSON('screen-check.json', {}) || {};
+  all[req.user.id] = s;
+  saveJSON('screen-check.json', all);
+  if (s.standalone && s.gap != null && Math.abs(s.gap) > 2) {
+    try { fs.appendFileSync(path.join(DATA_DIR, 'screen-check.jsonl'), JSON.stringify(s) + '\n'); } catch { /* 기록 실패 무시 */ }
+  }
+  res.json({ ok: true });
+});
 
 // ── API 인증 게이트 ──
 //  회원제(SOLO_MODE=0)에서 비로그인 요청이 데이터에 접근하지 못하게 차단(남의 데이터 노출 방지).

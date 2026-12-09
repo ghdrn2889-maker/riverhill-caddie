@@ -340,6 +340,58 @@ async function sendTelemetry() {
   } catch { /* 무시 */ }
 }
 
+// 화면 크기 점검 — 앱이 화면을 꽉 채우는지 재서 서버에 남긴다(관리자 모니터에서 봄).
+//  12/9 아이폰 홈 화면 앱에서 아래가 비고 잘리던 일 — 누가 어떤 기종을 쓰든 물어보지 않고 알기 위해.
+//  화면은 아무것도 안 바뀐다. 값이 바뀔 때만 보낸다(같은 폰·같은 결과면 한 번).
+function measureScreen() {
+  const b = document.body, de = document.documentElement;
+  const probe = document.createElement('div');
+  probe.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;' +
+    'padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)';
+  b.appendChild(probe);
+  const cs = getComputedStyle(probe);
+  const safeTop = Math.round(parseFloat(cs.paddingTop) || 0), safeBottom = Math.round(parseFloat(cs.paddingBottom) || 0);
+  probe.remove();
+  const sw = screen.width || 0, sh = screen.height || 0;
+  const iw = window.innerWidth || 0, ih = window.innerHeight || 0;
+  const portrait = ih >= iw;
+  const fullH = portrait ? Math.max(sw, sh) : Math.min(sw, sh);    // 이 방향에서 화면 전체 높이
+  const bodyH = Math.round(b.getBoundingClientRect().height);
+  const standalone = isStandalone();
+  const { isIOS } = iosInfo();
+  const m = (navigator.userAgent || '').match(/OS (\d+)[_.](\d+)/);
+  // 기준 높이: 아이폰 홈 화면 앱은 화면 전체(상태바까지 앱이 깐다). 안드로이드·그 밖은 시스템 막대를 뺀 창 높이.
+  const ref = isIOS ? fullH : ih;
+  return {
+    platform: isIOS ? 'ios' : (/Android/i.test(navigator.userAgent) ? 'android' : 'desktop'),
+    ios: isIOS && m ? `${m[1]}.${m[2]}` : '',
+    standalone, portrait,
+    screenW: sw, screenH: sh, innerW: iw, innerH: ih,
+    vvH: window.visualViewport ? Math.round(window.visualViewport.height) : null,
+    bodyH, docH: de.clientHeight || 0, dpr: window.devicePixelRatio || 1,
+    safeTop, safeBottom, ref,
+    // 홈 화면 앱은 기준 높이를 다 써야 한다 — 모자라는 만큼이 '아래 빈 띠'. 브라우저 안에선 주소창 몫이라 판정 안 함.
+    gap: standalone ? ref - bodyH : null,
+  };
+}
+let _screenTimer = null;
+function sendScreenCheck(delay = 1500) {
+  clearTimeout(_screenTimer);
+  _screenTimer = setTimeout(async () => {
+    try {
+      if (!(meState && meState.authed)) return;
+      const s = measureScreen();
+      const sig = [s.platform, s.ios, s.standalone ? 1 : 0, s.portrait ? 1 : 0, s.screenW, s.screenH, s.bodyH, s.safeTop, s.safeBottom].join('|');
+      let last = '';
+      try { last = localStorage.getItem('screenCheckSig') || ''; } catch { /* 저장 안 돼도 보낸다 */ }
+      if (sig === last) return;
+      const r = await fetch('/api/screen-check', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(s) });
+      if (r.ok) { try { localStorage.setItem('screenCheckSig', sig); } catch { /* 무시 */ } }
+    } catch { /* 무시 */ }
+  }, delay);
+}
+window.addEventListener('orientationchange', () => sendScreenCheck(1200));
+
 // 설치 후 첫 실행 시 자동으로 알림 허용 요청(1회).
 //  · 안드로이드 크롬 등: 앱을 열자마자 즉시 프롬프트를 띄운다.
 //  · iOS 등 사용자 제스처가 필요한 환경: 즉시 시도는 조용히 무시되므로 '첫 탭'에 자동 재시도.
@@ -4258,6 +4310,7 @@ async function loadMe() {
   if (lastToday && document.body.classList.contains('on-board')) renderFullBoard();
   renderNotifyNudge();               // 알림 미설정이면 유도 카드 노출
   sendTelemetry();                   // 기기·알림 상태 기록
+  sendScreenCheck();                 // 화면을 꽉 채우는지(아이폰 아래 빈 띠 감시)
   if (meState && meState.authed && meState.needsOnboarding) await enterOnboarding();
   else if (meState && meState.authed) { maybeAutoAskNotifications(); checkNotice(); }  // 온보딩 끝난 회원 → 알림 요청 + 미열람 공지 팩스
 }
