@@ -110,6 +110,8 @@ window.__boardFWanted = function () {
     var isWork = st === 'assigned' || st === 'work' || st === 'your_turn';
     var isSp = st === 'spare' || st === 'waiting' || st === 'near';
     document.body.classList.toggle('vxF', vx === 'F');   // F에선 다른 부를 판 안 띠로 보여 주므로 아래 옛 라운드 카드는 접는다
+    // 스페어 판일 땐 히어로 아래 '아래에서 대기 순번과 확정선을 확인하세요.' 문구를 접고 그 자리만큼 판을 쓴다(12/10 사용자)
+    document.body.classList.toggle('vxFsp', vx === 'F' && isSp);
     // ★판이 없는 날(순번 제외·배치 없음·배치표 전)과 근무 예정(티오프 전)도 같은 안내판으로
     if (vx === 'F' && window.__VXFN) {
       var kN = (st === 'off' && bd.state.offReason === 'removed') ? 'removed'
@@ -266,10 +268,8 @@ window.__boardFWanted = function () {
   }
   var PLANE = '<svg viewBox="0 0 24 24"><path d="M21 16v-2l-8-5V3.5c0-.83-.67-1.5-1.5-1.5S10 2.67 10 3.5V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z"/></svg>';
   function hero(R) {
-    // 두 숫자를 크게 — 왼쪽 '나는 몇 번째 스페어', 오른쪽 '내 앞에 지금 몇 명 대기'(12/10 사용자: 숫자로 바로 보이게)
-    var ahead = Math.max(0, R.rank - 1);
-    return '<div class="hero2"><div class="rk"><span class="dot big">' + R.rank + '</span><small>번째<br>스페어</small></div>'
-      + '<div class="need"><small>내 앞 대기</small><span class="nb"><span class="dot big w">' + ahead + '</span><small>명</small></span></div></div>';
+    // 몇 번째 스페어만 크게. ('내 앞 대기 n명'은 명단 속 알림 문장과 겹쳐 뺐다 — 12/10 사용자)
+    return '<div class="hero2"><div class="rk"><span class="dot big">' + R.rank + '</span><small>번째<br>스페어</small></div></div>';
   }
   // 대기 줄에 보일 순번들: 확정선 다음부터 나까지(길면 가운데 접기) + 내 뒤 하나
   function waitList(R, max) {
@@ -311,7 +311,8 @@ window.__boardFWanted = function () {
       if (ahead > 3) rows.push('<div class="fr fold sbS-r" style="--i:' + (i++) + '"><span></span><span class="nm">' + esc(R.nm(R.my) || '내') + '님 앞으로 <b>' + ahead + '명</b>이 대기 중입니다</span></div>');
       else for (var w = R.cut + 1; w < R.my; w++) rows.push(row(w, '', ['wt', '스페어 ' + (w - R.cut) + '번']));
       rows.push(row(R.my, 'me', ['my', '스페어 ' + R.rank + '번']));
-      if (R.my + 1 <= R.total) rows.push(row(R.my + 1, 'dim', ['wt', '스페어 ' + (R.rank + 1) + '번']));
+      // 내 뒤 캐디도 세 사람까지(히어로 아래 안내 문구를 뺀 만큼 판을 넓혀 — 12/10 사용자)
+      for (var bk = 1; bk <= 3 && R.my + bk <= R.total; bk++) rows.push(row(R.my + bk, 'dim', ['wt', '스페어 ' + (R.rank + bk) + '번']));
       return hero(R) + '<div class="fids">' + rows.join('') + '</div>';
     },
     // 2 · 탑승구 대기열

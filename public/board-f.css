@@ -686,3 +686,5 @@ body.vxF #round2Slot { display:none !important; }
   html:not(.bfnarrow) .sbF:not(.sbS) > .fp-ft { padding:0 12px 8px; }
   html:not(.bfnarrow) .sbF .rows { padding-left:8px; padding-right:8px; }
 }
+/* 스페어 판: 히어로 아래 안내 문구를 접는다(그 자리만큼 판이 위로 — 내 뒤 캐디 세 사람까지 보인다) */
+body.vxFsp #heroSub { display:none !important; }
