@@ -50,6 +50,7 @@ body .vback { top:150px; }
     <button data-c="3">3부만</button>
     <button data-c="sp">스페어</button>
     <button id="smpPend">마지막 부 티오프 아직 없음</button>
+    <button id="smpNarrow">예전 폭으로 보기</button>
   </div>
   <div class="r" id="smpTimes"></div>
 </div>
@@ -156,6 +157,7 @@ FAKE = r"""<script>
   window.addEventListener('DOMContentLoaded', function () {
     document.querySelectorAll('#smpCase [data-c]').forEach(function (b) { b.onclick = function () { C = b.dataset.c; TI = Math.min(TI, CASES[C].times.length - 1); go(); }; });
     document.getElementById('smpPend').onclick = function () { PEND = !PEND; go(); };
+    document.getElementById('smpNarrow').onclick = function () { var on = document.documentElement.classList.toggle('bfnarrow'); this.classList.toggle('on', on); var sl = document.getElementById('boardSlot'); if (sl) { sl._h = ''; sl._vx = ''; } if (window.loadToday) window.loadToday(); };
     paintBar();
   });
 })();
