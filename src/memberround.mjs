@@ -117,16 +117,21 @@ export async function processMemberRound(userId, member, out, full, opts = {}) {
     category: v?.category || null, change: null, reversal: false, part });
 
   // ── 1) 카드를 건드려도 되는 판인가(옛 1·2부에만 있던 보호 — 이제 모든 부) ──────────────────
-  if (out.relevant && v) {
-    const boardISO = opts.boardISO || worklog.labelToISO(v.dateLabel || '');
-    // 1-a) 이 부 카드가 이번 배치표 날짜보다 과거면 먼저 비운다(지난주 2부 카드 잔재). 3부 기본 카드는
-    //      '지난 표시' 기능 때문에 파일을 지우지 않는다 — 대신 아래 applyVerdict가 날짜가 바뀌면 새 카드를 연다.
+  // 1-a) 이 부 카드가 이번 배치표 날짜보다 과거면 먼저 비운다(지난주 2부 카드 잔재). 3부 기본 카드는
+  //      '지난 표시' 기능 때문에 파일을 지우지 않는다 — 대신 아래 applyVerdict가 날짜가 바뀌면 새 카드를 연다.
+  //  ★명단에 이름이 있든 없든(relevant 여부와 상관없이) 모두 같게 — 12/10: 내일 당번이라 2부 명단에 없던 회원의
+  //   오늘 2부 스페어 카드가 남아, 화면이 내일로 못 넘어가고 내일 당번도 안 떴다.
+  if (v) {
     try {
+      const boardISO = opts.boardISO || worklog.labelToISO(v.dateLabel || '');
       const prev = loadToday(userId, part);
       const prevISO = prev ? worklog.labelToISO(prev.date || '') : '';
-      if (prevISO && boardISO && prevISO < boardISO && clearTodayPart(userId, part) && userId === 1)
-        D.log(`·  [${part}부] ${member.name} 옛 카드(${prev.date}) 정리 — 이번 배치표(${v.dateLabel || boardISO})보다 과거`);
+      if (prevISO && boardISO && prevISO < boardISO && clearTodayPart(userId, part) && (userId === 1 || !out.relevant))
+        D.log(`·  [${part}부] ${member.name} 옛 카드(${prev.date}) 정리 — 이번 배치표(${v.dateLabel || boardISO})보다 과거${out.relevant ? '' : ' · 명단 밖'}`);
     } catch { /* 정리는 부가기능 */ }
+  }
+  if (out.relevant && v) {
+    const boardISO = opts.boardISO || worklog.labelToISO(v.dateLabel || '');
     try {
       const p0 = loadToday(userId, part);
       const pISO0 = p0 ? worklog.labelToISO(p0.date || '') : '';

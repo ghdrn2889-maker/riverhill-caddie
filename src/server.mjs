@@ -1007,12 +1007,25 @@ app.get('/api/today', (req, res) => {
   const minorPartOn = minorPartActive();
   const { base: t, primaryPart, tISO } = resolvePrimary({ uid, minorPartOn, todayISO: nowISO });
   if (tISO && tISO !== nowISO) duty = dutyMod.dutyForToday(uid, tISO) || null;   // 화면 날짜의 당번으로 교체
-  if (!t) return res.json({ ok: true, empty: true, duty, message: '아직 오늘 파악된 상황이 없어요.' });
+  // ★앞날 당번 — 당번·벌당은 순번 명단 밖이라 그 사람 카드는 내일로 안 넘어간다(화면은 오늘이나 지난 카드에 머문다).
+  //  이미 올라온 배치표 날짜(내일)에 내 당번이 있으면 그 당번을 그 날짜로 띄운다(12/10 김홍구 내일 2부 당번이 안 뜸).
+  let dutyOff = null;
+  if (!duty) {
+    try {
+      let tgt = '';
+      for (const p of Object.values(loadBoardPartsStore()?.parts || {})) { const x = String(p?._targetISO || ''); if (x > tgt) tgt = x; }
+      if (tgt && tgt >= nowISO && (!tISO || tgt > tISO)) {
+        const d = dutyMod.dutyForToday(uid, tgt);
+        if (d) { duty = d; dutyOff = Math.round((Date.parse(tgt) - Date.parse(nowISO)) / 86400000); }
+      }
+    } catch { /* 당번은 덧붙임 — 못 찾으면 예전대로 */ }
+  }
+  if (!t) return res.json({ ok: true, empty: true, duty, ...(dutyOff != null ? { dayOffset: dutyOff } : {}), message: '아직 오늘 파악된 상황이 없어요.' });
 
   // ── 낡은 상태 가드 ── (대표가 3부일 때만; 1·2부 대표는 위에서 이미 낡음 제외)
   if (primaryPart === '3' && tISO && tISO < nowISO) {
     return res.json({
-      ok: true, empty: true, stale: true, staleDate: t.date, duty,
+      ok: true, empty: true, stale: true, staleDate: t.date, duty, ...(dutyOff != null ? { dayOffset: dutyOff } : {}),
       message: '오늘 배치표를 아직 확보하지 못했어요. (마지막 확인: ' + t.date + ')',
     });
   }
@@ -1041,7 +1054,8 @@ app.get('/api/today', (req, res) => {
   // 하위호환: 기존 프론트가 쓰는 round2(2부 근무일 때만)
   const r2 = rounds.find((r) => r.part === '2' && r.kind === 'work');
   const round2 = r2 ? { status: r2.status, teeTime: r2.teeTime, course: r2.course, myPosition: r2.myPosition, commute: r2.commute } : null;
-  res.json({ ok: true, date: t.date, dayOffset, primaryPart, duty, summary: `${tv.name || ''} — ${p.join(' · ')}`, state: tv, commute, rounds, roundsSummary, round2,
+  // (앞날 당번은 화면이 그날을 못 볼 때만 — 오늘 카드가 살아 있으면 오늘 화면이 먼저다)
+  res.json({ ok: true, date: t.date, dayOffset, primaryPart, duty: dutyOff != null ? null : duty, summary: `${tv.name || ''} — ${p.join(' · ')}`, state: tv, commute, rounds, roundsSummary, round2,
     dayPlan: primaryPlan ? { part: primaryPlan.part, kind: primaryPlan.kind, note: primaryPlan.note || '' } : null,
     ownerName: prof.board_name || '' });
 });
