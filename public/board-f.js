@@ -295,8 +295,9 @@ window.__boardFWanted = function () {
     '1': function (R) {
       var i = 0, row = function (p, kind, rmk) {
         var t = kind === 'dn' ? R.tee(p) : null;
-        var tm = t ? '<span class="tm">' + t.time + (t.course ? '<i>' + t.course + '</i>' : '<i class="un">코스 미정</i>') + '</span>' : '<span class="tm tba">대기 중</span>';
-        return '<div class="fr ' + kind + ' sbS-r" style="--i:' + (i++) + '"><span class="no">' + p + '</span><span class="nm">' + esc(R.nm(p) || '대기') + (kind !== 'dn' && p - R.cut === 1 ? '<em class="nx">다음 차례</em>' : '') + '</span>' + tm + '<span class="rm ' + rmk[0] + '">' + rmk[1] + '</span></div>';
+        // 대기 줄: 티오프 칸은 공항 안내판처럼 '--:--'(시각 아직 없음), 상태 칸은 '대기 1·2·3' 한 마디로(예전 '대기 중' + 'n번 대기' 겹침 정리)
+        var tm = t ? '<span class="tm">' + t.time + (t.course ? '<i>' + t.course + '</i>' : '<i class="un">코스 미정</i>') + '</span>' : '<span class="tm tba">--:--</span>';
+        return '<div class="fr ' + kind + ' sbS-r" style="--i:' + (i++) + '"><span class="no">' + p + '</span><span class="nm">' + esc(R.nm(p) || '대기') + '</span>' + tm + '<span class="rm ' + rmk[0] + '">' + rmk[1] + '</span></div>';
       };
       var rows = ['<div class="fr h"><span style="text-align:right;padding-right:4px">순번</span><span>이름</span><span>티오프</span><span style="text-align:right">상태</span></div>'];
       // 확정된 캐디는 티오프 시각으로 지금 상태를 짐작해 띄운다(비행기 운항 상태처럼)
@@ -304,10 +305,10 @@ window.__boardFWanted = function () {
       rows.push('<div class="cutl sbS-r" style="--i:' + (i++) + '"><i></i><b>확정예약선</b><i></i></div>');
       waitList(R, 3).forEach(function (p) {
         if (p < 0) { rows.push('<div class="fr fold sbS-r" style="--i:' + (i++) + '"><span></span><span class="nm">· · ·  ' + (-p) + '명 대기  · · ·</span></div>'); return; }
-        var k = p - R.cut; rows.push(row(p, '', ['wt', k + '번 대기']));
+        var k = p - R.cut; rows.push(row(p, '', ['wt', '대기 ' + k]));
       });
-      rows.push(row(R.my, 'me', ['my', R.rank + '번 대기']));
-      if (R.my + 1 <= R.total) rows.push(row(R.my + 1, 'dim', ['wt', (R.rank + 1) + '번 대기']));
+      rows.push(row(R.my, 'me', ['my', '대기 ' + R.rank]));
+      if (R.my + 1 <= R.total) rows.push(row(R.my + 1, 'dim', ['wt', '대기 ' + (R.rank + 1)]));
       return hero(R) + '<div class="fids">' + rows.join('') + '</div>';
     },
     // 2 · 탑승구 대기열
