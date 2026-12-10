@@ -729,6 +729,7 @@ window.__boardFWanted = function () {
     var one = items.map(function (s) { return '<span class="an-m ' + (s[2] || '') + '"><u><b>' + s[0] + '</b></u>' + s[1] + '</span><i class="an-sep"></i>'; }).join('');
     return '<div class="annc"><div class="an-tag"><span class="an-bdg">' + MEGA + '<b>안내</b></span></div><div class="an-vp"><span class="an-rl">' + one + one + '</span></div></div>';
   }
+  window.__fTicker = ticker;   // 당번·벌당 판(아래)도 같은 안내 띠를 쓴다
   function rel(bd) { var o = Number(bd.dayOffset) || 0; return o <= 0 ? '오늘' : o === 1 ? '내일' : o === 2 ? '모레' : o + '일 뒤'; }
 
   // ── 두 부 뛰는 날: 지금 판이 보여 주는 부 말고 다른 부를 판 안에 한 줄로 ──
@@ -1217,4 +1218,75 @@ window.__boardFWanted = function () {
     var ready = false; try { ready = !!meState; } catch (e) {}
     if (ready || tries > 60) { decide(); if (ready) clearInterval(t); }
   }, 500);
+})();
+
+// ══ 당번·벌당 날 — 근무 판과 같은 전광판 틀(화면 칸 186·판 높이 고정·밤 색) ══════════════════════
+//  app.js 의 renderDutyHero(카트 차고 그림 + 잠금화면형 큰 시계)를 켜져 있을 때만 대신한다.
+//  당번 시간은 경기과 고정 시간표(시작·끝)라 끝 시각을 띄워도 된다(라운드 끝처럼 짐작이 아님).
+//  ★그날 라운드가 있는 사람(흡연실 당번 등)은 app.js 가 이 함수를 부르지 않는다 — 근무 판 + 당번 띠 그대로.
+(function () {
+  var orig = window.renderDutyHero;
+  if (typeof orig !== 'function') return;
+  function tm(x) { var m = String(x || '').match(/(\d{1,2}):(\d{2})/); return m ? +m[1] * 60 + +m[2] : null; }
+  function hm(m) { m = ((Math.round(m) % 1440) + 1440) % 1440; return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); }
+  function hms(sec) { sec = Math.max(0, Math.floor(sec)); var h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s = sec % 60;
+    return String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0'); }
+  function nowSec() { var d = new Date(); return d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds(); }
+  function e(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  setInterval(function () {
+    document.querySelectorAll('#boardSlot [data-dtcd]').forEach(function (el) { el.textContent = hms(+el.getAttribute('data-dtcd') * 60 - nowSec()); });
+  }, 1000);
+  var lastSig = '';
+  window.renderDutyHero = function (d, off) {
+    if (window.__VX !== 'F' || !d || !d.kind) return orig.apply(this, arguments);
+    var hero = $('todayHero'), slot = $('boardSlot');
+    if (!hero || !slot) return orig.apply(this, arguments);
+    var o = Math.max(0, Number(off) || 0);
+    var S = tm(d.start), E = tm(d.end); if (E == null && S != null && d.hours) E = S + Number(d.hours) * 60;
+    var n = new Date(), now = n.getHours() * 60 + n.getMinutes();
+    var ph = o > 0 || S == null || E == null ? 'before' : now < S ? 'before' : now < E ? 'during' : 'done';
+    var dayW = o <= 0 ? '오늘' : o === 1 ? '내일' : o === 2 ? '모레' : o + '일 뒤';
+    // 부는 붙이지 않는다 — 당번이면 '당번', 벌당이면 '벌당'만(12/10 사용자)
+    var kind = String(d.kind), label = kind;
+    var hrs = d.hours ? d.hours + '시간' : (S != null && E != null ? Math.round((E - S) / 60) + '시간' : '');
+    // 히어로 글
+    try { if (typeof stopOffTitle === 'function') stopOffTitle(); } catch (x) {}
+    hero.classList.remove('hero-off', 'duty-on', 'duty-live');
+    var hl = $('heroLabel'); if (hl) hl.textContent = dayW + ' 내 상황';
+    $('heroTitle').textContent = ph === 'during' ? label + ' 근무 중' : ph === 'done' ? dayW + ' ' + label + ' 마쳤어요' : dayW + ' ' + label + '이에요';
+    $('heroSub').textContent = ph === 'during' ? (d.end || hm(E)) + '에 끝나요.'
+      : ph === 'done' ? (d.start || '') + '부터 ' + (d.end || '') + '까지 ' + hrs + ', 수고하셨어요.'
+      : (d.start ? d.start + '까지 출근해서 카트대기장을 맡아요.' : '경기과가 시각을 적으면 바로 알려드려요.');
+    // 판
+    var lamp = ph === 'during' ? '<span class="lamp ok"><i></i>' + e(kind) + ' 근무 중</span>'
+      : ph === 'done' ? '<span class="lamp dn"><i></i>' + e(kind) + ' 마침</span>'
+      : '<span class="lamp go"><i></i>' + e(kind) + ' 출근 예정</span>';
+    var tag = '';   // 오른쪽 위 작은 표는 뺀다 — 불빛 글자·위 줄에 이미 '당번'(12/10 사용자)
+    var kd = '<div class="mdkd"><small>' + dayW + ' 근무</small><b class="led">' + e(label) + '</b></div>';
+    var frac = ph === 'during' ? (now - S) / Math.max(1, E - S) : ph === 'done' ? 1 : 0, on = Math.round(26 * frac);
+    var dots = '<div class="route"><div class="dots">' + Array.apply(null, Array(26)).map(function (_, i) { return '<i class="' + (i < on ? 'on' : i === on && ph === 'during' ? 'hp' : '') + '"></i>'; }).join('') + '</div></div>';
+    var page;
+    if (ph === 'done') page = kd + '<div class="xmsg"><b>수고하셨어요</b><span>' + dayW + ' ' + e(label) + '을 마쳤어요</span></div>' + dots;
+    else {
+      var tgt = ph === 'during' ? E : S, big = ph === 'during' ? (d.end || hm(E)) : (d.start || '--:--');
+      var cd = tgt == null ? '<small>시작</small><b class="led">미정</b>'
+        : '<small>' + (ph === 'during' ? '끝까지' : '시작까지') + '</small><b class="led mdhms" data-dtcd="' + (tgt + 1440 * o) + '">' + hms((tgt + 1440 * o) * 60 - nowSec()) + '</b>';
+      page = kd + '<div class="mid"><div class="dot big">' + e(big) + '</div><div class="cd">' + cd + '</div></div>' + dots;
+    }
+    var rows = '<div class="rows"><div><span>시작</span><b class="led' + (ph !== 'before' ? ' w' : '') + '">' + e(d.start || '--:--') + '</b></div>'
+      + '<div><span>끝</span><b class="led' + (ph === 'done' ? ' w' : '') + '">' + e(d.end || (E != null ? hm(E) : '--:--')) + '</b></div>'
+      + '<div><span>근무</span><b class="led w">' + e(hrs || '--') + '</b></div></div>';
+    var ft = '<div class="fp-ft"><span class="fp-lb">카트대기장 · 백대기 보조</span><button type="button" class="fp-bt" tabindex="-1" aria-hidden="true" style="visibility:hidden">순번 고치기</button></div>';
+    var items = ph === 'done' ? [[kind, e(label) + ' 끝 · 오늘도 수고하셨어요'], ['기록', '근무 일지에 남았어요', 'w']]
+      : ph === 'during' ? [[kind, (d.end || hm(E)) + '에 끝나요 · 카트대기장 청소 · 백대기 보조'], ['시간', (d.start || '') + ' ~ ' + (d.end || '') + ' · ' + hrs, 'w']]
+      : [[kind, (d.start ? d.start + '까지 출근' : '시각은 경기과가 적으면 알려드려요') + ' · 카트대기장 청소 · 백대기 보조'], ['시간', (d.start || '--:--') + ' ~ ' + (d.end || '--:--') + (hrs ? ' · ' + hrs : ''), 'w']];
+    var html = '<div class="sb sbE sbF mdfix sbDt"><div class="scr"><div class="l1">' + lamp + '<span class="l1r">' + tag + '</span></div>'
+      + '<div class="mdpgs"><div class="mdp on">' + page + '</div></div></div>'
+      + rows + ft + (window.__fTicker ? window.__fTicker(items) : '') + '</div>';
+    // 1초마다 다시 부르지 않게 — 단계·분이 바뀔 때만 다시 그린다(남은 시간은 위 시계가 흐르게)
+    var sig = [ph, d.kind, d.part, d.start, d.end, o, on].join('|');
+    if (sig !== lastSig || !slot.querySelector('.sbDt')) { slot.innerHTML = html; slot._h = ''; slot._vx = 'FD'; lastSig = sig; }
+    var r2 = $('round2Slot'); if (r2) r2.hidden = true;
+    return true;
+  };
 })();
