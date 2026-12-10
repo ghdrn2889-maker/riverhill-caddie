@@ -94,7 +94,7 @@ export function dutyForToday(userId, dateISO) {
 // 부·종류별 표준 시간표(고정). start=출근시각, hours=근무시간.
 //  ★없는 조합(예: 2부 벌당)은 undefined — 역할은 인정하되 시각은 비운다(관리자 확인 전까지).
 const DUTY_SCHEDULE = {
-  당번: { 1: { start: '11:00', hours: 7 }, 2: { start: '11:00', hours: 7 }, 3: { start: '15:00', hours: 7 } },
+  당번: { 1: { start: '11:00', hours: 7 }, 2: { start: '10:00', hours: 7 }, 3: { start: '15:00', hours: 7 } },   // 2부 당번 10:00·7시간(2026-12-10 사용자 확인)
   벌당: { 1: { start: '06:20', hours: 13 }, 3: { start: '10:00', hours: 13 } },
 };
 
