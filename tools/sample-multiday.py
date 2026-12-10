@@ -1,0 +1,169 @@
+# -*- coding: utf-8 -*-
+"""출근 전광판(F) 샘플 — 배포본 앱(git HEAD 의 public/index.html·app.js) + 전광판 부품(public/board-f.css·board-f.js) 그대로.
+서버 자리만 가짜 장부(진짜 /api/today 와 같은 모양: 라운드마다 state 없이 칸만)로 바꾼다.
+  python tools/sample-multiday.py [내보낼 파일]"""
+import io, os, re, sys, json, subprocess
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, '_sample_multiday.html')
+
+def head_file(p):   # 배포본(마지막 커밋) — 아직 안 올린 고침이 샘플에 섞이지 않게
+    return subprocess.run(['git', 'show', 'HEAD:' + p], cwd=ROOT, capture_output=True, check=True).stdout.decode('utf-8')
+def rd(*p):
+    return io.open(os.path.join(ROOT, *p), encoding='utf-8').read()
+
+html = head_file('public/index.html')
+appjs = head_file('public/app.js')
+bfcss = rd('public', 'board-f.css')
+bfjs = rd('public', 'board-f.js')
+if os.environ.get('BF_NONE'):   # 비교용: 전광판 부품 없이 배포본 앱만
+    bfcss = bfjs = ''
+card = json.loads(rd('sandbox', 'heroday-F', 'card2.json'))
+head = html.split('<head>', 1)[1].split('</head>', 1)[0]
+body = html.split('<body>', 1)[1].rsplit('</body>', 1)[0]
+head = re.sub(r'<link rel="manifest"[^>]*>', '', head)
+head = re.sub(r'<link rel="apple-touch-icon"[^>]*>', '', head)
+head = re.sub(r'<link rel="stylesheet" href="/board-f.css">', '', head)
+head = re.sub(r'<title>[^<]*</title>', '<title>출근 전광판</title>', head)
+body = re.sub(r'<script src="/html2pdf[^"]*"></script>', '', body)
+body = re.sub(r'<script src="/board-f.js"></script>', '', body)
+assert '<script src="/app.js"></script>' in body
+
+BAR = r"""
+<style>
+.smp { position:sticky; top:0; z-index:90; background:#1d2129; color:#fff; padding:9px 14px 11px; font-family:inherit; }
+.smp .t { font-size:10px; font-weight:800; letter-spacing:.05em; opacity:.62; }
+.smp .r { display:flex; align-items:center; gap:7px; margin-top:7px; flex-wrap:wrap; }
+.smp button { border:0; border-radius:8px; padding:6px 10px; font:inherit; font-size:12px; font-weight:800; background:#323844; color:#cfd6e2; cursor:pointer; }
+.smp button.on { background:#3fd9ad; color:#0c2a20; }
+.smp button:focus-visible { outline:2px solid #3fd9ad; outline-offset:2px; }
+.smp .now { font-size:17px; font-weight:900; font-variant-numeric:tabular-nums; margin-left:auto; }
+body .vback { top:150px; }
+</style>
+<div class="smp">
+  <div class="t">샘플 전용 조작판 · 진짜 앱에는 없습니다</div>
+  <div class="r" id="smpCase">
+    <button data-c="13">1·3부</button>
+    <button data-c="23">2·3부</button>
+    <button data-c="54">54 (1·2·3부)</button>
+    <button data-c="1s">1부 + 2부 스페어</button>
+    <button data-c="3">3부만</button>
+    <button data-c="sp">스페어</button>
+    <button id="smpPend">마지막 부 티오프 아직 없음</button>
+  </div>
+  <div class="r" id="smpTimes"></div>
+</div>
+"""
+
+FAKE = r"""<script>
+(function () {
+  var RD = Date, SHIFT = 0;
+  function setClock(min) { var n = new RD(); SHIFT = (min - (n.getHours() * 60 + n.getMinutes())) * 60000 - n.getSeconds() * 1000; }
+  window.Date = new Proxy(RD, {
+    construct: function (t, a) { return a.length ? Reflect.construct(RD, a) : new RD(RD.now() + SHIFT); },
+    get: function (t, k) { return k === 'now' ? function () { return RD.now() + SHIFT; } : Reflect.get(t, k); },
+  });
+  window.__SAMPLE_F = !/[?&]off=1/.test(location.search); window.__SAMPLE_TODAY = '2026-12-01';
+  function toM(x) { var m = String(x || '').match(/(\d{1,2}):(\d{2})/); return m ? +m[1] * 60 + +m[2] : null; }
+  function hm(m) { m = ((m % 1440) + 1440) % 1440; return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); }
+  var COMMUTE = 40;
+  function cm(tee) { var T = toM(tee); return { tee: tee, standby: hm(T - 50), arrive: hm(T - 60), leave: hm(T - 60 - COMMUTE), backWaitMin: 50, arriveBeforeMin: 10, commuteMin: COMMUTE }; }
+  // 경우마다 부·티오프·코스·순번 — 3부 시즌 기준(1부 새벽, 2부 한낮, 3부 늦은 오후)
+  var CASES = {
+    '13': { parts: [['1', '07:14', 'OUT', 6], ['3', '16:32', 'IN', 13]],
+            times: [['05:20', '출발 전'], ['05:50', '가는 길'], ['09:10', '1부 도는 중'], ['12:40', '쉬는 시간'], ['15:55', '3부 백대기'], ['18:30', '3부 도는 중']] },
+    '23': { parts: [['2', '11:51', 'IN', 18], ['3', '16:46', 'OUT', 22]],
+            times: [['09:50', '출발 전'], ['11:20', '백대기'], ['13:30', '2부 도는 중'], ['16:30', '넘어가는 틈'], ['18:40', '3부 도는 중']] },
+    '54': { parts: [['1', '06:52', 'OUT', 3], ['2', '11:44', 'IN', 15], ['3', '16:53', 'IN', 27]],
+            times: [['05:00', '출발 전'], ['09:00', '1부 도는 중'], ['11:30', '1→2부 틈'], ['14:00', '2부 도는 중'], ['16:30', '2→3부 틈'], ['19:00', '3부 도는 중']] },
+    '1s': { parts: [['1', '06:52', 'OUT', 3], ['2', '12:47', 'IN', 25, '12:10']],
+            times: [['05:00', '출발 전'], ['09:00', '1부 도는 중'], ['11:40', '1부 끝 · 2부 스페어'], ['12:20', '2부 불려 들어감'], ['14:30', '2부 도는 중']] },
+    '3':  { parts: [['3', '16:32', 'IN', 13]],
+            times: [['14:20', '출발 전'], ['15:00', '가는 길'], ['15:50', '백대기'], ['18:00', '도는 중'], ['21:40', '끝난 뒤']] },
+    'sp': { spare: true, parts: [],
+            times: [['10:30', '스페어 대기'], ['12:27', '스페어 · 1부 나간 뒤']] },
+  };
+  var C = '13', TI = 3, PEND = false;
+  try { var Q = new URLSearchParams(location.search); if (CASES[Q.get('c')]) C = Q.get('c'); if (Q.get('ti')) TI = +Q.get('ti'); if (Q.get('p')) PEND = true; } catch (e) {}
+  setClock(toM(CASES[C].times[TI][0]));
+  var CARD = @@CARD@@;
+  function today() {
+    var cs = CASES[C], now = toM(CASES[C].times[TI][0]);
+    if (cs.spare) {   // 스페어 — 원래 F 스페어 판(줄 서서 차례 기다리는 안내판) 그대로
+      var ss = JSON.parse(JSON.stringify(CARD)), rr = (ss.roster3 || []).slice(), me = rr.indexOf('김홍구');
+      if (me >= 0 && rr.length > 24) { var tp = rr[24]; rr[24] = rr[me]; rr[me] = tp; }
+      ss.roster3 = rr; ss.status = 'spare'; ss.myPosition = 25; ss.teeTime = ''; ss.course = '';
+      return { ok: true, date: ss.date, dayOffset: 0, primaryPart: '2', duty: null, summary: '', state: ss, commute: null,
+        rounds: [{ part: '2', kind: 'spare', status: 'spare', myPosition: 25, state: ss, commute: null }],
+        roundsSummary: { workParts: [], holes: 0 }, round2: null, dayPlan: null, ownerName: '김홍구' };
+    }
+    var rounds = cs.parts.map(function (p, i) {
+      var pend = PEND && i === cs.parts.length - 1;
+      var st = JSON.parse(JSON.stringify(CARD));
+      if (p[4] && now < toM(p[4])) {   // 아직 스페어
+        var rr = (st.roster3 || []).slice(), me = rr.indexOf('김홍구'); if (me >= 0 && rr.length > 24) { var tp = rr[24]; rr[24] = rr[me]; rr[me] = tp; }
+        st.roster3 = rr; st.status = 'spare'; st.myPosition = 25; st.teeTime = ''; st.course = '';
+        return { part: p[0], kind: 'spare', status: 'spare', myPosition: 25, state: st, commute: null };
+      }
+      st.status = pend ? 'work' : 'assigned'; st.teeTime = pend ? '' : p[1]; st.course = pend ? '' : p[2]; st.myPosition = p[3];
+      return { part: p[0], kind: 'work', status: st.status, teeTime: st.teeTime, course: st.course, myPosition: p[3], state: st, commute: pend ? null : cm(p[1]) };
+    });
+    rounds.forEach(function (r) { if (r.state) r.state.part = r.part + '부'; });
+    var focus = rounds.filter(function (r) { return !r.teeTime || now < toM(r.teeTime) + 270; })[0] || rounds[rounds.length - 1];
+    var fst = focus.state;
+    // 진짜 /api/today 처럼: 라운드엔 칸만(state 없음)
+    rounds = rounds.map(function (r) { var s = r.state || {}; var o = {}; for (var k in r) if (k !== 'state') o[k] = r[k];
+      o.cutLine = s.cutLine || null; o.cutoffName = s.cutoffName || null; o.roster3 = s.roster3 || null; o.teeGrid = s.teeGrid || null; o.date = s.date; return o; });
+    return { ok: true, date: CARD.date, dayOffset: 0, primaryPart: focus.part, duty: null, summary: '',
+      state: fst, commute: focus.commute, rounds: rounds,
+      roundsSummary: { workParts: rounds.map(function (r) { return r.part; }), tang: rounds.length, holes: rounds.length * 18 },
+      round2: null, dayPlan: null, ownerName: '김홍구' };
+  }
+  var ROUTES = {
+    '/api/me': function () { return { ok: true, authed: true, status: 'active', user: { id: 1, role: 'member', name: '김홍구' }, profile: { boardName: '김홍구', part: '3', caddieType: 'house', commuteMin: COMMUTE } }; },
+    '/api/today': today,
+    '/api/annc': function () { return { ok: true, items: [
+      { src: 'kakao', level: 'must', text: '오늘부터 동복 착용 · 춘추복 입고 오면 근무 배정 안 됩니다', from: '주임님 카톡' },
+      { src: 'board', text: '카트사고·타구사고 주의 · 안전멘트 꼭 해주세요' } ] }; },
+    '/api/weather': function () { return { ok: true, current: { code: 1, temp: 3, pop: 10, feels: 0 }, summary: { hi: 7, lo: -3 }, hours: [] }; },
+  };
+  var realFetch = window.fetch;
+  window.fetch = function (url, opt) {
+    var u = String(url && url.url ? url.url : url), p = u.split('?')[0].replace(/^https?:\/\/[^/]+/, '');
+    var fn = ROUTES[p];
+    if (!fn && p.indexOf('/api/') !== 0) return realFetch.apply(window, arguments);
+    var o = fn ? fn(opt) : { ok: true };
+    return Promise.resolve({ ok: true, status: 200, json: function () { return Promise.resolve(JSON.parse(JSON.stringify(o))); }, text: function () { return Promise.resolve(JSON.stringify(o)); } });
+  };
+  if (navigator.serviceWorker) { try { navigator.serviceWorker.register = function () { return Promise.reject(new Error('샘플')); }; } catch (e) {} }
+  ['replaceState', 'pushState'].forEach(function (k) {
+    var f = history[k].bind(history);
+    history[k] = function (s, t, u) { try { return f(s, t, u); } catch (e) { return f(s, t); } };
+  });
+  function paintBar() {
+    document.querySelectorAll('#smpCase [data-c]').forEach(function (b) { b.classList.toggle('on', b.dataset.c === C); });
+    document.getElementById('smpPend').classList.toggle('on', PEND);
+    var tw = document.getElementById('smpTimes');
+    tw.innerHTML = CASES[C].times.map(function (t, i) { return '<button data-ti="' + i + '" class="' + (i === TI ? 'on' : '') + '">' + t[0] + ' ' + t[1] + '</button>'; }).join('') + '<span class="now">' + CASES[C].times[TI][0] + '</span>';
+    tw.querySelectorAll('[data-ti]').forEach(function (b) { b.onclick = function () { TI = +b.dataset.ti; go(); }; });
+  }
+  function go() {
+    setClock(toM(CASES[C].times[TI][0]));
+    paintBar();
+    var sl = document.getElementById('boardSlot'); if (sl) { sl._h = ''; sl._vx = ''; }
+    if (window.loadToday) window.loadToday();
+  }
+  window.addEventListener('DOMContentLoaded', function () {
+    document.querySelectorAll('#smpCase [data-c]').forEach(function (b) { b.onclick = function () { C = b.dataset.c; TI = Math.min(TI, CASES[C].times.length - 1); go(); }; });
+    document.getElementById('smpPend').onclick = function () { PEND = !PEND; go(); };
+    paintBar();
+  });
+})();
+</script>"""
+
+FAKE = FAKE.replace('@@CARD@@', json.dumps(card, ensure_ascii=False))
+head += '<style>\n' + bfcss + '\n</style>'
+body = BAR + body.replace('<script src="/app.js"></script>', FAKE + '<script>\n' + appjs + '\n</script>\n<script>\n' + bfjs + '\n</script>')
+page = '<!doctype html><html lang="ko"><head>' + head + '</head><body>' + body + '</body></html>'
+io.open(OUT, 'w', encoding='utf-8').write(page)
+sys.stdout.write('%s  %d bytes\n' % (OUT, os.path.getsize(OUT)))
