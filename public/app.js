@@ -1661,13 +1661,23 @@ function boardHeroCore(r) {
     return boardStateHero('스페어', '대기 순번 확인 중', 'spare');
   }
   if (r.status === 'work') return boardStateHero('근무 예정', '티오프 확인 중', 'work');
-  if (r.status === 'off') { const o = boardOffLabel(r); return boardStateHero(o.badge, o.line, 'off'); }
+  if (r.status === 'off') {
+    // ★당번·벌당인 날은 순번표상 휴무여도 '푹 쉬어요'가 아니다 — 그날의 역할을 말한다(전체 배치표, 12/10)
+    const d = lastToday && lastToday.duty;
+    if (d && d.kind) {
+      const o = Number(lastToday.dayOffset) || 0, w = o <= 0 ? '오늘' : o === 1 ? '내일' : o === 2 ? '모레' : `${o}일 뒤`;
+      return boardStateHero(d.kind, `${w} ${d.kind}${d.start ? ` · ${d.start} 출근` : ''}`, 'off');
+    }
+    const ol = boardOffLabel(r); return boardStateHero(ol.badge, ol.line, 'off');
+  }
   return boardStateHero('미배치', '배치되면 알려드려요', 'none');
 }
 function renderFullBoard() {
   const host = $('boardFull'); if (!host) return;
   const t = lastToday;
-  if (!t || t.empty || !t.state) {
+  // ★당번·휴무·배치 없음처럼 내 카드가 없어도 전체 배치표(판독 정본)는 볼 수 있어야 한다(12/10 사용자) —
+  //  구경용 순번표가 하나라도 있으면 아래 일반 그리기로 간다. 정말 아무 표도 없을 때만 빈 안내.
+  if ((!t || t.empty || !t.state) && !boardRounds().length) {
     host.innerHTML = `<div class="fb-empty">${t && t.stale ? '오늘 배치표를 확인하는 중이에요.<br>확보되면 전체 순번표가 표시됩니다.' : '아직 오늘 배치표가 없어요.<br>배치표가 올라오면 여기에 우리 부 전체 순번표가 표시됩니다.'}</div>`;
     return;
   }

@@ -14,6 +14,8 @@ def rd(*p):
 
 html = head_file('public/index.html')
 appjs = head_file('public/app.js')
+if os.environ.get('APPJS_FILE'):   # 아직 안 올린 app.js 고침을 샘플로 먼저 볼 때(골라 낸 조각 파일)
+    appjs = io.open(os.environ['APPJS_FILE'], encoding='utf-8').read()
 bfcss = rd('public', 'board-f.css')
 bfjs = rd('public', 'board-f.js')
 if os.environ.get('BF_NONE'):   # 비교용: 전광판 부품 없이 배포본 앱만
@@ -134,6 +136,9 @@ FAKE = r"""<script>
   var ROUTES = {
     '/api/me': function () { return { ok: true, authed: true, status: 'active', user: { id: 1, role: 'member', name: '김홍구' }, profile: { boardName: '김홍구', part: '3', caddieType: 'house', commuteMin: COMMUTE } }; },
     '/api/today': today,
+    // 전체 배치표(옆 부 구경용 판독 정본) — 가짜 장부의 2부 명단·티오프를 1·2부에 그대로
+    '/api/boards': function () { return { ok: true, parts: ['1', '2'].map(function (p) { return { part: p, date: CARD.date, dateLabel: CARD.date,
+      roster: CARD.roster3, teeGrid: CARD.teeGrid, cutLine: CARD.cutLine, cutoffName: CARD.cutoffName, teamCount: CARD.cutLine }; }) }; },
     '/api/annc': function () { return { ok: true, items: [
       { src: 'kakao', level: 'must', text: '오늘부터 동복 착용 · 춘추복 입고 오면 근무 배정 안 됩니다', from: '주임님 카톡' },
       { src: 'board', text: '카트사고·타구사고 주의 · 안전멘트 꼭 해주세요' } ] }; },
