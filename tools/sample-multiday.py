@@ -84,18 +84,18 @@ FAKE = r"""<script>
     'sp': { spare: true, parts: [],
             times: [['10:30', '스페어 대기'], ['12:27', '스페어 · 1부 나간 뒤']] },
   };
-  var C = '13', TI = 3, PEND = false;
-  try { var Q = new URLSearchParams(location.search); if (CASES[Q.get('c')]) C = Q.get('c'); if (Q.get('ti')) TI = +Q.get('ti'); if (Q.get('p')) PEND = true; } catch (e) {}
+  var C = '13', TI = 3, PEND = false, SPPOS = 25;
+  try { var Q = new URLSearchParams(location.search); if (CASES[Q.get('c')]) C = Q.get('c'); if (Q.get('ti')) TI = +Q.get('ti'); if (Q.get('p')) PEND = true; if (Q.get('pos')) SPPOS = +Q.get('pos'); } catch (e) {}
   setClock(toM(CASES[C].times[TI][0]));
   var CARD = @@CARD@@;
   function today() {
     var cs = CASES[C], now = toM(CASES[C].times[TI][0]);
     if (cs.spare) {   // 스페어 — 원래 F 스페어 판(줄 서서 차례 기다리는 안내판) 그대로
-      var ss = JSON.parse(JSON.stringify(CARD)), rr = (ss.roster3 || []).slice(), me = rr.indexOf('김홍구');
-      if (me >= 0 && rr.length > 24) { var tp = rr[24]; rr[24] = rr[me]; rr[me] = tp; }
-      ss.roster3 = rr; ss.status = 'spare'; ss.myPosition = 25; ss.teeTime = ''; ss.course = '';
+      var SPP = SPPOS, ss = JSON.parse(JSON.stringify(CARD)), rr = (ss.roster3 || []).slice(), me = rr.indexOf('김홍구');
+      if (me >= 0 && rr.length >= SPP) { var tp = rr[SPP - 1]; rr[SPP - 1] = rr[me]; rr[me] = tp; }
+      ss.roster3 = rr; ss.status = 'spare'; ss.myPosition = SPP; ss.teeTime = ''; ss.course = '';
       return { ok: true, date: ss.date, dayOffset: 0, primaryPart: '2', duty: null, summary: '', state: ss, commute: null,
-        rounds: [{ part: '2', kind: 'spare', status: 'spare', myPosition: 25, state: ss, commute: null }],
+        rounds: [{ part: '2', kind: 'spare', status: 'spare', myPosition: SPP, state: ss, commute: null }],
         roundsSummary: { workParts: [], holes: 0 }, round2: null, dayPlan: null, ownerName: '김홍구' };
     }
     var rounds = cs.parts.map(function (p, i) {

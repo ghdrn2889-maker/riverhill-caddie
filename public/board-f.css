@@ -245,6 +245,9 @@
 .sbS .need { text-align:right; padding-bottom:6px; }
 .sbS .need small { display:block; font-size:10px; font-weight:800; letter-spacing:.1em; color:#9bb6cc; }
 .sbS .need b { font-size:19px; }
+.sbS .need .nb { display:inline-flex; align-items:flex-end; gap:5px; margin-top:4px; }
+.sbS .need .nb .big { font-size:46px; line-height:1; margin:0; }
+.sbS .need .nb small { display:inline; font-size:12px; font-weight:900; letter-spacing:.02em; color:#f3efe4; padding-bottom:5px; }
 .sbS .fids { margin-top:10px; border-top:1px solid rgba(255,255,255,.08); }
 .sbS .fr { display:grid; grid-template-columns:30px 1fr 74px 66px; align-items:center; gap:6px; height:27px; padding:0 6px; border-bottom:1px solid rgba(255,255,255,.05); }
 .sbS .fr.h { height:24px; border-bottom-color:rgba(255,255,255,.1); }
@@ -262,8 +265,11 @@
 .sbS .fr.me { background:linear-gradient(90deg, rgba(255,177,46,.22), rgba(255,177,46,.08)); border-bottom-color:transparent; border-radius:6px; box-shadow:inset 0 0 0 1px rgba(255,177,46,.45); }
 .sbS .fr.me .no, .sbS .fr.me .nm { color:#ffcf73; text-shadow:0 0 6px rgba(255,170,40,.5); }
 .sbS .rm.my { color:#0b2236; background:#ffb12e; border-radius:4px; padding:3px 6px 2px; box-shadow:0 0 8px rgba(255,170,40,.45); }
-.sbS .fr.fold { height:20px; }
-.sbS .fr.fold .nm { font-size:11px; color:#9bb6cc; text-shadow:none; letter-spacing:.06em; }
+/* 사이 대기 줄('n명 대기') — 이름 칸에 끼워 넣지 않고 판 가로 전체에, 양옆 점선 사이 가운데로(확정예약선과 같은 꼴, 더 차분하게) */
+.sbS .fr.fold { display:flex !important; align-items:center; gap:10px; height:26px; padding:0 6px; }
+.sbS .fr.fold > span:first-child { display:none; }
+.sbS .fr.fold::before, .sbS .fr.fold::after { content:''; flex:1; border-top:1px dashed rgba(155,182,204,.32); }
+.sbS .fr.fold .nm { flex:none; overflow:visible; font-size:12px; font-weight:800; color:#9bb6cc; text-shadow:none; letter-spacing:.04em; }
 .sbS .fr.dim { opacity:.5; }
 .sbS .cutl { display:flex; align-items:center; gap:8px; height:24px; padding:0 6px; }
 .sbS .cutl i { flex:1; height:2px; background:radial-gradient(circle, #ffb12e 45%, transparent 55%) 0 0 / 6px 2px; opacity:.75; }

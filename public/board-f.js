@@ -266,8 +266,10 @@ window.__boardFWanted = function () {
   }
   var PLANE = '<svg viewBox="0 0 24 24"><path d="M21 16v-2l-8-5V3.5c0-.83-.67-1.5-1.5-1.5S10 2.67 10 3.5V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z"/></svg>';
   function hero(R) {
+    // 두 숫자를 크게 — 왼쪽 '나는 몇 번째 스페어', 오른쪽 '내 앞에 지금 몇 명 대기'(12/10 사용자: 숫자로 바로 보이게)
+    var ahead = Math.max(0, R.rank - 1);
     return '<div class="hero2"><div class="rk"><span class="dot big">' + R.rank + '</span><small>번째<br>스페어</small></div>'
-      + '<div class="need"><small>근무까지</small><b class="led">' + R.rank + '팀 추가</b></div></div>';
+      + '<div class="need"><small>내 앞 대기</small><span class="nb"><span class="dot big w">' + ahead + '</span><small>명</small></span></div></div>';
   }
   // 대기 줄에 보일 순번들: 확정선 다음부터 나까지(길면 가운데 접기) + 내 뒤 하나
   function waitList(R, max) {
@@ -303,7 +305,7 @@ window.__boardFWanted = function () {
       for (var q = Math.max(1, R.cut - 3); q <= R.cut; q++) rows.push(row(q, 'dn', liveOf(R.tee(q))));
       rows.push('<div class="cutl sbS-r" style="--i:' + (i++) + '"><i></i><b>확정예약선</b><i></i></div>');
       waitList(R, 3).forEach(function (p) {
-        if (p < 0) { rows.push('<div class="fr fold sbS-r" style="--i:' + (i++) + '"><span></span><span class="nm">· · ·  ' + (-p) + '명 대기  · · ·</span></div>'); return; }
+        if (p < 0) { rows.push('<div class="fr fold sbS-r" style="--i:' + (i++) + '"><span></span><span class="nm">' + (-p) + '명 대기</span></div>'); return; }
         var k = p - R.cut; rows.push(row(p, '', ['wt', k + '번 대기']));
       });
       rows.push(row(R.my, 'me', ['my', R.rank + '번 대기']));
