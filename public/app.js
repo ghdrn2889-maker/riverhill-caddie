@@ -1022,7 +1022,15 @@ function renderToday(t) {
   // 근무와 당번이 겹치는 날 — 근무 화면은 그대로 두고 제목 밑에 띄 하나로 알린다
   renderDutyBanner(_hasRound ? (t && t.duty) : null);
   if (!t || t.empty || !t.state) {
-    if (t && t.stale) {
+    // ★최신 배치표(내일 것)는 이미 왔는데 내 카드가 없을 때 — '확보 못 했다'가 아니라 사실대로(12/10)
+    const lb = t && t.latestBoard;
+    if (lb && lb.iso) {
+      const lo = Number(lb.dayOffset) || 0, lw = lo <= 0 ? '오늘' : lo === 1 ? '내일' : lo === 2 ? '모레' : `${lo}일 뒤`;
+      const md = `${Number(lb.iso.slice(5, 7))}월 ${Number(lb.iso.slice(8, 10))}일`;
+      $('heroTitle').textContent = lb.onBoard ? `${lw} 내 자리 확인 중` : `${lw} 배치에 이름이 없어요`;
+      $('heroSub').textContent = lb.onBoard ? `${md} 배치표에서 내 순번을 확인하고 있어요. 확인되면 바로 바뀌어요.`
+        : `${md} 배치표에 내 이름이 없어요. 이름이 오르면 바로 알려드려요.`;
+    } else if (t && t.stale) {
       $('heroTitle').textContent = '오늘 배치표 확인 중';
       $('heroSub').textContent = t.message || '아직 오늘 배치표를 확보하지 못했어요. 확인되면 바로 갱신됩니다.';
     } else {

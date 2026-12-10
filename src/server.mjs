@@ -1020,12 +1020,25 @@ app.get('/api/today', (req, res) => {
       }
     } catch { /* 당번은 덧붙임 — 못 찾으면 예전대로 */ }
   }
-  if (!t) return res.json({ ok: true, empty: true, duty, ...(dutyOff != null ? { dayOffset: dutyOff } : {}), message: '아직 오늘 파악된 상황이 없어요.' });
+  // ★최신 배치표 — 화면이 기댈 카드가 없거나 지난 것일 때, 이미 온 더 새 배치표가 있으면 날짜와 '그 표에 내 이름이 있나'를 함께.
+  //  예전엔 '오늘 배치표를 확보하지 못했어요'라고 했다 — 표는 왔고 내 이름이 없는 것인데(12/10 최재영·서동환).
+  let latestBoard = null;
+  try {
+    const parts = Object.values(loadBoardPartsStore()?.parts || {});
+    let tgt = ''; for (const p of parts) { const x = String(p?._targetISO || ''); if (x > tgt) tgt = x; }
+    if (tgt && tgt >= nowISO && (!tISO || tgt > tISO)) {
+      const bare = (x) => String(x || '').replace(/\(.*?\)/g, '').replace(/\s/g, '');
+      const me = bare(getProfile(uid)?.board_name);
+      const onBoard = !!me && parts.some((p) => String(p?._targetISO || '') === tgt && (p.roster || []).some((n) => bare(n) === me));
+      latestBoard = { iso: tgt, dayOffset: Math.round((Date.parse(tgt) - Date.parse(nowISO)) / 86400000), onBoard };
+    }
+  } catch { /* 덧붙임 — 못 구하면 예전 문구 */ }
+  if (!t) return res.json({ ok: true, empty: true, duty, ...(dutyOff != null ? { dayOffset: dutyOff } : {}), latestBoard, message: '아직 오늘 파악된 상황이 없어요.' });
 
   // ── 낡은 상태 가드 ── (대표가 3부일 때만; 1·2부 대표는 위에서 이미 낡음 제외)
   if (primaryPart === '3' && tISO && tISO < nowISO) {
     return res.json({
-      ok: true, empty: true, stale: true, staleDate: t.date, duty, ...(dutyOff != null ? { dayOffset: dutyOff } : {}),
+      ok: true, empty: true, stale: true, staleDate: t.date, duty, ...(dutyOff != null ? { dayOffset: dutyOff } : {}), latestBoard,
       message: '오늘 배치표를 아직 확보하지 못했어요. (마지막 확인: ' + t.date + ')',
     });
   }
