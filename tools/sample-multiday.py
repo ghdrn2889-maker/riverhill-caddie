@@ -49,8 +49,8 @@ body .vback { top:150px; }
     <button data-c="1s">1부 + 2부 스페어</button>
     <button data-c="3">3부만</button>
     <button data-c="sp">스페어</button>
-    <button data-c="dt">3부 당번</button>
-    <button data-c="bd">1부 벌당</button>
+    <button data-c="dt">당번</button>
+    <button data-c="bd">벌당</button>
     <button id="smpPend">마지막 부 티오프 아직 없음</button>
     <button id="smpNarrow">예전 폭으로 보기</button>
   </div>
@@ -83,10 +83,10 @@ FAKE = r"""<script>
             times: [['05:00', '출발 전'], ['09:00', '1부 도는 중'], ['11:40', '1부 끝 · 2부 스페어'], ['12:20', '2부 불려 들어감'], ['14:30', '2부 도는 중']] },
     '3':  { parts: [['3', '16:32', 'IN', 13]],
             times: [['14:20', '출발 전'], ['15:00', '가는 길'], ['15:50', '백대기'], ['18:00', '도는 중'], ['21:40', '끝난 뒤']] },
-    'dt': { duty: { kind: '당번', part: '3', start: '15:00', end: '22:00', hours: 7, label: '3부 당번' }, parts: [],
-            times: [['13:20', '출근 전'], ['18:10', '당번 중'], ['22:30', '끝난 뒤']] },
-    'bd': { duty: { kind: '벌당', part: '1', start: '06:20', end: '19:20', hours: 13, label: '1부 벌당' }, parts: [],
-            times: [['05:10', '출근 전'], ['12:00', '벌당 중'], ['19:50', '끝난 뒤']] },
+    'dt': { duty: { kind: '당번', part: '2', start: '10:00', end: '17:00', hours: 7, label: '2부 당번' }, parts: [],
+            times: [['08:30', '출근 전'], ['13:10', '당번 중'], ['17:30', '끝난 뒤']] },
+    'bd': { duty: { kind: '벌당', part: '', start: '06:30', end: '', hours: null, label: '벌당' }, parts: [],
+            times: [['05:10', '출근 전'], ['12:00', '벌당 중'], ['20:30', '저녁']] },
     'sp': { spare: true, parts: [],
             times: [['10:30', '스페어 대기'], ['12:27', '스페어 · 1부 나간 뒤']] },
   };

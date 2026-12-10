@@ -88,15 +88,17 @@ export function dutyForToday(userId, dateISO) {
   const d = loadDuty(userId, dateISO);
   if (!d) return null;
   const s = dutySummary(d.kind, d.part, d);
-  return { kind: s.kind, part: s.part, start: s.start, end: s.end, hours: s.hours, label: s.label };
+  return { kind: s.kind, part: s.part, start: s.start, end: s.end, hours: s.hours, endNote: s.endNote || '', label: s.label };
 }
 
 // 부·종류별 표준 시간표(고정). start=출근시각, hours=근무시간.
 //  ★없는 조합(예: 2부 벌당)은 undefined — 역할은 인정하되 시각은 비운다(관리자 확인 전까지).
+//  ★2026-12-10 사용자 확인: 3부 당번·3부 벌당은 없다. 2부 당번 10:00·7시간.
+//   벌당은 부가 없다 — 06:30 출근, 끝은 막팀이 근무를 마치고 들어오는 때라 시각이 정해져 있지 않다(hours 없음).
 const DUTY_SCHEDULE = {
-  당번: { 1: { start: '11:00', hours: 7 }, 2: { start: '10:00', hours: 7 }, 3: { start: '15:00', hours: 7 } },   // 2부 당번 10:00·7시간(2026-12-10 사용자 확인)
-  벌당: { 1: { start: '06:20', hours: 13 }, 3: { start: '10:00', hours: 13 } },
+  당번: { 1: { start: '11:00', hours: 7 }, 2: { start: '10:00', hours: 7 } },
 };
+const BEOLDANG = { start: '06:30', hours: null, endNote: '막팀 귀소' };
 
 // 문자열에서 부 숫자만("1부"→"1", "3"→"3", "1,3"→"1"): 당번 슬롯은 단일 부라 첫 숫자만.
 function partNum(part) { const m = String(part || '').match(/[123]/); return m ? m[0] : ''; }
@@ -115,6 +117,7 @@ function normKind(kind) {
 // 부·종류 → 고정 시간표 조회. 없으면 null.
 export function dutyInfo(kind, part) {
   const k = normKind(kind); const p = partNum(part);
+  if (k === '벌당') return { kind: k, part: '', start: BEOLDANG.start, hours: null, endNote: BEOLDANG.endNote };
   const row = DUTY_SCHEDULE[k];
   return (row && k && p && row[p]) ? { kind: k, part: p, start: row[p].start, hours: row[p].hours } : null;
 }
@@ -134,11 +137,11 @@ export function dutyEnd(kind, part) {
 //  nowMin(자정부터 분)을 주입할 수 있어 테스트·시뮬레이션이 쉽다.
 export function dutyPhase(kind, part, nowMin, over = null) {
   const g = dutySummary(kind, part, over);
-  const s = toMin(g.start); if (s == null || !(Number(g.hours) > 0)) return 'before';
-  const e = s + Number(g.hours) * 60;
+  const s = toMin(g.start); if (s == null) return 'before';
   const n = Number.isFinite(nowMin) ? nowMin : (() => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); })();
   if (n < s) return 'before';
-  return n < e ? 'during' : 'done';
+  if (!(Number(g.hours) > 0)) return 'during';   // 벌당 — 끝은 막팀이 들어올 때(시각 없음): 시작 뒤로는 근무 중
+  return n < s + Number(g.hours) * 60 ? 'during' : 'done';
 }
 
 // 시작 시각 + 근무 시간 → 끝 시각
@@ -154,11 +157,11 @@ export function dutySummary(kind, part, over = null) {
   //  여태는 '당번'이 들어간 이름을 모두 '당번'으로 뭉갰다 — 그러면 경기과가 지은 이름이 사라지고
   //  회원은 무슨 당번인지 모른다. 뭉개는 것은 고정 시간표를 찾을 때만 한다(dutyInfo 안에서).
   const k = String(kind || '').trim() || normKind(kind);
-  const p = partNum(part);
-  const info = dutyInfo(k, p);
+  const info = dutyInfo(k, partNum(part));
+  const p = normKind(k) === '벌당' ? '' : partNum(part);   // 벌당은 부 없이 '벌당'만
   const start = (over && over.start) ? String(over.start) : (info ? info.start : '');
   const hours = (over && Number(over.hours) > 0) ? Number(over.hours) : (info ? info.hours : null);
-  return { kind: k, part: p, start, end: endFrom(start, hours), hours,
+  return { kind: k, part: p, start, end: endFrom(start, hours), hours, endNote: (info && info.endNote) || '',
     label: p ? `${p}부 ${k}` : k,
     sub: start ? `${start} 출근${Number(hours) > 0 ? ` · ${hours}시간` : ''}` : '' };
 }

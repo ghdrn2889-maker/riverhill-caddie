@@ -1235,6 +1235,7 @@ window.__boardFWanted = function () {
   function e(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   setInterval(function () {
     document.querySelectorAll('#boardSlot [data-dtcd]').forEach(function (el) { el.textContent = hms(+el.getAttribute('data-dtcd') * 60 - nowSec()); });
+    document.querySelectorAll('#boardSlot [data-dtup]').forEach(function (el) { el.textContent = hms(nowSec() - +el.getAttribute('data-dtup') * 60); });
   }, 1000);
   var lastSig = '';
   window.renderDutyHero = function (d, off) {
@@ -1244,7 +1245,9 @@ window.__boardFWanted = function () {
     var o = Math.max(0, Number(off) || 0);
     var S = tm(d.start), E = tm(d.end); if (E == null && S != null && d.hours) E = S + Number(d.hours) * 60;
     var n = new Date(), now = n.getHours() * 60 + n.getMinutes();
-    var ph = o > 0 || S == null || E == null ? 'before' : now < S ? 'before' : now < E ? 'during' : 'done';
+    // 벌당은 끝 시각이 없다(막팀이 근무를 마치고 들어올 때) — 시작 뒤로는 '근무 중', 끝을 지어내지 않는다
+    var open = E == null;
+    var ph = o > 0 || S == null ? 'before' : now < S ? 'before' : open ? 'during' : now < E ? 'during' : 'done';
     var dayW = o <= 0 ? '오늘' : o === 1 ? '내일' : o === 2 ? '모레' : o + '일 뒤';
     // 부는 붙이지 않는다 — 당번이면 '당번', 벌당이면 '벌당'만(12/10 사용자)
     var kind = String(d.kind), label = kind;
@@ -1254,7 +1257,8 @@ window.__boardFWanted = function () {
     hero.classList.remove('hero-off', 'duty-on', 'duty-live');
     var hl = $('heroLabel'); if (hl) hl.textContent = dayW + ' 내 상황';
     $('heroTitle').textContent = ph === 'during' ? label + ' 근무 중' : ph === 'done' ? dayW + ' ' + label + ' 마쳤어요' : dayW + ' ' + label + '이에요';
-    $('heroSub').textContent = ph === 'during' ? (d.end || hm(E)) + '에 끝나요.'
+    $('heroSub').textContent = open ? (ph === 'during' ? '막팀이 근무를 마치고 들어오면 끝나요.' : (d.start ? d.start + '까지 출근해요. 막팀이 들어오면 끝나요.' : '경기과가 시각을 적으면 바로 알려드려요.'))
+      : ph === 'during' ? (d.end || hm(E)) + '에 끝나요.'
       : ph === 'done' ? (d.start || '') + '부터 ' + (d.end || '') + '까지 ' + hrs + ', 수고하셨어요.'
       : (d.start ? d.start + '까지 출근해서 카트대기장을 맡아요.' : '경기과가 시각을 적으면 바로 알려드려요.');
     // 판
@@ -1263,21 +1267,24 @@ window.__boardFWanted = function () {
       : '<span class="lamp go"><i></i>' + e(kind) + ' 출근 예정</span>';
     var tag = '';   // 오른쪽 위 작은 표는 뺀다 — 불빛 글자·위 줄에 이미 '당번'(12/10 사용자)
     var kd = '<div class="mdkd"><small>' + dayW + ' 근무</small><b class="led">' + e(label) + '</b></div>';
-    var frac = ph === 'during' ? (now - S) / Math.max(1, E - S) : ph === 'done' ? 1 : 0, on = Math.round(26 * frac);
+    var frac = ph === 'during' ? (open ? 1 : (now - S) / Math.max(1, E - S)) : ph === 'done' ? 1 : 0, on = Math.round(26 * frac);
     var dots = '<div class="route"><div class="dots">' + Array.apply(null, Array(26)).map(function (_, i) { return '<i class="' + (i < on ? 'on' : i === on && ph === 'during' ? 'hp' : '') + '"></i>'; }).join('') + '</div></div>';
     var page;
     if (ph === 'done') page = kd + '<div class="xmsg"><b>수고하셨어요</b><span>' + dayW + ' ' + e(label) + '을 마쳤어요</span></div>' + dots;
     else {
-      var tgt = ph === 'during' ? E : S, big = ph === 'during' ? (d.end || hm(E)) : (d.start || '--:--');
-      var cd = tgt == null ? '<small>시작</small><b class="led">미정</b>'
+      var tgt = ph === 'during' ? E : S, big = ph === 'during' ? (open ? (d.start || '--:--') : (d.end || hm(E))) : (d.start || '--:--');
+      var cd = (ph === 'during' && open) ? '<small>시작 후</small><b class="led mdhms" data-dtup="' + S + '">' + hms(nowSec() - S * 60) + '</b>'
+        : tgt == null ? '<small>시작</small><b class="led">미정</b>'
         : '<small>' + (ph === 'during' ? '끝까지' : '시작까지') + '</small><b class="led mdhms" data-dtcd="' + (tgt + 1440 * o) + '">' + hms((tgt + 1440 * o) * 60 - nowSec()) + '</b>';
       page = kd + '<div class="mid"><div class="dot big">' + e(big) + '</div><div class="cd">' + cd + '</div></div>' + dots;
     }
-    var rows = '<div class="rows"><div><span>시작</span><b class="led' + (ph !== 'before' ? ' w' : '') + '">' + e(d.start || '--:--') + '</b></div>'
+    var rows = open ? '<div class="rows" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div><span>시작</span><b class="led' + (ph !== 'before' ? ' w' : '') + '">' + e(d.start || '--:--') + '</b></div><div><span>끝</span><b class="led">막팀 끝나면</b></div></div>'
+      : '<div class="rows"><div><span>시작</span><b class="led' + (ph !== 'before' ? ' w' : '') + '">' + e(d.start || '--:--') + '</b></div>'
       + '<div><span>끝</span><b class="led' + (ph === 'done' ? ' w' : '') + '">' + e(d.end || (E != null ? hm(E) : '--:--')) + '</b></div>'
       + '<div><span>근무</span><b class="led w">' + e(hrs || '--') + '</b></div></div>';
     var ft = '<div class="fp-ft"><span class="fp-lb">카트대기장 · 백대기 보조</span><button type="button" class="fp-bt" tabindex="-1" aria-hidden="true" style="visibility:hidden">순번 고치기</button></div>';
     var items = ph === 'done' ? [[kind, e(label) + ' 끝 · 오늘도 수고하셨어요'], ['기록', '근무 일지에 남았어요', 'w']]
+      : open ? [[kind, (ph === 'during' ? '막팀이 들어오면 끝나요' : (d.start ? d.start + '까지 출근' : '시각은 경기과가 적으면 알려드려요') + ' · 막팀이 들어오면 끝나요') + ' · 카트대기장 청소 · 백대기 보조']]
       : ph === 'during' ? [[kind, (d.end || hm(E)) + '에 끝나요 · 카트대기장 청소 · 백대기 보조'], ['시간', (d.start || '') + ' ~ ' + (d.end || '') + ' · ' + hrs, 'w']]
       : [[kind, (d.start ? d.start + '까지 출근' : '시각은 경기과가 적으면 알려드려요') + ' · 카트대기장 청소 · 백대기 보조'], ['시간', (d.start || '--:--') + ' ~ ' + (d.end || '--:--') + (hrs ? ' · ' + hrs : ''), 'w']];
     var html = '<div class="sb sbE sbF mdfix sbDt"><div class="scr"><div class="l1">' + lamp + '<span class="l1r">' + tag + '</span></div>'
