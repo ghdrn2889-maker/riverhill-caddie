@@ -759,6 +759,14 @@ async function handleIngest(req, res) {
   // ★가배치 예고는 화이트리스트보다 먼저 잡는다 — 이건 '누가 말했나'보다 '말이 나왔나'가 중요하다.
   //  놓치면 참고용 배치표가 정본을 덮는다. 발신자 필터에 걸려 버려지기 전에 신호부터 살린다.
   try { noteProvisional(text, { source: `카톡${roomName ? `·${roomName}` : ''}`, id: String(q.id || '') }); } catch { /* noop */ }
+  // ★휴장도 화이트리스트보다 먼저(12/10) — 경기과 류동기 대리님의 "1부 휴장입니다"가 '받을 사람 목록 밖'으로 버려졌다.
+  //  11/22 "금일 3부 휴장입니다."(허웅진)도 같은 길로 샜다. 휴장 말은 누가 했든 잡는다(묻는 말·정기 휴장 안내는 closure.mjs가 거른다).
+  //  같은 말이 아래 notifyForArticle에서 또 보여도 이미 기록된 것은 바뀜 없음으로 지나간다.
+  try {
+    const cfull = { id: `ingest-${q.id || Date.now()}`, subject: '', text, menuName: '카톡', writeDate: Date.now() };
+    const ch = noteClosures(cfull, `카톡${roomName ? `·${roomName}` : ''}`);
+    if (ch.length) await applyClosures(ch, cfull);
+  } catch (e) { console.error('[휴장] 오류:', e.message); }
   // 카톡 그룹 알림은 제목({not_title})에 '방 이름'이 아니라 '보낸 사람'이 담겨 오므로
   // 방 이름으로 거를 수 없다 → 내용 기반 판독기(judge)가 3부 관련성으로 거른다(무관 메시지는 피드에만·숨김).
   // (선택) ALLOWED_SENDERS 를 설정하면 그 발신자만 통과시키는 화이트리스트로 동작(사생활 강화).
@@ -2936,6 +2944,11 @@ async function applyClosures(changes, full) {
 }
 
 async function notifyForArticle(full, result = {}, opts = {}) {
+  // ★부 휴장은 판독 스위치와 상관없이 먼저 — 사진 판독을 꺼 둔 날에도 휴장 말은 글자라 읽을 수 있다.
+  try {
+    const ch = noteClosures(full, isKakaoSource(full) ? '카톡' : '카페');
+    if (ch.length) await applyClosures(ch, full);
+  } catch (e) { console.error('[휴장] 오류:', e.message); }
   // ★스위치가 꺼져 있으면 여기서 끝난다.
   //   빈 것을 돌려줘야 크롤러가 봤다고 넣고 다시 안 매달린다
   if (boardReadOff()) {
@@ -2949,11 +2962,7 @@ async function notifyForArticle(full, result = {}, opts = {}) {
     const t = [full.subject, full.text, ...((full.comments || []).map((c) => c.content))].filter(Boolean).join(' ');
     noteProvisional(t, { source: isKakaoSource(full) ? '카톡' : '카페', id: String(full.id || ''), at: Number(full.writeDate) || Date.now() });
   } catch { /* noop */ }
-  // ★부 휴장 — "3부휴장입니다" 한 줄이면 그 날 그 부 카드를 바로 휴무로(배치표를 기다리지 않는다).
-  try {
-    const ch = noteClosures(full, isKakaoSource(full) ? '카톡' : '카페');
-    if (ch.length) await applyClosures(ch, full);
-  } catch (e) { console.error('[휴장] 오류:', e.message); }
+  // ★부 휴장 — "3부휴장입니다" 한 줄이면 그 날 그 부 카드를 바로 휴무로(배치표를 기다리지 않는다). → 맨 위로 옮김(판독 스위치보다 먼저)
 
   // ★단독 부-배치표 라우팅(1·2부) — 3부 경로에 넣으면 오독·정본오염 → 감지 시 전용 처리 후 종료(3부 코드 미진입).
   const _declaredPart = detectDeclaredBoardPart(full);

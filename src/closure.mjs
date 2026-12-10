@@ -26,21 +26,45 @@ function dateIn(text, baseISO) {
   return `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 }
 
-const CLOSE_RE = /([123])\s*부\s*(?:는|가|도|를|만)?\s*(?:오늘|금일|내일|명일)?\s*(?:은|는)?\s*휴장/g;
+// 부 묶음: "3부" · "1,2부" · "1·2부" · "1부 2부" · "1부와 2부" · "1,2,3부"
+const SEP = String.raw`\s*(?:,|·|ㆍ|\.|/|및|와|과|랑|\s)\s*`;
+const CLOSE_RE = new RegExp(String.raw`((?:[123]\s*(?:부)?${SEP})*[123])\s*부\s*(?:는|가|도|를|만|모두|전부)?\s*(?:오늘|금일|내일|명일)?\s*(?:은|는)?\s*휴장`, 'g');
 const UNDO_RE = /휴장\s*(?:은|이)?\s*(?:취소|아니|아님|아닙|안\s*합|안\s*해|해제|철회)/;
+// 묻는 말·남 얘기는 휴장 통보가 아니다("3부 휴장해?" "휴장이래" "휴장안하지")
+const ASK_RE = /휴장\s*(?:이|인)?\s*(?:해|하나|하냐|할까|할지|하는지|인가|인지|이래|이라|래|하지|안하|이야\?|이에요\?|예요\?|입니까|이니)|휴장[^.\n]{0,4}\?/;
+// 부 없이 하루 전체를 닫는 말 — "오늘 휴장입니다" "폭설로 전체 휴장" "휴장입니다"
+const DAY_CLOSE_RE = /휴장\s*(?:입니다|합니다|됩니다|이에요|예요|이요|임|하겠습니다|결정)/;
+const REGULAR_RE = /매주|정기\s*휴장|휴장일\s*안내|월요일\s*휴장/;
 
 // 한 덩어리 글에서 휴장/재개 말을 찾는다 → [{ part, iso, open }]
 export function detectClosure(text, { postedISO, articleISO = '' } = {}) {
   const t = String(text || '');
   if (!/휴장/.test(t)) return [];
   const base = postedISO || isoOf(Date.now());
+  const isoAt = (i, len) => {
+    const around = t.slice(Math.max(0, i - 30), i + len + 20);
+    return dateIn(around, base) || (/내일|명일/.test(around) ? addDays(base, 1) : '') || articleISO || base;
+  };
   const out = [];
   for (const m of t.matchAll(CLOSE_RE)) {
-    const around = t.slice(Math.max(0, m.index - 30), m.index + m[0].length + 20);
-    const iso = dateIn(around, base) || (/내일|명일/.test(around) ? addDays(base, 1) : '') || articleISO || base;
-    out.push({ part: m[1], iso, open: UNDO_RE.test(t.slice(m.index, m.index + m[0].length + 15)) });
+    const tail = t.slice(m.index, m.index + m[0].length + 15);
+    const open = UNDO_RE.test(tail);
+    if (!open && ASK_RE.test(tail)) continue;
+    const iso = isoAt(m.index, m[0].length);
+    for (const p of new Set(m[1].match(/[123]/g))) out.push({ part: p, iso, open });
   }
-  return out;
+  if (out.length) return out;
+  // 부 번호가 없으면 하루 전체(1·2·3부). 정기 휴장 안내·묻는 말·긴 글 속 지나가는 말은 빼고,
+  //  짧은 통보이거나 날짜/오늘·내일이 함께 있을 때만.
+  const k = t.search(/휴장/);
+  const tail = t.slice(k, k + 20);
+  const open = UNDO_RE.test(tail);
+  if (REGULAR_RE.test(t) || (!open && ASK_RE.test(tail))) return [];
+  if (!open && !DAY_CLOSE_RE.test(tail)) return [];
+  const near = t.slice(Math.max(0, k - 30), k + 20);
+  if (t.length > 60 && !(dateIn(near, base) || /오늘|금일|내일|명일|전체|전면|폭설|눈|우천|강풍|한파/.test(near))) return [];
+  const iso = isoAt(k, 2);
+  return ['1', '2', '3'].map((p) => ({ part: p, iso, open }));
 }
 
 export function loadClosed() { return loadJSON(FILE, {}) || {}; }
