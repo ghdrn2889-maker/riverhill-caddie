@@ -304,12 +304,14 @@ window.__boardFWanted = function () {
       // 확정된 캐디는 티오프 시각으로 지금 상태를 짐작해 띄운다(비행기 운항 상태처럼)
       for (var q = Math.max(1, R.cut - 3); q <= R.cut; q++) rows.push(row(q, 'dn', liveOf(R.tee(q))));
       rows.push('<div class="cutl sbS-r" style="--i:' + (i++) + '"><i></i><b>확정예약선</b><i></i></div>');
-      waitList(R, 3).forEach(function (p) {
-        if (p < 0) { rows.push('<div class="fr fold sbS-r" style="--i:' + (i++) + '"><span></span><span class="nm">' + (-p) + '명 대기</span></div>'); return; }
-        var k = p - R.cut; rows.push(row(p, '', ['wt', k + '번 대기']));
-      });
-      rows.push(row(R.my, 'me', ['my', R.rank + '번 대기']));
-      if (R.my + 1 <= R.total) rows.push(row(R.my + 1, 'dim', ['wt', (R.rank + 1) + '번 대기']));
+      // 확정예약선 바로 아래: 내 앞 대기가 적으면(3명 이하) 그 사람들을 그대로, 많으면 'n명 대기' 한 줄로 접고 바로 내 줄.
+      //  상태 말은 캐디들이 쓰는 대로 '스페어 n번'(12/10 사용자).
+      var ahead = R.my - R.cut - 1;
+      //  접힌 자리는 줄(점선) 대신 알림 문자처럼 한 마디로 — 'OOO님 앞으로 n명이 대기 중입니다'(12/10 사용자)
+      if (ahead > 3) rows.push('<div class="fr fold sbS-r" style="--i:' + (i++) + '"><span></span><span class="nm">' + esc(R.nm(R.my) || '내') + '님 앞으로 <b>' + ahead + '명</b>이 대기 중입니다</span></div>');
+      else for (var w = R.cut + 1; w < R.my; w++) rows.push(row(w, '', ['wt', '스페어 ' + (w - R.cut) + '번']));
+      rows.push(row(R.my, 'me', ['my', '스페어 ' + R.rank + '번']));
+      if (R.my + 1 <= R.total) rows.push(row(R.my + 1, 'dim', ['wt', '스페어 ' + (R.rank + 1) + '번']));
       return hero(R) + '<div class="fids">' + rows.join('') + '</div>';
     },
     // 2 · 탑승구 대기열
