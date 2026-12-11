@@ -797,8 +797,7 @@ window.__boardFWanted = function () {
   })();
   if (/dbg=1/.test(location.search)) setInterval(function () { var r = document.querySelector('.an-rl'); document.title = 'T' + (r ? r.style.transform : 'none'); var d = document.getElementById('dbgT') || document.body.appendChild(Object.assign(document.createElement('div'), { id: 'dbgT' })); d.textContent = document.title; d.style.cssText = 'position:fixed;left:0;bottom:0;background:#000;color:#0f0;font-size:20px;z-index:999'; }, 500);
   setInterval(tick, 1000);
-  var ANN = null;
-  fetch('/api/annc').then(function (r) { return r.json(); }).then(function (a) { ANN = (a && a.items) || []; try { if (lastToday) renderToday(lastToday); } catch (e) {} }).catch(function () {});
+  var ANN = [];   // 전체 공지(공지·전달) 기능은 지금 단계에서 뺀다(12/11 사용자). 안내 띠는 내 소식·날씨만.
   fetch('/api/weather').then(function (r) { return r.json(); }).then(function (w) { WXH = w || {}; window.__VXFreset = true; try { if (lastToday) renderToday(lastToday); } catch (e) {} });
 })();
 (function () {
