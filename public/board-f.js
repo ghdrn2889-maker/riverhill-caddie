@@ -1296,3 +1296,9 @@ window.__boardFWanted = function () {
     return true;
   };
 })();
+
+// 응원 한 줄 — 홈에서 걷었다(12/11 사용자). 화면에 안 쓰니 서버에 문구를 받으러 가지도 않는다.
+(function () {
+  if (typeof window.loadCheer === 'function') window.loadCheer = function () { var el = document.getElementById('heroCheer'); if (el) { el.hidden = true; el.innerHTML = ''; } };
+  if (typeof window.pickCheer === 'function') window.pickCheer = function () {};
+})();

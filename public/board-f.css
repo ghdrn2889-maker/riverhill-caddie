@@ -688,3 +688,8 @@ body.vxF #round2Slot { display:none !important; }
 }
 /* 스페어 판: 히어로 아래 안내 문구를 접는다(그 자리만큼 판이 위로 — 내 뒤 캐디 세 사람까지 보인다) */
 body.vxFsp #heroSub { display:none !important; }
+
+/* ══ 응원 한 줄 자리 걷기(12/11 사용자: 이제 필요 없음) — 전광판 아래 빈 띠(약 45px)를 없애고
+   판 아래 여백을 좌우 여백과 같게. 응원글은 불러오지도 않는다(board-f.js). ══ */
+#heroCheer { display:none !important; }
+.hero:has(#boardSlot > .sbF) { padding-bottom:6px; }
