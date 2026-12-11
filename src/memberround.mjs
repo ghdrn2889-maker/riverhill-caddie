@@ -102,6 +102,18 @@ function schedLine(teeTime, course, commuteMin) {
   return c0 ? `\n티오프 ${c0.tee}${course ? ` (${String(course).toUpperCase()}코스)` : ''} · 백대기 ${c0.standby} · 도착 ${c0.arrive} · 집에서 ${c0.leave} 출발` : '';
 }
 
+// 근무 → 스페어로 바뀐 날의 알림 글 — 쉬운 말로(12/11 사용자: '순번 12→44번, 근무 확정 → 스페어(대기)' 같은 기계 글 금지).
+//  순번·확정선을 알면 '스페어 몇 번, 앞에 몇 명', 모르면 배치표 확인만. 모든 부 같은 글.
+function spareSwitchBody(name, dayW, pl, myPos, cut) {
+  const head = `${name}님, ${dayW ? `${dayW} ` : ''}${pl} 근무가 스페어로 바뀌었어요.`;
+  const my = Number(myPos) || 0, c = Number(cut) || 0;
+  if (!(my > 0 && c > 0 && my > c)) return `${head} 배치표에서 순번을 확인해주세요.`;
+  const ahead = my - c - 1;
+  return ahead === 0
+    ? `${head} 지금 스페어 1번이에요. 팀이 하나만 더 차면 바로 출근이에요.`
+    : `${head} 지금 스페어 ${ahead + 1}번, 앞에 ${ahead}명 있어요.`;
+}
+
 // 한 회원 · 한 부(라운드). 반환 모양은 모든 부 같다.
 export async function processMemberRound(userId, member, out, full, opts = {}) {
   const part = String(member.part || '3');
@@ -253,7 +265,7 @@ export async function processMemberRound(userId, member, out, full, opts = {}) {
           title = isWork(next.status) ? `${pl} 근무 전환` : `${pl} 스페어 전환`;
           body = isWork(next.status)
             ? `${member.name}님, ${pl} 근무권에 들었어요${next.teeTime ? ` — 티오프 ${next.teeTime}` : ''}. 배치표를 확인해주세요.`
-            : `${member.name}님, ${pl} 스페어로 전환됐어요.`;
+            : spareSwitchBody(member.name, dayWordFor(next.date) || '', pl, next.myPosition, next.cutLine);
           out.push = 'high';
           if (isWork(next.status) && next.teeTime) rearmPartReminders(userId, part);
         } else if (teeChanged) {
@@ -280,7 +292,7 @@ export async function processMemberRound(userId, member, out, full, opts = {}) {
             title = nowWork ? `${pl} 근무 전환` : `${pl} 스페어 전환`;
             body = nowWork
               ? `현재 ${pl} ${tcU}팀 — 순번 ${mypU}번이 근무권에 들었어요(커트라인 ${tcU}). 티오프 시각은 배치표에서 확인해주세요.`
-              : `현재 ${pl} ${tcU}팀 — 순번 ${mypU}번이 스페어로 전환됐어요.`;
+              : spareSwitchBody(member.name, dayWordFor(safe.date) || '', pl, mypU, tcU);
             out.push = 'high';
           }
         }
@@ -306,7 +318,10 @@ export async function processMemberRound(userId, member, out, full, opts = {}) {
         if (n.teeTime) rearmPartReminders(userId, part);
       } else if (change.reversal) {
         title = statusTitle(n.status, part);
-        body = `${change.message}\n${out.body}`;
+        // ★기계 글(change.message: '순번 12→44번, 근무 확정 → 스페어(대기)')은 회원에게 보내지 않는다(12/11).
+        body = isWait(n.status)
+          ? spareSwitchBody(member.name, dayW, pl, n.myPosition, n.cutLine || v.teamCount)
+          : (n.status === 'off' ? `${member.name}님, ${dayW} ${pl} 근무가 휴무로 바뀌었어요. 배치표를 확인해주세요.` : (out.body || `${member.name}님, ${dayW} ${pl} 배치가 바뀌었어요. 배치표를 확인해주세요.`));
         out.push = 'high';
       } else if (Number(v.teamCount) > 0) {
         // 확정선 전진 — 스페어에게 '앞에 N명' 안내(같은 팀수 반복은 아래 중복 억제가 거른다).

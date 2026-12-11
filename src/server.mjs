@@ -3488,7 +3488,7 @@ function composePreview(userId, dayISO, dayW) {
     if (s && ['spare', 'waiting', 'near'].includes(s.status) && Number(s.myPosition) > 0) {
       const pos = Number(s.myPosition) || 0, cut = Number(s.cutLine) || 0;
       const ahead = (cut && pos > cut) ? Math.max(0, pos - cut - 1) : Math.max(0, pos - 1);
-      return { title: `${dayW} ${p}부 스페어`, body: `${name}님, ${dayW} ${p}부 스페어(대기)입니다. 순번 ${pos}번${ahead ? ` · 앞에 ${ahead}명` : ' · 대기 1순위'}입니다.` };
+      return { title: `${dayW} ${p}부 스페어`, body: `${name}님, ${dayW} ${p}부 스페어 ${ahead + 1}번이에요.${ahead ? ` 앞에 ${ahead}명 있어요.` : ''}` };
     }
   }
   return null;
@@ -3513,8 +3513,11 @@ async function sendDailyPreview(dayISO, full, opts = {}) {
     if (sent.has(m.id)) continue;
     let msg = null;
     try { msg = composePreview(m.id, dayISO, dayW); } catch (e) { console.error(`[예고 구성 오류 회원${m.id}]`, e.message); }
-    if (!msg) continue;                                          // 그날 상태 없음(판독 안 됨) → 스킵
-    if (msg.off && offNotified(m.id, dayISO)) { sent.add(m.id); continue; } // 이미 그날 off 알림 나감 → 재발송 안 함
+    // ★새 전체 배치표는 담백하게 '새로운 배치표가 올라왔어요!' 한 마디로 알린다(12/11 사용자).
+    //  본문은 내 자리 한 줄(알면) — 그날 내 자리를 못 찾은 회원에게도 같은 소식이 간다(날짜만).
+    if (!msg) msg = { body: `${dayW === '오늘' || dayW === '내일' || dayW === '모레' ? `${dayW}(${Number(dayISO.slice(5, 7))}월 ${Number(dayISO.slice(8, 10))}일)` : dayW} 배치표예요. 앱에서 확인해보세요.` };
+    else if (msg.off && offNotified(m.id, dayISO)) { sent.add(m.id); continue; } // 이미 그날 off 알림 나감 → 재발송 안 함
+    msg.title = '새로운 배치표가 올라왔어요!';
     try { await broadcast({ title: msg.title, body: msg.body, url: full.url, level: 'high' }, m.id); }
     catch (e) { console.error(`[예고 발송 오류 회원${m.id}]`, e.message); continue; }
     if (msg.off) markOffNotified(m.id, dayISO);                  // 그날 off 알림 발송 표식 → 이후 재발송 잠금
