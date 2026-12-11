@@ -1,5 +1,5 @@
 // 출근 전광판(F) — app.js 다음에 읽힌다. app.js 의 renderBoard 를 감싸 홈 화면 판을 전광판으로 그린다.
-//  ★켜는 사람: 지금은 관리자만(오늘 진짜 자료로 먼저 확인). 주소에 ?vx=F 를 붙이면 그 폰에서 켜고, ?vx=0 이면 끈다.
+//  ★켜는 사람: 12/11부터 전 회원(사용자 지시). 주소에 ?vx=0 을 붙이면 그 폰에서만 끄고, ?vx=F 면 다시 켠다.
 //   꺼져 있으면 모든 감싸개가 app.js 원래 판으로 그대로 넘긴다(화면 변화 0).
 //  ★이 파일이 원본이다. 샘플(tools/sample-multiday.py)은 이 파일을 읽어 만든다.
 window.__VX = '0';
@@ -11,8 +11,8 @@ window.__boardFWanted = function () {
     var ls = localStorage.getItem('boardF');
     if (ls === '0') return false;
     if (ls === '1') return true;
-  } catch (e) { /* 저장 안 돼도 관리자면 켠다 */ }
-  try { return !!(window.__SAMPLE_F || (meState && meState.user && meState.user.role === 'admin')); } catch (e) { return false; }
+  } catch (e) { /* 저장 안 돼도 켠다 */ }
+  return true;   // 전 회원(12/11). 되돌리려면 이 줄을 관리자만으로 바꾼다.
 };
 (function () {
   var orig = window.renderBoard;
