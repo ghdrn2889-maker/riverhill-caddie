@@ -1,0 +1,113 @@
+/* 전체 배치표 — 출근 전광판과 같은 집안(밤 남색 머리판·주황 숫자), 몸통은 밝고 또렷한 순번표.
+   색의 뜻은 홈 전광판과 같다: 내 줄 = 주황, 확정선 = 주황 점선, 스페어 = 흐림. ★board-fb.js 가 켤 때만 쓰인다. */
+#boardFull.fbx { --nv1:#14244a; --nv2:#0c1733; --scr:#070f24; --amb:#ffb12e; --cream:#f3efe4; --mut:#8c9bb5;
+  --ink:#18202c; --ink2:#5d6675; --line:#e8eaf0; --card:#fff; --dim:#a3a9b5;
+  --mono:"SF Mono","Roboto Mono",ui-monospace,Menlo,Consolas,monospace; font-variant-numeric:tabular-nums; }
+body.fbxOn.on-board #skyBg, body.fbxOn.on-board #skyFx { display:none !important; }
+body.fbxOn.on-board main { background:#f3f4f8; }
+#boardFull.fbx * { box-sizing:border-box; }
+.fbx-wrap { padding:4px 14px 40px; }
+
+/* ── 머리판 — 홈 전광판과 같은 밤 남색, 안쪽 화면은 더 어둡게 ── */
+.fbx-head { border-radius:18px; padding:12px 12px 12px; color:var(--cream);
+  background:linear-gradient(180deg, var(--nv1), var(--nv2)); box-shadow:0 0 0 1px rgba(255,255,255,.06) inset, 0 12px 26px -14px rgba(10,20,45,.6); }
+.fbx-l1 { display:flex; align-items:center; gap:9px; padding:0 2px 10px; }
+.fbx-lamp { display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:900; color:var(--mut); letter-spacing:.02em; }
+.fbx-lamp i { width:7px; height:7px; border-radius:50%; background:currentColor; box-shadow:0 0 7px currentColor; }
+.fbx-lamp.g { color:#55f09a; } .fbx-lamp.a { color:var(--amb); } .fbx-lamp.v { color:#8fc3ff; }
+.fbx-ttl { font-size:12.5px; font-weight:800; color:#c9d3e6; letter-spacing:.02em; }
+.fbx-parts { margin-left:auto; display:inline-flex; border:1px solid rgba(243,239,228,.28); border-radius:9px; overflow:hidden; }
+.fbx-parts button { border:0; background:transparent; color:#b8c3d8; font:inherit; font-size:13px; font-weight:900; padding:6px 13px; cursor:pointer; min-width:46px; }
+.fbx-parts button + button { border-left:1px solid rgba(243,239,228,.18); }
+.fbx-parts button.on { background:var(--amb); color:#16233b; }
+.fbx-parts button.vw:not(.on) { color:#8597b5; }
+.fbx-parts.one button { cursor:default; }
+.fbx-parts button:focus-visible { outline:2px solid var(--amb); outline-offset:-2px; }
+
+.fbx-scr { border-radius:12px; background:var(--scr); box-shadow:inset 0 0 0 1px rgba(255,255,255,.05), inset 0 6px 16px rgba(0,0,0,.4); padding:10px 12px 11px; }
+.fbx-date { display:flex; align-items:center; justify-content:space-between; font-size:12.5px; font-weight:800; color:#c9d3e6; }
+.fbx-date i { font-style:normal; color:var(--mut); margin-left:1px; }
+.fbx-date b { color:var(--cream); }
+.fbx-wx { font-size:12px; font-weight:800; color:var(--mut); } .fbx-wx b { color:#ffb08a; }
+.fbx-cells { display:grid; grid-template-columns:1fr 1fr 1.25fr; margin-top:9px; }
+.fbx-cells > div { padding:0 4px; text-align:center; }
+.fbx-cells > div + div { border-left:1px solid rgba(255,255,255,.08); }
+.fbx-cells span { display:block; font-size:11px; font-weight:800; color:var(--mut); letter-spacing:.04em; }
+.fbx-cells .v { margin-top:3px; height:28px; display:flex; align-items:baseline; justify-content:center; gap:2px; }
+.fbx-led { font-family:var(--mono); font-size:24px; font-weight:800; line-height:1; color:var(--amb); text-shadow:0 0 7px rgba(255,170,40,.5); }
+.fbx-led.w { color:var(--cream); text-shadow:0 0 6px rgba(255,255,255,.22); }
+.fbx-cells small { font-size:11.5px; font-weight:800; color:#c9d3e6; }
+.fbx-cells .me span { color:var(--amb); }
+.fbx-word { font-size:17px; font-weight:900; color:var(--cream); line-height:28px; }
+.fbx-sub { margin-top:9px; padding-top:8px; border-top:1px dashed rgba(255,255,255,.1); text-align:center; font-size:12px; font-weight:800; color:#c9d3e6; }
+.fbx-warn { margin-top:9px; font-size:11.5px; font-weight:800; color:#ffcf7a; text-align:center; }
+
+/* ── 도구줄(밝은 바탕) ── */
+.fbx-tools { display:flex; align-items:center; gap:8px; margin:14px 0 10px; }
+.fbx-seg { display:inline-flex; padding:3px; border-radius:10px; background:#e5e8ef; }
+.fbx-seg button { border:0; background:transparent; font:inherit; font-size:12.5px; font-weight:800; color:#6a7383; padding:6px 13px; border-radius:8px; cursor:pointer; }
+.fbx-seg button.on { background:#fff; color:var(--ink); box-shadow:0 1px 3px rgba(20,30,50,.12); }
+.fbx-jump { margin-left:auto; display:inline-flex; align-items:center; gap:5px; border:1px solid #d9dde6; background:#fff; color:#16233b;
+  font:inherit; font-size:12.5px; font-weight:800; padding:6px 11px; border-radius:99px; cursor:pointer; }
+.fbx-jump svg { width:14px; height:14px; fill:none; stroke:#e08a00; stroke-width:2.2; stroke-linecap:round; }
+.fbx-seg button:focus-visible, .fbx-jump:focus-visible { outline:2px solid #e08a00; outline-offset:2px; }
+
+/* ── 몸통 순번표 — 흰 카드, 또렷한 이름과 시각 ── */
+.fbx-card { background:var(--card); border-radius:16px; border:1px solid var(--line); padding:4px 0; box-shadow:0 1px 2px rgba(20,30,50,.04); }
+.fbx-row { display:grid; grid-template-columns:34px minmax(0,1fr) 38px 64px; align-items:center; gap:8px; height:44px; padding:0 14px 0 10px; color:var(--ink); }
+.fbx-row + .fbx-row { border-top:1px solid #f0f1f5; }
+.fbx-row .fbx-nb { text-align:center; font-size:13px; font-weight:800; color:#7b8494; }
+.fbx-row .fbx-nm { font-size:15.5px; font-weight:800; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; display:flex; align-items:center; gap:6px; }
+.fbx-row .fbx-tm { text-align:right; font-family:var(--mono); font-size:15.5px; font-weight:800; color:var(--ink); }
+.fbx-row .fbx-tm.dim { color:#c3c8d2; }
+.fbx-row .fbx-tm.sp { font-family:inherit; font-size:12px; color:var(--dim); }
+.fbx-crs { justify-self:center; font-size:10.5px; font-weight:900; letter-spacing:.03em; padding:3px 0; width:36px; text-align:center; border-radius:5px; }
+.fbx-crs.out { color:#8a5a12; background:#fbf0dc; }
+.fbx-crs.in { color:#1f5c99; background:#e3eefb; }
+.fbx-crs.none { background:transparent; }
+/* 스페어 — 흐림(홈 전광판과 같은 뜻) */
+.fbx-row.sp .fbx-nm { color:#8f96a3; font-weight:700; }
+.fbx-row.sp .fbx-nb { color:#b2b8c3; }
+.fbx-row.sp .fbx-crs { opacity:.5; }
+/* 인턴 */
+.fbx-row.it .fbx-nb { font-size:11px; color:#a07a10; }
+/* 내 줄 — 전광판 조각: 남색 바탕 + 주황 글씨 */
+.fbx-row.me { background:var(--scr); color:var(--cream); border-radius:10px; margin:3px 6px; height:46px; padding:0 8px 0 4px;
+  box-shadow:0 0 0 1px rgba(255,177,46,.45), 0 6px 14px -8px rgba(7,15,36,.6); }
+.fbx-row.me + .fbx-row, .fbx-cut + .fbx-row { border-top:0; }
+.fbx-row.me .fbx-nb { color:var(--amb); }
+.fbx-row.me .fbx-nm { color:var(--cream); }
+.fbx-row.me .fbx-nm em { font-style:normal; font-size:10.5px; font-weight:900; color:#16233b; background:var(--amb); border-radius:4px; padding:2px 5px; }
+.fbx-row.me .fbx-tm { color:var(--amb); text-shadow:0 0 7px rgba(255,170,40,.45); }
+.fbx-row.me .fbx-tm.sp { color:var(--amb); font-size:12.5px; font-weight:900; text-shadow:none; }
+.fbx-row.me .fbx-crs.out { background:rgba(255,177,46,.16); color:#ffcf7a; }
+.fbx-row.me .fbx-crs.in { background:rgba(143,195,255,.16); color:#a9d0ff; }
+/* 확정선 — 주황 점선 */
+.fbx-cut { position:relative; height:30px; margin:0 12px; display:flex; align-items:center; justify-content:center; }
+.fbx-cut::before { content:''; position:absolute; left:0; right:0; top:50%; border-top:2px dashed #f0a21c; }
+.fbx-cut span { position:relative; background:#fff; padding:0 9px; font-size:11.5px; font-weight:900; color:#c27a00; letter-spacing:.02em; }
+
+/* ── 시간순 — 시각 묶음 ── */
+.fbx-card.fbx-tlv { padding:4px 0; }
+.fbx-grp { display:grid; grid-template-columns:62px minmax(0,1fr); padding:8px 12px 8px 10px; }
+.fbx-grp + .fbx-grp { border-top:1px solid #f0f1f5; }
+.fbx-grp .fbx-gt { font-family:var(--mono); font-size:15.5px; font-weight:800; color:var(--ink); padding-top:5px; }
+.fbx-grp.sp .fbx-gt { font-family:inherit; font-size:12.5px; color:var(--dim); }
+.fbx-grp.me .fbx-gt { color:#d98500; }
+.fbx-grp .fbx-gr { display:grid; gap:2px; }
+.fbx-grp .fbx-gi { display:grid; grid-template-columns:28px minmax(0,1fr) 38px; align-items:center; gap:6px; height:30px; padding:0 4px; border-radius:8px; }
+.fbx-grp .fbx-gi .fbx-nb { text-align:center; font-size:12px; font-weight:800; color:#7b8494; }
+.fbx-grp .fbx-gi .fbx-nm { font-size:14.5px; font-weight:800; color:var(--ink); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.fbx-grp.sp .fbx-gi .fbx-nm { color:#8f96a3; font-weight:700; }
+.fbx-grp .fbx-gi.me { background:var(--scr); box-shadow:0 0 0 1px rgba(255,177,46,.45); }
+.fbx-grp .fbx-gi.me .fbx-nb { color:var(--amb); } .fbx-grp .fbx-gi.me .fbx-nm { color:var(--cream); }
+
+.fbx-note { margin-top:10px; text-align:center; font-size:12px; font-weight:700; color:#7b8494; }
+
+@media (max-width:380px) {
+  .fbx-wrap { padding-left:10px; padding-right:10px; }
+  .fbx-row { grid-template-columns:28px minmax(0,1fr) 36px 58px; gap:6px; padding:0 10px 0 6px; }
+  .fbx-row .fbx-nm { font-size:15px; } .fbx-row .fbx-tm { font-size:15px; }
+  .fbx-led { font-size:22px; }
+}
+@media (prefers-reduced-motion: reduce) { #boardFull.fbx * { transition:none !important; animation:none !important; } }

@@ -20,6 +20,10 @@ bfcss = rd('public', 'board-f.css')
 bfjs = rd('public', 'board-f.js')
 if os.environ.get('BF_NONE'):   # 비교용: 전광판 부품 없이 배포본 앱만
     bfcss = bfjs = ''
+# 전체 배치표 새 판(board-fb.*) — 승인 전 샘플용. FBX=1 이면 넣는다(조작판 '지금 판과 비교'로 바꿔 본다).
+FBX = bool(os.environ.get('FBX'))
+fbcss = rd('public', 'board-fb.css') if FBX else ''
+fbjs = rd('public', 'board-fb.js') if FBX else ''
 card = json.loads(rd('sandbox', 'heroday-F', 'card2.json'))
 head = html.split('<head>', 1)[1].split('</head>', 1)[0]
 body = html.split('<body>', 1)[1].rsplit('</body>', 1)[0]
@@ -55,6 +59,8 @@ body .vback { top:150px; }
     <button data-c="bd">벌당</button>
     <button id="smpPend">마지막 부 티오프 아직 없음</button>
     <button id="smpNarrow">예전 폭으로 보기</button>
+    <button id="smpBoard">전체 배치표 열기</button>
+    <button id="smpFbx">지금 판과 비교</button>
   </div>
   <div class="r" id="smpTimes"></div>
 </div>
@@ -94,6 +100,8 @@ FAKE = r"""<script>
   };
   var C = '13', TI = 3, PEND = false, SPPOS = 25;
   try { var Q = new URLSearchParams(location.search); if (CASES[Q.get('c')]) C = Q.get('c'); if (Q.get('ti')) TI = +Q.get('ti'); if (Q.get('p')) PEND = true; if (Q.get('pos')) SPPOS = +Q.get('pos'); } catch (e) {}
+  TI = Math.min(TI, CASES[C].times.length - 1);
+  window.__SAMPLE_FBX = !/[?&]fbold=1/.test(location.search);
   setClock(toM(CASES[C].times[TI][0]));
   var CARD = @@CARD@@;
   function today() {
@@ -174,14 +182,18 @@ FAKE = r"""<script>
     document.querySelectorAll('#smpCase [data-c]').forEach(function (b) { b.onclick = function () { C = b.dataset.c; TI = Math.min(TI, CASES[C].times.length - 1); go(); }; });
     document.getElementById('smpPend').onclick = function () { PEND = !PEND; go(); };
     document.getElementById('smpNarrow').onclick = function () { var on = document.documentElement.classList.toggle('bfnarrow'); this.classList.toggle('on', on); var sl = document.getElementById('boardSlot'); if (sl) { sl._h = ''; sl._vx = ''; } if (window.loadToday) window.loadToday(); };
+    var sb = document.getElementById('smpBoard'); if (sb) sb.onclick = function () { var on = !document.body.classList.contains('on-board'); if (window.showView) window.showView(on ? 'board' : 'home'); this.classList.toggle('on', on); };
+    var sf = document.getElementById('smpFbx'); if (sf) { sf.classList.toggle('on', !window.__SAMPLE_FBX); sf.onclick = function () { window.__SAMPLE_FBX = !window.__SAMPLE_FBX; this.classList.toggle('on', !window.__SAMPLE_FBX); if (window.renderFullBoard) window.renderFullBoard(); if (window.applyBoardSky) window.applyBoardSky(); }; }
     paintBar();
   });
 })();
 </script>"""
 
 FAKE = FAKE.replace('@@CARD@@', json.dumps(card, ensure_ascii=False))
-head += '<style>\n' + bfcss + '\n</style>'
-body = BAR + body.replace('<script src="/app.js"></script>', FAKE + '<script>\n' + appjs + '\n</script>\n<script>\n' + bfjs + '\n</script>')
+head += '<style>\n' + bfcss + '\n' + fbcss + '\n</style>'
+body = BAR + body.replace('<script src="/app.js"></script>', FAKE + '<script>\n' + appjs + '\n</script>\n<script>\n' + bfjs + '\n</script>' + ('<script>\n' + fbjs + '\n</script>' if fbjs else ''))
+if not FBX:
+    body = body.replace('<button id="smpFbx">지금 판과 비교</button>', '')
 page = '<!doctype html><html lang="ko"><head>' + head + '</head><body>' + body + '</body></html>'
 io.open(OUT, 'w', encoding='utf-8').write(page)
 sys.stdout.write('%s  %d bytes\n' % (OUT, os.path.getsize(OUT)))
