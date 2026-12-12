@@ -55,6 +55,60 @@ function saveSteps(id, o) {
   } catch (e) { console.error('[대바] 저장 실패:', e.message); }
 }
 
+// ══ 대바 이어받기 — 같은 날 배치표가 새로 올라와도 앞 글 댓글로 바뀐 자리를 지킨다 ══════════════
+//  12/12 사용자: 2부 수정 배치표(#30807)가 올라오자 앞 글(#30788) 댓글 대바 6건이 통째로 사라졌다.
+//   경기과가 대바를 아직 안 옮긴 표를 올린 것이지만, 대바 기록이 남아 있으면 그대로 남겨야 한다.
+//  ★번호가 아니라 '자리 주인 이름'으로 잇는다 — 새 표는 한 칸씩 밀릴 수 있다(취소·추가).
+//   앞 글 결과의 "주인(나오는 사람)" 칸 = 그 주인 자리에 누가 나오나, 주인 이름이 사라진 칸 = 자리를 비운 사람.
+//  ★새 표가 이미 그 칸을 "A(B)"로 적어 왔으면 새 표가 맞다(경기과 반영) — 그 칸은 건드리지 않는다.
+//  ★잇고 나서 한 부에 같은 사람이 둘이면 그 부는 잇지 않고 관리자에게 알린다(틀린 반영보다 원본이 낫다).
+const CARRY_FILE = path.join(DATA_DIR, 'daba-carry.json');
+function loadCarry() { try { return JSON.parse(fs.readFileSync(CARRY_FILE, 'utf8')) || {}; } catch { return {}; } }
+function saveCarry(o) {
+  try {
+    const keep = Object.keys(o).sort().slice(-7); const out = {}; for (const k of keep) out[k] = o[k];   // 최근 7일치만
+    const t = CARRY_FILE + '.tmp'; fs.writeFileSync(t, JSON.stringify(out)); fs.renameSync(t, CARRY_FILE);
+  } catch (e) { console.error('[대바 잇기] 저장 실패:', e.message); }
+}
+export function isoOfDateLabel(label) {
+  const m = String(label || '').match(/(\d{4})\s*년\s*(\d{1,2})\s*월\s*(\d{1,2})\s*일/);
+  return m ? `${m[1]}-${String(m[2]).padStart(2, '0')}-${String(m[3]).padStart(2, '0')}` : '';
+}
+// 원본 명단(raw) → 대바 얹은 명단(fin)에서 '주인 → 나오는 사람'(null = 자리 비움)을 뽑는다.
+export function occupancyOf(raw, fin) {
+  const occ = {};
+  const finHolders = new Set();
+  for (const c of fin || []) {
+    const s = splitCell(c); if (!s.holder) continue;
+    finHolders.add(s.holder);
+    if (s.holder !== s.occ) occ[s.holder] = s.occ;
+  }
+  for (const c of raw || []) {
+    const s = splitCell(c);
+    if (s.holder && s.holder === s.occ && !finHolders.has(s.holder)) occ[s.holder] = null;
+  }
+  return occ;
+}
+// 새 표(roster)에 앞 글의 '주인 → 나오는 사람'을 얹는다. { roster, left, changed, conflict }
+export function carryOnto(roster, occ) {
+  const out = []; const left = []; let changed = 0;
+  for (const c of roster || []) {
+    const s = splitCell(c);
+    if (!s.holder || s.holder !== s.occ || !(s.holder in occ)) { out.push(c); continue; }   // 빈 칸·새 표가 이미 적은 칸·바뀐 적 없는 칸
+    const o = occ[s.holder];
+    if (o === null) { left.push(s.holder); out.push(''); changed++; continue; }
+    out.push(`${s.holder}(${o})`); changed++;
+  }
+  // 같은 사람이 둘이면(새 표가 이미 그 사람을 다른 칸에 올림 등) 이 부는 잇지 않는다
+  const seen = new Set(); let conflict = '';
+  for (const c of out) { const n = splitCell(c).occ; if (!n) continue; if (seen.has(n)) { conflict = n; break; } seen.add(n); }
+  if (conflict) return { roster: roster.slice(), slots: roster.slice(), left: [], changed: 0, conflict, boardNo: {} };
+  // slots = 배치표 칸 그대로(빈 칸 유지 — 댓글 번호가 배치표 번호라서), roster = 빈 칸 뺀 계산용
+  const boardNo = {}; out.forEach((c, i) => { const n = bare(splitCell(c).occ); if (n) boardNo[n] = i + 1; });
+  const filled = out.filter((x) => bare(x));
+  return { roster: filled.concat(new Array(out.length - filled.length).fill('')), slots: out, left, changed, conflict: '', boardNo };
+}
+
 const PROMPT = (state, comment, outsiders) => [
   'You apply ONE comment from a Korean golf caddie board (배치표) to the current line-up. Reply with strict JSON only.',
   'Each 부 has numbered slots (순번). A slot keeps its number and tee time; only the PERSON in it changes.',
@@ -245,6 +299,7 @@ function orderComments(articleId, list) {
 }
 
 const _mem = new Map();   // 글번호 → { sig, promise }
+const _carryTold = new Set();   // 대바 잇기 실패 알림 — 같은 글·부로 한 번만
 // 배치표 판독 결과(board)에 댓글 바꿈을 덮어씌운 새 board 를 돌려준다. 댓글이 없거나 꺼져 있으면 그대로.
 export async function withDaba(article, board) {
   if (!dabaOn() || !board || !board.parts || !article || !article.id) return board;
@@ -252,20 +307,54 @@ export async function withDaba(article, board) {
   //  나중에 단 답글이 먼저 적용돼 뒤 댓글에 덮인다(11/25 김홍구: 1부 선발 → 2부 3번 → 답글로 2부 8번인데 3번으로 남음).
   //  시각이 없거나 같으면 원래 순서(정렬은 안정적이다).
   const comments = orderComments(String(article.id), article.comments || []);
-  if (!comments.length) return board;
+  const raw = {};
+  for (const p of Object.keys(board.parts)) if (Array.isArray(board.parts[p]?.roster) && board.parts[p].roster.length) raw[p] = board.parts[p].roster.slice();
+  if (!Object.keys(raw).length) return board;
+  // ── 대바 이어받기: 같은 날 '앞 글' 댓글로 바뀐 자리를 이 표에 먼저 얹는다(위 CARRY 설명) ──
+  const iso = isoOfDateLabel(board.dateLabel);
+  const carried = {};
+  if (iso) {
+    const ent = loadCarry()[iso] || {};
+    for (const p of Object.keys(raw)) {
+      const e = ent[p];
+      if (!e || !e.occ || !Object.keys(e.occ).length) continue;
+      if (String(e.articleId) === String(article.id) || !(Number(e.articleId) < Number(article.id))) continue;   // 앞 글 것만
+      const r = carryOnto(raw[p], e.occ);
+      if (r.conflict) {
+        const k = `${iso}|${p}|${article.id}`;
+        if (!_carryTold.has(k)) {
+          _carryTold.add(k);
+          console.warn(`⚠ [대바 잇기] #${article.id} ${p}부 — 앞 글(#${e.articleId}) 대바를 얹으면 '${r.conflict}'님이 두 자리라 잇지 않음`);
+          broadcastOps({ title: `${p}부 대바를 이어 얹지 못했습니다`, body: `새 배치표(#${article.id})에 앞 글(#${e.articleId}) 대바를 얹으면 ${r.conflict}님이 두 자리가 됩니다. 새 표 그대로 두었습니다. 확인해 주세요.`, url: '/', level: 'check', bypassQuiet: true }).catch(() => {});
+        }
+        continue;
+      }
+      if (r.changed) { carried[p] = { ...r, from: String(e.articleId) }; console.log(`🔁 [대바 잇기] #${article.id} ${p}부 ← 앞 글 #${e.articleId} 대바 ${r.changed}칸 그대로 유지${r.left.length ? ` · 자리 비움 ${r.left.join('·')}` : ''}`); }
+    }
+  }
+  const carriedBoard = () => {
+    const parts = {};
+    for (const p of Object.keys(board.parts)) {
+      const c = carried[p];
+      parts[p] = c ? { ...board.parts[p], roster: c.roster, _daba: true, _dabaCarry: c.from, _boardNo: c.boardNo, _dabaLeft: c.left } : board.parts[p];
+    }
+    return { ...board, parts, _daba: { applied: 0, carried: Object.fromEntries(Object.entries(carried).map(([p, c]) => [p, c.from])), moves: [], problems: [] } };
+  };
+  if (!comments.length) return Object.keys(carried).length ? carriedBoard() : board;
+  // 댓글은 '배치표 칸 그대로'(이어받은 대바 포함, 빈 칸 유지) 위에 얹는다 — 댓글 번호는 배치표 번호다
   const base = {};
-  for (const p of Object.keys(board.parts)) if (Array.isArray(board.parts[p]?.roster) && board.parts[p].roster.length) base[p] = board.parts[p].roster.slice();
-  if (!Object.keys(base).length) return board;
+  for (const p of Object.keys(raw)) base[p] = carried[p] ? carried[p].slots.slice() : raw[p];
   // ★망가진 판독 위에는 얹지 않는다 — 11/23: 2부 뒷사람 25명이 1~25번에 밀려 들어간 판독에 댓글 번호를 얹어
   //  엉뚱한 사람끼리 바뀌었다. 명단 가운데 빈 칸이 있거나, 팀 수보다 명단이 짧으면 원본 그대로 둔다.
-  for (const p of Object.keys(base)) {
-    const r = base[p], last = r.map((x) => !!bare(x)).lastIndexOf(true);
+  //  (이어받은 대바로 생긴 빈 칸은 판독 탓이 아니다 — 원본 판독으로 따진다)
+  for (const p of Object.keys(raw)) {
+    const r = raw[p], last = r.map((x) => !!bare(x)).lastIndexOf(true);
     const holes = r.slice(0, last + 1).filter((x) => !bare(x)).length;
     const cut = Number(board.parts[p]?.cut) || (board.parts[p]?.tee || []).length || 0;
     const filled = r.filter((x) => bare(x)).length;
     if (holes || (cut && filled < cut)) {
       console.warn(`⚠ [대바] #${article.id} ${p}부 명단이 성치 않아(빈 칸 ${holes} · 명단 ${filled}/${cut}팀) 댓글 반영 안 함 — 원본 그대로`);
-      return board;
+      return Object.keys(carried).length ? carriedBoard() : board;
     }
   }
   const sig = sha(JSON.stringify(base) + '\u0001' + comments.join('\u0002'));
@@ -331,13 +420,27 @@ export async function withDaba(article, board) {
     const moves = movesBetween(work, cur);
     // ★배치표처럼 적는다 — 주인이 아닌 사람이 앉은 칸은 "주인(나오는 사람)" (사용자 11/23 "A(B) 이런 식으로")
     for (const p of Object.keys(cur)) {
-      if (cur[p] === work[p]) continue;
+      if (cur[p] === work[p] && !carried[p]) continue;
       cur = { ...cur, [p]: cur[p].map((c, i) => { const o = bare(c), h = holderOf[p][i]; return (o && h && o !== h) ? `${h}(${o})` : c; }) };
     }
     for (const p of Object.keys(cur)) {
-      if (cur[p] === work[p]) continue;
+      if (cur[p] === work[p] && !carried[p]) continue;
       const filled = cur[p].filter((x) => bare(x));
       cur = { ...cur, [p]: filled.concat(new Array(cur[p].length - filled.length).fill('')) };
+    }
+    // ★이 글의 대바 결과를 '그날 잇기 장부'에 적는다 — 같은 날 새 배치표가 오면 이걸 이어 얹는다.
+    //  원본 판독(raw) 대비로 적어서, 이어받은 대바와 이 글 댓글이 함께 들어간다. 더 새 글이 이미 적었으면 덮지 않는다.
+    if (iso) {
+      try {
+        const all = loadCarry(); const ent = all[iso] || {};
+        for (const p of Object.keys(raw)) {
+          const prev = ent[p];
+          if (prev && Number(prev.articleId) > Number(id)) continue;
+          const occ = (cur[p] === work[p] && !carried[p]) ? {} : occupancyOf(raw[p], cur[p]);
+          ent[p] = { articleId: id, at: Date.now(), occ };
+        }
+        all[iso] = ent; saveCarry(all);
+      } catch (e) { console.error('[대바 잇기] 기록 오류:', e.message); }
     }
     store.log = log; store.at = Date.now(); store.subject = article.subject || '';
     saveSteps(id, store);
@@ -350,16 +453,16 @@ export async function withDaba(article, board) {
     appendJSONL('daba.jsonl', { at: Date.now(), id, applied, problems: problems.length, moves });
     // 못 부른 댓글이 있으면 기억에서 빼 둔다 — 다음 판독 때 다시 부른다(푼 걸음은 파일에 남아 있다)
     if (log.some((x) => x.status === 'unread')) _mem.delete(id);
-    if (!applied) return board;
+    if (!applied) return Object.keys(carried).length ? carriedBoard() : board;
     // ★댓글로 이 부를 떠난 사람 — 판독 오류로 이름이 빠진 것과 구별한다(이 사람의 이 부 카드는 지운다).
     //  11/25 김홍구: 1부 선발을 넘겼는데 '이름이 안 보임 = 오독 의심'으로 다뤄 1부 2번 카드가 그대로 남았다.
     const leftOf = {};
     for (const p of Object.keys(cur)) {
       const now = new Set(cur[p].map((c) => splitCell(c).occ).map(bare).filter(Boolean));
-      leftOf[p] = [...new Set(work[p].map(bare).filter((n) => n && !now.has(n)))];
+      leftOf[p] = [...new Set(work[p].map(bare).filter((n) => n && !now.has(n)).concat(carried[p] ? carried[p].left : []))];
     }
     const parts = {};
-    for (const p of Object.keys(board.parts)) parts[p] = cur[p] ? { ...board.parts[p], roster: cur[p], _daba: true, _boardNo: boardNo[p], _dabaLeft: leftOf[p] || [] } : board.parts[p];
+    for (const p of Object.keys(board.parts)) parts[p] = cur[p] ? { ...board.parts[p], roster: cur[p], _daba: true, _boardNo: boardNo[p], _dabaLeft: leftOf[p] || [], ...(carried[p] ? { _dabaCarry: carried[p].from } : {}) } : board.parts[p];
     return { ...board, parts, _daba: { applied, moves, problems: problems.map((x) => ({ text: x.text, problem: x.problem })) } };
   })().catch((e) => { console.error('[대바] 오류 — 원본 그대로:', e.message); _mem.delete(String(article.id)); return board; });
   _mem.set(String(article.id), { sig, promise });
