@@ -74,6 +74,22 @@ export function isoOfDateLabel(label) {
   const m = String(label || '').match(/(\d{4})\s*년\s*(\d{1,2})\s*월\s*(\d{1,2})\s*일/);
   return m ? `${m[1]}-${String(m[2]).padStart(2, '0')}-${String(m[3]).padStart(2, '0')}` : '';
 }
+// ★날짜 머리말이 없는 표(부만 잘라 올린 수정본 — 12/12 #30807 '금일 장소희님까지입니다')는 이 글이 어느 날 것인지
+//  글로 정한다: 제목·본문의 '금일/오늘' → 오늘, '내일/익일' → 내일. 말이 없으면 장부에 있는 오늘 이후 날 중
+//  가장 최근 글이 적은 날(날짜 없는 수정본은 대개 방금 올라온 배치표를 고친 것이다).
+function kstISO(addDays = 0) { return new Date(Date.now() + 9 * 3600000 + addDays * 86400000).toISOString().slice(0, 10); }
+export function carryDateFor(article, all = loadCarry()) {
+  const txt = `${article?.subject || ''} ${article?.text || article?.content || ''}`;
+  if (/금일|오늘/.test(txt)) return kstISO(0);
+  if (/내일|익일|명일/.test(txt)) return kstISO(1);
+  const today = kstISO(0);
+  let best = '', bestId = -1;
+  for (const [d, ent] of Object.entries(all || {})) {
+    if (d < today) continue;
+    for (const e of Object.values(ent || {})) { const n = Number(e?.articleId) || 0; if (n < Number(article?.id) && n > bestId) { bestId = n; best = d; } }
+  }
+  return best;
+}
 // 원본 명단(raw) → 대바 얹은 명단(fin)에서 '주인 → 나오는 사람'(null = 자리 비움)을 뽑는다.
 export function occupancyOf(raw, fin) {
   const occ = {};
@@ -311,7 +327,7 @@ export async function withDaba(article, board) {
   for (const p of Object.keys(board.parts)) if (Array.isArray(board.parts[p]?.roster) && board.parts[p].roster.length) raw[p] = board.parts[p].roster.slice();
   if (!Object.keys(raw).length) return board;
   // ── 대바 이어받기: 같은 날 '앞 글' 댓글로 바뀐 자리를 이 표에 먼저 얹는다(위 CARRY 설명) ──
-  const iso = isoOfDateLabel(board.dateLabel);
+  const iso = isoOfDateLabel(board.dateLabel) || carryDateFor(article);
   const carried = {};
   if (iso) {
     const ent = loadCarry()[iso] || {};
