@@ -170,6 +170,18 @@ export function applyStep(rosters, step, display = {}) {
     if (!known.has(nm)) return { problem: `명단에 없는 이름 '${c.name}'` };
     next[p][pos - 1] = display[nm] || nm;
   }
+  // ★댓글이 새 자리를 준 사람은 같은 부의 옛 자리에서 빠진다 — 풀이가 옛 자리 비우기를 빠뜨리곤 한다.
+  //  12/13 #30826: "윤형수님 2부 2번"을 2부 2번에만 적고 옛 자리 45번을 그대로 둬 '두 자리'로 댓글 열 명 대바가 통째로 버려졌다.
+  //  (풀이가 같은 사람을 한 부의 두 칸에 직접 적었으면 그건 그대로 '두 자리' 문제로 남긴다.)
+  {
+    const touched = {}, placed = {};
+    for (const c of step.changes || []) {
+      const p = String(c.part || '').replace(/\D/g, ''), nm = bare(c.name), i = Number(c.pos) - 1;
+      (touched[p] = touched[p] || new Set()).add(i);
+      if (nm && nm !== '빈칸') (placed[p] = placed[p] || new Set()).add(nm);
+    }
+    for (const p of Object.keys(placed)) next[p] = next[p].map((x, i) => (!touched[p].has(i) && placed[p].has(bare(x)) ? '' : x));
+  }
   for (const o of step.off || []) {
     const nm = bare(o);
     if (!known.has(nm)) return { problem: `명단에 없는 이름 '${o}'(휴무)` };
