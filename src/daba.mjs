@@ -189,15 +189,34 @@ export function applyStep(rosters, step, display = {}) {
   }
   // ★자리를 내준 사람은 들어온 사람의 옛 자리로 간다 — 대바 속 '휴무'는 맞바꿈이다(사용자 11/23 예시).
   //  X 자리에 Y 가 들어왔고, Y 가 원래 같은 부에 있었고, Y 의 옛 자리가 비었으면 → X 를 거기 앉힌다.
-  //  Y 가 줄 밖에서 들어왔거나 Y 의 옛 자리를 이미 누가 받았으면 X 는 진짜로 빠진다. 순수 휴무(들어온 사람 없음)는 그대로 빈 칸.
+  //  Y 가 줄 밖에서 들어왔으면 X 는 진짜로 빠진다. 순수 휴무(들어온 사람 없음)는 그대로 빈 칸.
+  //  ★줄을 끝까지 따라간다(12/13 사용자) — Y 의 옛 자리를 Z 가 받았으면 Z 의 옛 자리, … 빈 칸이 나올 때까지.
+  //   #30826 박선하 댓글: 정용호 42 ← 서동환(옛 3) ← 송민지(옛 46, 빈 칸) → 정용호 46. 한 단계만 보던 때는
+  //   정용호·권미영이 휴무로 빠지고 45·46이 빈 칸으로 남았다(사용자: "휴무라고 잘못 썼을 가능성").
+  //  ★그래도 남으면 짝을 맞춘다 — 같은 부 안 사람에게 자리를 넘긴 사람 수 = 부 안에서 옮겨 가며 비운 칸 수일 때만,
+  //   원래 번호 순서대로 앉힌다(권미영 → 45). 수가 다르면 짐작하지 않는다.
   for (const p of Object.keys(next)) {
     const prevPos = {}; rosters[p].forEach((n, i) => { if (bare(n)) prevPos[bare(n)] = i; });
     const stays = new Set(next[p].map(bare).filter(Boolean));
+    const elsewhere = (x) => Object.values(next).some((r) => r !== next[p] && r.some((n) => bare(n) === x));
+    const lost = [];
     for (const [x, xi] of Object.entries(prevPos)) {
-      if (stays.has(x) || Object.values(next).some((r) => r.some((n) => bare(n) === x) && r !== next[p])) continue;
+      if (stays.has(x) || elsewhere(x)) continue;
       const y = bare(next[p][xi]); if (!y || !(y in prevPos)) continue;
-      const yi = prevPos[y]; if (yi === xi || bare(next[p][yi])) continue;
+      let yi = prevPos[y]; const seen = new Set([xi]);
+      while (!seen.has(yi) && bare(next[p][yi])) {
+        seen.add(yi);
+        const z = bare(next[p][yi]); if (!(z in prevPos)) { yi = -1; break; }
+        yi = prevPos[z];
+      }
+      if (yi < 0 || seen.has(yi) || bare(next[p][yi])) { lost.push(xi); continue; }
       next[p][yi] = display[x] || rosters[p][xi]; stays.add(x);
+    }
+    if (lost.length) {
+      const vac = [];
+      next[p].forEach((n, i) => { const was = bare(rosters[p][i]); if (!bare(n) && was && stays.has(was)) vac.push(i); });
+      const left = lost.filter((xi) => !stays.has(bare(rosters[p][xi]))).sort((a, b) => a - b);
+      if (vac.length && vac.length === left.length) left.forEach((xi, k) => { next[p][vac[k]] = display[bare(rosters[p][xi])] || rosters[p][xi]; stays.add(bare(rosters[p][xi])); });
     }
   }
   // ★자리는 남이 받아 갈 때만 없어진다 — '휴무'라고만 적고 아무도 안 받은 자리는 그 사람 것으로 남는다.
