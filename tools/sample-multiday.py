@@ -18,6 +18,8 @@ if os.environ.get('APPJS_FILE'):   # 아직 안 올린 app.js 고침을 샘플�
     appjs = io.open(os.environ['APPJS_FILE'], encoding='utf-8').read()
 bfcss = rd('public', 'board-f.css')
 bfjs = rd('public', 'board-f.js')
+if os.environ.get('BF_HEAD'):   # 비교용: 배포본(마지막 커밋)의 전광판 부품
+    bfcss = head_file('public/board-f.css'); bfjs = head_file('public/board-f.js')
 if os.environ.get('BF_NONE'):   # 비교용: 전광판 부품 없이 배포본 앱만
     bfcss = bfjs = ''
 # 전체 배치표 새 판(board-fb.*) — 승인 전 샘플용. FBX=1 이면 넣는다(조작판 '지금 판과 비교'로 바꿔 본다).
@@ -57,6 +59,9 @@ body .vback { top:150px; }
     <button data-c="sp">스페어</button>
     <button data-c="dt">당번</button>
     <button data-c="bd">벌당</button>
+    <button data-c="of">오늘 근무 · 내일 휴무</button>
+    <button data-c="ov">오늘 근무 · 내일 휴가</button>
+    <button data-c="os">오늘 근무 · 내일 병가</button>
     <button id="smpPend">마지막 부 티오프 아직 없음</button>
     <button id="smpNarrow">예전 폭으로 보기</button>
     <button id="smpBoard">전체 배치표 열기</button>
@@ -95,6 +100,10 @@ FAKE = r"""<script>
             times: [['08:30', '출근 전'], ['13:10', '당번 중'], ['17:30', '끝난 뒤']] },
     'bd': { duty: { kind: '벌당', part: '', start: '06:30', end: '', hours: null, label: '벌당' }, parts: [],
             times: [['05:10', '출근 전'], ['12:00', '벌당 중'], ['20:30', '저녁']] },
+    // 오늘 근무하고, 저녁에 온 내일 배치표가 휴무·휴가·병가 — 카드는 내일 것(dayOffset 1)
+    'of': { offTmr: 'off', parts: [], times: [['18:30', '저녁'], ['21:30', '밤']] },
+    'ov': { offTmr: 'vacation', parts: [], times: [['18:30', '저녁'], ['21:30', '밤']] },
+    'os': { offTmr: 'sick', parts: [], times: [['18:30', '저녁'], ['21:30', '밤']] },
     'sp': { spare: true, parts: [],
             times: [['10:30', '스페어 대기'], ['12:27', '스페어 · 1부 나간 뒤']] },
   };
@@ -109,6 +118,12 @@ FAKE = r"""<script>
     if (cs.duty) {   // 당번·벌당 — 순번 근무 없음(배치표상 휴무), 그날의 역할만
       var ds = JSON.parse(JSON.stringify(CARD)); ds.status = 'off'; ds.myPosition = null; ds.teeTime = ''; ds.course = '';
       return { ok: true, date: ds.date, dayOffset: 0, primaryPart: cs.duty.part, duty: cs.duty, summary: '', state: ds, commute: null,
+        rounds: [], roundsSummary: { workParts: [], holes: 0 }, round2: null, dayPlan: null, ownerName: '김홍구' };
+    }
+    if (cs.offTmr) {
+      var os2 = JSON.parse(JSON.stringify(CARD)); os2.status = 'off'; os2.offType = cs.offTmr; os2.myPosition = null; os2.teeTime = ''; os2.course = '';
+      os2.date = '2026년 12월 02일';
+      return { ok: true, date: os2.date, dayOffset: 1, primaryPart: '3', duty: null, summary: '', state: os2, commute: null,
         rounds: [], roundsSummary: { workParts: [], holes: 0 }, round2: null, dayPlan: null, ownerName: '김홍구' };
     }
     if (cs.spare) {   // 스페어 — 원래 F 스페어 판(줄 서서 차례 기다리는 안내판) 그대로
@@ -150,6 +165,8 @@ FAKE = r"""<script>
     '/api/annc': function () { return { ok: true, items: [
       { src: 'kakao', level: 'must', text: '오늘부터 동복 착용 · 춘추복 입고 오면 근무 배정 안 됩니다', from: '주임님 카톡' },
       { src: 'board', text: '카트사고·타구사고 주의 · 안전멘트 꼭 해주세요' } ] }; },
+    // 근무 일지 — 오늘(12/1)은 2부 근무한 날
+    '/api/journal': function () { return { ok: true, days: [{ date: '2026-12-01', kind: 'work', effParts: ['2'], rounds: { '2': { teeTime: '11:51' } } }] }; },
     '/api/weather': function () { return { ok: true, current: { code: 1, temp: 3, pop: 10, feels: 0 }, summary: { hi: 7, lo: -3 }, hours: [] }; },
   };
   var realFetch = window.fetch;

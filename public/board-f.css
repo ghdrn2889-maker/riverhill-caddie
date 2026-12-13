@@ -463,12 +463,12 @@
 .ofc-msg { display:flex; flex-direction:column; justify-content:center; }
 .ofc-msg b { display:block; font-family:'RHPrint',serif; font-size:31px; font-weight:800; letter-spacing:.14em; line-height:1.05; text-shadow:0 1px 0 rgba(255,255,255,.95), 0 -.5px 0 rgba(0,0,0,.18); }
 .ofc.k-off .ofc-msg b { color:#b4473d; } .ofc.k-vac .ofc-msg b { color:#2f6aa3; } .ofc.k-sick .ofc-msg b { color:#2f7d5c; }
-.ofc-msg span { display:block; margin-top:7px; font-family:'RHPrint',serif; font-size:12px; font-weight:800; letter-spacing:.12em; color:#7d8794; text-shadow:0 1px 0 rgba(255,255,255,.9); }
+.ofc-msg span { display:block; margin-top:7px; font-family:'RHPrint',serif; font-size:12px; font-weight:800; letter-spacing:.12em; color:#7d8794; text-shadow:0 1px 0 rgba(255,255,255,.9); word-break:keep-all; }   /* '수요/일'처럼 낱말 중간에서 안 끊기게 */
 .ofc-to { flex:none; width:46%; padding-left:12px; border-left:1px solid rgba(36,56,78,.15); display:flex; flex-direction:column; justify-content:center; gap:0;
   background:repeating-linear-gradient(transparent 0 19px, rgba(36,56,78,.12) 19px 20px); }
 .ofc-to small { font-family:'RHPrint',serif; font-size:10.5px; font-weight:800; letter-spacing:.16em; line-height:20px; color:#7d8794; text-shadow:0 1px 0 rgba(255,255,255,.9); }
-.ofc-to span { font-size:13px; font-weight:800; line-height:20px; color:#24384e; letter-spacing:-.01em; white-space:nowrap; }
-.ofc-to em { font-family:'RHHand',cursive; font-style:normal; font-size:15.5px; line-height:20px; color:#1f3b66; transform:rotate(-1deg); transform-origin:0 50%; white-space:nowrap; }
+.ofc-to span { font-size:13px; font-weight:800; line-height:20px; color:#24384e; letter-spacing:-.01em; white-space:normal; word-break:keep-all; }   /* 좁은 폰에서 엽서 밖으로 삐져나가지 않게 */
+.ofc-to em { font-family:'RHHand',cursive; font-style:normal; font-size:15.5px; line-height:20px; color:#1f3b66; transform:rotate(-1deg); transform-origin:0 50%; white-space:normal; word-break:keep-all; }   /* 길면 다음 줄로(잘리지 않게) */
 .scn .fl { transform:translate(var(--x), -10px); animation:fl var(--t) linear infinite; animation-delay:var(--d); }
 @keyframes fl { 0% { transform:translate(var(--x), -10px) rotate(0); } 50% { transform:translate(calc(var(--x) + 14px), 95px) rotate(160deg); } 100% { transform:translate(calc(var(--x) - 6px), 200px) rotate(330deg); } }
 .ofc-stamp small { white-space:nowrap; font-size:5.6px !important; letter-spacing:.5px !important; }
@@ -493,6 +493,19 @@
 @media (prefers-reduced-motion: reduce) { .scn .st, .scn .cl, .scn .fl, .scn .blk, .scn .zz text, .scn .stm, .scn .dust circle, .scn .lit, .scn .cur, .scn .smk { animation:none; } .scn .zz text { opacity:1; } }
 .ofc-msg { flex-direction:row !important; align-items:center; justify-content:space-between; gap:8px; }
 .ofc-wd { display:flex; flex-direction:column; }
+.ofc-wd b { white-space:nowrap; }   /* '휴/무'로 세로 쌓이지 않게 */
+/* 좁은 폰(폭 ~360) — 아랫단 세 칸(휴무·승인·다음 일정)이 한 줄에 들어가게 조금씩 줄인다(12/13 실기기: 휴무 세로 쌓임·글 잘림) */
+@media (max-width: 400px) {
+  .ofc-back { gap:8px; padding:11px 4px 12px; }
+  .ofc-msg { gap:6px; }
+  .ofc-msg b { font-size:26px; letter-spacing:.1em; }
+  .ofc-msg span { font-size:11px; letter-spacing:.06em; }
+  .ofc-ok { width:48px; height:46px; }
+  .ofc-ok svg { height:31px; }
+  .ofc-to { width:47%; padding-left:9px; }
+  .ofc-to span { font-size:12.5px; }
+  .ofc-to em { font-size:14.5px; }
+}
 .ofc-ok { flex:none; width:60px; height:52px; box-sizing:border-box; border:1px solid rgba(36,56,78,.28); border-radius:3px; position:relative; background:rgba(255,255,255,.4); }
 .ofc-ok small { position:absolute; top:0; left:0; right:0; height:13px; line-height:13px; text-align:center; border-bottom:1px solid rgba(36,56,78,.2);
   font-family:'RHPrint',serif; font-size:8.5px; font-weight:800; letter-spacing:.4em; color:#7d8794; padding-left:.4em; }

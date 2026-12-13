@@ -687,7 +687,9 @@ window.__boardFWanted = function () {
     var m = String((lastToday && lastToday.date) || s.date || '').match(/(\d{4})년\s*(\d{1,2})\s*월\s*(\d{1,2})\s*일/);
     if (!m) return null;
     // ★저녁에 내일 배치표가 오면 카드는 내일 것이다 — 엽서의 '오늘'은 그 하루 전, 쉬는 날 그대로.
-    var card = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])), today = new Date(card.getTime() - off * 864e5);
+    //  ★단, 카드 자체가 휴무면 엽서는 그 휴무 날 것이다(12/13: 오늘 근무·내일 휴무인데 '휴무 12월 13일'이 찍혔다).
+    var cardOff = s.status === 'off';
+    var card = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])), today = cardOff ? card : new Date(card.getTime() - off * 864e5);
     var Y = today.getUTCFullYear(), M = today.getUTCMonth() + 1, D = today.getUTCDate(), tISO = isoOf(today), WD = '일월화수목금토';
     ofLoad(Y);
     var J = OFJ.days || {}, tj = J[tISO] || {}, nx = '배치표 오면 알려드려요', tmrWork = false;
@@ -704,7 +706,7 @@ window.__boardFWanted = function () {
         tmrWork = true; nx = '내일 ' + ps.join('·') + '부' + (r0.teeTime ? ' · 티오프 ' + r0.teeTime : '');
       }
     }
-    var ot = off ? tj.offType : s.offType;
+    var ot = (off && !cardOff) ? tj.offType : s.offType;
     var kind = ot === 'sick' ? 'sick' : ot === 'vacation' ? 'vac' : 'off';
     var word = { off: '휴무', sick: '병가', vac: '휴가' }[kind], season = seasonOf(M), mode = skyMode();
     var line = tmrWork ? pickOf(MSG_TMR[kind], tISO + kind + 't') : pickOf(MSG[kind][season], tISO + kind);
