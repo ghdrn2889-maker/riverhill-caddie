@@ -132,9 +132,22 @@ export function setBoardPart(articleId, meta, article, part, data) {
     }
     // 저장돼 있던 부가 전부 낡았으면 '새 배치표로 갈아탄 것' → 정체성(글·이미지)도 이번 것으로.
     //  하나라도 살아 있으면 같은 근무일의 부분 수정본이므로 원 배치표 정체성을 유지한다(검수 혼란 방지).
+    // ★지켜보던 글이 이 근무일의 부를 하나도 안 갖고 있으면 '같은 날 부분 수정본'이 아니다 — 이번 글이 이 날의 배치표다.
+    //  12/14 단부제: 13일 2부 판이 남아 있어 '부분 수정본'으로 여겨 글 번호가 13일 글(#30826)에 머물렀고,
+    //  14일 글(#30854)에 달린 대바 댓글을 '지켜보는 글이 아니다'며 반영하지 않았다.
+    const curId = String(s.articleId || '');
+    const ownsDay = !!newISO && keys.some((k) => {
+      const q = s.parts[k];
+      return q && String(q._targetISO || '') === newISO && (!q._articleId || String(q._articleId) === curId);
+    });
+    const takeOver = !!newISO && !!id && curId !== id && !ownsDay;
     if (!keys.length || allStale) {
       s = { articleId: id, at: meta.at || Date.now(), targetISO: newISO, dateLabel: meta.dateLabel || '',
         subject: meta.subject || '', image: meta.image || '', url: meta.url || '', article: trimArticle(article), parts: {} };
+    } else if (takeOver) {
+      console.log(`·  [board-parts] 지켜볼 글 #${curId || '없음'} → #${id} — 지켜보던 글은 ${newISO} 부가 없음`);
+      s = { ...s, articleId: id, at: meta.at || Date.now(), targetISO: newISO, dateLabel: meta.dateLabel || s.dateLabel || '',
+        subject: meta.subject || '', image: meta.image || '', url: meta.url || '', article: trimArticle(article) };
     } else {
       if (meta.at) s.at = meta.at;
       if (newISO) s.targetISO = newISO;
