@@ -2546,6 +2546,15 @@ function parseTeeEdit(txt) {
     const c = m[1] ? (/^(아웃|out)$/i.test(m[1]) ? 'OUT' : 'IN') : '';
     times.push({ time: `${String(h).padStart(2, '0')}:${String(mi).padStart(2, '0')}`, course: c });
   }
+  //  ★코스 바로 뒤에 붙여 쓴 시각 — "인1301 추가 고하나님까지"(12/13)를 시각 없는 글로 보고 칸을 안 넣었다.
+  //   코스(인·아웃)가 앞에 붙은 3~4자리 숫자만 시각으로 본다(다른 숫자와 헷갈리지 않게).
+  const re2 = /(아웃|OUT|인|IN)\s*(\d{1,2})(\d{2})(?!\d)/gi;
+  while ((m = re2.exec(s)) !== null) {
+    const h = Number(m[2]), mi = Number(m[3]);
+    if (!(h >= 5 && h <= 15) || !(mi >= 0 && mi <= 59)) continue;
+    const time = `${String(h).padStart(2, '0')}:${String(mi).padStart(2, '0')}`, c = /^(아웃|out)$/i.test(m[1]) ? 'OUT' : 'IN';
+    if (!times.some((x) => x.time === time && x.course === c)) times.push({ time, course: c });
+  }
   const pm = rel ? rel[1] : ((s.match(/([12])\s*부/) || [])[1] || (times.length ? (Number(times[0].time.slice(0, 2)) <= 9 ? '1' : '2') : ''));
   if (!pm) return null;
   const n = rel ? (_NUMK[rel[2]] || Number(rel[2])) : 0;
