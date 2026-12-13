@@ -1230,7 +1230,7 @@ export async function readBoardByClaude(imageOrUrl, { known = confirmedCaddies()
   let best = null, bestBounds = null, bestScore = -1, lastFault = '';
   let bestIssues = [];   // ★채택된 시도의 손상만 관리자에게 알린다(버려진 시도의 손상은 오경보).
   // ★증분 판독 계획 — 직전 배치표와 픽셀로 견줘 '안 바뀐 구역'을 찾는다(Claude 호출 0회).
-  const plan = incrOn() ? await incrPlan(img) : null;
+  let plan = incrOn() ? await incrPlan(img) : null;
   const keep = (k) => !!(plan && plan.unchanged.has(k));
   // 안 바뀐 부는 직전 판독 결과를 그대로 쓴다. 비트까지 같은 그림이라 다시 읽어도 같은 답이거나 새 오독이거나 둘 중 하나다.
   const reusableParts = {};
@@ -1242,6 +1242,14 @@ export async function readBoardByClaude(imageOrUrl, { known = confirmedCaddies()
   // ★부 구역 = 색 머리띠(판독 호출 0회). 못 찾으면 parts=[] → 예전 눈대중 경계로 물러난다.
   const px = await pixelPartBands(img);
   if (px.parts.length) console.log(`[boardreader] 색 띠 경계: ${px.parts.map((b) => `${b.part}부 ${b.x0.toFixed(3)}~${b.x1.toFixed(3)}`).join(' | ')}`);
+  // ★단부제 그림인데 기억한 판독이 단부제를 모르던 때 것(근무표 전원 crewAll 없음)이면 쓰지 않는다 —
+  //  12/13 재처리: 옛 판독(티오프 17칸 버림·근태 3·4조만)을 '그림이 같다'며 그대로 재사용했다.
+  if (plan && isDanbuLayout(px) && !(plan.entry && plan.entry.crewAll)) {
+    console.log('[증분] 단부제 그림 — 기억한 판독이 옛 방식이라 쓰지 않고 새로 읽음');
+    plan = null;
+    for (const k of Object.keys(reusableParts)) delete reusableParts[k];
+    cuts = { ...summaryCuts };
+  }
   // ★기억해 둔 판독이 다른 경계로 자른 것이면 쓰지 않는다 — 11/23: 예전 눈대중 경계(2부 0.47~)로 읽은
   //  '2부 앞 25칸 빈' 결과를 그림이 같다는 이유로 계속 재사용했다. 색 띠가 정답 경계다.
   if (plan && px.parts.length) {
