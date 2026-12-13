@@ -192,10 +192,24 @@ export function applyStep(rosters, step, display = {}) {
   }
   // ★자리는 남이 받아 갈 때만 없어진다 — '휴무'라고만 적고 아무도 안 받은 자리는 그 사람 것으로 남는다.
   //  (사용자 11/22 고창민: 1부 26번은 넘겼고, 2부 50번은 받은 사람이 없어 그대로 2부 50번. 마지막 스페어라 휴무라 적었을 뿐)
+  const touched = {};
+  for (const c of step.changes || []) { const p = String(c.part || '').replace(/\D/g, ''); (touched[p] = touched[p] || new Set()).add(Number(c.pos) - 1); }
+  const flat = String(step._text || '').replace(/\s/g, '');
+  //  이름 바로 뒤에 '그 칸 번호'가 적혀 있어야 한다 — "윤형수님 2부 2번". "2부 11번 안준우님 2부 14번"처럼 번호를 앞에 쓰는 글에서
+  //  뒷사람 번호를 그 사람 것으로 잘못 보지 않게, 이 댓글이 준 바로 그 번호(pos)로 맞춘다.
+  const namedWithNo = (b, p, i) => new RegExp(`${b}(?:님)?[^가-힣\\d]{0,3}(?:${p}부)?${i + 1}(?!\\d)`).test(flat);
+  const offNames = new Set((step.off || []).map(bare));
   for (const p of Object.keys(next)) {
     for (let i = 0; i < rosters[p].length; i++) {
       const x = bare(rosters[p][i]);
-      if (!x || bare(next[p][i]) || next[p].some((n) => bare(n) === x)) continue;
+      if (!x || bare(next[p][i])) continue;
+      const at = []; next[p].forEach((n, j) => { if (bare(n) === x) at.push(j); });
+      // ★제 칸을 지워 버린 풀이도 바로잡는다(12/13 사용자 "그렇게 진행해") — 같은 부 새 칸을 이 댓글로 받았고,
+      //  댓글에 그 이름 뒤 번호가 있고, 휴무라 적히지 않았고, 제 칸을 아무도 안 받아 갔으면 제 칸을 돌려준다.
+      //  (AI 가 '한 부에 한 사람' 버릇으로 45번을 비워도 결과가 같게)
+      const keepsOwn = at.length === 1 && touched[p] && touched[p].has(at[0]) && bare(rosters[p][at[0]]) !== x
+        && namedWithNo(x, p, at[0]) && !offNames.has(x);
+      if (at.length && !keepsOwn) continue;
       next[p][i] = rosters[p][i];
     }
   }
@@ -203,18 +217,14 @@ export function applyStep(rosters, step, display = {}) {
   //  #30826 "윤형수님 2부 2번 송민지님 2부 3번": 둘은 2부 2·3번을 받고, 아무도 안 받아 간 제 순번 45·46도 그대로 갖는다.
   //  '자리는 남이 받아 갈 때만 없어진다'(11/23)와 같은 말이다. 좁게만 허용한다: 한 칸은 원래 제 칸(댓글이 안 건드림),
   //  다른 한 칸은 이 댓글이 준 칸이고, 댓글에 그 사람 이름 뒤에 번호가 적혀 있을 때만. 그 밖의 두 자리는 여전히 문제로 본다.
-  const touched = {};
-  for (const c of step.changes || []) { const p = String(c.part || '').replace(/\D/g, ''); (touched[p] = touched[p] || new Set()).add(Number(c.pos) - 1); }
-  const flat = String(step._text || '').replace(/\s/g, '');
-  const namedWithNo = (b) => new RegExp(`${b}(?:님)?[^가-힣\\d]{0,3}(?:[123]부)?\\d{1,2}`).test(flat);
   for (const p of Object.keys(next)) {
     const at = {};
     next[p].forEach((x, i) => { const b = bare(x); if (b) (at[b] = at[b] || []).push(i); });
     for (const [b, idx] of Object.entries(at)) {
       if (idx.length < 2) continue;
-      const own = idx.filter((i) => bare(rosters[p][i]) === b && !(touched[p] && touched[p].has(i)));
-      const given = idx.filter((i) => touched[p] && touched[p].has(i));
-      if (idx.length === 2 && own.length === 1 && given.length === 1 && namedWithNo(b)) continue;
+      const own = idx.filter((i) => bare(rosters[p][i]) === b);
+      const given = idx.filter((i) => touched[p] && touched[p].has(i) && bare(rosters[p][i]) !== b);
+      if (idx.length === 2 && own.length === 1 && given.length === 1 && namedWithNo(b, p, given[0])) continue;
       return { problem: `${p}부에 '${b}'가 두 자리` };
     }
   }
