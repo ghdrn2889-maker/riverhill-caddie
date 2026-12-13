@@ -2230,8 +2230,10 @@ async function applyDanbuBoardOff(full, danbu, opts = {}) {
     if (inLine.has(nm)) {
       if (cur && cur._boardOff && curISO === iso) {
         if (hp === '1' || hp === '2') clearTodayPart(m.id, hp);
-        else saveToday({ ...cur, status: 'unknown', offType: '', _boardOff: false, myPosition: 0, teeTime: '', course: '', updatedAt: Date.now() }, m.id, hp);
-        try { journal.recordDayStatus(iso, { status: 'unknown', part: hp }, m.id); } catch { /* 무해 */ }
+        // 3부 기본 카드는 지울 수 없어 대바 넘김과 같은 표식으로 비운다 — 표식 없이 '미상'만 남기면
+        //  일지에 그 부 휴무가 근무와 같이 남았다(12/14 김홍구: 2부 9번 근무 + 3부 휴무).
+        else saveToday({ ...cur, status: 'unknown', offType: '', _boardOff: false, boardOffNote: '', myPosition: null, teeTime: '', course: '', updatedAt: Date.now(), _swappedOut: true }, m.id, hp);
+        try { journal.recordDayStatus(iso, { status: 'unknown', part: hp, swappedOut: true }, m.id); } catch { /* 무해 */ }
         lifted.push(m.board_name);
       }
       continue;
