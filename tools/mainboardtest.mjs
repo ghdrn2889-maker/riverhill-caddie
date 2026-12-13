@@ -16,12 +16,21 @@ const ok = (c, what, why = '') => { if (c) { pass++; console.log('  ok  ' + what
 
 console.log('\n── 본배치표는 제목이 아니라 실린 표로 가른다 ──');
 {
-  ok(/const isFullBoard = \/전체\|전부\/\.test\(full\.subject \|\| ''\)\s*\n\s*\|\| boardTables\.length >= 2 \|\| \(readParts \|\| \[\]\)\.length >= 2;/.test(SRV),
+  ok(/const isFullBoard = \/전체\|전부\/\.test\(full\.subject \|\| ''\)\s*\n\s*\|\| boardTables\.length >= 2 \|\| \(readParts \|\| \[\]\)\.length >= 2(?: \|\| !!_danbu)?;/.test(SRV),
     '★부 표가 둘 이상 실렸으면 본배치표다',
     "제목만 보면 '전체'가 안 붙은 정식 배치표를 수정본으로 오해한다 — 8/25에 그렇게 1·2부가 통째로 멈췄다");
   const iTables = SRV.indexOf('const boardTables = Array.isArray(out.rawVerdict?.boardTables)');
   const iFull = SRV.indexOf("const isFullBoard = /전체|전부/.test(full.subject || '')");
   ok(iTables > 0 && iFull > iTables, '★근거(실린 표)를 구한 뒤에 판정한다', '순서가 뒤집히면 언제나 제목만 보게 된다');
+}
+
+console.log('\n── 단부제(부 하나뿐인 하루치 배치표)도 본배치표다 ──');
+{
+  ok(/\|\| boardTables\.length >= 2 \|\| \(readParts \|\| \[\]\)\.length >= 2 \|\| !!_danbu;/.test(SRV)
+    && /_boardTables\.length >= 2 \|\| !!_danbu;/.test(SRV),
+    '★단부제는 표가 하나여도 본배치표', '12/14 첫 실물: 표가 하나라 수정본으로 접혀 내일 예고·잠금 판단이 틀렸다');
+  ok(/const run = \(isBoardImg && \(hasTable \|\| \(isFullBoard && !_danbu\)\)\) \|\| isText;/.test(SRV),
+    '★단부제 날엔 없는 부를 안전망으로 읽지 않는다', '없는 부를 읽으면 폴백 판독기가 헛 명단을 지어낸다');
 }
 
 console.log('\n── 본배치표는 수정배치표 잠금을 지나가지 않는다 ──');

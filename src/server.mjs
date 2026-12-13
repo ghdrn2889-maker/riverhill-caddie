@@ -51,7 +51,7 @@ import { onClaudeAuthLost, claudeBudgetLeft } from './claudereader.mjs';
 import { dabaOn } from './daba.mjs';
 import { noteClosures } from './closure.mjs';
 import { attachUser, requireAuth, requireAdmin, beginNaverLogin, naverCallback, beginGoogleLogin, googleCallback, logout, soloMode, authConfigured, naverConfigured, googleConfigured, startLoginHandoff, pollLoginHandoffRoute, exchangeLoginHandoff, testerEnter } from './auth.mjs';
-import { setBoardPart, loadBoardPartsStore, boardScope } from './boardparts.mjs';
+import { setBoardPart, loadBoardPartsStore, saveBoardPartsStore, boardScope } from './boardparts.mjs';
 import { readPart, readParts } from './partboard.mjs';
 import { auditPart, confirmMismatches, compareNameCheck } from './memberaudit.mjs';
 import { effectivePart3Verdict } from './analytics.mjs';
@@ -59,8 +59,8 @@ import { minorReadFrozen, keptCount } from './minorfreeze.mjs';
 import { resolvePrimary, buildMemberRounds, minorPartActive } from './rounds.mjs';
 import { processMemberRound, setMemberRoundDeps, offNotified, markOffNotified } from './memberround.mjs';   // ★회원 카드·알림 — 모든 부 같은 절차(12/9)
 import { dayPlanFor, planCommute } from './dayplan.mjs';
-import { collectPartRosters, buildCrossPartSwaps, swapBare } from './crossparts.mjs';
-import { useClaudeReader, claudeMonitorParts, claudeDutyList, claudeHeadcount, claudeBoardParts, claudeBoardDate, teeGaps, nameCheckBoard } from './boardreader.mjs';
+import { collectPartRosters, buildCrossPartSwaps, swapBare, cellOwnerSub } from './crossparts.mjs';
+import { useClaudeReader, claudeMonitorParts, claudeDutyList, claudeHeadcount, claudeBoardParts, claudeBoardDate, claudeBoardDanbu, teeGaps, nameCheckBoard } from './boardreader.mjs';
 import { ingestVerdict as dayboardIngest, summarize as dayboardSummary, overlayDayboardOnVerdict } from './dayboard.mjs';
 import { extractChangeSet, changeSetHasContent } from './changeset.mjs';
 
@@ -2175,9 +2175,89 @@ async function applyDutyList(article, boardISO = '') {
   if (set || cleared) console.log(`·  [당번] 반영 ${set}명 · 해제 ${cleared}명`);
 }
 
+// ★단부제 배치 휴무 — 근무표에 이름이 있고 근무칸이 빈 회원 중 순번에 없는 사람에게 휴무 카드(소속 부 카드).
+//  · 근태칸 휴무·휴가·병가는 따로 '[근태 카드]'가 만든다(본인 휴무). 동반·프리·당번 등 근무칸에 뭔가 적힌 사람은 다른 일로 근무 → 건드리지 않는다.
+//  · 근무표에 아예 없는 회원은 그날 이 배치표와 무관 → 건드리지 않는다.
+//  · 순번(대바 칸 포함)에 이름이 있으면 배치 휴무 카드를 걷는다 — 대바로 자리를 받은 경우.
+async function applyDanbuBoardOff(full, danbu, opts = {}) {
+  const p = String(danbu.part || '');
+  const pd = (loadBoardPartsStore()?.parts || {})[p];
+  const dl = (await claudeBoardDate(full)) || pd?.dateLabel || '';
+  const iso = worklog.labelToISO(dl);
+  if (!pd || !iso || String(pd._targetISO || '') !== iso) { console.log(`·  [단부제] ${p}부 기록이 이 배치표(${iso || '날짜 모름'}) 것이 아니라 배치 휴무를 안 만듭니다`); return; }
+  const crewAll = danbu.crewAll;
+  if (!crewAll || !Object.keys(crewAll).length) { console.log('·  [단부제] 근무표를 못 읽어 배치 휴무를 안 만듭니다(누가 빈 칸인지 모름)'); return; }
+  // ★같은 날 다른 부 기록 걷기 — 단부제 날엔 다른 부가 없다. 예전 판독이 이 그림을 1부로 읽어 남긴 판(12/14 17:18)이
+  //  2부 판과 겹쳐 전체 배치표·모니터에 유령 1부가 보였다.
+  try {
+    const st = loadBoardPartsStore();
+    const gone = [];
+    for (const q of Object.keys(st?.parts || {})) if (q !== p && String(st.parts[q]?._targetISO || '') === iso) { delete st.parts[q]; gone.push(q); }
+    if (gone.length) { saveBoardPartsStore(st); console.log(`·  [단부제] 같은 날(${iso}) 다른 부 판 걷음: ${gone.join('·')}부`); }
+  } catch (e) { console.error('[단부제 다른 부 판 정리 오류]', e.message); }
+  const nk = (x) => String(x || '').replace(/\s/g, '');
+  const inLine = new Set();
+  // 대바 칸 'a(b)'는 b가 그 자리에 선 것 — a는 자리를 넘겼다(다른 칸에 또 있으면 거기서 잡힌다).
+  for (const c of pd.roster || []) { const { owner, sub } = cellOwnerSub(c); if (sub) inLine.add(sub); else if (owner) inLine.add(owner); }
+  // ★순번 밖 빈 칸 사람을 그날 판의 근무칸에 '순번밖'으로 적는다 — 전원 대조가 이들을 '설명 안 됨'으로 세어
+  //  관리자에게 '인원 N명을 못 찾았다' 헛경보가 갔다(12/13 시험). ★'휴무'라는 글자는 쓰지 않는다 — 근태 휴무로 오인되면
+  //  나중에 대바로 순번에 들어와도 휴무 게이트가 막는다.
+  try {
+    const st2 = loadBoardPartsStore(); const pp = st2?.parts?.[p];
+    if (pp && String(pp._targetISO || '') === iso) {
+      const cd = { ...(pp.crewDuty || {}) }; let n = 0;
+      for (const k of Object.keys(cd)) if (cd[k] === '순번밖' && inLine.has(k)) { delete cd[k]; n++; }
+      for (const [nm, d] of Object.entries(crewAll)) if (!d && !inLine.has(nm) && !cd[nm]) { cd[nm] = '순번밖'; n++; }
+      if (n) { pp.crewDuty = cd; saveBoardPartsStore(st2); }
+    }
+  } catch (e) { console.error('[단부제 순번밖 표시 오류]', e.message); }
+  const made = [], lifted = [], cleared = [];
+  for (const m of activeMembers()) {
+    const nm = nk(m.board_name);
+    if (!nm) continue;
+    // 같은 날 다른 부(1·2부) 카드도 걷는다 — 그날 그 부는 없다.
+    for (const q of ['1', '2']) {
+      if (q === p) continue;
+      const tq = loadToday(m.id, q);
+      if (tq && worklog.labelToISO(tq.date || '') === iso && clearTodayPart(m.id, q)) {
+        try { worklog.unrecordWorkDay(iso, q, m.id); } catch { /* 무해 */ }
+        cleared.push(`${m.board_name}(${q}부)`);
+      }
+    }
+    const hp = String(m.part || '3');
+    const cur = loadToday(m.id, hp);
+    const curISO = cur ? worklog.labelToISO(cur.date || '') : '';
+    if (inLine.has(nm)) {
+      if (cur && cur._boardOff && curISO === iso) {
+        if (hp === '1' || hp === '2') clearTodayPart(m.id, hp);
+        else saveToday({ ...cur, status: 'unknown', offType: '', _boardOff: false, myPosition: 0, teeTime: '', course: '', updatedAt: Date.now() }, m.id, hp);
+        try { journal.recordDayStatus(iso, { status: 'unknown', part: hp }, m.id); } catch { /* 무해 */ }
+        lifted.push(m.board_name);
+      }
+      continue;
+    }
+    if (!(nm in crewAll) || crewAll[nm]) continue;              // 근무표에 없음 / 근무칸에 무언가 적힘
+    if (cur && curISO === iso && cur.status && cur.status !== 'unknown' && !cur._boardOff) continue;   // 그날 다른 근거로 이미 카드가 있음
+    try {
+      const hw = partWindow(hp);
+      const member = { name: m.board_name, part: hp, home: hp, commuteMin: Number(m.commute_min), teeMin: hw.min, teeMax: hw.max };
+      const shared = { relevant: true, part: hp, category: '배치표', dateLabel: dl, crewDuty: { [nm]: '휴무' }, part3Roster: [], boardTables: [] };
+      const mout = interpretForMember(full, shared, member, loadToday(m.id, hp));
+      if (mout.status !== 'off') continue;
+      await processMemberRound(m.id, member, mout, full, opts);
+      const t = loadToday(m.id, hp);
+      if (t && t.status === 'off' && worklog.labelToISO(t.date || '') === iso) {
+        saveToday({ ...t, _boardOff: true, boardOffNote: '배치 휴무 — 본인 휴무 아님, 대바로 들어갈 수 있음' }, m.id, hp);
+        made.push(m.board_name);
+      }
+    } catch (e) { console.error(`[단부제 배치 휴무 회원${m.id} 오류]`, e.message); }
+  }
+  console.log(`·  [단부제] ${dl} 배치 휴무 ${made.length}명${made.length ? `: ${made.join(', ')}` : ''}${lifted.length ? ` · 대바로 순번에 들어와 배치 휴무 걷음: ${lifted.join(', ')}` : ''}${cleared.length ? ` · 없는 부 카드 걷음: ${cleared.join(', ')}` : ''}`);
+}
+
 function reconcileCrossPartConsistency(dateLabel) {
   try {
-    const rosters = collectPartRosters();
+    const rosters = collectPartRosters(worklog.labelToISO(dateLabel || ''));   // ★그 근무일 부만(다른 날 대바가 넘어오지 않게)
     const swaps = buildCrossPartSwaps(rosters);
     if (!swaps.length) return;
     // 각 부에 실제 존재하는 '맨이름' 집합 — owner가 그 부로 실제 갔는지 확인용.
@@ -3048,7 +3128,10 @@ async function notifyForArticle(full, result = {}, opts = {}) {
   const boardISO = worklog.labelToISO(out.rawVerdict?.dateLabel || '');
   const _isBoardImg = looksLikeBoardPost(full);   // 공용 판정(제목 키워드+번호표작성자+부표기) — judge.isBoard와 동일 기준
   const _boardTables = Array.isArray(out.rawVerdict?.boardTables) ? out.rawVerdict.boardTables : [];
-  const _isFullBoard = /전체|전부/.test(full.subject || '') || _boardTables.length >= 2;
+  // ★단부제(그날 부 하나뿐인 하루치 전체 배치표)도 본배치표다 — 표가 하나라고 수정본으로 접으면 안 된다(12/14 첫 실물).
+  let _danbu = null; try { _danbu = _isBoardImg ? await claudeBoardDanbu(full) : null; } catch { _danbu = null; }
+  if (_danbu) console.log(`·  [단부제] 그날 부가 ${_danbu.part}부 하나뿐인 배치표 — 본배치표로 봅니다: ${String(full.subject || '').slice(0, 40)}`);
+  const _isFullBoard = /전체|전부/.test(full.subject || '') || _boardTables.length >= 2 || !!_danbu;
   const previewMode = !!(_isBoardImg && _isFullBoard && boardISO && out.rawVerdict?.rosterReliable && !isPreviewSent(boardISO));
   opts = { ...opts, previewMode, boardISO };
   if (previewMode) console.log(`📢 본배치표 최초(${boardISO}) — 개별 알림 억제 · 통합 예고 발송 예정: ${full.subject}`);
@@ -3304,7 +3387,7 @@ async function notifyForArticle(full, result = {}, opts = {}) {
     //  ★제목으로 판정하지 않는다 — 제목은 사람이 적어 틀린다. 실제로 부 표가 여럿 실렸는지로 본다.
     //   (8/25 사고: 세 부가 다 실린 본배치표인데 제목에 '전체'가 없어 수정본으로 접혔다.)
     const isFullBoard = /전체|전부/.test(full.subject || '')
-      || boardTables.length >= 2 || (readParts || []).length >= 2;
+      || boardTables.length >= 2 || (readParts || []).length >= 2 || !!_danbu;
     // ★이 배치표의 범위 — 아래 부별 판독·저장 전부가 이 값을 근거로 움직인다(추측 금지).
     const _scope = boardScope(full, out.rawVerdict, null, readParts);
     console.log(`·  [배치표 범위] ${_scope.parts.length ? _scope.parts.join('·') + '부' : '미상'} (근거: ${_scope.source}) — 범위 밖 부는 이 배치표로 절대 안 바꿈: ${full.subject}`);
@@ -3320,7 +3403,8 @@ async function notifyForArticle(full, result = {}, opts = {}) {
       const p = cfg.part;
       const hasTable = boardTables.some((t) => String(t?.part) === p) || (readParts || []).includes(p);
       const isText = !isBoardImg && chgKw && (cfg.word || cfg.time);
-      const run = (isBoardImg && (hasTable || isFullBoard)) || isText;
+      // ★단부제 날엔 다른 부가 아예 없다 — '전체 배치표 안전망'으로 없는 부를 읽으면 폴백 판독기가 헛 명단을 지어낸다.
+      const run = (isBoardImg && (hasTable || (isFullBoard && !_danbu))) || isText;
       if (!run) { if (isBoardImg) console.log(`·  [${p}부] 스킵 — 이 배치표엔 ${p}부 표 없음(크레딧 절약): ${full.subject}`); continue; }
       // ★수정배치표 잠금 — 판독(judge) 앞에서 막는다. 뒤에서 막으면 크레딧은 이미 쓴 뒤다.
       //  회원 처리(today1/today2)도 이 아래에 있으므로 함께 멈춘다 — 그게 관리자가 멈추라고 한 그 과정이다.
@@ -3415,6 +3499,10 @@ async function notifyForArticle(full, result = {}, opts = {}) {
       await applyDutyList(full, worklog.labelToISO(vp.dateLabel || out.rawVerdict?.dateLabel || '') || '');   // ★당번·벌당 배정 반영(그 배치표 날짜에 · 판독 실패면 기존 유지)
     }
   } catch (e) { console.error('[1·2부 감지 오류]', e.message); }
+
+  // ★단부제 — 순번에 없는 사람은 '배치 휴무'(사용자 12/13). 본인이 쓴 휴무(근태칸)가 아니라 팀이 적어 밀린 것이라
+  //  댓글 대바로 자리를 받을 수 있다 — 그래서 표식(_boardOff)을 따로 달고, 나중에 순번에 들어오면 이 카드를 걷는다.
+  if (_danbu && _isBoardImg) { try { await applyDanbuBoardOff(full, _danbu, opts); } catch (e) { console.error('[단부제 배치 휴무 오류]', e.message); } }
 
   // ★내일 예고 통합 발송 — 본배치표 최초면 판독된 전 회원에게 각자 1건(위에서 개별 알림은 억제됨).
   // ★본배치표를 다 반영한 뒤, 그 순간의 '유령 칸'을 적어둔다.

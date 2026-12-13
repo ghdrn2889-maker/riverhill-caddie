@@ -301,13 +301,14 @@ const DUTY_BOX_PROMPT = (
   + 'The 부/종류/시각 columns are PRE-PRINTED for every row, but the NAME column on the LEFT is filled ONLY for rows assigned today. '
   + '★Report a row ONLY if it has a real Korean person name printed in the name column. '
   + 'If a row has no name, SKIP it entirely — never guess, never carry a name down from the row above, never repeat one name across rows. '
+  + 'Some boards (단부제 = only one 부 that day) print rows WITHOUT a 부 column, like "[이름] [당번|벌당] HH:MM ~" — report those rows with part "". '
   + 'Ignore any other box such as 흡연실 당번, 공지사항, 마샬/대리/주임 contact rows, and the counts table. '
   + '★Also report whether that 당번/벌당 table exists in this image at all: "found". '
   + 'Many images are only a CROPPED PART of the board (roster or tee table only) and simply do not contain the table — for those set found=false. '
   + 'found=true means you can actually see rows printed as "N부 당번/벌당" with times, even if every name cell happens to be empty today. '
   + 'Output STRICT JSON only, no prose: {"found":true,"duties":[{"name":"김홍구","part":"1","kind":"당번"}, ... only rows that have a name ...]}'
 );
-export async function readDutyBox(imagePath) {
+export async function readDutyBox(imagePath, { defaultPart = '' } = {}) {
   if (!imagePath || !fs.existsSync(imagePath)) return null;
   if (claudeBudgetLeft() <= 0) { console.warn('[claude] 캡 도달 — 당번표 판독 스킵'); return null; }
   let out;
@@ -325,7 +326,7 @@ export async function readDutyBox(imagePath) {
     const rows = (Array.isArray(j.duties) ? j.duties : [])
       .map((r) => ({
         name: String(r?.name || '').replace(/\s/g, '').trim(),
-        part: (String(r?.part || '').match(/[123]/) || [''])[0],
+        part: (String(r?.part || '').match(/[123]/) || [''])[0] || String(defaultPart || ''),   // ★단부제 칸은 부가 안 적혀 있다 — 그날의 그 부
         kind: /벌당/.test(String(r?.kind || '')) ? '벌당' : (/당번/.test(String(r?.kind || '')) ? '당번' : ''),
       }))
       .filter((r) => /^[가-힣]{2,4}$/.test(r.name) && r.part && r.kind);

@@ -443,10 +443,10 @@ async function readColumnsAssemble(img, rosterCols, cropX0, cropX1, y1, part) {
 //  흐름: 크루영역 크롭 → Claude가 조 x경계 검출 → 각 조 원본 fraction 역매핑(★좌측 여유로 첫 글자 잘림 방지) → 단일 조 판독.
 //  반환 [{name,reason}](스냅 전) 또는 null(조 경계 판독 실패 → 호출부가 통짜 폴백).
 const OFF_REASON_RE = /병가|휴가|연차|반차|월차|격리|휴무/;
-async function readOffByColumns(img) {
+async function readOffByColumns(img, at = null) {
   const crewPath = path.join(TMP, `crew_${Date.now()}.png`);
   let meta;
-  try { meta = await runPy({ image: img, crop_only: crewPath, slice: { x0: 0.64, x1: 1.0, y1: 0.92, lmargin: 0 }, scale: 3 }, 45000); }
+  try { meta = await runPy({ image: img, crop_only: crewPath, slice: { x0: at && Number.isFinite(at.x0) ? at.x0 : 0.64, x1: 1.0, y1: 0.92, lmargin: 0 }, scale: 3 }, 45000); }
   catch { return null; }
   let cols = null;
   try { cols = await getCrewColumns(crewPath); } catch { /* noop */ }
@@ -722,8 +722,22 @@ async function pixelPartBands(img) {
     const parts = (r.bands || []).filter((b) => /^[123]$/.test(String(b.key)))
       .map((b) => ({ part: Number(b.key), x0: Number(b.x0), x1: Number(b.x1), exact: true }));
     const okOrder = parts.every((b, i) => i === 0 || b.part > parts[i - 1].part);   // 1→2→3 순서가 아니면 안 믿는다
-    return okOrder && parts.length ? { parts, title_y1: Number(r.title_y1) || 0 } : { parts: [], title_y1: 0 };
-  } catch (e) { console.warn('[boardreader] 색 띠 재기 실패 → 예전 방식:', e.message); return { parts: [], title_y1: 0 }; }
+    // ★근무표(청록 띠) 구역 — 단부제 판정(부 띠 하나 + 근무표 = 그날 하루치 전체)과 단부제 배치의 근태·당번·인원 크롭에 쓴다.
+    const cb = (r.bands || []).find((b) => String(b.key) === 'crew');
+    const crew = cb ? { x0: Number(cb.x0), x1: Number(cb.x1) } : null;
+    return okOrder && parts.length ? { parts, crew, title_y1: Number(r.title_y1) || 0 } : { parts: [], crew: null, title_y1: 0 };
+  } catch (e) { console.warn('[boardreader] 색 띠 재기 실패 → 예전 방식:', e.message); return { parts: [], crew: null, title_y1: 0 }; }
+}
+
+// ★단부제 — 그날 부가 하나뿐인 배치표(12/14 첫 실물). 머리띠 자리에 '단부제'라 적히고 색은 1부와 같은 분홍이라
+//  색으로는 몇 부인지 모른다. 판정은 구성으로 한다: 근무표가 함께 실린 '하루치 전체' 그림인데 부 띠가 하나뿐이면 단부제다.
+//  (한 부만 잘라 올린 수정본은 근무표가 없다.) 몇 부로 볼지는 그 표의 티오프 시각이 정한다 — 12/14는 10:06~12:33 = 2부 시간대.
+export function isDanbuLayout(px) { return !!(px && px.crew && Array.isArray(px.parts) && px.parts.length === 1); }
+export function danbuPartOf(tee, fallback) {
+  const n = { 1: 0, 2: 0, 3: 0 };
+  for (const t of (tee || [])) for (const p of ['1', '2', '3']) if (inPartWindow(t && t.time, p) === true) n[p]++;
+  const best = ['1', '2', '3'].sort((a, b) => n[b] - n[a])[0];
+  return n[best] > 0 ? best : String(fallback);
 }
 
 // 판독 불량 판정 — 경계 흔들림으로 순번열이 통째 누락돼 '명단 심각부족'일 때.
@@ -1094,7 +1108,8 @@ export function raiseAdoptedBoardIssues(parts, attemptIssues = []) {
       if (holes.length) raiseBoardIssue({ kind: 'roster_holes', part: Number(p), holes: holes.slice(0, 30), rosterLen: (pd.roster || []).length, cut: pd.cut || 0 });
       const tconf = _teeConflicts(pd.tee || []);
       if (tconf.length) raiseBoardIssue({ kind: 'tee_conflict', part: Number(p), times: tconf });
-      const off = _offGridTees(pd.tee || [], p, pd.dateKey || '');
+      // ★단부제 날은 시간표 자체가 평소와 다르다(12/14: 10:06부터 7분) — 평소 격자와 견주면 전 칸이 '격자 밖'이 된다.
+      const off = pd._danbu ? [] : _offGridTees(pd.tee || [], p, pd.dateKey || '');
       if (off.length) raiseBoardIssue({ kind: 'offgrid_tee', part: Number(p), times: off });
       // ★티오프 짧음 — 구제(rescueTee)가 못 채운 것만 여기 남는다. 부를 가리지 않고 본다.
       const gaps = teeGaps(pd.tee || [], pd.cut || 0);
@@ -1173,7 +1188,7 @@ export async function incrPlan(img) {
 }
 
 // 이번 판독 결과를 다음 비교의 기준으로 남긴다. ★결함 있는 판독(_fault)은 재사용 금지 — 오독을 대물림한다.
-function incrRemember(img, { bounds, cuts, parts, offList, roleList, dutyList, headcount, dateLabel, clean }) {
+function incrRemember(img, { bounds, cuts, parts, offList, roleList, crewAll, dutyList, headcount, dateLabel, clean }) {
   if (!incrOn() || !clean || !bounds || !bounds.length) return;
   try {
     fs.mkdirSync(INCR_DIR, { recursive: true });
@@ -1181,7 +1196,7 @@ function incrRemember(img, { bounds, cuts, parts, offList, roleList, dutyList, h
     fs.copyFileSync(img, dst);
     const prev = incrLoad();   // ★한 번만 읽는다 — 두 번 읽으면 객체가 달라져 '남길 것'까지 지운다
     const list = [{ img: dst, at: Date.now(), bounds, cuts: cuts || {}, parts: parts || {},
-      offList: offList || null, roleList: roleList || [], dutyList: dutyList === undefined ? null : dutyList,
+      offList: offList || null, roleList: roleList || [], crewAll: crewAll || null, dutyList: dutyList === undefined ? null : dutyList,
       headcount: headcount || null, dateLabel: dateLabel || '' }, ...prev].slice(0, INCR_KEEP);
     const keepImgs = new Set(list.map((e) => e.img));
     for (const e of prev) if (!keepImgs.has(e.img)) { try { fs.unlinkSync(e.img); } catch { /* noop */ } }
@@ -1314,6 +1329,24 @@ export async function readBoardByClaude(imageOrUrl, { known = confirmedCaddies()
   }
   if (!best) return null;
   if (lastFault) console.warn(`[boardreader] 재시도 소진 — 최선 판독 채택(마지막 불량: ${lastFault})`);
+  // ★단부제 — 띠 색(분홍=1부)이 아니라 티오프 시각으로 몇 부인지 정한다. 이걸 안 하면 10~12시 티오프 17칸이
+  //  '1부 시간이 아니다'로 전부 버려진다(12/13 시험). 남의 부 시간 버리기(raiseAdoptedBoardIssues)보다 먼저.
+  let danbu = null;
+  if (isDanbuLayout(px)) {
+    const from = String(px.parts[0].part);
+    const pd0 = best[from];
+    if (pd0) {
+      const to = danbuPartOf(pd0.tee, from);
+      if (to !== from) {
+        delete best[from];
+        best[to] = pd0;
+        if (Array.isArray(bestBounds)) bestBounds = bestBounds.map((b) => (String(b.part) === from ? { ...b, part: Number(to) } : b));
+      }
+      best[to]._danbu = true;
+      danbu = { part: to, from };
+      console.log(`[boardreader] 단부제 배치표 — 부 띠 하나 + 근무표. 티오프 시각으로 ${to}부로 봄(띠 색은 ${from}부)`);
+    }
+  }
   reconcileCrossPart(best, known);   // ★부 간 앞순번 교차보정 — 유령 이름 제거(하유린→정유경)
   purgeCrossPartContamination(best); // ★교차 오염 제거 — 옆 부(3부) 명단이 크롭 번짐으로 유입된 것(2부=3부 사고) 정리
   raiseAdoptedBoardIssues(best, bestIssues);   // ★채택 확정본 기준으로 손상 재확인 → 관리자 알림
@@ -1327,24 +1360,34 @@ export async function readBoardByClaude(imageOrUrl, { known = confirmedCaddies()
   let offOk = false;
   // 그날의 역할(당번·벌당·배치·프리) — 같은 조편성표 판독에서 함께 건진다. 추가 호출 0.
   let roleList = [];
+  let crewAll = {}, crewAllOk = false;   // 근무표 전원 {이름: 근무칸 글자('' = 빈 칸)}
   // ★조편성표 구역이 직전과 픽셀까지 같으면 근태도 그대로다 — 이 판독만 조 열분할까지 ~6콜이라 절약이 크다.
   const crewCached = keep('crew') && Array.isArray(plan.entry.offList) ? plan.entry.offList : null;
   if (crewCached) {
     offList = crewCached; offOk = true;
     roleList = Array.isArray(plan.entry.roleList) ? plan.entry.roleList : [];
+    if (plan.entry.crewAll && typeof plan.entry.crewAll === 'object') { crewAll = plan.entry.crewAll; crewAllOk = true; }
     console.log(`[증분] 조편성표 그대로 → 근태 판독 건너뜀(근태 ${offList.length}명 · 역할 ${roleList.length}명)`);
   } else if (claudeBudgetLeft() > 0) {
     try {
-      let raw = await readOffByColumns(img);              // {off, crew} — 조 열분할(이름 안정)
+      // ★단부제 배치는 근무표가 x 0.42부터라(평소 0.64) 고정 크롭이 1·2조를 통째로 잘랐다(12/13 시험) — 근무표 띠에서 잰다.
+      let raw = await readOffByColumns(img, danbu && px.crew ? { x0: Math.max(0, px.crew.x0 - 0.002) } : null);   // {off, crew} — 조 열분할(이름 안정)
       if (raw == null) {                                   // 조 경계 실패 → 통짜 크루 크롭 폴백(근태만)
         const offPath = path.join(TMP, `off_${Date.now()}.png`);
-        await runPy({ image: img, crop_only: offPath, slice: { x0: 0.64, x1: 1.0, y1: 0.92, lmargin: 0 }, scale: 6 }, 45000);
+        await runPy({ image: img, crop_only: offPath, slice: { x0: danbu && px.crew ? px.crew.x0 : 0.64, x1: 1.0, y1: 0.92, lmargin: 0 }, scale: 6 }, 45000);
         raw = { off: (await readOffList(offPath)) || [], crew: [] };
         try { fs.unlinkSync(offPath); } catch { /* noop */ }
       }
       const offRaw = Array.isArray(raw) ? raw : (raw.off || []);   // 배열형(옛) 호환
       offList = offRaw.map((o) => ({ name: snapOfficial(o.name) || o.name, reason: o.reason }));
       offOk = true;
+      if (raw && Array.isArray(raw.crew) && raw.crew.length) {
+        for (const c of raw.crew) {
+          const nm = snapOfficial(c.name) || String(c.name || '').replace(/\s/g, '');
+          if (nm && !(nm in crewAll && crewAll[nm])) crewAll[nm] = String(c.duty || '').replace(/\s/g, '');
+        }
+        crewAllOk = true;
+      }
       // ★같은 판독에서 역할(당번·벌당·배치·프리)도 건진다 — 추가 호출 0.
       roleList = rolesFromCrew((raw && raw.crew) || []);
       if (roleList.length) console.log(`[boardreader] 역할 판독: ${roleList.map((r) => `${r.name}(${r.role})`).join(', ')}`);
@@ -1372,8 +1415,11 @@ export async function readBoardByClaude(imageOrUrl, { known = confirmedCaddies()
     try {
       const dPath = path.join(TMP, `duty_${Date.now()}.png`);
       // 하단 좌~중앙 띠: 공지사항 오른쪽의 주황 박스가 여기 있다. 우측 요약표(x>0.72)는 제외.
-      await runPy({ image: img, crop_only: dPath, slice: { x0: 0.28, x1: 0.74, y0: 0.76, y1: 1.0, lmargin: 0 }, scale: 5 }, 30000);
-      const rows = await readDutyBox(dPath);
+      //  ★단부제 배치는 당번 칸이 공지사항 '아래' 왼쪽 끝(이름 x≈0.06)이라 평소 크롭(x 0.28~)에 이름이 안 들어온다.
+      //   근무표 왼쪽 전체 아래 띠를 자르고, 부가 안 적힌 칸은 그날의 그 한 부로 채운다.
+      const dSlice = danbu && px.crew ? { x0: 0, x1: px.crew.x0, y0: 0.76, y1: 1.0, lmargin: 0 } : { x0: 0.28, x1: 0.74, y0: 0.76, y1: 1.0, lmargin: 0 };
+      await runPy({ image: img, crop_only: dPath, slice: dSlice, scale: 5 }, 30000);
+      const rows = await readDutyBox(dPath, danbu ? { defaultPart: danbu.part } : {});
       try { fs.unlinkSync(dPath); } catch { /* noop */ }
       // ★null(표 없음 — 부분 크롭 등)과 []( 표는 있는데 배정 0명)는 의미가 다르다. null이면 반영을 건너뛴다.
       dutyList = rows ? rows.map((r) => ({ ...r, name: snapOfficial(r.name) || r.name })) : null;
@@ -1395,7 +1441,9 @@ export async function readBoardByClaude(imageOrUrl, { known = confirmedCaddies()
       // ★trim — 검은 여백을 떼고 '내용' 기준으로 자른다. 같은 배치표가 2520x945(좌우 검은 띠)와
       //  1555x933(여백 없음) 두 가지로 들어오는데, 전체 폭 비율로 자르면 상자가 한쪽은 x 0.65, 다른 쪽은
       //  x 0.81에 있어 한 값으로 둘 다 못 맞춘다. 여백을 떼면 내용 폭이 같아져 하나의 비율로 수렴한다.
-      await runPy({ image: img, crop_only: hPath, trim: true, slice: { x0: 0.68, x1: 1.0, y0: 0.85, y1: 1.0, lmargin: 0 }, scale: 5 }, 30000);
+      // ★단부제 배치는 '총원 : N … 가용 : N' 줄이 근무표 아래 전폭(x 0.42~)이라 평소 크롭(x 0.68~)에 총원이 잘린다.
+      const hSlice = danbu && px.crew ? { x0: px.crew.x0, x1: 1.0, y0: 0.85, y1: 1.0, lmargin: 0 } : { x0: 0.68, x1: 1.0, y0: 0.85, y1: 1.0, lmargin: 0 };
+      await runPy({ image: img, crop_only: hPath, trim: true, slice: hSlice, scale: 5 }, 30000);
       headcount = await readHeadcountBox(hPath);
       try { fs.unlinkSync(hPath); } catch { /* noop */ }
       if (!headcount) console.log('[boardreader] 인원 요약: 이 이미지엔 상자 없음(부분 크롭) → 채점 생략');
@@ -1424,7 +1472,7 @@ export async function readBoardByClaude(imageOrUrl, { known = confirmedCaddies()
     } catch (e) { console.error('[boardreader] 머리말 날짜 판독 실패:', e.message); }
   }
 
-  incrRemember(img, { bounds: bestBounds, cuts, parts: best, offList: offOk ? offList : null, roleList, dutyList, headcount, dateLabel, clean: !lastFault });
+  incrRemember(img, { bounds: bestBounds, cuts, parts: best, offList: offOk ? offList : null, roleList, crewAll: crewAllOk ? crewAll : null, dutyList, headcount, dateLabel, clean: !lastFault });
   if (plan) {
     console.log(`[증분] 이번 판독 ${used}콜 — 그대로 쓴 구역: ${[...plan.unchanged].join(',') || '없음'}`);
     appendJSONL('board-incremental.jsonl', { at: Date.now(), calls: used, unchanged: [...plan.unchanged],
@@ -1432,7 +1480,10 @@ export async function readBoardByClaude(imageOrUrl, { known = confirmedCaddies()
   } else {
     appendJSONL('board-incremental.jsonl', { at: Date.now(), calls: used, unchanged: [], full: true, fault: lastFault || '' });
   }
-  return { boundaries: bestBounds, parts: best, offList, roleList, dutyList, headcount, dateLabel, _claudeCalls: used, _fault: lastFault };
+  return { boundaries: bestBounds, parts: best, offList, roleList, dutyList, headcount, dateLabel, danbu,
+    // 근무표 전원과 근무칸 — 단부제 날 '순번 밖 = 배치 휴무' 대상을 가를 때 쓴다(빈 칸인 사람만. 동반·프리 등은 다른 일로 근무).
+    crewAll: crewAllOk ? crewAll : null,
+    _claudeCalls: used, _fault: lastFault };
 }
 
 // ★즉시 토글(재시작 불필요) — data/use-claude-reader 파일 있으면 배치표 판독을 서버 Claude로. 롤백=rm 파일.
@@ -1552,6 +1603,8 @@ function verdictFromPart(article, member, pd, allParts, offList = [], roleList =
     teeTime: tee ? tee.time : '',
     course: tee ? tee.course : '',
     confidence: 0.92,
+    // ★단부제 — 그날 부가 이 하나뿐인 하루치 전체 배치표(본배치표로 친다).
+    danbu: !!pd._danbu,
     _claude: true, _source: 'claude:crop',
   };
 }
@@ -1661,7 +1714,11 @@ export async function nameCheckBoard(article, names, { board: given = null } = {
   if (!img) return null;
   const px = await pixelPartBands(img);
   if (!px.parts.length) return null;                            // 색 띠 없는 그림(카톡 조각·옛 양식)은 확인하지 않는다
-  const sorted = px.parts.slice().sort((a, b) => a.x0 - b.x0).filter((b) => board.parts[String(b.part)]);
+  // ★단부제는 띠 색(1부)과 판독 부(시각으로 정한 부)가 다르다 — 띠를 판독 부로 옮겨 붙인다.
+  const _dz = board.danbu && isDanbuLayout(px) ? board.danbu : null;
+  const sorted = px.parts.slice().sort((a, b) => a.x0 - b.x0)
+    .map((b) => (_dz && String(b.part) === String(_dz.from) ? { ...b, part: Number(_dz.part) } : b))
+    .filter((b) => board.parts[String(b.part)]);
   if (!sorted.length) return null;
   const crops = [];
   try {
@@ -1738,6 +1795,14 @@ export async function claudeBoardDate(article) {
   if (!img || !_boardCache.has(img)) return '';
   try { const b = await _boardCache.get(img); return String(b?.dateLabel || ''); }
   catch { return ''; }
+}
+
+// ★단부제 판독 결과 — { part, from, crewAll } 또는 null(단부제 아님·아직 안 읽음). 캐시만 본다(추가 호출 0).
+export async function claudeBoardDanbu(article) {
+  const img = article?.images?.[0] || article?.image || '';
+  if (!img || !_boardCache.has(img)) return null;
+  try { const b = await _boardCache.get(img); return b && b.danbu ? { ...b.danbu, crewAll: b.crewAll || null } : null; }
+  catch { return null; }
 }
 
 export async function claudeMonitorParts(article, wantParts = ['1', '2']) {

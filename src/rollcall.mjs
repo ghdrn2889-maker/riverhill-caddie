@@ -52,6 +52,8 @@ export function stateOf(name, who, dutyCode) {
     return { state: '근무', why: `${w.parts.join('·')}부${w.kind === 'pulled' ? `(${w.from}부에서 당겨옴)` : ''}`, parts: w.parts.slice() };
   }
   if (w && w.spare.length) return { state: '스페어', why: `${w.spare.join('·')}부 대기`, parts: [] };
+  // ★단부제 날 순번 밖 빈 칸 사람 — 가용이지만 팀이 적어 순번에 못 선 사람(본인 휴무 아님, 대바 가능).
+  if (d === '순번밖') return { state: '배치휴무', why: '단부제 순번 밖(본인 휴무 아님 — 대바 가능)', parts: [] };
   if (OFF_RE.test(d)) return { state: '불가용', why: d, parts: [] };
   if (d) return { state: '역할', why: d, parts: [] };
   return { state: '설명안됨', why: '어느 부 명단에도 없고 근태도 없음', parts: [] };

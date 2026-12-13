@@ -11,9 +11,13 @@ export const swapBare = (cell) => String(cell || '').replace(/\s*\([^)]*\)\s*/g,
 export const SWAP_TAGWORDS = new Set(['조출', '후출', '찾근', '조퇴', '반차', '오전', '오후', '대기', '스페어']);
 
 // 현재 각 부의 명단(canonical store) — 1·2부=board-parts-store, 3부=lastboard(effectivePart3Verdict 최신본).
-export function collectPartRosters() {
+// iso를 주면 그 근무일 부만 모은다 — 12/13 시험: 13일 2부 대바가 14일 1부 카드(이수련·서동환)를 '잔재'로 지웠다.
+export function collectPartRosters(iso = '') {
   const out = {};
-  for (const [p, b] of Object.entries(readParts())) out[p] = b.roster.slice();   // ★한 문으로(12/8)
+  for (const [p, b] of Object.entries(readParts())) {   // ★한 문으로(12/8)
+    if (iso && b.targetISO && b.targetISO !== iso) continue;
+    out[p] = b.roster.slice();
+  }
   return out;
 }
 
