@@ -117,7 +117,9 @@ export function carryOnto(roster, occ) {
   }
   // 같은 사람이 둘이면(새 표가 이미 그 사람을 다른 칸에 올림 등) 이 부는 잇지 않는다
   const seen = new Set(); let conflict = '';
-  for (const c of out) { const n = splitCell(c).occ; if (!n) continue; if (seen.has(n)) { conflict = n; break; } seen.add(n); }
+  //  ★제 칸(주인=나오는 사람) 하나 + 받은 칸 하나는 충돌이 아니다(12/13 윤형수 2부 2·45) — 그 밖의 두 자리만 충돌
+  const ownSeen = new Set();
+  for (const c of out) { const s = splitCell(c), n = s.occ; if (!n) continue; if (s.holder === n && !ownSeen.has(n)) { ownSeen.add(n); continue; } if (seen.has(n)) { conflict = n; break; } seen.add(n); }
   if (conflict) return { roster: roster.slice(), slots: roster.slice(), left: [], changed: 0, conflict, boardNo: {} };
   // slots = 배치표 칸 그대로(빈 칸 유지 — 댓글 번호가 배치표 번호라서), roster = 빈 칸 뺀 계산용
   const boardNo = {}; out.forEach((c, i) => { const n = bare(splitCell(c).occ); if (n) boardNo[n] = i + 1; });
@@ -170,18 +172,6 @@ export function applyStep(rosters, step, display = {}) {
     if (!known.has(nm)) return { problem: `명단에 없는 이름 '${c.name}'` };
     next[p][pos - 1] = display[nm] || nm;
   }
-  // ★댓글이 새 자리를 준 사람은 같은 부의 옛 자리에서 빠진다 — 풀이가 옛 자리 비우기를 빠뜨리곤 한다.
-  //  12/13 #30826: "윤형수님 2부 2번"을 2부 2번에만 적고 옛 자리 45번을 그대로 둬 '두 자리'로 댓글 열 명 대바가 통째로 버려졌다.
-  //  (풀이가 같은 사람을 한 부의 두 칸에 직접 적었으면 그건 그대로 '두 자리' 문제로 남긴다.)
-  {
-    const touched = {}, placed = {};
-    for (const c of step.changes || []) {
-      const p = String(c.part || '').replace(/\D/g, ''), nm = bare(c.name), i = Number(c.pos) - 1;
-      (touched[p] = touched[p] || new Set()).add(i);
-      if (nm && nm !== '빈칸') (placed[p] = placed[p] || new Set()).add(nm);
-    }
-    for (const p of Object.keys(placed)) next[p] = next[p].map((x, i) => (!touched[p].has(i) && placed[p].has(bare(x)) ? '' : x));
-  }
   for (const o of step.off || []) {
     const nm = bare(o);
     if (!known.has(nm)) return { problem: `명단에 없는 이름 '${o}'(휴무)` };
@@ -189,34 +179,15 @@ export function applyStep(rosters, step, display = {}) {
   }
   // ★자리를 내준 사람은 들어온 사람의 옛 자리로 간다 — 대바 속 '휴무'는 맞바꿈이다(사용자 11/23 예시).
   //  X 자리에 Y 가 들어왔고, Y 가 원래 같은 부에 있었고, Y 의 옛 자리가 비었으면 → X 를 거기 앉힌다.
-  //  Y 가 줄 밖에서 들어왔으면 X 는 진짜로 빠진다. 순수 휴무(들어온 사람 없음)는 그대로 빈 칸.
-  //  ★줄을 끝까지 따라간다(12/13 사용자) — Y 의 옛 자리를 Z 가 받았으면 Z 의 옛 자리, … 빈 칸이 나올 때까지.
-  //   #30826 박선하 댓글: 정용호 42 ← 서동환(옛 3) ← 송민지(옛 46, 빈 칸) → 정용호 46. 한 단계만 보던 때는
-  //   정용호·권미영이 휴무로 빠지고 45·46이 빈 칸으로 남았다(사용자: "휴무라고 잘못 썼을 가능성").
-  //  ★그래도 남으면 짝을 맞춘다 — 같은 부 안 사람에게 자리를 넘긴 사람 수 = 부 안에서 옮겨 가며 비운 칸 수일 때만,
-  //   원래 번호 순서대로 앉힌다(권미영 → 45). 수가 다르면 짐작하지 않는다.
+  //  Y 가 줄 밖에서 들어왔거나 Y 의 옛 자리를 이미 누가 받았으면 X 는 진짜로 빠진다. 순수 휴무(들어온 사람 없음)는 그대로 빈 칸.
   for (const p of Object.keys(next)) {
     const prevPos = {}; rosters[p].forEach((n, i) => { if (bare(n)) prevPos[bare(n)] = i; });
     const stays = new Set(next[p].map(bare).filter(Boolean));
-    const elsewhere = (x) => Object.values(next).some((r) => r !== next[p] && r.some((n) => bare(n) === x));
-    const lost = [];
     for (const [x, xi] of Object.entries(prevPos)) {
-      if (stays.has(x) || elsewhere(x)) continue;
+      if (stays.has(x) || Object.values(next).some((r) => r.some((n) => bare(n) === x) && r !== next[p])) continue;
       const y = bare(next[p][xi]); if (!y || !(y in prevPos)) continue;
-      let yi = prevPos[y]; const seen = new Set([xi]);
-      while (!seen.has(yi) && bare(next[p][yi])) {
-        seen.add(yi);
-        const z = bare(next[p][yi]); if (!(z in prevPos)) { yi = -1; break; }
-        yi = prevPos[z];
-      }
-      if (yi < 0 || seen.has(yi) || bare(next[p][yi])) { lost.push(xi); continue; }
+      const yi = prevPos[y]; if (yi === xi || bare(next[p][yi])) continue;
       next[p][yi] = display[x] || rosters[p][xi]; stays.add(x);
-    }
-    if (lost.length) {
-      const vac = [];
-      next[p].forEach((n, i) => { const was = bare(rosters[p][i]); if (!bare(n) && was && stays.has(was)) vac.push(i); });
-      const left = lost.filter((xi) => !stays.has(bare(rosters[p][xi]))).sort((a, b) => a - b);
-      if (vac.length && vac.length === left.length) left.forEach((xi, k) => { next[p][vac[k]] = display[bare(rosters[p][xi])] || rosters[p][xi]; stays.add(bare(rosters[p][xi])); });
     }
   }
   // ★자리는 남이 받아 갈 때만 없어진다 — '휴무'라고만 적고 아무도 안 받은 자리는 그 사람 것으로 남는다.
@@ -228,9 +199,24 @@ export function applyStep(rosters, step, display = {}) {
       next[p][i] = rosters[p][i];
     }
   }
+  // ★제 자리는 그대로 두고 새 자리를 하나 더 받는 경우 — 한 부에 두 칸이 맞다(12/13 본인 확인).
+  //  #30826 "윤형수님 2부 2번 송민지님 2부 3번": 둘은 2부 2·3번을 받고, 아무도 안 받아 간 제 순번 45·46도 그대로 갖는다.
+  //  '자리는 남이 받아 갈 때만 없어진다'(11/23)와 같은 말이다. 좁게만 허용한다: 한 칸은 원래 제 칸(댓글이 안 건드림),
+  //  다른 한 칸은 이 댓글이 준 칸이고, 댓글에 그 사람 이름 뒤에 번호가 적혀 있을 때만. 그 밖의 두 자리는 여전히 문제로 본다.
+  const touched = {};
+  for (const c of step.changes || []) { const p = String(c.part || '').replace(/\D/g, ''); (touched[p] = touched[p] || new Set()).add(Number(c.pos) - 1); }
+  const flat = String(step._text || '').replace(/\s/g, '');
+  const namedWithNo = (b) => new RegExp(`${b}(?:님)?[^가-힣\\d]{0,3}(?:[123]부)?\\d{1,2}`).test(flat);
   for (const p of Object.keys(next)) {
-    const seen = new Set();
-    for (const x of next[p]) { const b = bare(x); if (!b) continue; if (seen.has(b)) return { problem: `${p}부에 '${b}'가 두 자리` }; seen.add(b); }
+    const at = {};
+    next[p].forEach((x, i) => { const b = bare(x); if (b) (at[b] = at[b] || []).push(i); });
+    for (const [b, idx] of Object.entries(at)) {
+      if (idx.length < 2) continue;
+      const own = idx.filter((i) => bare(rosters[p][i]) === b && !(touched[p] && touched[p].has(i)));
+      const given = idx.filter((i) => touched[p] && touched[p].has(i));
+      if (idx.length === 2 && own.length === 1 && given.length === 1 && namedWithNo(b)) continue;
+      return { problem: `${p}부에 '${b}'가 두 자리` };
+    }
   }
   // ★근태칸 휴무·병가·휴가인 사람은 줄 밖에서 들어올 수 없다 — 이 댓글은 통째로 반영하지 않는다.
   if (step._off && step._off.size) {
@@ -257,7 +243,7 @@ export function plainSwapFix(cur, text, step, official = [], display = {}) {
   const onBoard = [...new Set(Object.values(cur).flat().map(bare).filter(Boolean))];
   const named = onBoard.filter((n) => flat.includes(n));
   if (named.length !== 2) return step;
-  const r = applyStep(cur, { ...step, _known: official }, display);
+  const r = applyStep(cur, { ...step, _known: official, _text: text }, display);
   if (r.problem) return step;
   const strays = movesBetween(cur, r.rosters).filter((m) => !named.includes(m.name) && m.from !== '없음' && m.to !== '휴무').map((m) => m.name);
   if (!strays.length) return step;
@@ -444,7 +430,7 @@ export async function withDaba(article, board) {
       //  맞는지는 아래 applyStep 이 따진다(두 자리·없는 이름·자리 밖).
       const hasWork = (step.changes || []).length || (step.off || []).length;
       if (!step.swap && !hasWork) { log.push({ i, text: t, status: 'skip' }); continue; }
-      const r = applyStep(cur, { ...step, _known: official, _off: offSet, _offWhy: offWhy }, display);
+      const r = applyStep(cur, { ...step, _known: official, _off: offSet, _offWhy: offWhy, _text: t }, display);
       if (r.problem) { log.push({ i, text: t, status: 'problem', problem: r.problem, note: step.note || '' }); continue; }
       const doubt = String(step.doubt || '').trim();
       log.push({ i, text: t, status: 'applied', confirmed: i < lastMarker, note: step.note || '', ...(doubt ? { doubt } : {}), moves: movesBetween(cur, r.rosters) });
