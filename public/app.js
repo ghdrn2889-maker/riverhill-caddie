@@ -1564,8 +1564,11 @@ function boardRounds() {
     return i >= 0 ? i + 1 : (Number(fallback) || 0);
   };
   const rounds = (Array.isArray(t.rounds) ? t.rounds.slice() : []).sort((a, b) => roundOrd(a) - roundOrd(b));
-  let src = rounds.filter((r) => r.state && Array.isArray(r.state.roster3) && r.state.roster3.length)
-    .map((r) => ({ part: String(r.part), s: r.state, status: boardStatusNorm(r.state.status || r.status) }));
+  // ★서버 라운드는 roster3·teeGrid 를 r 에 바로 싣는다(r.state 는 없다) — r.state 만 보던 탓에 대표 부(3부)가 아닌
+  //  내 근무 부(대바로 들어간 2부 등)가 '구경용 옆 부'로 떨어져 내 자리가 '명단 밖'으로 보였다(12/14 사용자 지적).
+  let src = rounds.map((r) => ({ r, st: r.state || (Array.isArray(r.roster3) && r.roster3.length ? roundState(r) : null) }))
+    .filter((x) => x.st && Array.isArray(x.st.roster3) && x.st.roster3.length)
+    .map(({ r, st }) => ({ part: String(r.part), s: st, status: boardStatusNorm(st.status || r.status) }));
   if (!src.length && Array.isArray(t.state.roster3) && t.state.roster3.length) {
     const prt = String(t.primaryPart || (t.state.part ? String(t.state.part).replace('부', '') : '3'));
     src = [{ part: prt, s: t.state, status: boardStatusNorm(t.state.status) }];
@@ -1595,7 +1598,8 @@ function boardViewOnlyRounds(have, myISO, myName) {
     const teeMap = {}; (b.teeGrid || []).forEach((g) => { teeMap[Number(g.pos)] = g; });
     // 옆 부 명단에 내 이름이 있으면(대바·조출 등) 그 줄은 짚어준다 — 없으면 0.
     let myPos = 0;
-    if (mn) { const i = roster.findIndex((nm) => norm(nm) === mn); myPos = i >= 0 ? i + 1 : 0; }
+    // 대바 칸 '윤형수(김홍구)'는 괄호 안 사람이 그 자리에 선다 — occName 으로 본다(12/14)
+    if (mn) { const i = roster.findIndex((nm) => norm(nm) === mn || occName(nm) === mn); myPos = i >= 0 ? i + 1 : 0; }
     return { part: String(b.part), status: 'view', viewOnly: true, roster, teeMap,
       interns: Array.isArray(b.interns) ? b.interns : [],
       cut: Number(b.cut) || 0, cutoffName: b.cutoffName || '', teamCount: Number(b.teamCount) || 0,
