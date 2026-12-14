@@ -55,6 +55,7 @@ import { noteClosures } from './closure.mjs';
 import { attachUser, requireAuth, requireAdmin, beginNaverLogin, naverCallback, beginGoogleLogin, googleCallback, logout, soloMode, authConfigured, naverConfigured, googleConfigured, startLoginHandoff, pollLoginHandoffRoute, exchangeLoginHandoff, testerEnter } from './auth.mjs';
 import { setBoardPart, loadBoardPartsStore, saveBoardPartsStore, boardScope } from './boardparts.mjs';
 import { readPart, readParts } from './partboard.mjs';
+import { parseLooseJSON } from './loosejson.mjs';
 import { auditPart, auditHome, auditNames, auditPhones, confirmMismatches, compareNameCheck } from './memberaudit.mjs';
 import { effectivePart3Verdict } from './analytics.mjs';
 import { minorReadFrozen, keptCount } from './minorfreeze.mjs';
@@ -86,6 +87,16 @@ const isTester = (u) => !!(u && u.role === 'tester');
 //  둘 다 텍스트라 gzip이면 208KB로 준다(3.6배). 폰 데이터로 여는 사람에겐 이게 곧 대기 시간이다.
 //  express.json보다 앞에 둔다 — 뒤에 두면 이미 보내진 응답은 못 줄인다.
 app.use(compression());
+// ★카톡 포워더 원문은 느슨하게 읽는다(12/14) — 여러 줄·큰따옴표 카톡이 '올바르지 않은 JSON'으로 튕겨
+//  판독기에 닿지도 못하고 사라졌다(오류 기록 514건). 이 길(/api/ingest)만 글자로 받아 src/loosejson.mjs로 읽는다.
+app.use('/api/ingest', express.text({ type: ['application/json', 'text/*'], limit: '1mb' }), (req, res, next) => {
+  if (typeof req.body !== 'string') return next();
+  const { body, how } = parseLooseJSON(req.body);
+  if (how === 'escaped' || how === 'keys') console.log(`💬 [ingest] 원문이 올바른 JSON이 아니어서 고쳐 읽음(${how === 'escaped' ? '줄바꿈' : '큰따옴표'})`);
+  if (how === 'fail') console.warn(`⚠️ [ingest] 원문을 못 읽음(${req.body.length}자) — 포워더 형식 확인 필요`);
+  req.body = body;
+  next();
+});
 app.use(express.json({ limit: '12mb' }));         // 계기판 사진(base64) 업로드 허용
 app.use(express.urlencoded({ extended: true })); // 폼 전송(MacroDroid 등) 지원
 app.use(attachUser);                              // req.user 채움(세션 쿠키 or 솔로 폴백)
