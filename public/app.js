@@ -5,6 +5,13 @@ const WD = ['일', '월', '화', '수', '목', '금', '토'];
 
 let swReg = null;
 let lastToday = null;
+// 홈 '전체 배치표' 단추 작은 글씨 — 단부제 날은 '1·2부 보기'가 아니라 '단부제 보기'(12/14 사용자 지시)
+function syncAllBoardLabel(t) {
+  const b = document.getElementById('hwAllBoard'); if (!b) return;
+  const ts = b.querySelector('.ts'); const w = (t && t.danbu) ? '단부제 보기' : '1·2부 보기';
+  if (ts && ts.textContent !== w) ts.textContent = w;
+  b.setAttribute('aria-label', `전체 배치표 — ${w}`);
+}
 // ★단부제 날 — 그날 부가 하나뿐이라 'N부'가 아니라 '단부제'라고 부른다(12/14 사용자 지적).
 //  dan 을 주면 그 값(전체 순번표의 판마다 서버가 단다), 안 주면 지금 보고 있는 그날(lastToday.danbu).
 function buName(p, dan) { const on = dan === undefined ? !!(lastToday && lastToday.danbu) : !!dan; return on ? '단부제' : `${p}부`; }
@@ -455,7 +462,7 @@ let testerAsMember = Number(localStorage.getItem('testerAsMember')) || null;
 let _boardOwnerName = '';
 async function loadToday() {
   const q = testerAsMember ? ('?asMember=' + testerAsMember) : '';
-  try { const t = await (await fetch('/api/today' + q)).json(); lastToday = t; todayOk = true; _boardOwnerName = (testerAsMember && t && t.ownerName) ? t.ownerName : ''; renderToday(t); if (document.body.classList.contains('on-board')) renderFullBoard(); }
+  try { const t = await (await fetch('/api/today' + q)).json(); lastToday = t; todayOk = true; _boardOwnerName = (testerAsMember && t && t.ownerName) ? t.ownerName : ''; renderToday(t); syncAllBoardLabel(t); if (document.body.classList.contains('on-board')) renderFullBoard(); }
   catch { if (!todayOk) { $('heroTitle').textContent = '일정을 확인하지 못했어요'; $('heroSub').textContent = '잠시 후 다시 시도합니다.'; } }
   loadWeather();
   loadCheer();

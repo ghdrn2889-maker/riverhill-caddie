@@ -139,7 +139,7 @@
     if (boardActiveIdx >= rounds.length) boardActiveIdx = 0;
     var r = rounds[boardActiveIdx];
     var html = '<div class="fbx-wrap">' + head(rounds, r) + tools(r) + '<div class="fbx-card' + (boardOrder === 'time' ? ' fbx-tlv' : '') + '">' + listHTML(r) + '</div>'
-      + (r.viewOnly ? '<div class="fbx-note">' + fbBu(r.part) + '는 구경용이에요 · 판독한 배치표 그대로 보여드려요</div>' : '') + '</div>';
+      + '</div>';   // '…는 구경용이에요 · 판독한 배치표 그대로 보여드려요' 안내는 뺐다(12/14 사용자 지시)
     host.classList.add('fbx');
     if (host._fbx !== html) { host.innerHTML = html; host._fbx = html; host._h = ''; }
     host.querySelectorAll('.fbx-parts button[data-i]').forEach(function (b) { b.onclick = function () { boardActiveIdx = +b.dataset.i || 0; renderFullBoard(); }; });
