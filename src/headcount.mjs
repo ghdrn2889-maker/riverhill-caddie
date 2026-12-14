@@ -35,7 +35,7 @@ export function countedFrom(rc) {
   const breakdown = {};
   for (const k of OFF_KEYS) breakdown[k] = rows.filter((r) => r.state === '불가용' && has(r, k)).length;
   for (const k of ROLE_KEYS) breakdown[k] = rows.filter((r) => r.state === '역할' && has(r, k)).length;
-  const available = rows.filter((r) => r.state === '근무' || r.state === '스페어' || r.state === '배치휴무').length;   // 단부제 순번 밖도 가용
+  const available = rows.filter((r) => r.state === '근무' || r.state === '스페어' || r.state === '배치휴무' || r.state === '대바넘김').length;   // 단부제 순번 밖·대바로 자리 넘긴 사람도 가용
   const excluded = rows.filter((r) => r.state === '불가용').length;
   const role = rows.filter((r) => r.state === '역할').length;
   return {

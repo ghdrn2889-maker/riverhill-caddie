@@ -206,7 +206,7 @@ console.log('\n[판독기 계약 — 소스 검사]');
     '내용이 터무니없이 작게 잡히면 원본을 쓴다', '잘못 떼느니 안 떼는 게 낫다');
 
   const rcSrc = noComment(read('src/rollcall.mjs'));
-  ok(/recordRollCall\(board = currentBoard\(\), declared = null\)/.test(rcSrc), '전원 대조가 채점표를 받는다');
+  ok(/recordRollCall\(board = currentBoard\(\), declared = null(, crewAll = null)?\)/.test(rcSrc), '전원 대조가 채점표를 받는다');
   ok(/declared \|\| loadHeadcount\(key\)/.test(rcSrc), "그날 이미 읽어둔 상자를 다시 쓴다",
     "'변동' 글은 상자가 없는 부분 크롭이라, 그때마다 점수를 잃으면 안 된다");
 

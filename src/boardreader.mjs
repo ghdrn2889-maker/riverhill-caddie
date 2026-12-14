@@ -1813,6 +1813,15 @@ export async function claudeBoardDanbu(article) {
   catch { return null; }
 }
 
+// ★근무표 전원 {이름: 근무칸 글자} — 모든 배치표(단부제만 아님). 전원 대조가 '동반'·'喪中'처럼
+//  근태·역할 목록엔 안 담기는 근무칸 글자를 보게 한다(매일 4명씩 '설명 안 됨' 헛셈). 캐시만 본다(추가 호출 0).
+export async function claudeBoardCrewAll(article) {
+  const img = article?.images?.[0] || article?.image || '';
+  if (!img || !_boardCache.has(img)) return null;
+  try { const b = await _boardCache.get(img); return (b && b.crewAll) || null; }
+  catch { return null; }
+}
+
 export async function claudeMonitorParts(article, wantParts = ['1', '2']) {
   const img = article?.images?.[0] || article?.image || '';
   if (!img || !_boardCache.has(img)) return null;

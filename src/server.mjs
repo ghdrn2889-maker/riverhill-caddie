@@ -60,7 +60,7 @@ import { resolvePrimary, buildMemberRounds, minorPartActive } from './rounds.mjs
 import { processMemberRound, setMemberRoundDeps, offNotified, markOffNotified } from './memberround.mjs';   // ★회원 카드·알림 — 모든 부 같은 절차(12/9)
 import { dayPlanFor, planCommute } from './dayplan.mjs';
 import { collectPartRosters, buildCrossPartSwaps, swapBare, cellOwnerSub } from './crossparts.mjs';
-import { useClaudeReader, claudeMonitorParts, claudeDutyList, claudeHeadcount, claudeBoardParts, claudeBoardDate, claudeBoardDanbu, teeGaps, nameCheckBoard } from './boardreader.mjs';
+import { useClaudeReader, claudeMonitorParts, claudeDutyList, claudeHeadcount, claudeBoardParts, claudeBoardDate, claudeBoardDanbu, claudeBoardCrewAll, teeGaps, nameCheckBoard } from './boardreader.mjs';
 import { ingestVerdict as dayboardIngest, summarize as dayboardSummary, overlayDayboardOnVerdict } from './dayboard.mjs';
 import { extractChangeSet, changeSetHasContent } from './changeset.mjs';
 
@@ -265,7 +265,10 @@ async function runRollCall(article = null, dayISO = '') {   // dayISO = 이 배�
   //  추가 Claude 호출 0 — 판독 때 이미 읽어 캐시에 있다. 없으면(부분 크롭) 채점만 건너뛴다.
   let hc = null;
   try { hc = article ? await claudeHeadcount(article) : null; } catch { /* 채점은 있으면 좋은 것이지 필수가 아니다 */ }
-  const rc = recordRollCall(rollcallBoard(dayISO), hc);
+  // ★근무표 전원(근무칸 글자) — '동반'·'喪中' 같은 칸을 전원 대조가 보게. 없으면 그날 기억해 둔 것을 쓴다.
+  let crewAll = null;
+  try { crewAll = article ? await claudeBoardCrewAll(article) : null; } catch { crewAll = null; }
+  const rc = recordRollCall(rollcallBoard(dayISO), hc, crewAll);
   for (const x of rc.partCheck) {
     if (!x.ok && x.cut > 0) await raiseBoardIssue({ kind: 'part_count_mismatch', part: Number(x.part), cut: x.cut, workers: x.workers });
   }
