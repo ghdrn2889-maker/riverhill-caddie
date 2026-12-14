@@ -18,7 +18,7 @@ export function getSwap(iso, part, uid) {
 }
 
 // 화면에 내려보낼 것 — 회원 id 는 뺀다(이름·자리만).
-const pub = (e) => ({ name: e.name, from: Number(e.from) || 0, to: Number(e.to) || 0, partner: e.partner || '', at: e.at || 0 });
+const pub = (e) => ({ name: e.name, from: Number(e.from) || 0, to: Number(e.to) || 0, partner: e.partner || '', admin: !!e.admin, at: e.at || 0 });
 
 export function swapsFor(iso, part) {
   if (!isISO(iso)) return [];

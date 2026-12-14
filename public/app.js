@@ -1145,7 +1145,7 @@ function roundSelfPos(r, t) {
   const me = String(boardOwnerName() || '').replace(/\s/g, ''), pos = Number(r && r.myPosition) || 0;
   if (!me || !pos || !sws.length) return null;
   const m = sws.find((x) => x && x.name === me && Number(x.to) === pos);
-  if (m) return { pos, orig: { myPosition: Number(m.from) || 0 } };
+  if (m) return { pos, orig: { myPosition: Number(m.from) || 0 }, admin: !!m.admin };
   const p = sws.find((x) => x && x.partner === me && Number(x.from) === pos);
   if (p) return { pos, orig: { myPosition: Number(p.to) || 0 }, by: true, byName: p.name || '' };
   return null;

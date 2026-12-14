@@ -95,7 +95,7 @@
     var cls = (x.me ? 'me' : x.work ? 'wk' : 'sp') + (x.uk && !x.me ? ' uk' : '');
     var right = x.tee ? '<span class="fbx-tm">' + e(x.tee) + '</span>'
       : (!x.work && r.cut ? '<span class="fbx-tm sp">스페어 ' + (x.p - r.cut) + '</span>' : '<span class="fbx-tm dim">--:--</span>');
-    return '<div class="fbx-row ' + cls + '"' + (x.me ? ' data-me="1"' : '') + '><span class="fbx-nb">' + x.p + '</span><span class="fbx-nm">' + e(x.nm || '—')
+    return '<div class="fbx-row ' + cls + (ADM ? ' adm' : '') + '"' + (x.me ? ' data-me="1"' : '') + (ADM ? ' data-p="' + x.p + '" role="button" tabindex="0"' : '') + '><span class="fbx-nb">' + x.p + '</span><span class="fbx-nm">' + e(x.nm || '—')
       + (x.me ? '<em>나</em>' : x.uk ? '<i class="fbx-unk">확인 필요</i>' : '') + '</span>' + crsChip(x.crs) + right + '</div>';
   }
   function cutLine(r) {
@@ -111,7 +111,7 @@
         var hasMe = g.items.some(function (x) { return x.me; });
         return '<div class="fbx-grp' + (g.t ? '' : ' sp') + (hasMe ? ' me' : '') + '"><div class="fbx-gt">' + (g.t ? e(g.t) : '대기') + '</div><div class="fbx-gr">'
           + g.items.map(function (x) {
-            return '<div class="fbx-gi' + (x.me ? ' me' : '') + '"' + (x.me ? ' data-me="1"' : '') + '><span class="fbx-nb">' + (x.intern ? '인턴' : x.p) + '</span><span class="fbx-nm">' + (x.intern ? '' : e(x.nm || '—')) + (x.uk && !x.me ? '<i class="fbx-unk">확인 필요</i>' : '') + '</span>' + (g.t ? crsChip(x.crs) : '') + '</div>';
+            return '<div class="fbx-gi' + (x.me ? ' me' : '') + (ADM && !x.intern ? ' adm' : '') + '"' + (x.me ? ' data-me="1"' : '') + (ADM && !x.intern ? ' data-p="' + x.p + '" role="button" tabindex="0"' : '') + '><span class="fbx-nb">' + (x.intern ? '인턴' : x.p) + '</span><span class="fbx-nm">' + (x.intern ? '' : e(x.nm || '—')) + (x.uk && !x.me ? '<i class="fbx-unk">확인 필요</i>' : '') + '</span>' + (g.t ? crsChip(x.crs) : '') + '</div>';
           }).join('') + '</div></div>';
       }).join('');
     }
@@ -122,6 +122,7 @@
   function tools(r) {
     var hasMe = !!r.myPos;
     return '<div class="fbx-tools"><div class="fbx-seg"><button data-o="seq" class="' + (boardOrder !== 'time' ? 'on' : '') + '">순번순</button><button data-o="time" class="' + (boardOrder === 'time' ? 'on' : '') + '">시간순</button></div>'
+      + (ADM ? '<span class="fbx-admh">관리자 · 줄을 누르면 그 자리에 선 사람을 고쳐요</span>' : '')
       + (hasMe ? '<button class="fbx-jump" type="button"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/></svg>내 줄로</button>' : '')
       + '</div>';
   }
@@ -132,8 +133,67 @@
     var top = me.getBoundingClientRect().top - sc.getBoundingClientRect().top + sc.scrollTop - sc.clientHeight * 0.4;
     sc.scrollTo({ top: Math.max(0, top), behavior: smooth ? 'smooth' : 'auto' });
   }
+  // ── 관리자가 대신 고치기(12/14) — 줄을 눌러 '이 자리에 실제로 선 사람'을 적는다. 회원이면 그 사람 화면도 바뀐다 ──
+  var ADM = false;
+  function isAdm() { try { return !!(meState && meState.user && meState.user.role === 'admin'); } catch (x) { return false; } }
+  function occOf(c) { return typeof occName === 'function' ? occName(c) : String(c || '').replace(/\(.*?\)/g, ''); }
+  function swapsOf(part) {
+    var a = (typeof lastToday !== 'undefined' && lastToday && lastToday.swaps && lastToday.swaps[part]) || null;
+    if (a) return a;
+    var b = (typeof otherBoards !== 'undefined' && otherBoards || []).filter(function (x) { return String(x.part) === String(part); })[0];
+    return (b && b.swaps) || [];
+  }
+  function admOpen(r, p) {
+    var shown = r.roster[p - 1] || '', uk = (r.unsure || []).indexOf(p) >= 0;
+    var placed = swapsOf(r.part).filter(function (x) { return x.admin && Number(x.to) === p; })[0] || null;
+    var names = []; r.roster.forEach(function (c) { var n = occOf(c); if (n && names.indexOf(n) < 0) names.push(n); });
+    var who = '';
+    var el = document.createElement('div'); el.className = 'fp-ov';
+    el.innerHTML = '<div class="fp-sh" role="dialog" aria-label="' + p + '번 자리 고치기"><div class="fp-hd"><b>' + fbBu(r.part) + ' ' + p + '번 자리 고치기 <span class="fp-adm">관리자</span></b><button type="button" class="fp-x" data-fpc aria-label="닫기"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>'
+      + '<p class="fp-tx">이 자리에 실제로 선 사람을 적어요. <em>회원이면 그 사람 화면도 ' + p + '번으로 바뀌어요.</em> 회원이 아니면 전체 배치표에만 적혀요.</p>'
+      + '<div class="fp-ref">지금 표에 보이는 이름 <b>' + e(shown || '—') + '</b>' + (uk ? ' · 확인 필요' : '') + '</div>'
+      + '<label class="fp-wl" for="admWi">' + p + '번에 선 사람</label>'
+      + '<input id="admWi" class="fp-wi" data-admw list="admWho" autocomplete="off" placeholder="이름">'
+      + '<datalist id="admWho">' + names.map(function (n) { return '<option value="' + e(n) + '">'; }).join('') + '</datalist>'
+      + '<div class="fp-pv" data-admmsg>&nbsp;</div>'
+      + '<button type="button" class="fp-go" data-admgo disabled>이름을 적어 주세요</button>'
+      + (placed ? '<button type="button" class="fp-un" data-admun>관리자가 적은 것 되돌리기 (' + e(placed.name) + ')</button>' : '')
+      + '<p class="fp-nt">배치표 원본은 그대로예요. 그 회원이 직접 다시 고칠 수도 있어요.</p></div>';
+    function close() { el.classList.remove('on'); setTimeout(function () { el.remove(); }, 180); }
+    function msg(h) { var m = el.querySelector('[data-admmsg]'); if (m) m.innerHTML = h; }
+    function send(body) {
+      el.classList.add('busy');
+      fetch('/api/admin/place', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+        .then(function (x) { return x.json(); })
+        .then(function (j) {
+          if (!j || !j.ok) throw new Error((j && j.error) || '고치지 못했어요');
+          el.classList.remove('busy');
+          msg('<b class="g">' + (body.undo ? e(body.name) + ' 님 것을 되돌렸어요'
+            : j.card ? e(j.name) + ' 님 화면도 ' + p + '번으로 바꿨어요'
+            : j.member ? '이 부 카드가 없어 배치표에만 적었어요' : '회원이 아니라 배치표에만 적었어요') + '</b>');
+          setTimeout(function () { close(); try { if (window.loadToday) window.loadToday(); if (typeof loadBoards === 'function') loadBoards(); } catch (x) {} }, 900);
+        })
+        .catch(function (er) { el.classList.remove('busy'); msg('<b class="r">' + e(er.message) + '</b>'); });
+    }
+    el.addEventListener('click', function (ev) {
+      var t = ev.target.closest('button');
+      if (ev.target === el || (t && t.hasAttribute('data-fpc'))) return close();
+      if (!t) return;
+      if (t.hasAttribute('data-admgo') && who) return send({ part: r.part, pos: p, name: who });
+      if (t.hasAttribute('data-admun') && placed) return send({ part: r.part, name: placed.name, undo: true });
+    });
+    el.addEventListener('input', function (ev) {
+      if (!ev.target.hasAttribute || !ev.target.hasAttribute('data-admw')) return;
+      who = String(ev.target.value || '').replace(/\s/g, '');
+      var ok = /^[가-힣]{2,4}$/.test(who), go = el.querySelector('[data-admgo]');
+      if (go) { go.disabled = !ok; go.textContent = ok ? p + '번은 ' + who : '이름을 적어 주세요'; }
+    });
+    document.body.appendChild(el);
+    requestAnimationFrame(function () { el.classList.add('on'); });
+  }
   function renderF() {
     var host = $('boardFull'); if (!host) return;
+    ADM = isAdm();
     var t = lastToday;
     var rounds = boardRounds();
     if (!rounds.length) { host.classList.remove('fbx'); return orig.apply(this, arguments); }   // 빈 안내는 원래 판 문구 그대로
@@ -146,6 +206,10 @@
     host.querySelectorAll('.fbx-parts button[data-i]').forEach(function (b) { b.onclick = function () { boardActiveIdx = +b.dataset.i || 0; renderFullBoard(); }; });
     host.querySelectorAll('.fbx-seg button').forEach(function (b) { b.onclick = function () { boardOrder = b.dataset.o; renderFullBoard(); }; });
     var jb = host.querySelector('.fbx-jump'); if (jb) jb.onclick = function () { jumpMe(true); };
+    if (ADM) host.querySelectorAll('[data-p]').forEach(function (d) {
+      d.onclick = function () { admOpen(r, +d.dataset.p); };
+      d.onkeydown = function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); admOpen(r, +d.dataset.p); } };
+    });
     // 들어올 때(또는 부를 바꿀 때) 한 번만 내 줄로 — 보는 중에 다시 끌어가지 않는다
     var key = r.part + '|' + (t && t.date) + '|' + boardOrder;
     if (key !== lastKey) { lastKey = key; if (r.myPos) setTimeout(function () { jumpMe(false); }, 30); else { var sc = document.querySelector('main'); if (sc) sc.scrollTop = 0; } }

@@ -1148,6 +1148,57 @@ app.post('/api/my-position', requireAuth, (req, res) => {
   res.json({ ok: true, state: next, selfPos: next._selfPos || null, partnerMoved: !!partnerId });
 });
 
+// ── ★관리자가 대신 고치기(12/14 사용자 결정) — 전체 배치표에서 줄을 눌러 '이 자리에 실제로 선 사람'을 적는다. ──
+//  · 회원이고 그날 그 부 카드가 있으면: 그 사람 카드를 그 자리로(본인 순번 고치기와 같은 _selfPos, by=관리자).
+//    본인이 다시 고치거나 '배치표대로 되돌리기'로 언제든 바꿀 수 있다.
+//  · 회원이 아니면(또는 그 부 카드가 없으면): 전체 배치표에만 얹는다(self-swaps 에 이름 열쇠로).
+//  · 배치표 정본은 안 건드린다. 알림 없음.
+//  body { part, pos, name }  · 되돌리기 { part, name, undo:true }
+app.post('/api/admin/place', requireAdmin, (req, res) => {
+  const part = ['1', '2', '3'].includes(String(req.body?.part)) ? String(req.body.part) : '';
+  if (!part) return res.status(400).json({ ok: false, error: '어느 부인지 몰라요.' });
+  const name = bareName(req.body?.name);
+  if (!/^[가-힣]{2,4}$/.test(name)) return res.status(400).json({ ok: false, error: '이름을 한글로 적어 주세요.' });
+  const undo = !!req.body?.undo;
+  const pos = undo ? 0 : Math.floor(Number(req.body?.pos));
+  if (!undo && !(pos >= 1 && pos <= 200)) return res.status(400).json({ ok: false, error: '순번은 1~200 사이 숫자예요.' });
+  let bv = null;
+  try { bv = buildBoardsView({ labelToISO: worklog.labelToISO }).find((b) => String(b.part) === part) || null; } catch { /* 표 없으면 오늘 */ }
+  const iso = (bv && bv.targetISO) || todayISOKST();
+  const roster = (bv && Array.isArray(bv.roster)) ? bv.roster : [];
+  const occ = (c) => { const m = String(c || '').match(/\(([^)]*)\)/); return bareName(m ? m[1] : c); };
+  const adminName = bareName((getProfile(req.user.id) || {}).board_name) || '관리자';
+  const m = activeMembers().find((x) => bareName(x.board_name) === name) || null;
+  const t = m ? loadToday(m.id, part) : null;
+  const hasCard = !!(t && t.date && worklog.labelToISO(t.date) === iso);
+  let to = pos, from = 0;
+  if (hasCard) {
+    const cur = (t._selfPos && dayKey(t._selfPos.dk) === dayKey(t.date)) ? t._selfPos : null;
+    const orig = cur ? cur.orig : { myPosition: t.myPosition ?? null, status: t.status || '', teeTime: t.teeTime || '', course: t.course || '' };
+    from = Number(orig.myPosition) || 0;
+    if (undo && !cur) return res.json({ ok: true, unchanged: true, member: true, card: true, name });
+    let next;
+    if (undo || from === pos) { next = { ...t, ...orig }; delete next._selfPos; }
+    else { next = { ...t, _selfPos: { dk: dayKey(t.date), pos, orig, at: Date.now(), by: req.user.id, byName: adminName, admin: true } }; applySelfPos(next, next); }
+    next.updatedAt = Date.now();
+    saveToday(next, m.id, part);
+    to = Number(next.myPosition) || 0;
+    recordSwap(iso, part, m.id, next._selfPos ? { name, from, to, partner: '', partnerId: null, admin: true } : null);
+  } else {
+    const key = m ? m.id : 'n:' + name;
+    if (undo) recordSwap(iso, part, key, null);
+    else {
+      const prev = getSwap(iso, part, key);
+      from = prev ? Number(prev.from) || 0 : (roster.findIndex((c) => occ(c) === name) + 1);
+      if (from === pos) recordSwap(iso, part, key, null);
+      else recordSwap(iso, part, key, { name, from, to: pos, partner: '', partnerId: null, admin: true });
+    }
+  }
+  appendJSONL('self-position.jsonl', { at: Date.now(), uid: m ? m.id : null, name, part, iso, from, to: undo ? null : to, undo, admin: req.user.id });
+  console.log(`✋ [관리자 고침] #${req.user.id}(${adminName}) → ${name}${m ? ' #' + m.id : '(회원 아님)'} ${part}부 ${iso}: ${undo ? '되돌림' : (from || '-') + '번 → ' + pos + '번'}${hasCard ? ' · 카드도' : ' · 배치표에만'}`);
+  res.json({ ok: true, member: !!m, card: hasCard, name, pos: undo ? null : pos, undo });
+});
+
 // ── ★전 부 배치표(1·2·3부) — 회원이 자기 부가 아닌 부의 순번표도 볼 수 있게. ──
 //  ★소스는 각 부의 '정본' 그대로: 3부=lastboard, 1·2부=board-parts-store(모니터 검수가 고치는 바로 그 파일).
 //   여기서 새로 계산하거나 다른 저장소를 만들지 않는다 — 앱에 보이는 표와 모니터 검수 표가 갈라지면

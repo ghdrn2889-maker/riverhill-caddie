@@ -413,13 +413,13 @@ window.__BU = function (p) { try { if (typeof lastToday !== 'undefined' && lastT
   // ══ 내 순번 고치기 — 백대기 중 맞바꿈·경기과 변경을 본인이 직접 반영(내 화면만 바뀐다) ══
   function fpFoot(s, part, pos) {
     var sp = s && s._selfPos, bp = sp && sp.orig ? Number(sp.orig.myPosition) || 0 : 0;
-    var l = sp ? '<span class="fp-mk">' + (sp.by ? esc(sp.byName || '') + ' 님이 대바로 적음' : '내가 고침') + (bp ? ' · 배치표 ' + bp + '번' : '') + '</span>' : '<span class="fp-lb">' + (pos ? '순번 ' + pos + '번' : '배치표에 내 순번 없음') + '</span>';
+    var l = sp ? '<span class="fp-mk">' + (sp.admin ? '관리자가 고침' : sp.by ? esc(sp.byName || '') + ' 님이 대바로 적음' : '내가 고침') + (bp ? ' · 배치표 ' + bp + '번' : '') + '</span>' : '<span class="fp-lb">' + (pos ? '순번 ' + pos + '번' : '배치표에 내 순번 없음') + '</span>';
     // 다른 캐디가 대바로 내 배치표 자리에 들어왔다고 적었으면 — 내 진짜 순번은 모른다(12/14)
     if (!sp && pos) {
       var me = typeof boardOwnerName === 'function' ? String(boardOwnerName() || '').replace(/\s/g, '') : '';
       var sws = (typeof lastToday !== 'undefined' && lastToday && lastToday.swaps && lastToday.swaps[String(part)]) || [];
       var hit = sws.filter(function (x) { return Number(x.to) === Number(pos) && x.name !== me && x.partner !== me; })[0];
-      if (hit) l = '<span class="fp-mk wn">' + esc(hit.name) + ' 님이 이 자리로 대바했다고 적음 · 내 순번 확인</span>';
+      if (hit) l = '<span class="fp-mk wn">' + (hit.admin ? '관리자가 ' + esc(hit.name) + ' 님을 이 자리로 적음' : esc(hit.name) + ' 님이 이 자리로 대바했다고 적음') + ' · 내 순번 확인</span>';
     }
     return '<div class="fp-ft">' + l + '<button type="button" class="fp-bt" data-fixpos>순번 고치기</button></div>';
   }
