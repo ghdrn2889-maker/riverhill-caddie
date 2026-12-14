@@ -61,5 +61,37 @@ const sig1 = auditHome(boards, members, (id) => views[id])[0].sig;
 const sig2 = auditHome(boards, members, (id) => views[id])[0].sig;
 check('대조: 같은 어긋남은 같은 표식(두 번 연속 보일 때만 알림)', { same: sig1 === sig2 }, { same: true });
 
+// ── 이름 오독 대조 ──
+const { auditNames, auditPhones } = A;
+const OFF = ['홍준표', '홍아름', '이수련', '김태리', '김태민', '서동명', '서동환', '김홍구', '박수현'];
+const nb = [{ part: '2', iso: '2026-12-15', roster: ['홍준포', '홍아름', '준표', '서동명'], crewDuty: {} },
+  { part: '1', iso: '2026-12-15', roster: ['김태리', '이수련', '이수련'], crewDuty: { 박수헌: '휴무' } }];
+const nm = [{ id: 1, name: '홍준표' }, { id: 2, name: '서동환' }, { id: 3, name: '김태민' }, { id: 4, name: '이수련' }, { id: 5, name: '박수현' }, { id: 6, name: '김홍구' }];
+const nh = auditNames(nb, nm, { official: OFF, retired: ['김태리'] });
+check('이름: 정본에 없는 비슷한 이름(홍준포)·나간 사람 이름(김태리→김태민)·근태칸(박수헌)은 잡는다',
+  { names: nh.map((x) => x.name).sort() }, { names: ['김태민', '박수현', '홍준표'] });
+check('이름: 실존 이름끼리 한 글자 차이(서동명/서동환)·멀쩡히 있는 회원·비슷한 이름 없는 회원은 넘긴다',
+  { has: nh.some((x) => ['서동환', '이수련', '김홍구'].includes(x.name)) }, { has: false });
+check('이름: 성만 빠진 이름(준표)도 후보', { ok: auditNames([{ part: '2', iso: '2026-12-15', roster: ['준표'] }], [{ id: 1, name: '홍준표' }], { official: OFF }).length }, { ok: 1 });
+
+// ── 폰 화면 대조 ──
+const now = Date.parse('2026-12-14T18:00:00+09:00');
+const pv = { 1: { tISO: '2026-12-15', base: { status: 'spare' }, stale: false }, 2: { tISO: '2026-12-15', base: { status: 'spare' }, stale: false },
+  3: { tISO: null, base: null, stale: false }, 4: { tISO: '2026-12-15', base: { status: 'work' }, stale: false }, 5: { tISO: '2026-12-15', base: { status: 'work' } }, 6: { tISO: '2026-12-15', base: { status: 'work' } } };
+const phones = new Map([
+  [1, { at: now - 20000, build: 'B2', shown: { kind: 'card', iso: '2026-12-15', status: 'spare' } }],          // 맞음
+  [2, { at: now - 20000, build: 'B2', shown: { kind: 'card', iso: '2026-12-14', status: 'unknown', title: '대기중' } }],   // 폰이 옛 날을 그림
+  [3, { at: now - 20000, build: 'B2', shown: { kind: 'empty' } }],                                             // 둘 다 빈 화면 — 맞음
+  [4, { at: now - 20000, build: 'B1', shown: { kind: 'card', iso: '2026-12-14', status: 'work' } }],            // 옛 앱
+  [5, { at: now - 10 * 60000, build: 'B2', shown: { kind: 'empty' } }],                                       // 10분 전 — 꺼 둔 폰, 안 봄
+  [6, { at: now - 20000, build: 'B2', shown: { kind: 'duty' } }],                                             // 당번 화면 — 안 봄
+]);
+const ph = auditPhones(phones, nm, { build: 'B2', buildSince: now - 60 * 60000, now, viewOf: (id) => pv[id] });
+check('폰: 옛 날을 그린 폰(서동환)·옛 앱(이수련)만 잡고, 맞는 폰·꺼 둔 폰·당번 화면은 넘긴다',
+  { got: ph.map((x) => `${x.part}:${x.name}`).sort() }, { got: ['앱:이수련', '폰:서동환'] });
+const ph2 = auditPhones(phones, nm, { build: 'B2', buildSince: now - 5 * 60000, now, viewOf: (id) => pv[id] });
+check('폰: 새 판본 나온 지 15분 안이면 옛 앱은 아직 안 잡는다(다시 볼 때 스스로 새로 연다)',
+  { got: ph2.map((x) => x.part).sort() }, { got: ['폰'] });
+
 console.log(`\n${pass}개 통과 · ${fail}개 실패`);
 process.exit(fail ? 1 : 0);

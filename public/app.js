@@ -460,9 +460,39 @@ async function loadWatchHealth() {
 let testerAsMember = Number(localStorage.getItem('testerAsMember')) || null;
 // ★테스터가 회원을 선택해 볼 때 그 회원의 실명(순번 리스트에서 '나'를 찾는 기준). 일반 사용자는 빈 값(자기 프로필 이름 사용).
 let _boardOwnerName = '';
+// ★폰 화면 대조(12/14) — 홈이 지금 무엇을 그렸는지 서버에 알려, 서버가 보내는 내용과 같은지 감시가 맞춰 본다.
+//  옛 앱이 남은 폰·소식을 못 받아 오는 폰은 서버만 보는 감시로는 안 보였다. 고치지는 않는다 — 재기만 한다.
+const APP_BUILD = (document.querySelector('meta[name="app-build"]') || {}).content || '';
+let _homeShown = null;
+function noteHomeShown(t) {
+  try {
+    const hasRound = Array.isArray(t && t.rounds) && t.rounds.some((r) => r && (r.kind === 'work' || r.kind === 'spare'));
+    const title = String(($('heroTitle') || {}).textContent || '').trim().slice(0, 40);
+    if (t && t.duty && !hasRound) _homeShown = { kind: 'duty', title };
+    else if (!t || t.empty || !t.state) _homeShown = { kind: t && t.stale ? 'stale' : 'empty', title };
+    else _homeShown = { kind: 'card', date: String(t.date || ''), status: String(t.state.status || ''), title };
+    _homeShown.at = Date.now();
+  } catch { _homeShown = null; }
+}
+// ★새 판본 받기 — 켜 둔 앱(백그라운드에서 돌아온 앱)은 옛 코드를 붙든다. 서버 판본이 바뀌었으면
+//  다시 볼 때(또는 홈에서 2분 넘게 손대지 않을 때) 한 번 새로 연다. 쓰는 도중(창·입력)엔 건드리지 않는다.
+let _newBuild = '', _lastTouch = Date.now();
+['pointerdown', 'keydown'].forEach((ev) => document.addEventListener(ev, () => { _lastTouch = Date.now(); }, { passive: true }));
+function noteServerBuild(b, resume) {
+  if (!b || !APP_BUILD || b === APP_BUILD) return;
+  _newBuild = b;
+  try { if (sessionStorage.getItem('rlBuild') === b) return; } catch { /* 무해 */ }   // 같은 판본으로 한 번 열었는데도 다르면 더 안 연다(무한 새로고침 방지)
+  const ae = document.activeElement;
+  const typing = !!(ae && (/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) || ae.isContentEditable));
+  const busy = typing || (typeof ovIsOpen === 'function' && ovIsOpen()) || ($('menuOv') && !$('menuOv').hidden);
+  const idleHome = curView === 'today' && !document.body.classList.contains('on-board') && Date.now() - _lastTouch > 120000;
+  if (busy || !(resume || idleHome)) return;
+  try { sessionStorage.setItem('rlBuild', b); } catch { /* 무해 */ }
+  location.reload();
+}
 async function loadToday() {
   const q = testerAsMember ? ('?asMember=' + testerAsMember) : '';
-  try { const t = await (await fetch('/api/today' + q)).json(); lastToday = t; todayOk = true; _boardOwnerName = (testerAsMember && t && t.ownerName) ? t.ownerName : ''; renderToday(t); syncAllBoardLabel(t); if (document.body.classList.contains('on-board')) renderFullBoard(); }
+  try { const t = await (await fetch('/api/today' + q)).json(); lastToday = t; todayOk = true; _boardOwnerName = (testerAsMember && t && t.ownerName) ? t.ownerName : ''; renderToday(t); noteHomeShown(t); syncAllBoardLabel(t); if (document.body.classList.contains('on-board')) renderFullBoard(); }
   catch { if (!todayOk) { $('heroTitle').textContent = '일정을 확인하지 못했어요'; $('heroSub').textContent = '잠시 후 다시 시도합니다.'; } }
   loadWeather();
   loadCheer();
@@ -5877,11 +5907,16 @@ function initMenu() {
 // 접속 하트비트 — 앱이 화면에 떠 있는 동안 30초마다 핑(운영 모니터의 접속중/나감 표시).
 //  앱을 닫거나 화면을 가리면 즉시 '나감' 신호(sendBeacon)를 보내 실시간 반영.
 function startHeartbeat() {
-  const alive = () => { if (!document.hidden) fetch('/api/ping', { method: 'POST', keepalive: true }).catch(() => {}); };
+  const alive = (resume) => {
+    if (document.hidden) return;
+    const body = JSON.stringify({ build: APP_BUILD, shown: testerAsMember ? null : _homeShown });
+    fetch('/api/ping', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body })
+      .then((r) => r.json()).then((j) => noteServerBuild(j && j.build, resume === true)).catch(() => {});
+  };
   const leave = () => { try { (navigator.sendBeacon && navigator.sendBeacon('/api/ping?leave=1')) || fetch('/api/ping?leave=1', { method: 'POST', keepalive: true }).catch(() => {}); } catch (e) {} };
   alive();
   setInterval(alive, 30000);
-  document.addEventListener('visibilitychange', () => (document.hidden ? leave() : alive()));
+  document.addEventListener('visibilitychange', () => (document.hidden ? leave() : alive(true)));
   window.addEventListener('pagehide', leave);
 }
 

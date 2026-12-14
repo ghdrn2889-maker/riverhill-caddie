@@ -55,7 +55,7 @@ import { noteClosures } from './closure.mjs';
 import { attachUser, requireAuth, requireAdmin, beginNaverLogin, naverCallback, beginGoogleLogin, googleCallback, logout, soloMode, authConfigured, naverConfigured, googleConfigured, startLoginHandoff, pollLoginHandoffRoute, exchangeLoginHandoff, testerEnter } from './auth.mjs';
 import { setBoardPart, loadBoardPartsStore, saveBoardPartsStore, boardScope } from './boardparts.mjs';
 import { readPart, readParts } from './partboard.mjs';
-import { auditPart, auditHome, confirmMismatches, compareNameCheck } from './memberaudit.mjs';
+import { auditPart, auditHome, auditNames, auditPhones, confirmMismatches, compareNameCheck } from './memberaudit.mjs';
 import { effectivePart3Verdict } from './analytics.mjs';
 import { minorReadFrozen, keptCount } from './minorfreeze.mjs';
 import { resolvePrimary, buildMemberRounds, minorPartActive } from './rounds.mjs';
@@ -93,9 +93,33 @@ app.use(attachUser);                              // req.user 채움(세션 쿠�
 // ★캐시 스톨 방지: index.html은 항상 새로 받게(no-cache) + app.js에 '수정시각' 버전을 자동 주입.
 //  → 새 배포가 즉시 반영됨(예전엔 브라우저가 /app.js 옛 버전을 붙들어 수정이 안 내려가던 문제).
 const PUBLIC_DIR = path.join(ROOT_DIR, 'public');
+// ── 앱 판본(12/14) ── 회원 화면을 그리는 파일들의 내용 지문. index.html에 심어 폰이 '내가 어떤 판본인지' 알게 하고,
+//  하트비트 응답으로 '서버 판본'을 알려 준다. 다르면 폰이 다시 볼 때 스스로 새로 연다(app.js noteServerBuild).
+const BUILD_FILES = ['app.js', 'index.html', 'board-f.js', 'board-f.css'];
+let _build = { key: '', id: '', since: Date.now() };
+function appBuild() {
+  let key = '';
+  for (const f of BUILD_FILES) { try { const st = fs.statSync(path.join(PUBLIC_DIR, f)); key += `${f}:${st.size}:${Math.floor(st.mtimeMs)};`; } catch { key += `${f}:-;`; } }
+  if (key === _build.key) return _build;
+  const h = crypto.createHash('sha1');
+  for (const f of BUILD_FILES) { try { h.update(fs.readFileSync(path.join(PUBLIC_DIR, f))); } catch { /* 없는 파일은 건너뜀 */ } }
+  const id = h.digest('hex').slice(0, 10);
+  _build = { key, id, since: (_build.id && _build.id !== id) ? Date.now() : _build.since };
+  return _build;
+}
+// 켜 둔 폰이 알려 온 것: id → { at, build, shown } (메모리만 — 재시작하면 30초 안에 다시 찬다)
+const _phones = new Map();
+function notePhone(uid, body) {
+  const b = body || {};
+  const sh = b.shown && typeof b.shown === 'object' ? b.shown : null;
+  const str = (v, n) => String(v ?? '').slice(0, n);
+  _phones.set(uid, { at: Date.now(), build: str(b.build, 20),
+    shown: sh ? { kind: str(sh.kind, 10), iso: sh.date ? (worklog.labelToISO(String(sh.date)) || str(sh.date, 20)) : '', status: str(sh.status, 16), title: str(sh.title, 40) } : null });
+}
 function serveIndex(req, res) {
   try {
     let html = fs.readFileSync(path.join(PUBLIC_DIR, 'index.html'), 'utf8');
+    html = html.replace('</head>', `<meta name="app-build" content="${appBuild().id}"></head>`);
     let ver = 0; try { ver = Math.floor(fs.statSync(path.join(PUBLIC_DIR, 'app.js')).mtimeMs); } catch { /* noop */ }
     html = html.replace('src="/app.js"', `src="/app.js?v=${ver}"`);
     res.setHeader('Cache-Control', 'no-cache, must-revalidate');
@@ -202,19 +226,39 @@ async function runMemberAudit(reason = '') {
       list.push(...auditPart(b, members, (id) => { try { return loadToday(id, b.part); } catch { return null; } }));
     }
     // ★홈 화면 대조 — 카드가 맞아도 홈이 그 날을 못 보면 회원에겐 틀린 것이다(12/14).
-    list.push(...auditHome(boards, members, (id) => resolvePrimary({ uid: id, minorPartOn: minorPartActive(), todayISO: nowISO })));
+    const viewOf = (id) => resolvePrimary({ uid: id, minorPartOn: minorPartActive(), todayISO: nowISO });
+    list.push(...auditHome(boards, members, viewOf));
+    // ★이름 오독 — 회원 이름이 배치표에 없고 비슷한 수상한 이름이 있으면(12/14). 위 두 대조는 이 사람을 건너뛴다.
+    list.push(...auditNames(boards, members, { official: OFFICIAL_ROSTER, retired: OFFICIAL_RETIRED }));
+    // ★폰 화면 — 켜 둔 폰이 알려 온 화면이 서버가 지금 보낼 내용과 같은가, 옛 앱이 남았나(12/14).
+    const bd = appBuild();
+    list.push(...auditPhones(_phones, members, { build: bd.id, buildSince: bd.since, viewOf }));
     const state = loadJSON('member-audit.json', {}) || {};
     const fresh = confirmMismatches(list, state);
-    state.last = { at: Date.now(), reason, checked: boards.map((b) => `${b.part}부 ${b.iso}`), members: members.length, list };
+    const openPhones = [..._phones].filter(([, p]) => p.at && Date.now() - p.at < 2 * 60 * 1000)
+      .map(([id, p]) => ({ id, build: p.build, kind: p.shown ? p.shown.kind : '', iso: p.shown ? p.shown.iso : '' }));
+    state.last = { at: Date.now(), reason, checked: boards.map((b) => `${b.part}부 ${b.iso}`), members: members.length, build: bd.id, phones: openPhones, list };
     saveJSON('member-audit.json', state);
-    const where = (x) => (x.part === '홈' ? '홈' : `${x.part}부`);
+    const KIND = { 홈: '홈', 이름: '이름', 폰: '폰', 앱: '앱' };
+    const where = (x) => (KIND[x.part] || `${x.part}부`);
     if (list.length) console.warn(`🔎 [전원 카드 대조] ${list.length}건 어긋남(${reason}): ${list.map((x) => `${where(x)} ${x.name}`).join(', ')}`);
     if (fresh.length) {
-      const lines = fresh.slice(0, 6).map((x) => (x.part === '홈' ? `${x.name} — ${x.why} (배치표 ${x.iso} · ${x.got})` : `${x.name} ${x.part}부 — 배치표 ${x.want} · 카드 ${x.got}`));
+      const line = (x) => (x.part === '홈' ? `${x.name} — ${x.why} (배치표 ${x.iso} · ${x.got})`
+        : x.part === '이름' ? `${x.name} — ${x.why} (배치표 ${x.iso})`
+          : (x.part === '폰' || x.part === '앱') ? `${x.name} — ${x.why} (${x.want} · ${x.got})`
+            : `${x.name} ${x.part}부 — 배치표 ${x.want} · 카드 ${x.got}`);
+      const lines = fresh.slice(0, 6).map(line);
       if (fresh.length > 6) lines.push(`외 ${fresh.length - 6}명`);
-      const nHome = fresh.filter((x) => x.part === '홈').length;
-      const title = nHome === fresh.length ? `회원 ${nHome}명 홈 화면이 새 배치표 날짜를 못 보여 줍니다`
-        : nHome ? `회원 카드·홈 화면 ${fresh.length}건이 배치표와 다릅니다` : `회원 카드 ${fresh.length}장이 배치표와 다릅니다`;
+      const kinds = new Set(fresh.map((x) => (KIND[x.part] ? x.part : '카드')));
+      const n = fresh.length;
+      const TITLE = {
+        홈: `회원 ${n}명 홈 화면이 새 배치표 날짜를 못 보여 줍니다`,
+        이름: `회원 ${n}명 이름을 배치표에서 잘못 읽었을 수 있습니다`,
+        폰: `회원 ${n}명 폰 화면이 서버와 다릅니다`,
+        앱: `회원 ${n}명 폰에 옛 앱이 떠 있습니다`,
+        카드: `회원 카드 ${n}장이 배치표와 다릅니다`,
+      };
+      const title = kinds.size === 1 ? TITLE[[...kinds][0]] : `회원 카드·화면 ${n}건이 배치표와 다릅니다`;
       await broadcastAdmins({ title, body: lines.join('\n'), url: '/', level: 'check' });
     }
     return { checked: boards.length, mismatches: list.length, alerted: fresh.length };
@@ -339,8 +383,12 @@ app.get('/api/me', (req, res) => {
 // 접속 하트비트 — 앱이 열려 있는 동안 주기적으로 호출. 마지막 활동 시각만 갱신(운영 모니터의 접속중/나감 판별).
 //  게이트 앞에 둬서 로그인만 돼 있으면(대기 회원 포함) 접속 상태가 잡힌다. 비로그인은 그냥 통과.
 app.post('/api/ping', (req, res) => {
-  if (req.user) recordPresence(req.user.id, { leaving: !!req.query.leave }); // ?leave=1 → 앱 닫힘(즉시 나감)
-  res.json({ ok: true });
+  if (req.user) {
+    recordPresence(req.user.id, { leaving: !!req.query.leave }); // ?leave=1 → 앱 닫힘(즉시 나감)
+    if (req.query.leave) { const ph = _phones.get(req.user.id); if (ph) ph.at = 0; }   // 화면을 내렸다 = 지금 보는 폰 아님
+    else notePhone(req.user.id, req.body);
+  }
+  res.json({ ok: true, build: appBuild().id });
 });
 // 프로필 저장(온보딩·수정). 로그인 필수(솔로 모드에선 1번 회원).
 app.post('/api/profile', requireAuth, (req, res) => {

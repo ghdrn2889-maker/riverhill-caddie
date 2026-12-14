@@ -164,3 +164,81 @@ export function auditHome(boards, members, viewOf) {
   }
   return out;
 }
+
+// ── 이름 오독 대조(12/14) ───────────────────────────────────────────────────
+//  ★왜 있나: 회원 이름을 잘못 읽으면(홍준표→홍준포) 그 회원은 배치표에 '없는 사람'이 되고, 카드 대조도
+//   홈 대조도 그 사람을 건너뛴다 — 배치표에 없으니 맞춰 볼 게 없다. 그래서 거꾸로 본다:
+//   그날 배치표에 회원 이름이 하나도 없는데, 그 이름과 한 글자만 다르거나 성만 빠진 '수상한 이름'이 있으면 알린다.
+//  수상한 이름 = 정본 명단에 없는 이름 · 나간 사람 이름 · 한 부 명단에 두 번 나온 이름.
+//   (정본에 있는 멀쩡한 이름끼리 한 글자 차이 — 서동명/서동환 — 는 둘 다 실존이라 의심하지 않는다.)
+const oneOff = (a, b) => a.length === b.length && [...a].filter((c, i) => c !== b[i]).length === 1;
+export function auditNames(boards, members, { official = [], retired = [] } = {}) {
+  const out = [];
+  const off = new Set(official), ret = new Set(retired);
+  const byDay = new Map();
+  for (const b of boards || []) { if (b && b.iso) { if (!byDay.has(b.iso)) byDay.set(b.iso, []); byDay.get(b.iso).push(b); } }
+  for (const [iso, bs] of byDay) {
+    const present = new Set();
+    const spots = [];   // { name, part, pos, odd }
+    for (const b of bs) {
+      const cnt = new Map();
+      const cells = (b.roster || []).map((cell, i) => ({ o: cellOccupant(cell), pos: i + 1 }));
+      for (const { o } of cells) if (o.who && !o.tag) cnt.set(o.who, (cnt.get(o.who) || 0) + 1);
+      for (const { o, pos } of cells) {
+        if (!o.who) continue;
+        present.add(o.who);
+        const odd = !off.has(o.who) ? '정본에 없는 이름' : ret.has(o.who) ? '나간 사람 이름' : (cnt.get(o.who) || 0) > 1 ? '같은 부에 두 번' : '';
+        spots.push({ name: o.who, part: String(b.part), pos, odd });
+      }
+      for (const nm of Object.keys(b.crewDuty || {})) {
+        const k = String(nm).replace(/\s/g, ''); if (!k) continue;
+        present.add(k);
+        spots.push({ name: k, part: String(b.part), pos: 0, odd: !off.has(k) ? '정본에 없는 이름' : ret.has(k) ? '나간 사람 이름' : '' });
+      }
+    }
+    for (const m of members) {
+      const nk = String(m.name || '').replace(/\s/g, '');
+      if (!nk || present.has(nk)) continue;
+      const near = spots.filter((s) => s.odd && s.name !== nk && (oneOff(s.name, nk) || (s.name.length >= 2 && nk.length === s.name.length + 1 && nk.endsWith(s.name))));
+      if (!near.length) continue;
+      const s = near[0];
+      const where = s.pos ? `${s.part}부 ${s.pos}번` : `${s.part}부 근태칸`;
+      out.push({ id: m.id, name: m.name, part: '이름', iso, want: `${nk}`, got: `'${s.name}' ${where}`,
+        why: `배치표에 이름이 없고 비슷한 '${s.name}'(${where}, ${s.odd})가 있음 — 잘못 읽었을 수 있음`,
+        sig: `${iso}|name|${m.id}|${s.name}|${s.part}|${s.pos}` });
+    }
+  }
+  return out;
+}
+
+// ── 폰 화면 대조(12/14) ─────────────────────────────────────────────────────
+//  ★왜 있나: 홈 대조는 서버가 '보낼' 내용만 본다. 폰에 옛 앱이 떠 있거나 폰이 새 소식을 못 받아 오면
+//   서버는 맞는데 회원 화면은 틀리다. 그래서 켜 둔 폰이 30초마다 '지금 무엇을 그렸는지'를 알려 오고,
+//   여기서 서버가 지금 보낼 내용과 맞춰 본다. 지금 켜 둔 폰(2분 안에 소식)만 본다 — 꺼 둔 폰은 다시 열 때 새로 받는다.
+//  phones: Map(id → { at, build, shown:{ kind, iso, status, title } }) · viewOf(id) → resolvePrimary 결과
+export function auditPhones(phones, members, { build = '', buildSince = 0, now = Date.now(), viewOf, openMs = 2 * 60 * 1000, oldGraceMs = 15 * 60 * 1000 } = {}) {
+  const out = [];
+  for (const m of members) {
+    const p = phones && (phones.get ? phones.get(m.id) : phones[m.id]);
+    if (!p || !p.at || now - p.at > openMs) continue;
+    if (build && p.build !== build) {
+      // 새 판본이 나온 지 15분이 넘었는데 아직 옛 판본이 켜져 있다(다시 볼 때 스스로 새로 여는데도).
+      if (now - buildSince > oldGraceMs) {
+        out.push({ id: m.id, name: m.name, part: '앱', iso: '', want: `앱 ${build}`, got: p.build ? `앱 ${p.build}` : '판본 모름(아주 옛 앱)',
+          why: '폰에 옛 앱이 떠 있음 — 앱을 껐다 켜야 함', sig: `app|${m.id}|${p.build || '-'}|${build}` });
+      }
+      continue;   // 옛 앱이면 화면 비교는 뜻이 없다
+    }
+    const s = p.shown;
+    if (!s || s.kind === 'duty') continue;   // 당번 화면은 순번 카드와 날짜 잣대가 달라 맞춰 보지 않는다
+    let v = null; try { v = viewOf(m.id); } catch { v = null; }
+    const srvCard = !!(v && v.base && !v.stale);
+    const want = srvCard ? `${v.tISO || '날짜 모름'} ${v.base.status || ''}`.trim() : '빈 화면';
+    const phoneCard = s.kind === 'card';
+    const got = phoneCard ? `${s.iso || '날짜 모름'} ${s.status || ''}`.trim() : '빈 화면';
+    if (want === got) continue;
+    out.push({ id: m.id, name: m.name, part: '폰', iso: srvCard ? (v.tISO || '') : '', want: `서버 ${want}`,
+      got: `폰 ${got}${s.title ? ` '${s.title}'` : ''}`, why: '폰 화면이 서버가 보내는 내용과 다름', sig: `phone|${m.id}|${want}|${got}` });
+  }
+  return out;
+}
