@@ -116,6 +116,7 @@ FAKE = r"""<script>
     'dbw': { danbu: true, swap: 'me', spare: true, parts: [], times: [['10:30', '스페어 대기']] },
     'dbp': { danbu: true, swap: 'partner', parts: [], times: [['10:20', '백대기']] },
     'dbx': { danbu: true, swap: 'lost', spare: true, parts: [], times: [['10:30', '스페어 대기']] },
+    'dbr': { danbu: true, swap: 'me', real: true, spare: true, parts: [], times: [['12:45', '대표는 3부 · 2부 스페어']] },
     'dbs': { danbu: true, spare: true, parts: [],
             times: [['10:30', '스페어 대기']] },
     'sp': { spare: true, parts: [],
@@ -148,6 +149,10 @@ FAKE = r"""<script>
     var work = st.status === 'assigned';
     var r = { part: '2', kind: work ? 'work' : 'spare', status: st.status, teeTime: st.teeTime, course: st.course, myPosition: st.myPosition,
       cutLine: st.cutLine || null, cutoffName: st.cutoffName || null, roster3: rr, teeGrid: st.teeGrid || null, date: st.date, commute: work ? cm(st.teeTime) : null };
+    // 12/14 실제 모양: 대표는 3부(대바로 빠진 빈 카드), 2부는 라운드로만 온다(state 없음·_selfPos 없음)
+    if (cs.real) return { ok: true, date: st.date, dayOffset: 0, primaryPart: '3', danbu: true, swaps: swaps, duty: null, summary: '',
+      state: { part: '3부', status: 'unknown', myPosition: null, teeTime: '', course: '', date: st.date, _swappedOut: true }, commute: null,
+      rounds: [r], roundsSummary: { workParts: [], holes: 0 }, round2: null, dayPlan: null, ownerName: who };
     return { ok: true, date: st.date, dayOffset: 0, primaryPart: '2', danbu: true, swaps: swaps, duty: null, summary: '', state: st, commute: r.commute,
       rounds: [r], roundsSummary: { workParts: work ? ['2'] : [], holes: work ? 18 : 0 }, round2: null, dayPlan: null, ownerName: who };
   }

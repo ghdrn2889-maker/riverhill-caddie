@@ -966,6 +966,10 @@ window.__BU = function (p) { try { if (typeof lastToday !== 'undefined' && lastT
     if (src.teeGrid) s.teeGrid = src.teeGrid;
     if (src.date) s.date = src.date;
     if (src.assign != null) s.assign = src.assign;
+    // 본인이 고친 순번은 그 부 것만 — 대표 부 카드에서 베낀 걸 쓰면 안 된다(12/14)
+    delete s._selfPos;
+    var sp = typeof roundSelfPos === 'function' ? roundSelfPos(src, typeof lastToday !== 'undefined' ? lastToday : null) : null;
+    if (sp) s._selfPos = sp;
     return s;
   }
   var prevRB = window.renderBoard, lastBd = null, curM = null, curV = 0;

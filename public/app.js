@@ -1126,12 +1126,27 @@ function focusIdx(rounds, future) {
 // 라운드 1장 → 대표 상태(state)로 재구성. 비대표 focus 라운드를 대표부처럼 리치 렌더하기 위함.
 //  ★대표부 focus는 재구성하지 않고 실제 t.state를 그대로 씀(회귀 0) — pickFocus 참고.
 function roundState(r) {
-  return {
+  const s = {
     part: `${r.part}부`, status: r.status, teeTime: r.teeTime || '', course: r.course || '',
     myPosition: r.myPosition || null, cutLine: r.cutLine || null, cutoffName: r.cutoffName || '',
     roster3: Array.isArray(r.roster3) ? r.roster3 : [], teeGrid: Array.isArray(r.teeGrid) ? r.teeGrid : [],
     assign: r.assign || '', date: r.date || '',
   };
+  const sp = roundSelfPos(r, lastToday); if (sp) s._selfPos = sp;
+  return s;
+}
+// 대표가 아닌 부의 '본인이 고친 순번' — 서버 라운드엔 _selfPos 가 안 실린다. 그날 적은 대바 기록(swaps)으로 되살린다(12/14).
+//  이게 빠지면 화면이 배치표 순번(대바 칸 '윤형수(김홍구)' 9번)을 내 자리로 보고, 스페어 판을 못 그려 '순번 고치기'가 사라진다.
+function roundSelfPos(r, t) {
+  if (r && r._selfPos) return r._selfPos;
+  const sws = (t && t.swaps && t.swaps[String(r && r.part)]) || [];
+  const me = String(boardOwnerName() || '').replace(/\s/g, ''), pos = Number(r && r.myPosition) || 0;
+  if (!me || !pos || !sws.length) return null;
+  const m = sws.find((x) => x && x.name === me && Number(x.to) === pos);
+  if (m) return { pos, orig: { myPosition: Number(m.from) || 0 } };
+  const p = sws.find((x) => x && x.partner === me && Number(x.from) === pos);
+  if (p) return { pos, orig: { myPosition: Number(p.to) || 0 }, by: true, byName: p.name || '' };
+  return null;
 }
 // 히어로·게이지가 담당할 focus 라운드 선택. { part, state, commute } 또는 null(라운드 없음=휴무/미상).
 //  ★focus가 대표부면 실제 t.state/t.commute를 그대로(기존 3부 경로 100% 보존). 비대표만 재구성.
