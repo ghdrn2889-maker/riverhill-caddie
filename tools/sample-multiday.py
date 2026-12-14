@@ -63,6 +63,7 @@ body .vback { top:150px; }
     <button data-c="dbp">대바 상대 화면(송민지)</button>
     <button data-c="dbx">자리 뺏긴 사람 화면(곽호완)</button>
     <button data-c="dba">관리자 화면(10번에 박수현 적은 뒤)</button>
+    <button data-c="dbg">관리자 화면(22번에 곽호완도 적은 뒤)</button>
     <button data-c="dbq">관리자가 고친 회원 화면(박수현)</button>
     <button data-c="dt">당번</button>
     <button data-c="bd">벌당</button>
@@ -120,6 +121,7 @@ FAKE = r"""<script>
     'dbx': { danbu: true, swap: 'lost', spare: true, parts: [], times: [['10:30', '스페어 대기']] },
     'dbr': { danbu: true, swap: 'me', real: true, spare: true, parts: [], times: [['12:45', '대표는 3부 · 2부 스페어']] },
     'dba': { danbu: true, swap: 'me', real: true, admin: true, placed: true, spare: true, parts: [], times: [['13:20', '관리자 · 2부 스페어']] },
+    'dbg': { danbu: true, swap: 'me', real: true, admin: true, placed: true, gwak: true, spare: true, parts: [], times: [['13:30', '관리자 · 곽호완 22번']] },
     'dbq': { danbu: true, swap: 'placed', placed: true, parts: [], times: [['10:20', '백대기']] },
     'dbs': { danbu: true, spare: true, parts: [],
             times: [['10:30', '스페어 대기']] },
@@ -144,6 +146,7 @@ FAKE = r"""<script>
   function swapList(cs) {
     var l = [{ name: '김홍구', from: 9, to: (Number(CARD.cutLine) || 17) + 12, partner: '송민지', at: 1 }];
     if (cs && cs.placed) l.push({ name: '박수현', from: 22, to: 10, partner: '', admin: true, at: 2 });
+    if (cs && cs.gwak) l.push({ name: '곽호완', from: (Number(CARD.cutLine) || 17) + 12, to: 22, partner: '', admin: true, at: 3 });
     return l;
   }
   function whoOf(cs) { return cs.swap === 'partner' ? '송민지' : cs.swap === 'lost' ? '곽호완' : cs.swap === 'placed' ? '박수현' : '김홍구'; }

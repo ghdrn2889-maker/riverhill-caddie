@@ -184,9 +184,13 @@
     });
     el.addEventListener('input', function (ev) {
       if (!ev.target.hasAttribute || !ev.target.hasAttribute('data-admw')) return;
-      who = String(ev.target.value || '').replace(/\s/g, '');
+      // '박선하(곽호완)'처럼 배치표 칸 모양으로 적어도 된다 — 괄호 안이 실제로 선 사람(12/14)
+      var raw = String(ev.target.value || '').replace(/\s/g, ''), pm = raw.match(/\(([^)]*)\)?/);
+      who = pm ? pm[1] : raw;
       var ok = /^[가-힣]{2,4}$/.test(who), go = el.querySelector('[data-admgo]');
       if (go) { go.disabled = !ok; go.textContent = ok ? p + '번은 ' + who : '이름을 적어 주세요'; }
+      var own = (String(shown).replace(/\s/g, '').match(/^[가-힣]{2,4}/) || [''])[0];
+      msg(ok ? '표에는 <b>' + e(own && own !== who ? own + '(' + who + ')' : who) + '</b> 로 보여요' : '&nbsp;');
     });
     document.body.appendChild(el);
     requestAnimationFrame(function () { el.classList.add('on'); });

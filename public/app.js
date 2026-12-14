@@ -1416,12 +1416,15 @@ function swapView(roster, swaps) {
   if (!Array.isArray(swaps) || !swaps.length) return { roster: out, unsure: [] };
   const own = (c) => (String(c || '').replace(/\s/g, '').match(/^[가-힣]{2,4}/) || [''])[0];
   const put = (p, who) => { if (!(p >= 1 && p <= out.length) || !who) return; const o = own(out[p - 1]); out[p - 1] = (o && o !== who) ? `${o}(${who})` : who; unsure.delete(p); };
+  // 누가 '나 여기 섰다'고 적은 자리(to)는 아는 자리 — 다른 사람이 거길 떠났다고 적어도 '확인 필요'로 돌리지 않는다.
+  //  (12/14 곽호완 29→22: 29번은 김홍구가 들어갔다고 적은 자리인데 '확인 필요'가 붙었다)
+  const said = (who) => new Set(swaps.filter((x) => x && x.name !== who).map((x) => Number(x.to) || 0));
   for (const s of swaps) {
     const to = Number(s.to) || 0, from = Number(s.from) || 0;
     const movers = [s.name, s.partner].filter(Boolean);
     out.forEach((c, i) => { const p = i + 1; if (p !== to && p !== from && movers.includes(occName(c))) unsure.add(p); });
     put(to, s.name);
-    if (from && from !== to) { if (s.partner) put(from, s.partner); else unsure.add(from); }
+    if (from && from !== to) { if (s.partner) put(from, s.partner); else if (!said(s.name).has(from)) unsure.add(from); }
   }
   return { roster: out, unsure: [...unsure] };
 }
