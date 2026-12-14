@@ -17,6 +17,7 @@ import { loadToday, saveToday, applyVerdict, statusKo, applyAdminLock, clearToda
 import * as worklog from './worklog.mjs';
 import * as wd from './workday.mjs';
 import { recordRollCall, currentBoard as rollcallBoard } from './rollcall.mjs';
+import { danbuPartOn, markDanbuDay, clearDanbuDay } from './danbudays.mjs';
 import { compose as composeNotify, contextOf as notifyContextOf, partLabel as notifyPartLabel, trophyNotice } from './notifytext.mjs';
 import * as cartcheck from './cartcheck.mjs';
 import * as weather from './weather.mjs';
@@ -497,7 +498,7 @@ app.get('/api/journal', (req, res) => {
     if (!f.work) return { ...d, ...f };
     const eff = ledger.effPartsFor(d.date, uid) || ['3'];
     return { ...d, ...f, effParts: eff, partsOverride: ledger.hasDayPartsOverride(d.date, uid) };
-  });
+  }).map((d) => (danbuPartOn(d.date) ? { ...d, danbu: true } : d));   // ★단부제 날 = 화면에 '단부제'
   const sum = journal.summary({ year, month }, uid);
   sum.work = days.filter((x) => x.settled).length;        // 근무 확정(마친 근무)
   sum.upcomingWork = days.filter((x) => x.upcoming).length; // 아직 안 한 근무 — 같이 세지 않고 따로 알린다
@@ -1071,7 +1072,7 @@ app.get('/api/today', (req, res) => {
   const r2 = rounds.find((r) => r.part === '2' && r.kind === 'work');
   const round2 = r2 ? { status: r2.status, teeTime: r2.teeTime, course: r2.course, myPosition: r2.myPosition, commute: r2.commute } : null;
   // (앞날 당번은 화면이 그날을 못 볼 때만 — 오늘 카드가 살아 있으면 오늘 화면이 먼저다)
-  res.json({ ok: true, date: t.date, dayOffset, primaryPart, duty: dutyOff != null ? null : duty, summary: `${tv.name || ''} — ${p.join(' · ')}`, state: tv, commute, rounds, roundsSummary, round2,
+  res.json({ ok: true, date: t.date, dayOffset, primaryPart, danbu: !!(tISO && danbuPartOn(tISO)), duty: dutyOff != null ? null : duty, summary: `${tv.name || ''} — ${p.join(' · ')}`, state: tv, commute, rounds, roundsSummary, round2,
     dayPlan: primaryPlan ? { part: primaryPlan.part, kind: primaryPlan.kind, note: primaryPlan.note || '' } : null,
     ownerName: prof.board_name || '' });
 });
@@ -1084,7 +1085,8 @@ app.get('/api/today', (req, res) => {
 //   여긴 '옆 부 구경'용이라 회원별 해석 없이 판독 정본을 그대로 내려보낸다.
 app.get('/api/boards', requireAuth, (req, res) => {
   // ★계산은 src/boardsview.mjs 한 곳에만 있다 — 라우트 안에 두면 확인할 방법이 눈밖에 없다.
-  res.json({ ok: true, today: todayISOKST(), parts: buildBoardsView({ labelToISO: worklog.labelToISO }) });
+  res.json({ ok: true, today: todayISOKST(), parts: buildBoardsView({ labelToISO: worklog.labelToISO })
+    .map((b) => ({ ...b, danbu: !!danbuPartOn(b.targetISO) })) });   // ★단부제 날 = 화면에 '단부제'
 });
 
 // 골프장 날씨 — 근무 확정이면 티오프~+6시간, 아니면 낮(9~18시) 예보. 회원의 상황판(티오프)에 맞춰 창을 잡는다.
@@ -3137,6 +3139,8 @@ async function notifyForArticle(full, result = {}, opts = {}) {
   let _danbu = null; try { _danbu = _isBoardImg ? await claudeBoardDanbu(full) : null; } catch { _danbu = null; }
   if (_danbu) console.log(`·  [단부제] 그날 부가 ${_danbu.part}부 하나뿐인 배치표 — 본배치표로 봅니다: ${String(full.subject || '').slice(0, 40)}`);
   const _isFullBoard = /전체|전부/.test(full.subject || '') || _boardTables.length >= 2 || !!_danbu;
+  // ★앱이 그날을 'N부' 대신 '단부제'라고 부르게 날짜를 적어 둔다. 부가 둘 이상 실린 배치표가 오면 걷는다.
+  try { if (_isBoardImg && boardISO) { if (_danbu) markDanbuDay(boardISO, _danbu.part); else if (_boardTables.length >= 2) clearDanbuDay(boardISO); } } catch (e) { console.error('[단부제 날 표시 오류]', e.message); }
   const previewMode = !!(_isBoardImg && _isFullBoard && boardISO && out.rawVerdict?.rosterReliable && !isPreviewSent(boardISO));
   opts = { ...opts, previewMode, boardISO };
   if (previewMode) console.log(`📢 본배치표 최초(${boardISO}) — 개별 알림 억제 · 통합 예고 발송 예정: ${full.subject}`);

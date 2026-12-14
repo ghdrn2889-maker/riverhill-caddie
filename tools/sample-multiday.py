@@ -57,6 +57,8 @@ body .vback { top:150px; }
     <button data-c="1s">1부 + 2부 스페어</button>
     <button data-c="3">3부만</button>
     <button data-c="sp">스페어</button>
+    <button data-c="db">단부제 근무</button>
+    <button data-c="dbs">단부제 스페어</button>
     <button data-c="dt">당번</button>
     <button data-c="bd">벌당</button>
     <button data-c="of">오늘 근무 · 내일 휴무</button>
@@ -104,6 +106,11 @@ FAKE = r"""<script>
     'of': { offTmr: 'off', parts: [], times: [['18:30', '저녁'], ['21:30', '밤']] },
     'ov': { offTmr: 'vacation', parts: [], times: [['18:30', '저녁'], ['21:30', '밤']] },
     'os': { offTmr: 'sick', parts: [], times: [['18:30', '저녁'], ['21:30', '밤']] },
+    // 단부제 날(부 하나뿐 · 2부 시간대) — 앱은 '2부'가 아니라 '단부제'라고 부른다(12/14)
+    'db': { danbu: true, parts: [['2', '11:02', 'IN', 9]],
+            times: [['09:00', '출발 전'], ['10:20', '백대기'], ['13:00', '도는 중'], ['16:00', '끝난 뒤']] },
+    'dbs': { danbu: true, spare: true, parts: [],
+            times: [['10:30', '스페어 대기']] },
     'sp': { spare: true, parts: [],
             times: [['10:30', '스페어 대기'], ['12:27', '스페어 · 1부 나간 뒤']] },
   };
@@ -130,7 +137,7 @@ FAKE = r"""<script>
       var SPP = SPPOS, ss = JSON.parse(JSON.stringify(CARD)), rr = (ss.roster3 || []).slice(), me = rr.indexOf('김홍구');
       if (me >= 0 && rr.length >= SPP) { var tp = rr[SPP - 1]; rr[SPP - 1] = rr[me]; rr[me] = tp; }
       ss.roster3 = rr; ss.status = 'spare'; ss.myPosition = SPP; ss.teeTime = ''; ss.course = '';
-      return { ok: true, date: ss.date, dayOffset: 0, primaryPart: '2', duty: null, summary: '', state: ss, commute: null,
+      return { ok: true, date: ss.date, dayOffset: 0, primaryPart: '2', danbu: !!cs.danbu, duty: null, summary: '', state: ss, commute: null,
         rounds: [{ part: '2', kind: 'spare', status: 'spare', myPosition: SPP, state: ss, commute: null }],
         roundsSummary: { workParts: [], holes: 0 }, round2: null, dayPlan: null, ownerName: '김홍구' };
     }
@@ -151,7 +158,7 @@ FAKE = r"""<script>
     // 진짜 /api/today 처럼: 라운드엔 칸만(state 없음)
     rounds = rounds.map(function (r) { var s = r.state || {}; var o = {}; for (var k in r) if (k !== 'state') o[k] = r[k];
       o.cutLine = s.cutLine || null; o.cutoffName = s.cutoffName || null; o.roster3 = s.roster3 || null; o.teeGrid = s.teeGrid || null; o.date = s.date; return o; });
-    return { ok: true, date: CARD.date, dayOffset: 0, primaryPart: focus.part, duty: null, summary: '',
+    return { ok: true, date: CARD.date, dayOffset: 0, primaryPart: focus.part, danbu: !!cs.danbu, duty: null, summary: '',
       state: fst, commute: focus.commute, rounds: rounds,
       roundsSummary: { workParts: rounds.map(function (r) { return r.part; }), tang: rounds.length, holes: rounds.length * 18 },
       round2: null, dayPlan: null, ownerName: '김홍구' };
@@ -160,7 +167,7 @@ FAKE = r"""<script>
     '/api/me': function () { return { ok: true, authed: true, status: 'active', user: { id: 1, role: 'member', name: '김홍구' }, profile: { boardName: '김홍구', part: '3', caddieType: 'house', commuteMin: COMMUTE } }; },
     '/api/today': today,
     // 전체 배치표(옆 부 구경용 판독 정본) — 가짜 장부의 2부 명단·티오프를 1·2부에 그대로
-    '/api/boards': function () { return { ok: true, parts: ['1', '2'].map(function (p) { return { part: p, date: CARD.date, dateLabel: CARD.date,
+    '/api/boards': function () { var dan = !!CASES[C].danbu; return { ok: true, parts: (dan ? ['2'] : ['1', '2']).map(function (p) { return { part: p, danbu: dan, date: CARD.date, dateLabel: CARD.date,
       roster: CARD.roster3, teeGrid: CARD.teeGrid, cutLine: CARD.cutLine, cutoffName: CARD.cutoffName, teamCount: CARD.cutLine }; }) }; },
     '/api/annc': function () { return { ok: true, items: [
       { src: 'kakao', level: 'must', text: '오늘부터 동복 착용 · 춘추복 입고 오면 근무 배정 안 됩니다', from: '주임님 카톡' },
