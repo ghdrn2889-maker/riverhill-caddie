@@ -14,6 +14,8 @@ window.__boardFWanted = function () {
   } catch (e) { /* 저장 안 돼도 켠다 */ }
   return true;   // 전 회원(12/11). 되돌리려면 이 줄을 관리자만으로 바꾼다.
 };
+// ★단부제 날 — 그날 부가 하나뿐이라 'N부'가 아니라 '단부제'라고 부른다(12/14 사용자 지적). 서버가 lastToday.danbu 로 알려 준다.
+window.__BU = function (p) { try { if (typeof lastToday !== 'undefined' && lastToday && lastToday.danbu) return '단부제'; } catch (e) { /* 없으면 N부 */ } return p + '부'; };
 (function () {
   var orig = window.renderBoard;
   var WK = ['일', '월', '화', '수', '목', '금', '토'];
@@ -65,13 +67,13 @@ window.__boardFWanted = function () {
     A: function (x) {
       return '<div class="sb sbA">' + hd(x) + '<table><tr><th>시각</th><th>일정</th><th>상태</th></tr>'
         + x.steps.map(function (s, i) { return '<tr class="' + s.st + '"><td class="t">' + flaps(s.t) + '</td><td>' + s.k + '<small>' + s.sub + '</small></td><td>' + stTxt(x, i) + '</td></tr>'; }).join('')
-        + '</table><div class="ft"><span>' + x.part + '부 <b>' + x.pos + '번</b></span><span>' + (x.ph === 0 ? '출발 알림 <b>' + x.alarm + '</b>' : '배치표 ' + x.chk + ' 확인') + '</span></div></div>';
+        + '</table><div class="ft"><span>' + __BU(x.part) + ' <b>' + x.pos + '번</b></span><span>' + (x.ph === 0 ? '출발 알림 <b>' + x.alarm + '</b>' : '배치표 ' + x.chk + ' 확인') + '</span></div></div>';
     },
     B: function (x) {
       var k = Math.min(x.ph, 3), nx = x.ph >= 4 ? { k: '근무 중', t: x.c.tee, sub: '' } : x.steps[k];
       var others = x.steps.filter(function (s, i) { return i !== k; });
       return '<div class="sb sbB">' + hd(x)
-        + '<div class="main"><div class="lab"><span class="nx"><em>다음</em>' + nx.k + (nx.sub ? ' · ' + nx.sub : '') + '</span><span class="cap">' + x.part + '부 ' + x.pos + '번</span></div>'
+        + '<div class="main"><div class="lab"><span class="nx"><em>다음</em>' + nx.k + (nx.sub ? ' · ' + nx.sub : '') + '</span><span class="cap">' + __BU(x.part) + ' ' + x.pos + '번</span></div>'
         + '<div class="bigf">' + flaps(nx.t) + '</div>'
         + '<div class="rem">' + (x.ph >= 4 ? '좋은 라운드 되세요' : nx.k + '까지 <b>' + rem(x.remMin) + '</b>' + (x.ph === 0 ? ' · ' + x.alarm + '에 알림' : '')) + '</div></div>'
         + '<div class="grid">' + others.map(function (s) { return '<div class="' + s.st + '"><span>' + s.k + '</span><b>' + s.t + (s.k === '티오프' && x.crs ? '<small>' + x.crs + '</small>' : '') + '</b></div>'; }).join('') + '</div></div>';
@@ -82,11 +84,11 @@ window.__boardFWanted = function () {
         + '<div class="side"><span class="rel">' + x.rel + ' 근무</span><div class="wk">' + x.wd + '요일</div></div></div>'
         + '<div class="route"><div class="p"><span>출발</span><b>' + x.c.leave + '</b></div><div class="ln"><i style="left:' + prog + '%"></i></div>'
         + '<div class="p r"><span>티오프 ' + x.crs + '</span><b>' + x.c.tee + '</b></div></div>'
-        + '<div class="strip"><span>도착 <b>' + x.c.arrive + '</b> · 백대기 <b>' + x.c.standby + '</b></span><span>' + x.part + '부 <b>' + x.pos + '번</b></span></div></div>';
+        + '<div class="strip"><span>도착 <b>' + x.c.arrive + '</b> · 백대기 <b>' + x.c.standby + '</b></span><span>' + __BU(x.part) + ' <b>' + x.pos + '번</b></span></div></div>';
     },
     D: function (x) {
       var k = Math.min(x.ph, 3), nx = x.ph >= 4 ? { k: '근무 중', t: x.c.tee, sub: '' } : x.steps[k];
-      var msg = x.rel + ' ' + x.mo + '월 ' + x.dd + '일 ' + x.wd + '요일 · ' + x.part + '부 ' + x.pos + '번 · 티오프 ' + x.c.tee + ' ' + x.crs + ' 코스'
+      var msg = x.rel + ' ' + x.mo + '월 ' + x.dd + '일 ' + x.wd + '요일 · ' + __BU(x.part) + ' ' + x.pos + '번 · 티오프 ' + x.c.tee + ' ' + x.crs + ' 코스'
         + (x.ph === 0 ? ' · ' + x.alarm + '에 출발 알림을 보내드립니다' : '') + (x.chk ? ' · 배치표 ' + x.chk + ' 확인' : '');
       return '<div class="sb sbD"><div class="row">' + flaps(nx.t) + '<div class="dest"><b>' + (x.ph === 0 ? '집 → 리버힐 CC' : nx.k + (nx.sub ? ' · ' + nx.sub : '')) + '</b>'
         + '<span>' + (x.ph >= 4 ? '좋은 라운드 되세요' : nx.k + '까지 ' + rem(x.remMin)) + '</span></div></div>'
@@ -206,7 +208,7 @@ window.__boardFWanted = function () {
     if (rain) t.push(['날씨', (lv.off >= 1 ? x.rel + ' ' : '오늘 ') + rain.hour + '시부터 비 소식 · 강수 ' + rain.pop + '% · 우비를 챙기세요', 'w']);
     var feels = w.current && w.current.feels;
     if (feels != null && feels <= 3) t.push(['날씨', '체감 ' + feels + '° · 장갑과 손난로를 챙기세요', 'w']);
-    t.push(['배치', x.part + '부 ' + x.pos + '번 · 티오프 ' + x.c.tee + ' ' + x.crs]);
+    t.push(['배치', __BU(x.part) + ' ' + x.pos + '번 · 티오프 ' + x.c.tee + ' ' + x.crs]);
     if (x.chk) t.push(['확인', '배치표 ' + x.chk + ' 확인 · 바뀌면 바로 알려드려요', 'w']);
     // 공지·전달(배치표 공지사항 칸 + 주임님 카톡)을 내 소식 사이사이에 끼운다 — 한데 몰리지 않게
     var nt = (ANN || []).map(function (a) { return [a.src === 'kakao' ? '전달' : '공지', a.text, a.level === 'must' ? 'r' : 'w']; });
@@ -221,7 +223,7 @@ window.__boardFWanted = function () {
     var k = Math.min(lv.ph, 3), nx = lv.ph >= 4 ? { k: '근무 중', t: x.c.tee } : x.steps[k];
     var others = x.steps.filter(function (s, i) { return i !== k; });
     return '<div class="sb sbE sbF"><div class="scr">'
-      + '<div class="l1">' + lampOf(x, lv) + '<span class="l1r"><b class="ptg">' + x.part + '부</b>' + dtH(x.mo, x.dd, x.wd) + '</span></div>'
+      + '<div class="l1">' + lampOf(x, lv) + '<span class="l1r"><b class="ptg">' + __BU(x.part) + '</b>' + dtH(x.mo, x.dd, x.wd) + '</span></div>'
       + '<div class="mid"><div class="dot big">' + nx.t + '</div><div class="cd"><small>' + (lv.ph >= 4 ? '' : nx.k + '까지') + '</small><b class="led" data-cd></b></div></div>'
       + '<div class="route"><div class="dots" data-dots></div><div class="ends">' + endsHTML(x, lv) + '</div></div></div>'
       + '<div class="rows">' + others.map(function (s) { return '<div><span>' + s.k + '</span><b class="led' + (s.st === 'done' ? ' w' : '') + '">' + s.t + '</b></div>'; }).join('') + '</div>'
@@ -403,9 +405,9 @@ window.__boardFWanted = function () {
     if (nt.length) { var mix = [], a = 0, b = 0; while (a < t.length || b < nt.length) { if (a < t.length) mix.push(t[a++]); if (b < nt.length) mix.push(nt[b++]); } t = mix; }
     var one = t.map(function (s) { return '<span class="an-m ' + (s[2] || '') + '"><u><b>' + s[0] + '</b></u>' + s[1] + '</span><i class="an-sep"></i>'; }).join('');
     return '<div class="sb sbE sbF sbS sv' + sv + '"><div class="scr">'
-      + '<div class="l1">' + lamp + '<span class="l1r"><b class="ptg">' + (bd.part || '2') + '부</b>' + dtH(mo, dd, wd) + '</span></div>'
+      + '<div class="l1">' + lamp + '<span class="l1r"><b class="ptg">' + __BU((bd.part || '2')) + '</b>' + dtH(mo, dd, wd) + '</span></div>'
       + LAY[sv](R)
-      + '<div class="asof"><i></i>' + (bd.part || '2') + '부 배치표 ' + asof + ' 기준</div>' + fpFoot(bd.state, bd.part || '2', R.my) + '</div>'
+      + '<div class="asof"><i></i>' + __BU((bd.part || '2')) + ' 배치표 ' + asof + ' 기준</div>' + fpFoot(bd.state, bd.part || '2', R.my) + '</div>'
       + '<div class="annc"><div class="an-tag"><span class="an-bdg">' + MEGA + '<b>안내</b></span></div><div class="an-vp"><span class="an-rl">' + one + one + '</span></div></div></div>';
   };
   // ══ 내 순번 고치기 — 백대기 중 맞바꿈·경기과 변경을 본인이 직접 반영(내 화면만 바뀐다) ══
@@ -435,7 +437,7 @@ window.__boardFWanted = function () {
       el.innerHTML = '<div class="fp-sh" role="dialog" aria-label="내 순번 고치기"><div class="fp-hd"><b>내 순번 고치기</b><button type="button" class="fp-x" data-fpc aria-label="닫기"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>'
         + '<p class="fp-tx">맞바꿨거나 경기과에서 순번을 바꿨을 때 직접 고쳐요. <em>내 화면만 바뀌고, 다른 캐디에게는 영향이 없어요.</em></p>'
         + '<div class="fp-st"><button type="button" class="fp-pm" data-fpd="-1" aria-label="한 칸 앞으로"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>'
-        + '<div class="fp-nv"><span class="fp-n">' + val + '</span><small>' + part + '부 순번</small></div>'
+        + '<div class="fp-nv"><span class="fp-n">' + val + '</span><small>' + __BU(part) + ' 순번</small></div>'
         + '<button type="button" class="fp-pm" data-fpd="1" aria-label="한 칸 뒤로"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button></div>'
         + '<div class="fp-pv">' + (fpPreview(s, val) || '&nbsp;') + '</div>'
         + '<div class="fp-ref">배치표 순번 <b>' + (bp || '—') + '번</b>' + (sp ? ' · 지금은 내가 고친 <b>' + cur + '번</b>' : '') + '</div>'
@@ -696,14 +698,14 @@ window.__boardFWanted = function () {
     var isW = ['assigned', 'work', 'your_turn'].includes(s.status);
     if (off === 1 && isW) {   // 내일 근무 감지 — 내일 카드에서 바로
       tmrWork = true;
-      nx = '내일 ' + (bd.part || bd.primaryPart || '') + '부' + (s.teeTime ? ' · 티오프 ' + s.teeTime : '');
+      nx = '내일 ' + __BU((bd.part || bd.primaryPart || '')) + '' + (s.teeTime ? ' · 티오프 ' + s.teeTime : '');
     } else if (off === 1 && ['spare', 'waiting', 'near'].includes(s.status)) {
-      nx = '내일 ' + (bd.part || bd.primaryPart || '') + '부 스페어' + (s.myPosition ? ' ' + s.myPosition + '번' : '');
+      nx = '내일 ' + __BU((bd.part || bd.primaryPart || '')) + ' 스페어' + (s.myPosition ? ' ' + s.myPosition + '번' : '');
     } else {
       var tmr = isoOf(new Date(today.getTime() + 864e5)), nd = J[tmr];
       if (nd && nd.kind === 'work') {
         var ps = (nd.effParts && nd.effParts.length ? nd.effParts : Object.keys(nd.rounds || {})).sort(), r0 = (nd.rounds && nd.rounds[ps[0]]) || {};
-        tmrWork = true; nx = '내일 ' + ps.join('·') + '부' + (r0.teeTime ? ' · 티오프 ' + r0.teeTime : '');
+        tmrWork = true; nx = '내일 ' + (nd.danbu ? '단부제' : ps.join('·') + '부') + (r0.teeTime ? ' · 티오프 ' + r0.teeTime : '');
       }
     }
     var ot = (off && !cardOff) ? tj.offType : s.offType;
@@ -725,7 +727,7 @@ window.__boardFWanted = function () {
   }
   function head(bd, lamp) {
     var part = String(bd.part || '3');
-    return '<div class="l1">' + lamp + '<span class="l1r"><b class="ptg">' + part + '부</b>' + dayOf(bd) + '</span></div>';
+    return '<div class="l1">' + lamp + '<span class="l1r"><b class="ptg">' + __BU(part) + '</b>' + dayOf(bd) + '</span></div>';
   }
   function ticker(items) {
     var one = items.map(function (s) { return '<span class="an-m ' + (s[2] || '') + '"><u><b>' + s[0] + '</b></u>' + s[1] + '</span><i class="an-sep"></i>'; }).join('');
@@ -743,18 +745,18 @@ window.__boardFWanted = function () {
       var w = r.kind === 'work' || ['assigned', 'work', 'your_turn'].indexOf(r.status) >= 0;
       var v = w ? (r.teeTime ? '<b class="led">' + r.teeTime + '</b>' + (r.course ? '<i>' + r.course + '</i>' : '<i class="un">코스 미정</i>') : '<em>근무 · 티오프 대기</em>')
         : (r.status === 'off' ? '<em>쉼</em>' : '<em>스페어' + (r.myPosition ? ' ' + r.myPosition + '번' : '') + '</em>');
-      return '<span class="rds-r"><b class="ptg">' + r.part + '부</b>' + v + '</span>';
+      return '<span class="rds-r"><b class="ptg">' + __BU(r.part) + '</b>' + v + '</span>';
     }).join('') + '</div>';
   };
 
   // ── 근무 끝: 티오프 뒤 18홀 4시간 30분이 지나면 ──
   window.__VXFend = function (x, bd, lv) {
-    var items = [['근무', x.part + '부 근무 끝 · 오늘도 수고하셨어요'], ['기록', '티오프 ' + x.c.tee + (x.s.course ? ' ' + x.s.course : '') + ' · ' + x.part + '부 ' + x.pos + '번 · 근무 일지에 남았어요', 'w']];
+    var items = [['근무', __BU(x.part) + ' 근무 끝 · 오늘도 수고하셨어요'], ['기록', '티오프 ' + x.c.tee + (x.s.course ? ' ' + x.s.course : '') + ' · ' + __BU(x.part) + ' ' + x.pos + '번 · 근무 일지에 남았어요', 'w']];
     var nx = window.__nextWork ? window.__nextWork() : '';
     if (nx) items.push(['다음', nx]);
     return '<div class="sb sbE sbF sbX"><div class="scr">'
-      + '<div class="l1"><span class="lamp dn"><i></i>라운드 종료</span><span class="l1r"><b class="ptg">' + x.part + '부</b>' + dtH(x.mo, x.dd, x.wd) + '</span></div>'
-      + '<div class="xmsg"><b>수고하셨어요</b><span>오늘 ' + x.part + '부 근무를 마쳤어요</span></div>'
+      + '<div class="l1"><span class="lamp dn"><i></i>라운드 종료</span><span class="l1r"><b class="ptg">' + __BU(x.part) + '</b>' + dtH(x.mo, x.dd, x.wd) + '</span></div>'
+      + '<div class="xmsg"><b>수고하셨어요</b><span>오늘 ' + __BU(x.part) + ' 근무를 마쳤어요</span></div>'
       + '<div class="route"><div class="dots">' + Array(27).join('<i class="on"></i>') + '</div><div class="ends"><span>티오프<b>' + x.c.tee + '</b></span><span>끝 무렵<b>' + hhmm(Math.round(lv.end / 60)) + '</b></span></div></div></div>'
       + '<div class="rows"><div><span>출발</span><b class="led w">' + x.c.leave + '</b></div><div><span>도착</span><b class="led w">' + x.c.arrive + '</b></div><div><span>' + x.mid + '</span><b class="led w">' + x.c.standby + '</b></div></div>'
       + (window.__rdStrip ? window.__rdStrip(x.part) : '')
@@ -764,7 +766,7 @@ window.__boardFWanted = function () {
   // ── 근무 예정: 순번상 근무인데 티오프가 아직 안 붙었다 ──
   window.__VXFP = function (bd) {
     var s = bd.state, pos = Number(s.myBoardNo || s.myPosition) || 0, cut = Number(s.cutLine) || 0, part = String(bd.part || '3');
-    var items = [['근무', '순번상 근무예요 · 티오프가 정해지면 바로 알려드려요'], ['배치', part + '부 ' + (pos ? pos + '번' : '') + (cut ? ' · 확정선 ' + cut + '번' + (s.cutoffName ? ' ' + s.cutoffName : '') : ''), 'w']];
+    var items = [['근무', '순번상 근무예요 · 티오프가 정해지면 바로 알려드려요'], ['배치', __BU(part) + ' ' + (pos ? pos + '번' : '') + (cut ? ' · 확정선 ' + cut + '번' + (s.cutoffName ? ' ' + s.cutoffName : '') : ''), 'w']];
     return '<div class="sb sbE sbF sbP"><div class="scr">' + head(bd, '<span class="lamp go"><i></i>근무 예정</span>')
       + '<div class="mid"><div class="pnum"><small>내 순번</small><b class="dot big">' + (pos || '-') + '</b></div><div class="cd"><small>티오프</small><b class="tba">정해지는 중</b></div></div>'
       + '<div class="route"><div class="ends"><span>확정선<b>' + (cut ? cut + '번' : '-') + '</b></span><span>' + (s.cutoffName ? s.cutoffName + '님까지 근무' : '') + '</span></div></div></div>'
@@ -778,7 +780,7 @@ window.__boardFWanted = function () {
     var K = {
       removed: { lamp: '<span class="lamp rd"><i></i>순번 제외</span>', big: '근무 없음', sub: '최신 배치표에서 내 순번이 빠졌어요',
         items: [['확인', '배치표에 사유는 적혀 있지 않아요 · 잘못 빠졌다면 경기과에 확인해 주세요', 'r'], ['안내', '다시 들어가면 바로 알려드려요', 'w']] },
-      noton: { lamp: '<span class="lamp go"><i></i>배치 없음</span>', big: '이름 없음', sub: r + ' ' + part + '부 배치표에 내 이름이 아직 없어요',
+      noton: { lamp: '<span class="lamp go"><i></i>배치 없음</span>', big: '이름 없음', sub: r + ' ' + __BU(part) + ' 배치표에 내 이름이 아직 없어요',
         items: [['안내', '배치되면 바로 알려드려요'], ['확인', '맞바꾼 순번이 있으면 순번 고치기로 넣을 수 있어요', 'w']] },
       wait: { lamp: '<span class="lamp ok"><i></i>배치표 기다리는 중</span>', big: '배치표 전', sub: r + ' 배치표가 아직 올라오지 않았어요',
         items: [['안내', '본배치표는 보통 오후 6시 전후에 올라와요'], ['알림', '올라오면 내 순번과 티오프를 바로 알려드려요', 'w']] },
@@ -842,8 +844,8 @@ window.__boardFWanted = function () {
   }
   // 오늘 근무 종류 — '1·3부' · '54' · '1부 · 2부 스페어'
   function dayKind(M) {
-    if (M.R.some(function (x) { return x.spare; })) return M.R.map(function (x) { return x.part + '부' + (x.spare ? ' 스페어' : ''); }).join(' · ');
-    return M.R.length >= 3 ? '54' : M.R.map(function (x) { return x.part; }).join('·') + '부';
+    if (M.R.some(function (x) { return x.spare; })) return M.R.map(function (x) { return __BU(x.part) + '' + (x.spare ? ' 스페어' : ''); }).join(' · ');
+    return M.R.length >= 3 ? '54' : M.R.length === 1 ? __BU(M.R[0].part) : M.R.map(function (x) { return x.part; }).join('·') + '부';
   }
   function myName() { try { return (meState && meState.profile && meState.profile.boardName) || ''; } catch (e) { return ''; } }
   //  ★끝나는 시각은 아무도 모른다(전반 뒤 대기에 따라 천차만별) — 화면에 시각으로 띄우지 않는다.
@@ -886,35 +888,35 @@ window.__boardFWanted = function () {
       + '<div class="hint"><span class="an-m w"><u><b>근무</b></u>이 라운드가 끝나면 오늘 근무 끝</span></div></div>';
     var cls = g.kind === 'home' ? 'home' : g.kind === 'tight' ? 'tight' : g.kind === 'stay' ? 'stay' : 'unk';
     var tagT = g.kind === 'home' ? '휴식' : g.kind === 'tight' ? '이동' : g.kind === 'stay' ? '대기' : '확인';
-    var hint = g.kind === 'unk' ? n.part + '부 시각 나오면 알려드려요'
+    var hint = g.kind === 'unk' ? __BU(n.part) + ' 시각 나오면 알려드려요'
              : g.kind === 'home' ? '시간 넉넉 · 집에 가도 돼요'
-             : g.kind === 'tight' ? '앞 부 끝나면 바로 ' + n.part + '부로'
+             : g.kind === 'tight' ? '앞 부 끝나면 바로 ' + __BU(n.part) + '로'
              : '골프장에서 대기';
     var sb = n.standby != null ? n.standby : (n.tee != null ? n.tee - 50 : null), sbL = '백대기';
     var tee = n.tee == null ? '<b class="led w nm dim">시각 대기</b>' : '<b class="led nt">' + hm(n.tee) + '</b>' + (n.course ? '<b class="led w crs">' + n.course + '</b>' : '');
     var cd = sb == null ? '<div class="dot cdn">--:--:--</div>' : '<div class="dot cdn" data-nxt="' + (sb + 1440 * (M.off || 0)) + '">' + hms((sb + 1440 * (M.off || 0)) * 60 - nowSec()) + '</div>';
-    return '<div class="mdnx ' + cls + '"><div class="l"><small>다음 근무</small><span class="v"><b class="ptg">' + n.part + '부</b>' + tee + '</span></div>'
+    return '<div class="mdnx ' + cls + '"><div class="l"><small>다음 근무</small><span class="v"><b class="ptg">' + __BU(n.part) + '</b>' + tee + '</span></div>'
       + '<div class="rt"><small>' + (sb != null ? sbL + ' ' + hm(sb) + '까지' : '다음 근무까지') + '</small>' + cd + '</div>'
       + '<div class="hint"><span class="an-m ' + (g.kind === 'tight' ? 'r' : g.kind === 'home' ? 'g' : g.kind === 'unk' ? 'w' : '') + '"><u><b>' + tagT + '</b></u>' + hint + '</span></div></div>';
   }
   // '다음 근무' 장 — 남은 시간을 판 가로 가득. 기준 = 다음 부 백대기 시작
   function nextPage(M, v) {
     var r = M.R[v], n = M.R[v + 1], g = M.gaps[v];
-    if (n && n.spare) return '<div class="mdx unk"><div class="mdhd"><b class="ptg">' + n.part + '부</b><b class="led w nm">스페어 ' + (n.rank ? n.rank + '번째' : '') + '</b></div>'
-      + '<div class="mdmid"><div class="lb">' + n.part + '부 근무까지</div><div class="dot cdn">' + (n.rank ? n.rank + '팀 추가' : '--') + '</div></div>'
-      + '<div class="mdhn"><span class="an-m w"><u><b>대기</b></u>' + n.part + '부 들어가면 바로 알려드려요</span></div></div>';
+    if (n && n.spare) return '<div class="mdx unk"><div class="mdhd"><b class="ptg">' + __BU(n.part) + '</b><b class="led w nm">스페어 ' + (n.rank ? n.rank + '번째' : '') + '</b></div>'
+      + '<div class="mdmid"><div class="lb">' + __BU(n.part) + ' 근무까지</div><div class="dot cdn">' + (n.rank ? n.rank + '팀 추가' : '--') + '</div></div>'
+      + '<div class="mdhn"><span class="an-m w"><u><b>대기</b></u>' + __BU(n.part) + ' 들어가면 바로 알려드려요</span></div></div>';
     if (!n) return '<div class="mdx last"><div class="mdmid"><div class="lb">다음 근무</div><div class="dot cdn">없음</div></div>'
       + '<div class="mdhn"><span class="an-m w"><u><b>근무</b></u>이 라운드로 오늘 근무 끝</span></div></div>';
     var cls = g.kind === 'home' ? 'home' : g.kind === 'tight' ? 'tight' : g.kind === 'stay' ? 'stay' : 'unk';
     var tagT = g.kind === 'home' ? '휴식' : g.kind === 'tight' ? '이동' : g.kind === 'stay' ? '대기' : '확인';
-    var hint = g.kind === 'unk' ? n.part + '부 시각 나오면 알려드려요'
+    var hint = g.kind === 'unk' ? __BU(n.part) + ' 시각 나오면 알려드려요'
              : g.kind === 'home' ? '시간 넉넉 · 집에 가도 돼요'
-             : g.kind === 'tight' ? '앞 부 끝나면 바로 ' + n.part + '부로'
+             : g.kind === 'tight' ? '앞 부 끝나면 바로 ' + __BU(n.part) + '로'
              : '골프장에서 대기';
     var sb = n.standby != null ? n.standby : (n.tee != null ? n.tee - 50 : null), sbL = '백대기';
     var tee = n.tee == null ? '<b class="led w nm dim">시각 대기</b>' : '<b class="led nt">' + hm(n.tee) + '</b>' + (n.course ? '<b class="led w crs">' + n.course + '</b>' : '');
     var cd = sb == null ? '<div class="dot cdn">--:--:--</div>' : '<div class="dot cdn" data-nxt="' + (sb + 1440 * (M.off || 0)) + '">' + hms((sb + 1440 * (M.off || 0)) * 60 - nowSec()) + '</div>';
-    return '<div class="mdx ' + cls + '"><div class="mdhd"><b class="ptg">' + n.part + '부</b>' + tee + '</div>'
+    return '<div class="mdx ' + cls + '"><div class="mdhd"><b class="ptg">' + __BU(n.part) + '</b>' + tee + '</div>'
       + '<div class="mdmid"><div class="lb">' + (sb != null ? sbL + ' <b>' + hm(sb) + '</b>까지' : '다음 근무까지') + '</div>' + cd + '</div>'
       + '<div class="mdhn"><span class="an-m ' + (g.kind === 'tight' ? 'r' : g.kind === 'home' ? 'g' : g.kind === 'unk' ? 'w' : '') + '"><u><b>' + tagT + '</b></u>' + hint + '</span></div></div>';
   }
@@ -1013,7 +1015,7 @@ window.__boardFWanted = function () {
       var sel = document.createElement('span'); sel.className = 'mdsel'; sel.setAttribute('role', 'tablist');
       sel.innerHTML = M.R.map(function (x, i) {
         var done = x.end != null && M.s >= x.end;
-        return '<button type="button" role="tab" aria-selected="' + (i === v) + '" data-mdv="' + i + '" class="' + (i === v ? 'on' : done ? 'dn' : '') + (i === M.cur ? ' nw' : '') + '">' + x.part + '부</button>';
+        return '<button type="button" role="tab" aria-selected="' + (i === v) + '" data-mdv="' + i + '" class="' + (i === v ? 'on' : done ? 'dn' : '') + (i === M.cur ? ' nw' : '') + '">' + __BU(x.part) + '</button>';
       }).join('');
       tag.replaceWith(sel);
     }
@@ -1072,7 +1074,7 @@ window.__boardFWanted = function () {
       var sel = document.createElement('span'); sel.className = 'mdsel'; sel.setAttribute('role', 'tablist');
       sel.innerHTML = M.R.map(function (x, i) {
         var done = x.end != null && M.s >= x.end;
-        return '<button type="button" role="tab" aria-selected="' + (i === v) + '" data-mdv="' + i + '" class="' + (i === v ? 'on' : done ? 'dn' : '') + (i === M.cur ? ' nw' : '') + '">' + x.part + '부</button>';
+        return '<button type="button" role="tab" aria-selected="' + (i === v) + '" data-mdv="' + i + '" class="' + (i === v ? 'on' : done ? 'dn' : '') + (i === M.cur ? ' nw' : '') + '">' + __BU(x.part) + '</button>';
       }).join('');
       tag.replaceWith(sel);
       if (M.R.length >= 3) b.querySelectorAll('.l1r .dl').forEach(function (e) { e.style.display = 'none'; }), b.querySelectorAll('.l1r .ds').forEach(function (e) { e.style.display = 'inline'; });
@@ -1097,7 +1099,7 @@ window.__boardFWanted = function () {
         md1.innerHTML = '<div class="dot big">--:--</div><div class="cd"><small>티오프</small><b class="led">미정</b></div>';
         cdv = md1.querySelector('.cd');
         var lp = b.querySelector('.l1 .lamp');
-        if (lp && chn) lp.innerHTML = '<i></i>' + pv.part + '부 끝나고 바로';
+        if (lp && chn) lp.innerHTML = '<i></i>' + __BU(pv.part) + ' 끝나고 바로';
         var ro = scr.querySelector('.route');   // 진행 점 줄도 다른 시간대와 같이(모두 꺼진 점)
         if (ro && !ro.querySelector('.dots')) ro.innerHTML = '<div class="dots">' + new Array(27).join('<i></i>') + '</div>';
       }
@@ -1122,9 +1124,9 @@ window.__boardFWanted = function () {
         var md0 = scr.querySelector('.mid'); if (md0) md0.parentNode.insertBefore(kl, md0);
         // 앞 부에 붙은 부: 출발이 없다 — 등불·안내 줄의 '출발' 말을 '앞 부 끝나고 바로'로
         if (chn && (T == null || M.s < T)) {
-          var lp2 = b.querySelector('.l1 .lamp'); if (lp2) lp2.innerHTML = '<i></i>' + pv.part + '부 끝나고 바로';
+          var lp2 = b.querySelector('.l1 .lamp'); if (lp2) lp2.innerHTML = '<i></i>' + __BU(pv.part) + ' 끝나고 바로';
           b.querySelectorAll('.annc .an-m').forEach(function (m) { var u = m.querySelector('u b');
-            if (u && u.textContent === '출발') m.innerHTML = '<u><b>이동</b></u>' + pv.part + '부 끝나고 바로 ' + r.part + '부' + (r.tee != null ? ' · 티오프 ' + hm(r.tee) : ''); });
+            if (u && u.textContent === '출발') m.innerHTML = '<u><b>이동</b></u>' + __BU(pv.part) + ' 끝나고 바로 ' + __BU(r.part) + '' + (r.tee != null ? ' · 티오프 ' + hm(r.tee) : ''); });
         }
       }
       // 꼭 필요한 것만 첫 장에: 큰 숫자 + 남은 시간 + 진행 점. 점 아래 백대기·티오프 줄은 판 아래 칸과 겹쳐 뺀다
@@ -1170,19 +1172,19 @@ window.__boardFWanted = function () {
         if (!a) {   // 한 부만 하는 날: 출발 · 백대기 · 이 부(도는 중/완료)
           var cc1 = r.src.commute || {}, dn1 = r.end != null && M.s >= r.end;
           rows.innerHTML = '<div><span>출발</span><b class="led w">' + (cc1.leave || '--:--') + '</b></div><div><span>백대기</span><b class="led w">' + (cc1.standby || '--:--') + '</b></div>'
-            + '<div class="' + (dn1 ? 'dn' : 'nw') + '"><span>' + r.part + '부 ' + (dn1 ? '완료' : '도는 중') + '</span><b class="led' + (dn1 ? ' w' : '') + '">' + hm(r.tee) + '</b></div>';
+            + '<div class="' + (dn1 ? 'dn' : 'nw') + '"><span>' + __BU(r.part) + ' ' + (dn1 ? '완료' : '도는 중') + '</span><b class="led' + (dn1 ? ' w' : '') + '">' + hm(r.tee) + '</b></div>';
         } else {
         var dn = a.end != null && M.s >= a.end, nw = !dn && a.tee != null && M.s >= a.tee;
         var nsb = n2.standby != null ? hm(n2.standby) : n2.tee != null ? '바로' : '미정';
-        if (n2.spare) { rows.innerHTML = '<div class="' + (dn ? 'dn' : nw ? 'nw' : '') + '"><span>' + a.part + '부' + (dn ? ' 완료' : nw ? ' 도는 중' : '') + '</span><b class="led' + (dn ? ' w' : '') + '">' + (a.tee != null ? hm(a.tee) : '미정') + '</b></div>'
-          + '<div><span>' + n2.part + '부 스페어</span><b class="led">' + (n2.rank ? n2.rank + '번째' : '--') + '</b></div>'
+        if (n2.spare) { rows.innerHTML = '<div class="' + (dn ? 'dn' : nw ? 'nw' : '') + '"><span>' + __BU(a.part) + '' + (dn ? ' 완료' : nw ? ' 도는 중' : '') + '</span><b class="led' + (dn ? ' w' : '') + '">' + (a.tee != null ? hm(a.tee) : '미정') + '</b></div>'
+          + '<div><span>' + __BU(n2.part) + ' 스페어</span><b class="led">' + (n2.rank ? n2.rank + '번째' : '--') + '</b></div>'
           + '<div><span>근무까지</span><b class="led">' + (n2.rank ? n2.rank + '팀' : '--') + '</b></div>'; } else
-        rows.innerHTML = '<div class="' + (dn ? 'dn' : nw ? 'nw' : '') + '"><span>' + a.part + '부' + (dn ? ' 완료' : nw ? ' 도는 중' : '') + '</span><b class="led' + (dn ? ' w' : '') + '">' + (a.tee != null ? hm(a.tee) : '미정') + '</b></div>'
-          + '<div><span>' + n2.part + '부 백대기</span><b class="led">' + nsb + '</b></div>'
-          + '<div><span>' + n2.part + '부 티오프</span><b class="led">' + (n2.tee != null ? hm(n2.tee) : '미정') + '</b></div>';
+        rows.innerHTML = '<div class="' + (dn ? 'dn' : nw ? 'nw' : '') + '"><span>' + __BU(a.part) + '' + (dn ? ' 완료' : nw ? ' 도는 중' : '') + '</span><b class="led' + (dn ? ' w' : '') + '">' + (a.tee != null ? hm(a.tee) : '미정') + '</b></div>'
+          + '<div><span>' + __BU(n2.part) + ' 백대기</span><b class="led">' + nsb + '</b></div>'
+          + '<div><span>' + __BU(n2.part) + ' 티오프</span><b class="led">' + (n2.tee != null ? hm(n2.tee) : '미정') + '</b></div>';
         }
       }
-      var e1 = pv && b.querySelector('.ends span'); if (e1 && e1.firstChild && e1.firstChild.nodeType === 3) e1.firstChild.nodeValue = M.R[v - 1].part + '부 완료';
+      var e1 = pv && b.querySelector('.ends span'); if (e1 && e1.firstChild && e1.firstChild.nodeType === 3) e1.firstChild.nodeValue = __BU(M.R[v - 1].part) + ' 완료';
     }
   }
   function go(i) {

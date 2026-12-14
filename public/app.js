@@ -5,6 +5,9 @@ const WD = ['일', '월', '화', '수', '목', '금', '토'];
 
 let swReg = null;
 let lastToday = null;
+// ★단부제 날 — 그날 부가 하나뿐이라 'N부'가 아니라 '단부제'라고 부른다(12/14 사용자 지적).
+//  dan 을 주면 그 값(전체 순번표의 판마다 서버가 단다), 안 주면 지금 보고 있는 그날(lastToday.danbu).
+function buName(p, dan) { const on = dan === undefined ? !!(lastToday && lastToday.danbu) : !!dan; return on ? '단부제' : `${p}부`; }
 let todayOk = false;
 
 /* ── 시간 유틸(폰 로컬시각 = KST) ── */
@@ -856,7 +859,9 @@ function renderDutyHero(d, off) {
   const dayW = dayOff <= 0 ? '오늘' : dayOff === 1 ? '내일' : dayOff === 2 ? '모레' : `${dayOff}일 뒤`;
   // 경기과가 부를 안 적는 당번도 있다(당번 상자에는 부 칸이 없다).
   //  그럴 때 그대로 붙이면 '부 당번'이 된다 — 서버가 이미 맞게 지어 내려준 이름을 쓴다.
-  const label = d.label || `${d.part}부 ${d.kind}`;
+  // 단부제 날 당번은 '2부 당번'이 아니라 '단부제 당번'(지금 보는 그날의 당번일 때만)
+  const danToday = !!(lastToday && lastToday.danbu && (Number(lastToday.dayOffset) || 0) === dayOff);
+  const label = danToday ? (d.label || `${d.part}부 ${d.kind}`).replace(/(^|[^0-9])[123]부/, '$1단부제') : (d.label || `${d.part}부 ${d.kind}`);
   stopOffTitle();
   // ★hero-off 제거 — 휴무 전용 스타일(#heroTitle 18px·응원문구 배치·제목 로테이션)이 당번 보드를 덮어쓴다.
   //  당번인 사람은 배치표상 '휴무'로 잡혀 있을 수 있어(순번 근무가 아니므로) 이 클래스가 붙어 있다.
@@ -1052,7 +1057,7 @@ function renderToday(t) {
   const posTxt = s.myPosition ? ` · ${s.myPosition}번째` : '';
   // 히어로가 담당하는 부 — focus 라운드의 부(보통 저녁 3부, 아침엔 1·2부).
   const focusPart = focus ? String(focus.part) : String((t.primaryPart) || (s.part ? String(s.part).replace('부', '') : '3'));
-  const heroPart = `${focusPart}부`;
+  const heroPart = buName(focusPart, t.danbu);
   // ★1부 '단독' 근무가 조출이면 '1부(조출)'로 표기(사용자 규칙). 복수 라운드면 그냥 '1부'.
   const soloChulgn = focusPart === '1' && s.assign === 'chulgn' && rounds.length <= 1;
   const heroPfx = soloChulgn ? '1부(조출) ' : (focusPart !== '3') ? `${heroPart} ` : ''; // 비3부 focus면 제목에 부 표기
@@ -1257,7 +1262,7 @@ function homeSVG() {
 function renderBoard(bd) {
   const slot = $('boardSlot'); if (!slot) return;
   const s = bd.state, st = s.status;
-  const partLabel = `${bd.part || '3'}부`;
+  const partLabel = buName(bd.part || '3');
   // 휴무=코스 일러스트 모드. 단, 순번 제외(removed)는 시적 쉼 모드가 아니라 담백한 글래스 안내 → hero-off 끔.
   const heroEl = $('todayHero'); if (heroEl) heroEl.classList.toggle('hero-off', st === 'off' && s.offReason !== 'removed');
   const isWork = st === 'assigned' || st === 'work' || st === 'your_turn';
@@ -1647,7 +1652,7 @@ function boardHeroCore(r) {
       : `<div class="fb-bigtee"><span class="fb-teenum">${r.roster.length}</span><span class="fb-teeunit">명<br>명단</span></div>`;
     // 한 줄로 유지(줄바꿈되면 아래가 밀린다) — 컷오프 이름은 바로 아래 확정선 타일에 이미 있다.
     const sub = r.cut ? `확정선 ${r.cut}번` : '확정선 집계 중';
-    return `${head}<div class="fb-cond">${r.part}부 · ${sub}</div>`;
+    return `${head}<div class="fb-cond">${buName(r.part, r.danbu)} · ${sub}</div>`;
   }
   if (r.status === 'work' && r.tee) {
     return `<div class="fb-bigtee">${esc(r.tee)}</div><div class="fb-cond">${r.course ? `${esc(r.course)} 코스` : '근무'}</div>`;
@@ -1733,11 +1738,12 @@ function renderFullBoard() {
 }
 function boardHeroHTML(rounds, r) {
   const my = rounds.filter((x) => !x.viewOnly);   // 위치줄은 '내가 뛰는 부'만 — 구경 부까지 세면 내 근무처럼 읽힌다
-  const parts = `${(my.length ? my : rounds).map((x) => x.part).join('·')}부`;
+  const mine = my.length ? my : rounds;
+  const parts = mine.length === 1 ? buName(mine[0].part, mine[0].danbu) : `${mine.map((x) => x.part).join('·')}부`;
   // ★부 전환 칩은 히어로가 아니라 순번표 카드 머리(‘N부 전체 순번표’ 줄)로 내렸다 —
   //  표를 보면서 부를 바꾸는 동작이라, 표 바로 위에 있는 게 손과 눈이 덜 움직인다.
   // 옆 부는 칩(점선·부 색)과 히어로 내용(팀 수·확정선)만으로 이미 구분된다 — 배지는 군더더기라 뺐다.
-  const loc = r.viewOnly ? `리버힐 CC · ${r.part}부` : `리버힐 CC · ${parts}`;
+  const loc = r.viewOnly ? `리버힐 CC · ${buName(r.part, r.danbu)}` : `리버힐 CC · ${parts}`;
   const warn = (r.viewOnly && r.dateMismatch)
     ? `<div class="fb-vwwarn">${esc(r.dateLabel || '')} 판독본이에요 — 오늘 것과 다를 수 있어요</div>` : '';
   // ★.fb-hero 껍데기는 renderFullBoard가 세운 뼈대에 이미 있다 — 여기서 또 감싸면 이중 패딩이 된다.
@@ -1759,9 +1765,9 @@ function boardWxHTML() {
 function boardChdHTML(r, rounds) {
   const all = rounds || boardRounds();
   const sw = all.length >= 2
-    ? `<div class="fb-parts">${all.map((x, i) => `<button data-i="${i}" class="p${x.part}${i === boardActiveIdx ? ' on' : ''}${x.viewOnly ? ' vw' : ''}">${x.part}부</button>`).join('')}</div>`
+    ? `<div class="fb-parts">${all.map((x, i) => `<button data-i="${i}" class="p${x.part}${i === boardActiveIdx ? ' on' : ''}${x.viewOnly ? ' vw' : ''}">${buName(x.part, x.danbu)}</button>`).join('')}</div>`
     : '';
-  return `<span>${r.part}부 전체 순번표</span>${sw}`;
+  return `<span>${buName(r.part, r.danbu)} 전체 순번표</span>${sw}`;
 }
 // 정렬 토글 + 확정선(스페어면 '내 앞 N명').
 function boardSegHTML(r) {
@@ -5625,7 +5631,7 @@ async function renderTesterSwap() {
   if (t && Array.isArray(t.rounds)) {
     const work = t.rounds.filter((r) => r && r.kind === 'work');
     const pr = work.find((r) => String(r.part) === String(t.primaryPart)) || work[0];
-    if (pr) sub = pr.part + '부' + (Number(pr.myPosition) > 0 ? ' · 순번 ' + pr.myPosition + '번' : '');
+    if (pr) sub = buName(pr.part) + (Number(pr.myPosition) > 0 ? ' · 순번 ' + pr.myPosition + '번' : '');
   }
   who.innerHTML = esc(name) + (sub ? '<em>' + esc(sub) + '</em>' : '');
 }

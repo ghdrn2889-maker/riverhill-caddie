@@ -62,7 +62,7 @@ console.log('\n── 카드가 말하는 내용 ──');
   ok(/if \(!testerAsMember\)/.test(body), '아직 안 골랐을 때도 말이 되게 쓴다');
   ok(/_boardOwnerName \|\| \(m && m\.name\)/.test(body),
     '이름은 방금 읽은 배치표 주인이 먼저다', '목록 이름은 낡을 수 있다');
-  ok(/pr\.part \+ '부'/.test(body) && /myPosition/.test(body),
+  ok(/(pr\.part \+ '부'|buName\(pr\.part\))/.test(body) && /myPosition/.test(body),
     '부·순번은 화면이 보고 있는 그 근무에서 가져온다', '따로 세면 화면과 갈라진다');
   ok(!/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u.test(body), '이모지를 쓰지 않는다');
   ok(!/탕/.test(body) && !/탕/.test(HTML.slice(HTML.indexOf('class="mnu-swap"'), HTML.indexOf('class="mnu-swap"') + 600)),
