@@ -23,7 +23,7 @@ import { resolveWorkParts } from './boardreader.mjs';
 import { collectPartRosters, buildCrossPartSwaps, actualCaddieName } from './crossparts.mjs';
 import { addNotice, listNotices } from './notices.mjs';
 import * as outbox from './outbox.mjs';
-import { KINDS as NOTIFY_KINDS, compose as composeNotify, contextOf as notifyContext, partLabel as NOTIFY_PART } from './notifytext.mjs';
+import { KINDS as NOTIFY_KINDS, compose as composeNotify, contextOf as notifyContext, partLabel as NOTIFY_PART, danbuMsg } from './notifytext.mjs';
 import * as dutyMod from './duty.mjs';
 import { summarize as dayboardSummary, listDayboardDates, loadDayboard } from './dayboard.mjs';
 import { buildDaejoData } from './daejodata.mjs';
@@ -281,6 +281,9 @@ app.post('/api/user-role', gate, (req, res) => {
 //  ★제목은 카탈로그가 짓는다 — 여기서 짓던 '티오프 시간 변경!'은 부도 안 붙고 느낌표가 있어
 //   다른 경로의 '{부} 티오프 변경'과 갈라져 있었다. 받는 사람은 그걸 다른 알림으로 읽는다.
 function correctionMessage(name, t, changes, part = '3') {
+  return danbuMsg(correctionMessage0(name, t, changes, part), part, t && t.date);   // 단부제 날이면 '단부제'(12/14)
+}
+function correctionMessage0(name, t, changes, part = '3') {
   const st = t.status;
   const pl = NOTIFY_PART(part);
   const statusChg = changes.find((c) => c.field === 'status');
@@ -792,7 +795,7 @@ app.post('/api/board-correct', gate, async (req, res) => {
       saveToday(next, m.id, part); updated++;
       if (notify) {
         const pl = part === '1' ? '1부(조출)' : `${part}부`;
-        const cm = correctionMsg(pl, m.board_name, { wasWait, wasOff, wasWork, nowWork, nowSpare, nowOff, pos, oldTee: today.teeTime || '', newTee: next.teeTime || '' });
+        const cm = danbuMsg(correctionMsg(pl, m.board_name, { wasWait, wasOff, wasWork, nowWork, nowSpare, nowOff, pos, oldTee: today.teeTime || '', newTee: next.teeTime || '' }), part, next.date);
         if (cm) pending.push({ id: m.id, name: m.board_name, title: cm.title, body: cm.body });
       }
     }
@@ -1096,7 +1099,7 @@ app.post('/api/board-swap', gate, async (req, res) => {
       }
       const pl = mv.to === '1' ? '1부(조출)' : `${mv.to}부`;
       const work = ['work', 'assigned', 'your_turn'].includes(nextTo.status);
-      pending.push({ id: m.id, name: m.board_name, title: `${pl} 대바 반영`, body: `${m.board_name}님, 대바로 ${pl} ${work ? '근무' : '배정'}가 됐습니다${nextTo.teeTime ? ` — 티오프 ${nextTo.teeTime}` : ''}.` });
+      pending.push({ id: m.id, name: m.board_name, ...danbuMsg({ title: `${pl} 대바 반영`, body: `${m.board_name}님, 대바로 ${pl} ${work ? '근무' : '배정'}가 됐습니다${nextTo.teeTime ? ` — 티오프 ${nextTo.teeTime}` : ''}.` }, mv.to, nextTo.date) });
     }
     const notifyToken = (!dryRun && notify && pushReady) ? stashNotify(pending) : null;
     if (!dryRun) console.log(`🔄 [monitor] 대바: ${aName}(${aPart}부#${aPos}) ↔ ${bName}(${bPart}부#${bPos})`);

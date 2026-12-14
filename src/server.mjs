@@ -18,7 +18,7 @@ import * as worklog from './worklog.mjs';
 import * as wd from './workday.mjs';
 import { recordRollCall, currentBoard as rollcallBoard } from './rollcall.mjs';
 import { danbuPartOn, markDanbuDay, clearDanbuDay } from './danbudays.mjs';
-import { compose as composeNotify, contextOf as notifyContextOf, partLabel as notifyPartLabel, trophyNotice } from './notifytext.mjs';
+import { compose as composeNotify, contextOf as notifyContextOf, partLabel as notifyPartLabel, trophyNotice, danbuMsg } from './notifytext.mjs';
 import * as cartcheck from './cartcheck.mjs';
 import * as weather from './weather.mjs';
 import * as journal from './journal.mjs';
@@ -3565,6 +3565,12 @@ function daySlotsForMember(userId, dayISO) {
 }
 // 회원 1명의 예고 메시지 구성 → {title, body} 또는 null(그날 상태 파악 안 됨 = 예고 스킵).
 function composePreview(userId, dayISO, dayW) {
+  // ★단부제 날이면 예고의 '2부'도 '단부제'(12/14 사용자 지시)
+  const msg = composePreview0(userId, dayISO, dayW);
+  const dp = danbuPartOn(dayISO);
+  return dp ? danbuMsg(msg, dp, dayISO) : msg;
+}
+function composePreview0(userId, dayISO, dayW) {
   const prof = getProfile(userId) || {};
   const name = prof.board_name || '';
   const slots = daySlotsForMember(userId, dayISO);

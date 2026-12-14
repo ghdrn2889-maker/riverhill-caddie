@@ -14,7 +14,7 @@
 //  member = { name, part(이번 라운드의 부), home?(회원 소속 부 — 없으면 프로필에서), commuteMin, teeMin?, teeMax? }
 import { loadToday, saveToday, applyVerdict, applyAdminLock, clearTodayPart } from './today.mjs';
 import { gridLooksRownumbered, commuteInfo, dayWordFor, dutyToParts, partWindow } from './judge.mjs';
-import { compose as composeNotify, contextOf as notifyContextOf, partLabel, statusTitle } from './notifytext.mjs';
+import { compose as composeNotify, contextOf as notifyContextOf, partLabel, statusTitle, danbuText } from './notifytext.mjs';
 import { loadUserJSON, saveUserJSON, appendJSONL } from './store.mjs';
 import { loadBoardPartsStore } from './boardparts.mjs';
 import { recordBoardRead } from './analytics.mjs';
@@ -445,6 +445,8 @@ export async function processMemberRound(userId, member, out, full, opts = {}) {
     saveUserJSON(userId, pf, log);
   }
 
+  // ★단부제 날이면 제목·본문의 '2부'를 '단부제'로 — 보내기 직전 한 곳에서(12/14 사용자 지시)
+  { const dd = merged && merged.next && merged.next.date; title = danbuText(title, part, dd); body = danbuText(body, part, dd); }
   if (opts.previewMode) {
     if (userId === 1) D.log(`·  (예고대기·회원${userId}·${pl}) ${title} — 통합 예고로 발송`);
     return { pushed: false, previewHeld: true, ...ret };

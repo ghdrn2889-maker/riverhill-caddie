@@ -19,6 +19,7 @@ import { loadUserJSON, saveUserJSON } from './store.mjs';
 import { broadcast, inQuietHours } from './push.mjs';
 import { activeMembers } from './users.mjs';
 import { loadToday } from './today.mjs';
+import { danbuMsg } from './notifytext.mjs';
 
 const WINDOW = () => Number(process.env.PUSH_DEDUP_HOURS ?? 8) * 3600 * 1000;
 export const autoPushOn = () => !['0', 'false', 'no'].includes(String(process.env.AUTO_BOARD_PUSH ?? '1').toLowerCase());
@@ -30,6 +31,10 @@ const partLabel = (p) => (String(p) === '1' ? '1부(조출)' : `${p}부`);
 //  ★'무엇이 어떻게 바뀌었나'(17:42 → 17:49)는 여기서 못 만든다 — 이전 상태를 안 들고 있기 때문이다.
 //   그건 교정이 직접 계산해 주는 정정 알림(correctionMsg)의 몫이다. 여기서 흉내 내면 틀린 값이 나간다.
 export function currentStateMsg(pl, name, today) {
+  // 단부제 날이면 '2부'를 '단부제'로(12/14)
+  return danbuMsg(currentStateMsg0(pl, name, today), String(pl).charAt(0), today && today.date);
+}
+function currentStateMsg0(pl, name, today) {
   if (today.status === 'off') {
     const ot = today.offType;
     const w = ot === 'sick' ? '병가' : ot === 'vacation' ? '휴가' : '휴무';

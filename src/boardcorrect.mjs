@@ -247,7 +247,7 @@ export function correctPart3({ rows, interns = [], allInterns = null, cutLine = 
     saveToday(next, m.id, '3', { dutyFirm: dutyOf.has(nkey(m.board_name)),
       dutyRest: /휴무|휴가|병가|격리|연차|반차|월차/.test(_dv) }); updated++;
     if (notify) {
-      const cm = correctionMsg(`${member.part}부`, m.board_name, { wasWait, wasOff, wasWork, nowWork, nowSpare, nowOff, pos, oldTee: today.teeTime || '', newTee: next.teeTime || '' });
+      const cm = danbuMsg(correctionMsg(`${member.part}부`, m.board_name, { wasWait, wasOff, wasWork, nowWork, nowSpare, nowOff, pos, oldTee: today.teeTime || '', newTee: next.teeTime || '' }), member.part, next.date);
       if (cm) pending.push({ id: m.id, name: m.board_name, title: cm.title, body: cm.body });
     }
   }

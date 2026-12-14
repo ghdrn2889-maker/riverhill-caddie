@@ -18,6 +18,8 @@
     return window.__SAMPLE_FBX !== false;   // 12/11 사용자 승인 — 전 회원. 샘플의 '지금 판과 비교'만 끈다.
   }
   function e(s) { return typeof esc === 'function' ? esc(s) : String(s == null ? '' : s); }
+  // ★단부제 날은 'N부'가 아니라 '단부제'(12/14 사용자 지적 — 전체 배치표에 아직 2부)
+  function fbBu(p) { try { if (typeof lastToday !== 'undefined' && lastToday && lastToday.danbu) return '단부제'; } catch (x) {} return p + '부'; }
   var WK = ['일', '월', '화', '수', '목', '금', '토'];
   function dayHead(label) {
     var m = String(label || '').match(/(\d{4})년\s*(\d{1,2})\s*월\s*(\d{1,2})\s*일/);
@@ -67,15 +69,15 @@
   }
   function head(rounds, r) {
     var tabs = rounds.length >= 2
-      ? '<div class="fbx-parts">' + rounds.map(function (x, i) { return '<button data-i="' + i + '" class="' + (i === boardActiveIdx ? 'on' : '') + (x.viewOnly ? ' vw' : '') + '">' + x.part + '부</button>'; }).join('') + '</div>'
-      : '<div class="fbx-parts one"><button class="on">' + r.part + '부</button></div>';
+      ? '<div class="fbx-parts">' + rounds.map(function (x, i) { return '<button data-i="' + i + '" class="' + (i === boardActiveIdx ? 'on' : '') + (x.viewOnly ? ' vw' : '') + '">' + fbBu(x.part) + '</button>'; }).join('') + '</div>'
+      : '<div class="fbx-parts one"><button class="on">' + fbBu(r.part) + '</button></div>';
     var dl = r.viewOnly && r.dateLabel ? r.dateLabel : (lastToday && lastToday.date) || r.dateLabel || '';
     var wx = (typeof lastWx !== 'undefined' && lastWx && (lastWx.hi != null || lastWx.lo != null))
       ? '<span class="fbx-wx"><b>' + (lastWx.hi != null ? lastWx.hi : '-') + '°</b> / ' + (lastWx.lo != null ? lastWx.lo : '-') + '°</span>' : '';
     var warn = (r.viewOnly && r.dateMismatch) ? '<div class="fbx-warn">' + e(r.dateLabel || '') + ' 판독본이에요 · 오늘 것과 다를 수 있어요</div>' : '';
     var s = sub(r);
     return '<div class="fbx-head"><div class="fbx-l1">' + lampOf(r) + '<span class="fbx-ttl">전체 배치표</span>' + tabs + '</div>'
-      + '<div class="fbx-scr"><div class="fbx-date"><span>' + dayHead(dl) + ' · <b>' + r.part + '부</b></span>' + wx + '</div>'
+      + '<div class="fbx-scr"><div class="fbx-date"><span>' + dayHead(dl) + ' · <b>' + fbBu(r.part) + '</b></span>' + wx + '</div>'
       + cells(r) + (s ? '<div class="fbx-sub">' + s + '</div>' : '') + '</div>' + warn + '</div>';
   }
   function entriesOf(r) {
@@ -137,7 +139,7 @@
     if (boardActiveIdx >= rounds.length) boardActiveIdx = 0;
     var r = rounds[boardActiveIdx];
     var html = '<div class="fbx-wrap">' + head(rounds, r) + tools(r) + '<div class="fbx-card' + (boardOrder === 'time' ? ' fbx-tlv' : '') + '">' + listHTML(r) + '</div>'
-      + (r.viewOnly ? '<div class="fbx-note">' + r.part + '부는 구경용이에요 · 판독한 배치표 그대로 보여드려요</div>' : '') + '</div>';
+      + (r.viewOnly ? '<div class="fbx-note">' + fbBu(r.part) + '는 구경용이에요 · 판독한 배치표 그대로 보여드려요</div>' : '') + '</div>';
     host.classList.add('fbx');
     if (host._fbx !== html) { host.innerHTML = html; host._fbx = html; host._h = ''; }
     host.querySelectorAll('.fbx-parts button[data-i]').forEach(function (b) { b.onclick = function () { boardActiveIdx = +b.dataset.i || 0; renderFullBoard(); }; });

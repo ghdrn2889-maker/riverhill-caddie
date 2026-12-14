@@ -13,6 +13,8 @@
 //
 //  ★이 파일은 '무엇을 보낼지'를 정하지 않는다. 문구만 짓는다.
 
+import { danbuPartOn } from './danbudays.mjs';
+
 // 관리자가 고를 수 있는 종류. 순서는 실제로 자주 쓰는 순.
 export const KINDS = [
   { key: 'state', label: '지금 상태 그대로', hint: '그 회원의 현재 배치를 읽어 알맞은 문구를 고릅니다' },
@@ -29,13 +31,28 @@ export const KIND_KEYS = KINDS.map((k) => k.key);
 const dayText = (d) => String(d || '').replace(/^\s*\d{4}\s*년\s*/, '').trim();
 export const partLabel = (part) => (String(part) === '1' ? '1부(조출)' : `${part}부`);
 
+// ★단부제 날 — 그날 부가 하나뿐이면 알림도 'N부'가 아니라 '단부제'라고 부른다(12/14 사용자 지시).
+//  date: 'YYYY-MM-DD' 또는 '2026년 12월 14일 …'. 그날이 이 부의 단부제 날일 때만 바꾼다.
+//  '2·3부'처럼 두 부가 붙은 말은 건드리지 않는다(단부제 날엔 생길 일도 없다).
+const isoOfDate = (d) => {
+  const s = String(d || ''); if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  const m = s.match(/(\d{4})\s*년\s*(\d{1,2})\s*월\s*(\d{1,2})\s*일/);
+  return m ? `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}` : '';
+};
+export function danbuText(text, part, date) {
+  const p = String(part || ''), iso = isoOfDate(date);
+  if (!text || !/^[123]$/.test(p) || !iso || danbuPartOn(iso) !== p) return text;
+  return String(text).replace(new RegExp(`(^|[^0-9·])${p}부(\\(조출\\))?(?![0-9·])`, 'g'), '$1단부제');
+}
+export const danbuMsg = (m, part, date) => (m ? { ...m, title: danbuText(m.title, part, date), body: danbuText(m.body, part, date) } : m);
+
 // 회원 한 명의 오늘 상태 → 문구를 지을 재료.
 //  extra: { teeFrom } — 티오프가 '무엇에서' 바뀌었는지. 아는 날엔 말해주는 게 훨씬 낫다.
 export function contextOf(part, name, today = {}, extra = {}) {
   const course = /IN/i.test(today.course || '') ? 'IN' : (today.course ? 'OUT' : '');
   return {
     teeFrom: String(extra.teeFrom || ''),
-    part: String(part), pl: partLabel(part), name: String(name || ''),
+    part: String(part), pl: danbuText(partLabel(part), part, today.date), name: String(name || ''),
     day: dayText(today.date),
     pos: Number(today.myPosition) || 0,
     tee: String(today.teeTime || ''),
