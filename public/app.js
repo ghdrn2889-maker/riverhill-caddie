@@ -1011,6 +1011,7 @@ function renderDutyBanner(d) {
   el.hidden = false;
 }
 function renderToday(t) {
+  _lastBoardArgs = null;   // 아래에서 히어로 보드를 그릴 때만 다시 채운다(빈 화면·당번 화면에 옛 보드가 되살아나지 않게)
   if (_holdHomeAnim) { hideSplash(); }   // 스플래시만 내리고 등장 모션은 보류(홈 오브젝트는 home-prep로 숨겨둠)
   else if (!_heroEntered) {
     _heroEntered = true; hideSplash(); document.body.classList.add('anim-play');
@@ -1105,7 +1106,8 @@ function renderToday(t) {
     : '아직 상황이 확정되지 않았어요.';
   // ★부별 동일 수준: focus 라운드의 리치 보드(근무 게이지 or 스페어 순번리스트)를 항상 그린다.
   //  3부 단독일은 focus=대표 → 기존과 동일. 1·2부 단독/다중 라운드도 같은 수준의 보드를 받는다.
-  renderBoard({ state: s, commute: commuteV, dayOffset: off, date: (s.date || t.date), part: focusPart });
+  _lastBoardArgs = { state: s, commute: commuteV, dayOffset: off, date: (s.date || t.date), part: focusPart };
+  renderBoard(_lastBoardArgs);
   renderRoundsStack(t);
 }
 // ── 하루 흐름(다중 라운드) — 미니맵 + 라운드 사이(현장/자유) + 비대표 라운드 카드 ──
@@ -1281,6 +1283,10 @@ function homeSVG() {
 }
 
 // bd = { state, commute, dayOffset, date, part } — focus(활성) 라운드 뷰. 어느 부든 동일 수준으로 렌더.
+// ★20초 시계가 다시 그릴 때도 히어로가 보여 주는 바로 그 부(focus)로 그린다(12/9). 예전엔 대표 부(3부) 자료를 그대로 넘겨,
+//  1부·3부를 같이 뛰는 날 아침이면 제목은 '1부 근무 확정'인데 20초 뒤 출발·티오프 시각이 3부 것으로 바뀌었다.
+//  (12/14 대표 3부·2부 스페어인 날엔 20초마다 '배치표 전' 판으로 바뀌었다 30초 뒤 돌아오기를 되풀이했다.)
+let _lastBoardArgs = null;
 function renderBoard(bd) {
   const slot = $('boardSlot'); if (!slot) return;
   const s = bd.state, st = s.status;
@@ -5127,7 +5133,7 @@ async function main() {
     tickDate(); refreshSky();
     const _lr = Array.isArray(lastToday && lastToday.rounds) && lastToday.rounds.some((r) => r && (r.kind === 'work' || r.kind === 'spare'));
     if (lastToday && lastToday.duty && !_lr && renderDutyHero(lastToday.duty, lastToday.dayOffset)) { /* 당번 보드 유지·시계 갱신 */ }
-    else if (lastToday) renderBoard(lastToday);
+    else if (_lastBoardArgs) renderBoard(_lastBoardArgs);
     if (document.body.classList.contains('on-board')) applyBoardSky();
   }, 20000);
   startHeartbeat();
