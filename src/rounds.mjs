@@ -34,6 +34,27 @@ export function resolvePrimary({ uid, minorPartOn, todayISO }) {
       base = cands[0].s; primaryPart = cands[0].part;
     }
   }
+  // ★소속 부 카드가 오늘 것이어도, 다른 부에 더 뒷날(내일) 배치표가 와서 내가 근무·스페어로 올라 있으면 그 날을 본다.
+  //  겨울엔 내일 3부가 없어 3부 카드가 오늘에 멈춘다 → 홈이 내일 2부 배치표를 못 보고 '대기'로 남았다
+  //  (12/14 김홍구: 3부 카드 12/14 '모름', 2부 카드 12/15 스페어 38번). 오늘 근무가 잡힌 카드는 그대로 둔다.
+  if (t3Usable && minorPartOn && t3ISO && !WORK.includes(base.status)) {
+    const later = [];
+    for (const pp of ['1', '2', '3']) {
+      if (pp === primaryPart) continue;
+      const s = loadToday(uid, pp);
+      if (!s) continue;
+      const iso = worklog.labelToISO(s.date);
+      if (!iso || iso <= t3ISO) continue;
+      const work = WORK.includes(s.status);
+      const spare = SPARE.includes(s.status) && Number(s.myPosition) > 0;
+      if (!work && !spare) continue;
+      later.push({ part: pp, s, work, iso });
+    }
+    if (later.length) {
+      later.sort((x, y) => (x.iso < y.iso ? -1 : x.iso > y.iso ? 1 : 0) || (x.work ? 0 : 1) - (y.work ? 0 : 1) || Number(x.part) - Number(y.part));
+      base = later[0].s; primaryPart = later[0].part;
+    }
+  }
   const tISO = base ? worklog.labelToISO(base.date) : null;
   return { base, primaryPart, tISO, t3Usable };
 }
