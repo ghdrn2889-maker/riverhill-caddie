@@ -134,3 +134,33 @@ export function confirmMismatches(list, state, now = Date.now(), { minGapMs = 3 
   state.seen = seen; state.alerted = alerted;
   return fresh;
 }
+
+// ── 홈 화면 대조(12/14) ─────────────────────────────────────────────────────
+//  ★왜 있나: 12/14 저녁 12/15 배치표(1·2부)가 맞게 읽혀 카드도 맞게 들어갔는데, 홈이 오늘 3부 '모름' 카드를
+//   붙잡고 '대기중'으로 남았다. 카드 대조(auditPart)는 카드만 봐서 못 잡았다 — 회원이 실제로 보는 건 홈이다.
+//  배치표 명단(또는 근태 휴무)에 이름이 있는 가장 뒷날보다 홈이 앞날을 보고 있으면 어긋남이다.
+//  boards: auditPart와 같은 모양(지난 배치표는 호출자가 이미 뺌) · viewOf(id) → { tISO, primaryPart, base }
+export function auditHome(boards, members, viewOf) {
+  const out = [];
+  const latest = new Map();   // 이름 → 가장 뒷날
+  for (const b of boards || []) {
+    if (!b || !b.iso) continue;
+    const names = new Set();
+    (b.roster || []).forEach((cell) => { const o = cellOccupant(cell); if (o.who) names.add(o.who); });
+    for (const [nm, d] of Object.entries(b.crewDuty || {})) if (OFF_RE.test(String(d || ''))) names.add(String(nm).replace(/\s/g, ''));
+    for (const nm of names) if (!latest.has(nm) || latest.get(nm) < b.iso) latest.set(nm, b.iso);
+  }
+  for (const m of members) {
+    const nk = String(m.name || '').replace(/\s/g, '');
+    const L = nk && latest.get(nk);
+    if (!L) continue;
+    let v = null; try { v = viewOf(m.id); } catch { v = null; }
+    const seen = (v && v.tISO) || '';
+    if (seen && seen >= L) continue;
+    const st = v && v.base ? String(v.base.status || '') : '';
+    const got = seen ? `홈 ${seen}${v.primaryPart ? ` ${v.primaryPart}부` : ''}${st ? ` ${st}` : ''}` : '홈 비어 있음';
+    out.push({ id: m.id, name: m.name, part: '홈', iso: L, want: `홈 ${L}`, got,
+      why: '배치표는 왔는데 홈 화면이 그 날을 안 보여 줌', sig: `${L}|home|${m.id}|${got}` });
+  }
+  return out;
+}

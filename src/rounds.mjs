@@ -6,57 +6,54 @@ import { loadToday } from './today.mjs';
 import { commuteInfo } from './judge.mjs';
 import { dayPlanFor, planCommute } from './dayplan.mjs';
 import * as worklog from './worklog.mjs';
+import { getProfile } from './users.mjs';
 
 const WORK = ['assigned', 'work', 'your_turn'];
 const SPARE = ['spare', 'waiting', 'near'];
 
-// 대표부(홈 베이스) + primaryPart 해석. 3부 우선, 3부가 없거나 낡고 minorPartOn이면 1·2부에서 대표 라운드 선택.
-//  반환: { base: today객체|null, primaryPart, tISO, t3Usable }.  (server.mjs GET /api/today 506~531행과 동일.)
-export function resolvePrimary({ uid, minorPartOn, todayISO }) {
-  let base = loadToday(uid);            // 3부(홈 베이스) 우선
-  let primaryPart = '3';
-  const t3ISO = base ? worklog.labelToISO(base.date) : null;
-  const t3Usable = base && !(t3ISO && t3ISO < todayISO);   // 3부가 있고 낡지 않음
-  if (!t3Usable && minorPartOn) {
-    const cands = [];
-    for (const pp of ['1', '2']) {
-      const s = loadToday(uid, pp);
-      if (!s) continue;
-      const iso = worklog.labelToISO(s.date);
-      if (iso && iso < todayISO) continue;                 // 과거(낡음) 제외
-      const work = WORK.includes(s.status);
-      const spare = SPARE.includes(s.status) && Number(s.myPosition) > 0;
-      if (!work && !spare) continue;
-      cands.push({ part: pp, s, work });
-    }
-    if (cands.length) {
-      cands.sort((a, b) => (a.work ? 0 : 1) - (b.work ? 0 : 1) || Number(a.part) - Number(b.part)); // 근무 먼저, 그다음 1→2
-      base = cands[0].s; primaryPart = cands[0].part;
-    }
+// ══ 홈이 보는 날과 대표 부 — 한 가지 규칙(12/14) ══════════════════════════════════════════════
+//  예전엔 '3부 카드 먼저, 없거나 낡으면 1·2부, 단 이럴 땐…' 식으로 덧댄 규칙이었다. 겨울 합침·단부제·대바처럼
+//  새 날이 생길 때마다 구멍이 났고(12/14: 3부 카드가 오늘 '모름'에 멈춰 내일 2부 스페어 카드를 못 봄),
+//  회원이 먼저 발견해야 알았다. 이제 부를 가리지 않는 한 규칙이다:
+//   1) 볼 날 = 내 카드들(1·2·3부) 가운데 무언가를 말하는(근무·순번 있는 스페어·휴무) 카드의 가장 뒷날.
+//      지난 날 카드는 후보가 아니다. '모름'(배치표 전·대바로 빠짐) 카드는 날을 끌고 가지 못한다.
+//   2) 그날의 대표 = 소속 부 카드가 그날 말하는 게 있으면 소속 부, 없으면 그날 가장 확실한 부(근무 > 스페어 > 휴무 > 부 번호).
+//   3) 아무 카드도 말하는 게 없으면 소속 부 카드 그대로(오늘 '배치표 전'이거나, 지난 것이면 낡음 안내).
+//  ★저녁에 내일 배치표가 오면 홈이 내일로 넘어간다 — 3부만 있던 시절 카드가 내일 것으로 덮이던 것과 같다. 이제 부와 무관하게.
+export function homePartOf(uid) {
+  try { const p = getProfile(uid); if (p && ['1', '2', '3'].includes(String(p.part))) return String(p.part); } catch { /* 모름 */ }
+  return '3';
+}
+const rankOf = (s) => (WORK.includes(s?.status) ? 0
+  : (SPARE.includes(s?.status) && Number(s?.myPosition) > 0) ? 1
+    : s?.status === 'off' ? 2 : 3);
+// 순수 함수 — cards: [{ part:'1'|'2'|'3', s: 카드 }] (없는 부는 빼고). 저장소를 읽지 않아 시험할 수 있다(tools/homeviewtest.mjs).
+export function pickHomeView(cards, home, todayISO) {
+  const all = (cards || []).filter((c) => c && c.s).map((c) => {
+    const iso = worklog.labelToISO(c.s.date) || null;
+    return { part: String(c.part), s: c.s, iso, day: iso || todayISO, rank: rankOf(c.s) };
+  });
+  const said = all.filter((c) => c.day >= todayISO && c.rank < 3);
+  if (!said.length) {
+    const h = all.find((c) => c.part === home) || null;
+    return { base: h ? h.s : null, primaryPart: home, tISO: h ? h.iso : null,
+      t3Usable: !!h && h.day >= todayISO, stale: !!(h && h.day < todayISO), why: h ? 'home-only' : 'none' };
   }
-  // ★소속 부 카드가 오늘 것이어도, 다른 부에 더 뒷날(내일) 배치표가 와서 내가 근무·스페어로 올라 있으면 그 날을 본다.
-  //  겨울엔 내일 3부가 없어 3부 카드가 오늘에 멈춘다 → 홈이 내일 2부 배치표를 못 보고 '대기'로 남았다
-  //  (12/14 김홍구: 3부 카드 12/14 '모름', 2부 카드 12/15 스페어 38번). 오늘 근무가 잡힌 카드는 그대로 둔다.
-  if (t3Usable && minorPartOn && t3ISO && !WORK.includes(base.status)) {
-    const later = [];
-    for (const pp of ['1', '2', '3']) {
-      if (pp === primaryPart) continue;
-      const s = loadToday(uid, pp);
-      if (!s) continue;
-      const iso = worklog.labelToISO(s.date);
-      if (!iso || iso <= t3ISO) continue;
-      const work = WORK.includes(s.status);
-      const spare = SPARE.includes(s.status) && Number(s.myPosition) > 0;
-      if (!work && !spare) continue;
-      later.push({ part: pp, s, work, iso });
-    }
-    if (later.length) {
-      later.sort((x, y) => (x.iso < y.iso ? -1 : x.iso > y.iso ? 1 : 0) || (x.work ? 0 : 1) - (y.work ? 0 : 1) || Number(x.part) - Number(y.part));
-      base = later[0].s; primaryPart = later[0].part;
-    }
+  const D = said.reduce((m, c) => (c.day > m ? c.day : m), '');
+  const same = said.filter((c) => c.day === D);
+  const mine = same.find((c) => c.part === home);
+  const pick = mine || same.slice().sort((a, b) => a.rank - b.rank || Number(a.part) - Number(b.part))[0];
+  return { base: pick.s, primaryPart: pick.part, tISO: pick.iso, t3Usable: true, stale: false, why: mine ? 'home' : 'other' };
+}
+export function resolvePrimary({ uid, minorPartOn = true, todayISO }) {
+  const home = homePartOf(uid);
+  const cards = [];
+  for (const pp of ['1', '2', '3']) {
+    if (pp !== home && !minorPartOn) continue;
+    const s = loadToday(uid, pp);
+    if (s) cards.push({ part: pp, s });
   }
-  const tISO = base ? worklog.labelToISO(base.date) : null;
-  return { base, primaryPart, tISO, t3Usable };
+  return pickHomeView(cards, home, todayISO);
 }
 
 // 같은 날 1·2·3부 활성 라운드 배열(카드 스택·조합 요약용). 근무는 항상, 스페어는 순번 있을 때만.

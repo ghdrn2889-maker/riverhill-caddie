@@ -55,7 +55,7 @@ import { noteClosures } from './closure.mjs';
 import { attachUser, requireAuth, requireAdmin, beginNaverLogin, naverCallback, beginGoogleLogin, googleCallback, logout, soloMode, authConfigured, naverConfigured, googleConfigured, startLoginHandoff, pollLoginHandoffRoute, exchangeLoginHandoff, testerEnter } from './auth.mjs';
 import { setBoardPart, loadBoardPartsStore, saveBoardPartsStore, boardScope } from './boardparts.mjs';
 import { readPart, readParts } from './partboard.mjs';
-import { auditPart, confirmMismatches, compareNameCheck } from './memberaudit.mjs';
+import { auditPart, auditHome, confirmMismatches, compareNameCheck } from './memberaudit.mjs';
 import { effectivePart3Verdict } from './analytics.mjs';
 import { minorReadFrozen, keptCount } from './minorfreeze.mjs';
 import { resolvePrimary, buildMemberRounds, minorPartActive } from './rounds.mjs';
@@ -201,15 +201,21 @@ async function runMemberAudit(reason = '') {
     for (const b of boards) {
       list.push(...auditPart(b, members, (id) => { try { return loadToday(id, b.part); } catch { return null; } }));
     }
+    // ★홈 화면 대조 — 카드가 맞아도 홈이 그 날을 못 보면 회원에겐 틀린 것이다(12/14).
+    list.push(...auditHome(boards, members, (id) => resolvePrimary({ uid: id, minorPartOn: minorPartActive(), todayISO: nowISO })));
     const state = loadJSON('member-audit.json', {}) || {};
     const fresh = confirmMismatches(list, state);
     state.last = { at: Date.now(), reason, checked: boards.map((b) => `${b.part}부 ${b.iso}`), members: members.length, list };
     saveJSON('member-audit.json', state);
-    if (list.length) console.warn(`🔎 [전원 카드 대조] ${list.length}건 어긋남(${reason}): ${list.map((x) => `${x.part}부 ${x.name}`).join(', ')}`);
+    const where = (x) => (x.part === '홈' ? '홈' : `${x.part}부`);
+    if (list.length) console.warn(`🔎 [전원 카드 대조] ${list.length}건 어긋남(${reason}): ${list.map((x) => `${where(x)} ${x.name}`).join(', ')}`);
     if (fresh.length) {
-      const lines = fresh.slice(0, 6).map((x) => `${x.name} ${x.part}부 — 배치표 ${x.want} · 카드 ${x.got}`);
+      const lines = fresh.slice(0, 6).map((x) => (x.part === '홈' ? `${x.name} — ${x.why} (배치표 ${x.iso} · ${x.got})` : `${x.name} ${x.part}부 — 배치표 ${x.want} · 카드 ${x.got}`));
       if (fresh.length > 6) lines.push(`외 ${fresh.length - 6}명`);
-      await broadcastAdmins({ title: `회원 카드 ${fresh.length}장이 배치표와 다릅니다`, body: lines.join('\n'), url: '/', level: 'check' });
+      const nHome = fresh.filter((x) => x.part === '홈').length;
+      const title = nHome === fresh.length ? `회원 ${nHome}명 홈 화면이 새 배치표 날짜를 못 보여 줍니다`
+        : nHome ? `회원 카드·홈 화면 ${fresh.length}건이 배치표와 다릅니다` : `회원 카드 ${fresh.length}장이 배치표와 다릅니다`;
+      await broadcastAdmins({ title, body: lines.join('\n'), url: '/', level: 'check' });
     }
     return { checked: boards.length, mismatches: list.length, alerted: fresh.length };
   } catch (e) { console.error('[전원 카드 대조] 오류:', e.message); return null; }
@@ -1010,7 +1016,7 @@ app.get('/api/today', (req, res) => {
   // ★대표부(홈 베이스)·라운드 해석은 공용 모듈(rounds.mjs)로 — 모니터 user-dash와 '같은 로직'을 써 화면이 갈라지지 않게.
   //  (1·2부 섀도 게이트·순수 1/2부날 대표선정 규칙 전부 resolvePrimary 안에 있음. 앱 출력 100% 동일.)
   const minorPartOn = minorPartActive();
-  const { base: t, primaryPart, tISO } = resolvePrimary({ uid, minorPartOn, todayISO: nowISO });
+  const { base: t, primaryPart, tISO, stale: viewStale } = resolvePrimary({ uid, minorPartOn, todayISO: nowISO });
   if (tISO && tISO !== nowISO) duty = dutyMod.dutyForToday(uid, tISO) || null;   // 화면 날짜의 당번으로 교체
   // ★앞날 당번 — 당번·벌당은 순번 명단 밖이라 그 사람 카드는 내일로 안 넘어간다(화면은 오늘이나 지난 카드에 머문다).
   //  이미 올라온 배치표 날짜(내일)에 내 당번이 있으면 그 당번을 그 날짜로 띄운다(12/10 김홍구 내일 2부 당번이 안 뜸).
@@ -1040,8 +1046,8 @@ app.get('/api/today', (req, res) => {
   } catch { /* 덧붙임 — 못 구하면 예전 문구 */ }
   if (!t) return res.json({ ok: true, empty: true, duty, ...(dutyOff != null ? { dayOffset: dutyOff } : {}), latestBoard, message: '아직 오늘 파악된 상황이 없어요.' });
 
-  // ── 낡은 상태 가드 ── (대표가 3부일 때만; 1·2부 대표는 위에서 이미 낡음 제외)
-  if (primaryPart === '3' && tISO && tISO < nowISO) {
+  // ── 낡은 상태 가드 ── 오늘 이후로 말하는 카드가 하나도 없고 소속 부 카드가 지난 것일 때(rounds.mjs pickHomeView)
+  if (viewStale) {
     return res.json({
       ok: true, empty: true, stale: true, staleDate: t.date, duty, ...(dutyOff != null ? { dayOffset: dutyOff } : {}), latestBoard,
       message: '오늘 배치표를 아직 확보하지 못했어요. (마지막 확인: ' + t.date + ')',
