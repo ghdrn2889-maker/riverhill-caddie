@@ -423,6 +423,13 @@
 .fp-un { display:block; width:100%; margin-top:8px; appearance:none; border:1px solid rgba(155,182,204,.35); border-radius:10px; padding:11px 0; background:transparent; color:#dbe6ef; font:inherit; font-size:13.5px; font-weight:800; cursor:pointer; }
 .fp-go:focus-visible, .fp-un:focus-visible, .fp-pm:focus-visible, .fp-x:focus-visible { outline:2px solid #ffb12e; outline-offset:2px; }
 .fp-nt { margin:10px 0 0; text-align:center; font-size:11px; color:#7d93a6; }
+/* 대바 상대(12/14) */
+.fp-wl { display:block; margin-top:14px; font-size:12.5px; font-weight:800; color:#dbe6ef; }
+.fp-wl small { font-size:11px; font-weight:700; color:#8fa5b8; margin-left:4px; }
+.fp-wi { display:block; width:100%; box-sizing:border-box; margin-top:6px; padding:11px 12px; border-radius:10px; border:1px solid rgba(155,182,204,.35); background:rgba(255,255,255,.05); color:#e6ecf2; font:inherit; font-size:15px; font-weight:800; }
+.fp-wi::placeholder { color:#6f879b; font-weight:700; }
+.fp-wi:focus-visible { outline:2px solid #ffb12e; outline-offset:1px; }
+.sbF .fp-mk.wn { color:#ff9a7a; } .sbF .fp-mk.wn::before { background:#ff9a7a; box-shadow:0 0 6px rgba(255,120,90,.6); }
 @media (prefers-reduced-motion: reduce) { .fp-ov, .fp-sh { transition:none; } }
 .sbS .fr.dim { opacity:1; } .sbS .fr.dim > * { opacity:.5; }   /* 들어오는 움직임이 끝나도 흐림 유지 */
 

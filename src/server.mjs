@@ -13,11 +13,12 @@ import { isScheduleWriter, PERSONAL_REQUEST_RE, looksLikeBoardPost } from './ana
 import { fetchArticle } from './naverArticle.mjs';
 import { analyzeTurn, analyzeSchedule, analyzeReceipt } from './gemini.mjs';
 import { judge, interpretForMember, relocateOnRoster, decide, commuteInfo, scheduleHint, cheapRelevance, partWindow, dayWordFor, dutyToParts, crossPartWorkMap, gridLooksRownumbered, parseCutoffText, partSegment } from './judge.mjs';
-import { loadToday, saveToday, applyVerdict, statusKo, applyAdminLock, clearTodayPart, dayKey } from './today.mjs';
+import { loadToday, saveToday, applyVerdict, statusKo, applyAdminLock, applySelfPos, clearTodayPart, dayKey } from './today.mjs';
 import * as worklog from './worklog.mjs';
 import * as wd from './workday.mjs';
 import { recordRollCall, currentBoard as rollcallBoard } from './rollcall.mjs';
 import { danbuPartOn, markDanbuDay, clearDanbuDay } from './danbudays.mjs';
+import { getSwap, recordSwap, swapsFor, swapsOfDay, bareName } from './selfswap.mjs';
 import { compose as composeNotify, contextOf as notifyContextOf, partLabel as notifyPartLabel, trophyNotice, danbuMsg } from './notifytext.mjs';
 import * as cartcheck from './cartcheck.mjs';
 import * as weather from './weather.mjs';
@@ -1072,9 +1073,79 @@ app.get('/api/today', (req, res) => {
   const r2 = rounds.find((r) => r.part === '2' && r.kind === 'work');
   const round2 = r2 ? { status: r2.status, teeTime: r2.teeTime, course: r2.course, myPosition: r2.myPosition, commute: r2.commute } : null;
   // (앞날 당번은 화면이 그날을 못 볼 때만 — 오늘 카드가 살아 있으면 오늘 화면이 먼저다)
-  res.json({ ok: true, date: t.date, dayOffset, primaryPart, danbu: !!(tISO && danbuPartOn(tISO)), duty: dutyOff != null ? null : duty, summary: `${tv.name || ''} — ${p.join(' · ')}`, state: tv, commute, rounds, roundsSummary, round2,
+  res.json({ ok: true, date: t.date, dayOffset, primaryPart, danbu: !!(tISO && danbuPartOn(tISO)), swaps: tISO ? swapsOfDay(tISO) : {}, duty: dutyOff != null ? null : duty, summary: `${tv.name || ''} — ${p.join(' · ')}`, state: tv, commute, rounds, roundsSummary, round2,
     dayPlan: primaryPlan ? { part: primaryPlan.part, kind: primaryPlan.kind, note: primaryPlan.note || '' } : null,
     ownerName: prof.board_name || '' });
+});
+
+// ── ★내 순번 고치기 — 백대기 중 맞바꿈·경기과 변경을 회원이 직접 반영(2026-12-01). ──
+//  body { part:'1'|'2'|'3', pos:N }  → 그날 그 부 내 순번을 N번으로. pos:null 이면 배치표대로 되돌린다.
+//  ★본인 카드만 바뀐다(남의 카드·배치표 정본은 그대로). 근무·스페어·티오프는 그 부 확정선·티오프표로 다시 정한다.
+//  ★알림은 보내지 않는다 — 본인이 한 일이다.
+app.post('/api/my-position', requireAuth, (req, res) => {
+  const uid = req.user.id;
+  const part = ['1', '2', '3'].includes(String(req.body?.part)) ? String(req.body.part) : '3';
+  const t = loadToday(uid, part);
+  if (!t || !t.date) return res.status(400).json({ ok: false, error: '아직 이 부 배치표가 없어요.' });
+  const raw = req.body?.pos;
+  const undo = raw == null || raw === '';
+  const pos = undo ? 0 : Math.floor(Number(raw));
+  if (!undo && !(pos >= 1 && pos <= 200)) return res.status(400).json({ ok: false, error: '순번은 1~200 사이 숫자로 적어 주세요.' });
+  const cur = (t._selfPos && dayKey(t._selfPos.dk) === dayKey(t.date)) ? t._selfPos : null;
+  const orig = cur ? cur.orig : { myPosition: t.myPosition ?? null, status: t.status || '', teeTime: t.teeTime || '', course: t.course || '' };
+  // ★대바 상대(12/14 사용자 결정 '상대 이름까지 적기') — 내 자리에 들어간 사람. 회원이면 그 사람 표도 같이 바꾼다.
+  const iso = worklog.labelToISO(t.date) || '';
+  const myName = bareName((getProfile(uid) || {}).board_name);
+  const withName = bareName(req.body?.with);
+  if (withName && !/^[가-힣]{2,4}$/.test(withName)) return res.status(400).json({ ok: false, error: '대바 상대 이름을 한글로 적어 주세요.' });
+  if (withName && withName === myName) return res.status(400).json({ ok: false, error: '대바 상대에 내 이름을 적었어요.' });
+  const prevSwap = getSwap(iso, part, uid);
+  const fromPos = prevSwap ? Number(prevSwap.from) || 0 : (Number(t.myPosition) || 0);   // 다시 고쳐도 '떠난 자리'는 처음 자리
+  const partnerRevert = (pid) => {   // 전에 내가 적어 바꾼 상대 표를 되돌린다(그 사람이 직접 고친 건 안 건드림)
+    try {
+      const pt = loadToday(pid, part);
+      if (!pt || !pt._selfPos || Number(pt._selfPos.by) !== Number(uid)) return;
+      const back = { ...pt, ...(pt._selfPos.orig || {}), updatedAt: Date.now() }; delete back._selfPos;
+      saveToday(back, pid, part);
+    } catch (e) { console.error('[대바 적기] 상대 되돌리기 실패:', e.message); }
+  };
+  let next;
+  if (undo) {
+    if (!cur) return res.json({ ok: true, unchanged: true, state: t });
+    next = { ...t, ...orig };
+    delete next._selfPos;
+  } else if (Number(orig.myPosition) === pos) {
+    // 배치표 순번으로 되돌리는 것과 같다 — 잠금을 남기지 않는다.
+    next = { ...t, ...orig };
+    delete next._selfPos;
+  } else {
+    next = { ...t, _selfPos: { dk: dayKey(t.date), pos, orig, at: Date.now() } };
+    applySelfPos(next, next);
+  }
+  next.updatedAt = Date.now();
+  saveToday(next, uid, part);
+  if (prevSwap && prevSwap.partnerId) partnerRevert(prevSwap.partnerId);
+  let partnerId = null;
+  if (!next._selfPos) recordSwap(iso, part, uid, null);
+  else {
+    if (withName && fromPos > 0) {
+      const pm = activeMembers().find((m) => bareName(m.board_name) === withName);
+      const pt = pm ? loadToday(pm.id, part) : null;
+      if (pt && dayKey(pt.date) === dayKey(t.date)) {
+        const pc = (pt._selfPos && dayKey(pt._selfPos.dk) === dayKey(pt.date)) ? pt._selfPos : null;
+        const porig = pc ? pc.orig : { myPosition: pt.myPosition ?? null, status: pt.status || '', teeTime: pt.teeTime || '', course: pt.course || '' };
+        const pn = { ...pt, _selfPos: { dk: dayKey(pt.date), pos: fromPos, orig: porig, at: Date.now(), by: uid, byName: myName }, updatedAt: Date.now() };
+        applySelfPos(pn, pn);
+        saveToday(pn, pm.id, part);
+        partnerId = pm.id;
+        console.log(`✋ [대바 적기] 회원 #${uid}(${myName})가 적음 → 회원 #${pm.id}(${withName}) ${part}부 ${pt.myPosition ?? '-'}번 → ${fromPos}번`);
+      }
+    }
+    recordSwap(iso, part, uid, { name: myName, from: fromPos, to: next.myPosition, partner: withName, partnerId });
+  }
+  appendJSONL('self-position.jsonl', { at: Date.now(), uid, part, date: t.date, from: t.myPosition ?? null, to: next.myPosition ?? null, boardPos: orig.myPosition ?? null, status: next.status, undo, with: withName || undefined, partnerId: partnerId || undefined });
+  console.log(`✋ [순번 고침] 회원 #${uid} ${part}부 ${t.date}: ${t.myPosition ?? '-'}번 → ${next.myPosition ?? '-'}번 (${statusKo(next.status)}${next.teeTime ? ' ' + next.teeTime : ''})${next._selfPos ? '' : ' · 배치표대로'}`);
+  res.json({ ok: true, state: next, selfPos: next._selfPos || null, partnerMoved: !!partnerId });
 });
 
 // ── ★전 부 배치표(1·2·3부) — 회원이 자기 부가 아닌 부의 순번표도 볼 수 있게. ──
@@ -1086,7 +1157,7 @@ app.get('/api/today', (req, res) => {
 app.get('/api/boards', requireAuth, (req, res) => {
   // ★계산은 src/boardsview.mjs 한 곳에만 있다 — 라우트 안에 두면 확인할 방법이 눈밖에 없다.
   res.json({ ok: true, today: todayISOKST(), parts: buildBoardsView({ labelToISO: worklog.labelToISO })
-    .map((b) => ({ ...b, danbu: !!danbuPartOn(b.targetISO) })) });   // ★단부제 날 = 화면에 '단부제'
+    .map((b) => ({ ...b, danbu: !!danbuPartOn(b.targetISO), swaps: swapsFor(b.targetISO, b.part) })) });   // 회원이 적은 대바(12/14)   // ★단부제 날 = 화면에 '단부제'
 });
 
 // 골프장 날씨 — 근무 확정이면 티오프~+6시간, 아니면 낮(9~18시) 예보. 회원의 상황판(티오프)에 맞춰 창을 잡는다.

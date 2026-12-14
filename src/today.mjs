@@ -117,6 +117,10 @@ function dayKey(label) {
 //  날짜가 바뀌면 무조건 만료(그날만 유효).
 export function applyAdminLock(next, prev) {
   if (!next) return next;
+  adminLockOnly(next, prev);
+  return applySelfPos(next, prev);   // ★본인이 고친 순번은 관리자 잠금 다음에 — 가장 최근 사람 손이 이긴다
+}
+function adminLockOnly(next, prev) {
   const lock = prev && prev._adminLock;
   delete next._adminLock;                                   // 캐리된 옛 잠금 제거(아래서 유효하면 다시 설정)
   if (!lock || !lock.fields) return next;
@@ -124,6 +128,38 @@ export function applyAdminLock(next, prev) {
   if (lock.articleId && String(next.articleId) !== String(lock.articleId)) return next; // 새 배치표 → 배치표잠금 해제
   for (const f of Object.keys(lock.fields)) if (lock.fields[f]) next[f] = prev[f];
   next._adminLock = lock;
+  return next;
+}
+
+// ── 본인이 고친 순번(_selfPos) ──
+//  백대기 중에 순번이 바뀐다 — 캐디끼리 맞바꾸거나, 경기과가 손님 요청(여성 캐디 등)으로 바꾼다.
+//  배치표 사진은 그걸 모른다. 그래서 회원이 자기 순번만 고칠 수 있게 한다(2026-12-01 사용자 결정).
+//   · 고친 사람 카드(오늘 상황·일지)만 바뀐다. 남의 카드·배치표 정본(lastboard·board-parts-store)은 안 건드린다.
+//   · 그날 내내 유효 — 같은 날 새 판독이 와도 순번은 본인 값. 대신 확정선(cutLine)·티오프표는
+//     배치표 최신값을 그대로 따라가서, 팀이 늘고 줄면 근무·스페어가 고친 순번 기준으로 다시 정해진다.
+//   · 날짜가 바뀌면 사라진다. 휴무(off)로 판정된 날은 순번이 근무를 되살리지 않는다.
+//  _selfPos = { dk:'MM-DD', pos, orig:{myPosition,status,teeTime,course}, at }
+export function applySelfPos(next, prev) {
+  if (!next) return next;
+  const sp = prev && prev._selfPos;
+  delete next._selfPos;
+  if (!sp || !(Number(sp.pos) > 0)) return next;
+  if (dayKey(next.date) !== sp.dk) return next;             // 다른 날 → 만료
+  next._selfPos = sp;
+  const pos = Number(sp.pos);
+  next.myPosition = pos;
+  if (next.status === 'off') { next.teeTime = ''; next.course = ''; return next; }
+  const cut = Number(next.cutLine) || 0;
+  if (cut <= 0) return next;                                // 확정선을 모르면 상태는 그대로 둔다
+  if (pos <= cut) {
+    const g = Array.isArray(next.teeGrid) ? next.teeGrid.find((x) => Number(x.pos) === pos) : null;
+    const tee = g ? (String(g.time || '').match(/\d{1,2}:\d{2}/) || [''])[0] : '';
+    if (tee) { next.teeTime = tee; next.course = g.course || ''; }
+    else { next.teeTime = ''; next.course = ''; }
+    next.status = tee ? (next.status === 'your_turn' ? 'your_turn' : 'assigned') : 'work';
+  } else {
+    next.status = 'spare'; next.teeTime = ''; next.course = '';
+  }
   return next;
 }
 export { dayKey };
@@ -487,6 +523,22 @@ export function applyVerdict(prev, verdict, article, opts = {}) {
   next.articleId = article.id;
 
   applyAdminLock(next, prev); // ★관리자 수동 교정값은 그날 자동 판독이 덮지 않음
+
+  // ★본인이 순번을 고친 날: 위에서 배치표 순번 기준으로 잡은 변화(순번 20→25, 스페어 전환 등)는
+  //  고친 순번으로 덮였으니 버린다 — 안 그러면 재판독마다 '순번이 바뀌었다'는 헛알림이 나간다.
+  //  대신 고친 순번 기준으로 실제 달라진 것(팀이 늘어 근무로 올라감 등)만 다시 적는다.
+  if (next._selfPos) {
+    const drop = new Set(['position', 'tee', 'tee_new', 'status', 'teamcount', 'cutline']);
+    for (let i = changes.length - 1; i >= 0; i--) if (drop.has(changes[i].field)) changes.splice(i, 1);
+    if (next.status !== cur.status) {
+      const reversal = (isWait(cur.status) && isWork(next.status)) || (isWork(cur.status) && (next.status === 'off' || isWait(next.status)));
+      changes.push({ field: 'status', from: cur.status, to: next.status, reversal, msg: `${statusKo(cur.status)} → ${statusKo(next.status)}` });
+    }
+    if (isWork(next.status) && next.teeTime && next.teeTime !== cur.teeTime)
+      changes.push(cur.teeTime
+        ? { field: 'tee', from: cur.teeTime, to: next.teeTime, reversal: true, msg: `티오프 ${cur.teeTime}→${next.teeTime}` }
+        : { field: 'tee_new', to: next.teeTime, reversal: false, msg: `티오프 ${next.teeTime} 배정` });
+  }
 
   return {
     next,

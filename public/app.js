@@ -1386,6 +1386,24 @@ function occName(cell) {
   if (m && /^[가-힣]{2,4}$/.test(m[2]) && !CELL_TAG_RE.test(m[2])) return m[2];
   return c.replace(/\(.*?\)/g, '');
 }
+// ★회원이 적은 대바를 배치표 위에 얹는다(12/14 사용자 결정 '상대 이름까지 적기').
+//  간 자리 = '주인(나)', 떠난 자리 = '주인(상대)'. 두 사람이 배치표에 서 있던 그 밖의 자리는 누가 섰는지 모르니 '확인 필요'.
+//  배치표 칸 글자 형식('주인(대체자)')을 그대로 써서, 대바 댓글로 바뀐 칸과 똑같이 읽힌다.
+function swapView(roster, swaps) {
+  const out = Array.isArray(roster) ? roster.slice() : [];
+  const unsure = new Set();
+  if (!Array.isArray(swaps) || !swaps.length) return { roster: out, unsure: [] };
+  const own = (c) => (String(c || '').replace(/\s/g, '').match(/^[가-힣]{2,4}/) || [''])[0];
+  const put = (p, who) => { if (!(p >= 1 && p <= out.length) || !who) return; const o = own(out[p - 1]); out[p - 1] = (o && o !== who) ? `${o}(${who})` : who; unsure.delete(p); };
+  for (const s of swaps) {
+    const to = Number(s.to) || 0, from = Number(s.from) || 0;
+    const movers = [s.name, s.partner].filter(Boolean);
+    out.forEach((c, i) => { const p = i + 1; if (p !== to && p !== from && movers.includes(occName(c))) unsure.add(p); });
+    put(to, s.name);
+    if (from && from !== to) { if (s.partner) put(from, s.partner); else unsure.add(from); }
+  }
+  return { roster: out, unsure: [...unsure] };
+}
 function nameLooseEq(a, b) {
   const na = String(a || '').replace(/\s/g, ''), nb = String(b || '').replace(/\s/g, '');
   if (!na || !nb) return false;
@@ -1574,12 +1592,16 @@ function boardRounds() {
     src = [{ part: prt, s: t.state, status: boardStatusNorm(t.state.status) }];
   }
   const mine = src.map((b) => {
-    const roster = Array.isArray(b.s.roster3) ? b.s.roster3 : [];
+    // 회원이 적은 대바를 얹는다 — '확인 필요' 줄은 내 자리 찾기에서 뺀다(그 칸에 누가 섰는지 모른다)
+    const sw = swapView(b.s.roster3, ((lastToday && lastToday.swaps) || {})[b.part]);
+    const roster = sw.roster, unsure = sw.unsure;
     const grid = Array.isArray(b.s.teeGrid) ? b.s.teeGrid : [];
     const teeMap = {}; grid.forEach((g) => { teeMap[Number(g.pos)] = g; });
-    const myPos = myPosOf(roster, b.s.myPosition);
+    // 다른 캐디가 대바로 내 배치표 자리에 들어왔다고 적었으면 그 줄은 내 자리가 아니다 — 내 순번은 '확인 필요'
+    const lostTo = ((((lastToday && lastToday.swaps) || {})[b.part]) || []).some((x) => Number(x.to) === Number(b.s.myPosition) && x.name !== mn && x.partner !== mn);
+    const myPos = myPosOf(roster.map((c, i) => (unsure.includes(i + 1) ? '' : c)), lostTo ? 0 : b.s.myPosition);
     const myTee = myPos && teeMap[myPos] ? teeMap[myPos] : null;
-    return { part: b.part, status: b.status, roster, teeMap, cut: Number(b.s.cutLine) || 0,
+    return { part: b.part, status: b.status, roster, unsure, lost: !myPos && lostTo, teeMap, cut: Number(b.s.cutLine) || 0,
       interns: internsOfPart(b.part),
       myPos, tee: myTee && myTee.time ? myTee.time : '', course: myTee && myTee.course ? myTee.course : '',
       offType: b.s.offType || '', offReason: b.s.offReason || '' };   // 병가·휴가·순번제외 구분(홈 대시보드와 일치)
@@ -1594,13 +1616,14 @@ function boardViewOnlyRounds(have, myISO, myName) {
   const norm = (x) => String(x || '').replace(/\s/g, '');
   const mn = norm(myName || boardOwnerName());
   return (otherBoards || []).filter((b) => !have.has(String(b.part))).map((b) => {
-    const roster = Array.isArray(b.roster) ? b.roster : [];
+    const sw = swapView(b.roster, b.swaps);   // 회원이 적은 대바(12/14)
+    const roster = sw.roster, unsure = sw.unsure;
     const teeMap = {}; (b.teeGrid || []).forEach((g) => { teeMap[Number(g.pos)] = g; });
     // 옆 부 명단에 내 이름이 있으면(대바·조출 등) 그 줄은 짚어준다 — 없으면 0.
     let myPos = 0;
     // 대바 칸 '윤형수(김홍구)'는 괄호 안 사람이 그 자리에 선다 — occName 으로 본다(12/14)
-    if (mn) { const i = roster.findIndex((nm) => norm(nm) === mn || occName(nm) === mn); myPos = i >= 0 ? i + 1 : 0; }
-    return { part: String(b.part), status: 'view', viewOnly: true, roster, teeMap,
+    if (mn) { const i = roster.findIndex((nm, k) => !unsure.includes(k + 1) && (norm(nm) === mn || occName(nm) === mn)); myPos = i >= 0 ? i + 1 : 0; }
+    return { part: String(b.part), status: 'view', viewOnly: true, roster, unsure, teeMap,
       interns: Array.isArray(b.interns) ? b.interns : [],
       cut: Number(b.cut) || 0, cutoffName: b.cutoffName || '', teamCount: Number(b.teamCount) || 0,
       myPos, tee: '', course: '', offType: '', offReason: '',

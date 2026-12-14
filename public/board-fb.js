@@ -44,7 +44,7 @@
     else if (r.myPos) c3 = '<b class="fbx-led">' + r.myPos + '</b><small>번</small>';
     else {
       var d = lastToday && lastToday.duty;
-      var word = (d && d.kind) ? d.kind : r.status === 'off' && typeof boardOffLabel === 'function' ? boardOffLabel(r).badge : r.viewOnly ? '명단 밖' : '미배치';
+      var word = r.lost ? '확인 필요' : (d && d.kind) ? d.kind : r.status === 'off' && typeof boardOffLabel === 'function' ? boardOffLabel(r).badge : r.viewOnly ? '명단 밖' : '미배치';
       c3 = '<b class="fbx-word">' + e(word) + '</b>';
     }
     return '<div class="fbx-cells">'
@@ -84,18 +84,19 @@
     var cut = r.cut, myPos = r.myPos, teeMap = r.teeMap;
     var list = r.roster.map(function (nm, i) {
       var p = i + 1, g = teeMap[p] || null;
-      return { p: p, nm: nm, tee: g && g.time ? g.time : '', crs: g && g.course ? String(g.course).toUpperCase() : '', work: cut ? p <= cut : !!(g && g.time), me: p === myPos };
+      return { p: p, nm: nm, tee: g && g.time ? g.time : '', crs: g && g.course ? String(g.course).toUpperCase() : '', work: cut ? p <= cut : !!(g && g.time), me: p === myPos,
+        uk: (r.unsure || []).indexOf(p) >= 0 };   // 회원이 적은 대바로 누가 섰는지 모르게 된 칸(12/14)
     });
     return typeof withInterns === 'function' ? withInterns(list, r.interns) : list;
   }
   function crsChip(c) { return c ? '<span class="fbx-crs ' + (c === 'IN' ? 'in' : 'out') + '">' + e(c) + '</span>' : '<span class="fbx-crs none"></span>'; }
   function row(x, r) {
     if (x.intern) return '<div class="fbx-row it"><span class="fbx-nb">인턴</span><span class="fbx-nm"></span>' + crsChip(x.crs) + '<span class="fbx-tm">' + e(x.tee) + '</span></div>';
-    var cls = x.me ? 'me' : x.work ? 'wk' : 'sp';
+    var cls = (x.me ? 'me' : x.work ? 'wk' : 'sp') + (x.uk && !x.me ? ' uk' : '');
     var right = x.tee ? '<span class="fbx-tm">' + e(x.tee) + '</span>'
       : (!x.work && r.cut ? '<span class="fbx-tm sp">스페어 ' + (x.p - r.cut) + '</span>' : '<span class="fbx-tm dim">--:--</span>');
     return '<div class="fbx-row ' + cls + '"' + (x.me ? ' data-me="1"' : '') + '><span class="fbx-nb">' + x.p + '</span><span class="fbx-nm">' + e(x.nm || '—')
-      + (x.me ? '<em>나</em>' : '') + '</span>' + crsChip(x.crs) + right + '</div>';
+      + (x.me ? '<em>나</em>' : x.uk ? '<i class="fbx-unk">확인 필요</i>' : '') + '</span>' + crsChip(x.crs) + right + '</div>';
   }
   function cutLine(r) {
     return '<div class="fbx-cut"><span>확정선 · ' + (r.cutoffName ? e(r.cutoffName) + '님까지' : '여기까지') + ' 근무</span></div>';
@@ -110,7 +111,7 @@
         var hasMe = g.items.some(function (x) { return x.me; });
         return '<div class="fbx-grp' + (g.t ? '' : ' sp') + (hasMe ? ' me' : '') + '"><div class="fbx-gt">' + (g.t ? e(g.t) : '대기') + '</div><div class="fbx-gr">'
           + g.items.map(function (x) {
-            return '<div class="fbx-gi' + (x.me ? ' me' : '') + '"' + (x.me ? ' data-me="1"' : '') + '><span class="fbx-nb">' + (x.intern ? '인턴' : x.p) + '</span><span class="fbx-nm">' + (x.intern ? '' : e(x.nm || '—')) + '</span>' + (g.t ? crsChip(x.crs) : '') + '</div>';
+            return '<div class="fbx-gi' + (x.me ? ' me' : '') + '"' + (x.me ? ' data-me="1"' : '') + '><span class="fbx-nb">' + (x.intern ? '인턴' : x.p) + '</span><span class="fbx-nm">' + (x.intern ? '' : e(x.nm || '—')) + (x.uk && !x.me ? '<i class="fbx-unk">확인 필요</i>' : '') + '</span>' + (g.t ? crsChip(x.crs) : '') + '</div>';
           }).join('') + '</div></div>';
       }).join('');
     }

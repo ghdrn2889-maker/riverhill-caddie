@@ -413,7 +413,14 @@ window.__BU = function (p) { try { if (typeof lastToday !== 'undefined' && lastT
   // ══ 내 순번 고치기 — 백대기 중 맞바꿈·경기과 변경을 본인이 직접 반영(내 화면만 바뀐다) ══
   function fpFoot(s, part, pos) {
     var sp = s && s._selfPos, bp = sp && sp.orig ? Number(sp.orig.myPosition) || 0 : 0;
-    var l = sp ? '<span class="fp-mk">내가 고침' + (bp ? ' · 배치표 ' + bp + '번' : '') + '</span>' : '<span class="fp-lb">' + (pos ? '순번 ' + pos + '번' : '배치표에 내 순번 없음') + '</span>';
+    var l = sp ? '<span class="fp-mk">' + (sp.by ? esc(sp.byName || '') + ' 님이 대바로 적음' : '내가 고침') + (bp ? ' · 배치표 ' + bp + '번' : '') + '</span>' : '<span class="fp-lb">' + (pos ? '순번 ' + pos + '번' : '배치표에 내 순번 없음') + '</span>';
+    // 다른 캐디가 대바로 내 배치표 자리에 들어왔다고 적었으면 — 내 진짜 순번은 모른다(12/14)
+    if (!sp && pos) {
+      var me = typeof boardOwnerName === 'function' ? String(boardOwnerName() || '').replace(/\s/g, '') : '';
+      var sws = (typeof lastToday !== 'undefined' && lastToday && lastToday.swaps && lastToday.swaps[String(part)]) || [];
+      var hit = sws.filter(function (x) { return Number(x.to) === Number(pos) && x.name !== me && x.partner !== me; })[0];
+      if (hit) l = '<span class="fp-mk wn">' + esc(hit.name) + ' 님이 이 자리로 대바했다고 적음 · 내 순번 확인</span>';
+    }
     return '<div class="fp-ft">' + l + '<button type="button" class="fp-bt" data-fixpos>순번 고치기</button></div>';
   }
   window.__fpFoot = fpFoot;
@@ -432,22 +439,31 @@ window.__BU = function (p) { try { if (typeof lastToday !== 'undefined' && lastT
     var s = bd.state, part = String(bd.part || bd.primaryPart || s.part || '3').replace(/\D/g, '') || '3';
     var sp = s._selfPos, bp = sp && sp.orig ? Number(sp.orig.myPosition) || 0 : Number(s.myPosition) || 0;
     var cur = Number(s.myPosition) || bp || 1, val = cur;
+    // 대바 상대 — 내 자리에 들어간 사람(12/14 '상대 이름까지 적기'). 전에 적은 게 있으면 채워 둔다.
+    var meNm = typeof boardOwnerName === 'function' ? String(boardOwnerName() || '').replace(/\s/g, '') : '';
+    var mySw = ((typeof lastToday !== 'undefined' && lastToday && lastToday.swaps && lastToday.swaps[part]) || []).filter(function (x) { return x.name === meNm; })[0];
+    var who0 = (mySw && mySw.partner) || '', who = who0;
+    var names = []; (Array.isArray(s.roster3) ? s.roster3 : []).forEach(function (c) { var n = typeof occName === 'function' ? occName(c) : String(c || '').replace(/\(.*?\)/g, ''); if (n && n !== meNm && names.indexOf(n) < 0) names.push(n); });
+    function dirty() { return val !== cur || (!!sp && who !== who0); }
     var el = document.createElement('div'); el.className = 'fp-ov';
     function draw() {
       el.innerHTML = '<div class="fp-sh" role="dialog" aria-label="내 순번 고치기"><div class="fp-hd"><b>내 순번 고치기</b><button type="button" class="fp-x" data-fpc aria-label="닫기"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>'
-        + '<p class="fp-tx">맞바꿨거나 경기과에서 순번을 바꿨을 때 직접 고쳐요. <em>내 화면만 바뀌고, 다른 캐디에게는 영향이 없어요.</em></p>'
+        + '<p class="fp-tx">맞바꿨거나 경기과에서 순번을 바꿨을 때 직접 고쳐요. <em>대바 상대를 적으면 그 캐디 화면도 같이 바뀌어요.</em></p>'
         + '<div class="fp-st"><button type="button" class="fp-pm" data-fpd="-1" aria-label="한 칸 앞으로"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>'
         + '<div class="fp-nv"><span class="fp-n">' + val + '</span><small>' + __BU(part) + ' 순번</small></div>'
         + '<button type="button" class="fp-pm" data-fpd="1" aria-label="한 칸 뒤로"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button></div>'
         + '<div class="fp-pv">' + (fpPreview(s, val) || '&nbsp;') + '</div>'
-        + '<div class="fp-ref">배치표 순번 <b>' + (bp || '—') + '번</b>' + (sp ? ' · 지금은 내가 고친 <b>' + cur + '번</b>' : '') + '</div>'
-        + '<button type="button" class="fp-go" data-fpgo' + (val === cur ? ' disabled' : '') + '>' + (val === cur ? '순번을 골라 주세요' : val + '번으로 고치기') + '</button>'
+        + '<div class="fp-ref">배치표 순번 <b>' + (bp || '—') + '번</b>' + (sp ? ' · 지금은 <b>' + cur + '번</b>' : '') + '</div>'
+        + '<label class="fp-wl" for="fpWi">내 자리' + (bp ? '(' + bp + '번)' : '') + '에 들어간 사람 <small>대바 상대 · 모르면 비워 두세요</small></label>'
+        + '<input id="fpWi" class="fp-wi" data-fpw list="fpWho" autocomplete="off" placeholder="이름" value="' + esc(who) + '">'
+        + '<datalist id="fpWho">' + names.map(function (n) { return '<option value="' + esc(n) + '">'; }).join('') + '</datalist>'
+        + '<button type="button" class="fp-go" data-fpgo' + (dirty() ? '' : ' disabled') + '>' + (dirty() ? val + '번으로 고치기' : '순번을 골라 주세요') + '</button>'
         + (sp ? '<button type="button" class="fp-un" data-fpun>배치표대로 되돌리기 (' + bp + '번)</button>' : '')
         + '<p class="fp-nt">오늘 하루만 적용돼요. 내일 배치표가 오면 다시 배치표 순번으로 보여요.</p></div>';
     }
     function send(pos) {
       el.classList.add('busy');
-      fetch('/api/my-position', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ part: part, pos: pos }) })
+      fetch('/api/my-position', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ part: part, pos: pos, with: pos == null ? '' : String(who || '').replace(/\s/g, '') }) })
         .then(function (r) { return r.json(); })
         .then(function (j) { if (!j || !j.ok) throw new Error((j && j.error) || '고치지 못했어요'); close(); if (window.loadToday) window.loadToday(); })
         .catch(function (e) { el.classList.remove('busy'); var pv = el.querySelector('.fp-pv'); if (pv) pv.innerHTML = '<b class="r">' + esc(e.message) + '</b>'; });
@@ -459,10 +475,15 @@ window.__BU = function (p) { try { if (typeof lastToday !== 'undefined' && lastT
       if (e.target === el || (t && t.hasAttribute('data-fpc'))) return close();
       if (!t) return;
       if (t.hasAttribute('data-fpd')) { val = Math.max(1, Math.min(200, val + Number(t.getAttribute('data-fpd')))); draw(); return; }
-      if (t.hasAttribute('data-fpgo') && val !== cur) return send(val);
+      if (t.hasAttribute('data-fpgo') && dirty()) return send(val);
       if (t.hasAttribute('data-fpun')) return send(null);
     });
     document.addEventListener('keydown', key);
+    el.addEventListener('input', function (e) {   // 상대 이름 — 다시 그리지 않고 단추만 바꾼다(입력 중 글자가 날아가지 않게)
+      if (!e.target.hasAttribute || !e.target.hasAttribute('data-fpw')) return;
+      who = String(e.target.value || '').replace(/\s/g, '');
+      var go = el.querySelector('[data-fpgo]'); if (go) { go.disabled = !dirty(); go.textContent = dirty() ? val + '번으로 고치기' : '순번을 골라 주세요'; }
+    });
     draw(); document.body.appendChild(el);
     requestAnimationFrame(function () { el.classList.add('on'); });
   }

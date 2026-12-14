@@ -59,6 +59,9 @@ body .vback { top:150px; }
     <button data-c="sp">스페어</button>
     <button data-c="db">단부제 근무</button>
     <button data-c="dbs">단부제 스페어</button>
+    <button data-c="dbw">대바 적은 뒤(나 9→스페어 12)</button>
+    <button data-c="dbp">대바 상대 화면(송민지)</button>
+    <button data-c="dbx">자리 뺏긴 사람 화면(곽호완)</button>
     <button data-c="dt">당번</button>
     <button data-c="bd">벌당</button>
     <button data-c="of">오늘 근무 · 내일 휴무</button>
@@ -109,6 +112,10 @@ FAKE = r"""<script>
     // 단부제 날(부 하나뿐 · 2부 시간대) — 앱은 '2부'가 아니라 '단부제'라고 부른다(12/14)
     'db': { danbu: true, parts: [['2', '11:02', 'IN', 9]],
             times: [['09:00', '출발 전'], ['10:20', '백대기'], ['13:00', '도는 중'], ['16:00', '끝난 뒤']] },
+    // 회원이 적은 대바(12/14) — 배치표 9번 '윤형수(김홍구)'·10번 송민지·스페어 12번 곽호완. 김홍구가 '스페어 12번 · 상대 송민지'로 적음
+    'dbw': { danbu: true, swap: 'me', spare: true, parts: [], times: [['10:30', '스페어 대기']] },
+    'dbp': { danbu: true, swap: 'partner', parts: [], times: [['10:20', '백대기']] },
+    'dbx': { danbu: true, swap: 'lost', spare: true, parts: [], times: [['10:30', '스페어 대기']] },
     'dbs': { danbu: true, spare: true, parts: [],
             times: [['10:30', '스페어 대기']] },
     'sp': { spare: true, parts: [],
@@ -120,8 +127,33 @@ FAKE = r"""<script>
   window.__SAMPLE_FBX = !/[?&]fbold=1/.test(location.search);
   setClock(toM(CASES[C].times[TI][0]));
   var CARD = @@CARD@@;
+  // 대바 적기 경우들의 배치표 — 나는 9번(윤형수 자리 대바), 10번 송민지, 스페어 12번 곽호완
+  function swapRoster() {
+    var rr = (CARD.roster3 || []).slice(), me = rr.indexOf('김홍구'), cut = Number(CARD.cutLine) || 17;
+    var slots = [8, 9, cut + 11], keep = slots.map(function (i) { return rr[i]; }).concat(me >= 0 ? [] : []), k = 0;
+    rr.forEach(function (c, i) { if (slots.indexOf(i) < 0 && /^(김홍구|윤형수|송민지|곽호완)/.test(String(c))) rr[i] = keep[k++] || ('대기' + i); });
+    rr[8] = '윤형수(김홍구)'; rr[9] = '송민지'; rr[cut + 11] = '곽호완';
+    return rr;
+  }
+  function swapCase(cs) {
+    var cut = Number(CARD.cutLine) || 17, rr = swapRoster(), st = JSON.parse(JSON.stringify(CARD));
+    var swaps = { '2': [{ name: '김홍구', from: 9, to: cut + 12, partner: '송민지', at: 1 }] };
+    st.roster3 = rr; st.part = '2부';
+    var who = cs.swap === 'partner' ? '송민지' : cs.swap === 'lost' ? '곽호완' : '김홍구';
+    st.name = who;
+    if (cs.swap === 'me') { st.status = 'spare'; st.myPosition = cut + 12; st.teeTime = ''; st.course = ''; st._selfPos = { dk: '12-01', pos: cut + 12, orig: { myPosition: 9 } }; }
+    else if (cs.swap === 'partner') { var g = (st.teeGrid || []).filter(function (x) { return Number(x.pos) === 9; })[0] || {};
+      st.status = 'assigned'; st.myPosition = 9; st.teeTime = g.time || '11:02'; st.course = g.course || 'IN'; st._selfPos = { dk: '12-01', pos: 9, orig: { myPosition: 10 }, by: 1, byName: '김홍구' }; }
+    else { st.status = 'spare'; st.myPosition = cut + 12; st.teeTime = ''; st.course = ''; }
+    var work = st.status === 'assigned';
+    var r = { part: '2', kind: work ? 'work' : 'spare', status: st.status, teeTime: st.teeTime, course: st.course, myPosition: st.myPosition,
+      cutLine: st.cutLine || null, cutoffName: st.cutoffName || null, roster3: rr, teeGrid: st.teeGrid || null, date: st.date, commute: work ? cm(st.teeTime) : null };
+    return { ok: true, date: st.date, dayOffset: 0, primaryPart: '2', danbu: true, swaps: swaps, duty: null, summary: '', state: st, commute: r.commute,
+      rounds: [r], roundsSummary: { workParts: work ? ['2'] : [], holes: work ? 18 : 0 }, round2: null, dayPlan: null, ownerName: who };
+  }
   function today() {
     var cs = CASES[C], now = toM(CASES[C].times[TI][0]);
+    if (cs.swap) return swapCase(cs);
     if (cs.duty) {   // 당번·벌당 — 순번 근무 없음(배치표상 휴무), 그날의 역할만
       var ds = JSON.parse(JSON.stringify(CARD)); ds.status = 'off'; ds.myPosition = null; ds.teeTime = ''; ds.course = '';
       return { ok: true, date: ds.date, dayOffset: 0, primaryPart: cs.duty.part, duty: cs.duty, summary: '', state: ds, commute: null,
@@ -164,16 +196,18 @@ FAKE = r"""<script>
       round2: null, dayPlan: null, ownerName: '김홍구' };
   }
   var ROUTES = {
-    '/api/me': function () { return { ok: true, authed: true, status: 'active', user: { id: 1, role: 'member', name: '김홍구' }, profile: { boardName: '김홍구', part: '3', caddieType: 'house', commuteMin: COMMUTE } }; },
+    '/api/me': function () { return { ok: true, authed: true, status: 'active', user: { id: 1, role: 'member', name: '김홍구' }, profile: { boardName: (CASES[C].swap === 'partner' ? '송민지' : CASES[C].swap === 'lost' ? '곽호완' : '김홍구'), part: '3', caddieType: 'house', commuteMin: COMMUTE } }; },
     '/api/today': today,
     // 전체 배치표(옆 부 구경용 판독 정본) — 가짜 장부의 2부 명단·티오프를 1·2부에 그대로
-    '/api/boards': function () { var dan = !!CASES[C].danbu; return { ok: true, parts: (dan ? ['2'] : ['1', '2']).map(function (p) { return { part: p, danbu: dan, date: CARD.date, dateLabel: CARD.date,
-      roster: CARD.roster3, teeGrid: CARD.teeGrid, cutLine: CARD.cutLine, cutoffName: CARD.cutoffName, teamCount: CARD.cutLine }; }) }; },
+    '/api/boards': function () { var dan = !!CASES[C].danbu, sw = !!CASES[C].swap; return { ok: true, parts: (dan ? ['2'] : ['1', '2']).map(function (p) { return { part: p, danbu: dan, date: CARD.date, dateLabel: CARD.date,
+      swaps: sw ? [{ name: '김홍구', from: 9, to: (Number(CARD.cutLine) || 17) + 12, partner: '송민지', at: 1 }] : [],
+      roster: sw ? swapRoster() : CARD.roster3, teeGrid: CARD.teeGrid, cutLine: CARD.cutLine, cutoffName: CARD.cutoffName, teamCount: CARD.cutLine }; }) }; },
     '/api/annc': function () { return { ok: true, items: [
       { src: 'kakao', level: 'must', text: '오늘부터 동복 착용 · 춘추복 입고 오면 근무 배정 안 됩니다', from: '주임님 카톡' },
       { src: 'board', text: '카트사고·타구사고 주의 · 안전멘트 꼭 해주세요' } ] }; },
     // 근무 일지 — 오늘(12/1)은 2부 근무한 날
     '/api/journal': function () { return { ok: true, days: [{ date: '2026-12-01', kind: 'work', effParts: ['2'], rounds: { '2': { teeTime: '11:51' } } }] }; },
+    '/api/my-position': function () { return { ok: true }; },
     '/api/weather': function () { return { ok: true, current: { code: 1, temp: 3, pop: 10, feels: 0 }, summary: { hi: 7, lo: -3 }, hours: [] }; },
   };
   var realFetch = window.fetch;
