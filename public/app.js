@@ -6051,6 +6051,80 @@ function setTxPart() {
   const pt = pf.caddieType === 'part3' ? '3' : String(pf.part || '');
   return pt === '1' ? '1부(조출) ' : (pt ? pt + '부 ' : '');
 }
+/* ── 직접 쓰기 칸 — [이름] 같은 자리를 글자 대신 초록 딱지로 보여 준다 ──
+   칸은 글을 쓸 수 있는 상자(contenteditable)이고, 딱지는 한 덩어리라 지우면 통째로 지워진다.
+   저장·글자 수는 예전과 같은 글([이름]님, …)로 바꿔서 센다 — 서버는 그 글을 그대로 받는다. */
+let _txRange = null, _txLast = '';
+function txChip(t) { const c = document.createElement('span'); c.className = 'tx-chip'; c.contentEditable = 'false'; c.dataset.t = t; c.textContent = t; return c; }
+function txRead(n) {
+  let s = '';
+  n.childNodes.forEach((c) => {
+    if (c.nodeType === 3) s += c.nodeValue;
+    else if (c.dataset && c.dataset.t) s += '[' + c.dataset.t + ']';
+    else if (c.nodeName === 'BR') s += ' ';
+    else if (c.nodeType === 1) s += (c.nodeName === 'DIV' || c.nodeName === 'P' ? ' ' : '') + txRead(c);
+  });
+  return s;
+}
+function txWrite(el, v) {
+  el.textContent = '';
+  String(v || '').split(/(\[(?:이름|몇 분|출발 시각|도착 시각|백대기 시각|티오프 시각)\])/).forEach((part, i) => {
+    if (!part) return;
+    el.appendChild(i % 2 ? txChip(part.slice(1, -1)) : document.createTextNode(part));
+  });
+  if (el.lastChild && el.lastChild.nodeType !== 3) el.appendChild(document.createTextNode('\u200b'));   // 끝 딱지 뒤에도 커서가 서게
+}
+function txInitBox() {
+  const el = $('txIn');
+  Object.defineProperty(el, 'value', {
+    get() { return txRead(el).replace(/[\u200b]/g, '').replace(/\u00a0/g, ' '); },
+    set(v) { txWrite(el, v); _txLast = el.value; },
+  });
+  el.addEventListener('keydown', (e) => { if (e.key === 'Enter') e.preventDefault(); });   // 알림은 한 줄 글
+  el.addEventListener('paste', (e) => {
+    e.preventDefault();
+    const t = ((e.clipboardData && e.clipboardData.getData('text/plain')) || '').replace(/\s+/g, ' ');
+    if (t) document.execCommand('insertText', false, t);
+  });
+  el.addEventListener('input', (e) => {
+    if (e.isComposing) return;
+    if (el.value.length > 80) { el.value = _txLast; txCaretEnd(); $('txErr').textContent = '80자까지 쓸 수 있어요.'; renderTxEd(); return; }
+    _txLast = el.value;
+    $('txErr').textContent = ''; renderTxEd();
+  });
+  el.addEventListener('compositionend', () => { if (el.value.length > 80) { el.value = _txLast; txCaretEnd(); } else _txLast = el.value; renderTxEd(); });
+  document.addEventListener('selectionchange', () => {
+    const sel = getSelection();
+    if (sel.rangeCount && el.contains(sel.anchorNode)) _txRange = sel.getRangeAt(0).cloneRange();
+  });
+}
+function txCaretEnd() {
+  const el = $('txIn'); el.focus();
+  const r = document.createRange(); r.selectNodeContents(el); r.collapse(false);
+  const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); _txRange = r.cloneRange();
+}
+function txInsertChip(t) {
+  const el = $('txIn');
+  let r = _txRange && el.contains(_txRange.startContainer) ? _txRange : null;
+  if (!r) { r = document.createRange(); r.selectNodeContents(el); r.collapse(false); }
+  r.deleteContents();
+  // 앞 글자가 붙어 있으면 한 칸 띄운다
+  const sc = r.startContainer, so = r.startOffset;
+  const prev = sc.nodeType === 3 ? sc.nodeValue.slice(0, so).replace(/\u200b/g, '').slice(-1) : (so > 0 && sc.childNodes[so - 1] ? 'x' : '');
+  const frag = document.createDocumentFragment();
+  if (prev && !/\s/.test(prev)) frag.appendChild(document.createTextNode(' '));
+  const chip = txChip(t), after = document.createTextNode(' ');
+  frag.appendChild(chip); frag.appendChild(after);
+  r.insertNode(frag);
+  el.normalize();
+  const nr = document.createRange();
+  if (chip.nextSibling && chip.nextSibling.nodeType === 3) nr.setStart(chip.nextSibling, Math.min(1, chip.nextSibling.nodeValue.length));
+  else nr.setStartAfter(chip);
+  nr.collapse(true);
+  el.focus();
+  const sel = getSelection(); sel.removeAllRanges(); sel.addRange(nr); _txRange = nr.cloneRange();
+  _txLast = el.value;
+}
 function txNow() { return _txSel < 3 ? _txCur.pre[_txSel][1] : $('txIn').value.replace(/\s+/g, ' ').trim(); }
 function renderTxEd() {
   const it = _txCur, own = _txSel === 3;
@@ -6084,7 +6158,7 @@ function pickTxOpt(j) {
   if (j === 3 && _txSel !== 3 && !$('txIn').value.trim()) $('txIn').value = txNow();   // 고르던 문구에서 시작해 고치게
   _txSel = j; $('txErr').textContent = '';
   renderTxEd();
-  if (j === 3) { const ta = $('txIn'); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
+  if (j === 3) txCaretEnd();
 }
 async function saveTx() {
   const it = _txCur; if (!it) return;
@@ -6112,17 +6186,14 @@ function initSetTx() {
   $('txList').onclick = (e) => { const b = e.target.closest('.tx-it'); if (b) openTxEd(Number(b.dataset.i)); };
   $('txOpts').onclick = (e) => { const b = e.target.closest('.tx-op'); if (b) pickTxOpt(Number(b.dataset.j)); };
   $('txOpts').onkeydown = (e) => { const b = e.target.closest('.tx-op'); if (b && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); pickTxOpt(Number(b.dataset.j)); } };
-  $('txIn').addEventListener('input', () => { $('txErr').textContent = ''; renderTxEd(); });
-  // 끼워 넣기 — 커서 자리에 [출발 시각] 같은 자리를 넣는다. 글자에 바로 붙으면 한 칸 띄운다
+  txInitBox();
+  // 끼워 넣기 — 커서 자리에 '출발 시각' 같은 딱지를 넣는다. 글자에 바로 붙으면 한 칸 띄운다
+  //  ★단추를 눌러도 글 칸의 커서가 날아가지 않게, 누르는 순간 포커스를 뺏지 않는다
+  $('txTok').onpointerdown = (e) => { if (e.target.closest('button')) e.preventDefault(); };
   $('txTok').onclick = (e) => {
     const b = e.target.closest('button'); if (!b) return;
-    const ta = $('txIn');
-    const s0 = ta.selectionStart ?? ta.value.length, s1 = ta.selectionEnd ?? ta.value.length;
-    const ins = (s0 > 0 && !/\s/.test(ta.value.charAt(s0 - 1)) ? ' ' : '') + '[' + b.dataset.t + ']'
-      + (s1 < ta.value.length && !/[\s.,·)]/.test(ta.value.charAt(s1)) ? ' ' : '');
-    if (ta.value.length - (s1 - s0) + ins.length > 80) { $('txErr').textContent = '80자까지 쓸 수 있어요.'; return; }
-    ta.value = ta.value.slice(0, s0) + ins + ta.value.slice(s1);
-    ta.focus(); ta.setSelectionRange(s0 + ins.length, s0 + ins.length);
+    if ($('txIn').value.length + b.dataset.t.length + 3 > 80) { $('txErr').textContent = '80자까지 쓸 수 있어요.'; return; }
+    txInsertChip(b.dataset.t);
     renderTxEd();
   };
   $('txUndo').onclick = () => { const j = _txCur.pre.findIndex((x) => x[1] === _txBase); _txSel = j >= 0 ? j : 3; $('txIn').value = _txSel === 3 ? _txBase : ''; $('txErr').textContent = ''; renderTxEd(); };
