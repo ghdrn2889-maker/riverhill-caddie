@@ -6,6 +6,7 @@ import webpush from 'web-push';
 import { run, get, all } from './db.mjs';
 import { adminUserIds } from './users.mjs';
 import { DATA_DIR, appendJSONL } from './store.mjs';
+import { userInQuiet } from './prefs.mjs';
 
 export function initPush() {
   const pub = process.env.VAPID_PUBLIC_KEY;
@@ -148,9 +149,10 @@ function saveOpsDeferred(m) { try { fs.writeFileSync(OPS_DEFERRED_FILE(), JSON.s
 export async function broadcast({ title, body, url, level, bypassQuiet }, userId = 1) {
   // 회원 알림 — 조용시간이면 아침 대기열로, 아니면 바로 전송.
   //  ★비발송 스위치(PUSH_DISABLED · data/push-disabled)는 deliver()가 본다 — 운영 알림도 같이 지키라고 내려놨다.
-  if (!bypassQuiet && inQuietHours()) {
+  //  ★밤 알림 모아 받기는 회원마다 다르다(앱 설정: 9·10·11시부터 또는 안 모음). 끝은 모두 아침 QUIET_END시.
+  if (!bypassQuiet && userInQuiet(userId)) {
     enqueueDeferred(userId, { title, body, url, level });
-    console.log(`🔕 조용시간(${quietStart()}~${quietEnd()}시) — 아침 발송 대기열 적재: [회원${userId}] ${title}`);
+    console.log(`🔕 조용시간(회원 설정~${quietEnd()}시) — 아침 발송 대기열 적재: [회원${userId}] ${title}`);
     return;
   }
   return deliver(userId, { title, body, url, level }, 'sent-push.jsonl');

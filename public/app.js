@@ -1373,7 +1373,9 @@ function renderBoard(bd) {
     const bagHtml = (phase === 2 || phase === 3) ? `<span class="ricon prep" style="left:${phase === 2 ? 50 : pct}%">${golfBagSVG()}</span>` : '';
     const golferHtml = phase === 4 ? `<span class="ricon golfer" style="left:100%">${golfBagSVG()}</span>` : '';
     const filling = animate ? ' filling' : '';
-    const alert = phase === 0 ? [`${off >= 1 ? dayW + ' ' : ''}${hhmm(Math.round(L / 60) - 10)}에 출발 알림을 보내드릴게요`, off >= 1 ? '출발 전' : '10분 전']
+    // ★출발 미리 알림은 회원이 설정에서 고른다(안 받음·10·20·30분 전). 안 받으면 출발 시각 정각 알림만 온다.
+    const lb = Math.max(0, Number(((meState && meState.prefs) || {}).leaveBefore ?? 10) || 0);
+    const alert = phase === 0 ? [`${off >= 1 ? dayW + ' ' : ''}${hhmm(Math.round(L / 60) - lb)}에 출발 알림을 보내드릴게요`, off >= 1 ? '출발 전' : (lb ? lb + '분 전' : '출발 시각')]
       : phase === 1 ? [`곧 골프장 도착 예정(${c.arrive})`, '이동 중']
       : phase === 2 ? [`${midKo} 시간(${c.standby})까지 잠시 대기`, '도착']
       : phase === 3 ? [`티오프(${c.tee}) 준비 시간이에요`, c.fixed ? '출석 확인 후' : '백대기 중']
@@ -5329,7 +5331,7 @@ function renderRequest() {
   if (!w) return;
   if (rqState.ready === false) {
     w.innerHTML = `<h1 class="rq-h1">신청</h1><div class="rq-empty">${rqState.needName
-      ? '배치표 이름이 아직 없습니다.<br>프로필에서 이름을 채우면 신청할 수 있어요.'
+      ? '배치표 이름이 아직 없습니다.<br>메뉴의 설정에서 이름을 채우면 신청할 수 있어요.'
       : '아직 경기과 프로그램과 이어지지 않았습니다.<br>이어지면 여기서 바로 신청할 수 있어요.'}</div>`;
     return;
   }
@@ -5559,6 +5561,7 @@ async function rqCancel(id) {
 }
 
 const MENU_ICONS = {
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
   shield: '<path d="M12 2.6 20 6v5.6c0 4.9-3.3 8.5-8 9.8-4.7-1.3-8-4.9-8-9.8V6z"/><polyline points="9 12 11.2 14.2 15.4 10"/>',
   rules: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 3h6v3H9z"/><line x1="9" y1="11" x2="15" y2="11"/><line x1="9" y1="15" x2="13" y2="15"/>',
   // 과녁 — 이 달 얼마를 겨누고 있나
@@ -5658,6 +5661,8 @@ const MENU_ITEMS = [
   { k: 'receipt', t: '지출 등록', go: () => goSettle(() => lgOpenExpenseToday()) },
   { k: 'ask', t: '신청', go: () => menuGoView('request') },
   { k: 'trophy', t: '업적', go: () => gwOpen() },
+  // ★설정은 바로가기 맨 끝 — 따로 오른쪽 위에 두면 아이콘이 두 갈래로 흩어진다(12/15 사용자 지시)
+  { k: 'gear', t: '설정', go: () => openSettings() },
 ];
 
 // 오늘 칸을 펼치고 지출 입력을 연다.
@@ -5726,7 +5731,7 @@ async function renderTesterSwap() {
 function renderMenu() {
   const p = (meState && meState.profile) || {};
   $('mnuName').textContent = p.boardName || '회원';
-  $('mnuTag').textContent = (caddieTypeOf(p) === 'house' ? '하우스 캐디' : '3부 캐디') + ' · 리버힐';
+  $('mnuTag').textContent = '리버힐 캐디';
   renderTesterSwap();                 // ★테스터일 때만 전환 카드가 뜬다(아니면 그 안에서 숨긴다)
   $('mnuGrid').innerHTML = MENU_ITEMS.map((x, i) => (x.k === 'trophy' && trophyLocked()) ? '' :
     `<button class="mnu-q${x.off ? ' off' : ''}" type="button" data-i="${i}"`
@@ -5884,10 +5889,12 @@ function menuThen(fn) {
 function initMenu() {
   const mb = $('menuBtn'); if (mb) mb.onclick = menuOpen;
   $('mnuClose').onclick = menuClose;
-  $('mnuWho').onclick = () => menuThen(openAccount);
+  // ★이름줄·바로가기의 '설정' 둘 다 설정으로 간다. 설정은 메뉴 위로 밀려 들어오고, 뒤로가기면 메뉴로 돌아온다.
+  //  테스터는 예전처럼 이름줄이 '보는 회원 고르기'를 연다(테스터의 내 정보는 고칠 일이 없다).
+  $('mnuWho').onclick = () => { if (isTesterRole()) menuThen(openAccount); else openSettings(); };
   // ★잠금 ③ — 숨겨져 있어도 눌린 척할 수 있다. 테스터가 아니면 아무 일도 일어나지 않는다.
   $('mnuSwap').onclick = () => { if (!isTesterRole()) return; menuThen(openTesterPicker); };
-  $('mnuLogout').onclick = () => { menuClose(); doLogout(); };
+  initSettings();
   $('mnuGrid').onclick = (e) => {
     const b = e.target.closest('.mnu-q'); if (!b) return;
     const it = MENU_ITEMS[Number(b.dataset.i)];
@@ -5899,9 +5906,322 @@ function initMenu() {
   $('mpgBack').onclick = closeMenuPage;
   // 폰 뒤로가기: 하위 페이지가 열려 있으면 그것부터, 아니면 메뉴를 닫는다(앱은 안 나감).
   window.addEventListener('popstate', () => {
+    if (!$('txEdOv').hidden && $('txEdOv').classList.contains('on')) { txSlideOut($('txEdOv')); return; }
+    if (!$('txOv').hidden && $('txOv').classList.contains('on')) { txSlideOut($('txOv')); return; }
+    if (!$('setOv').hidden) { setPushed = false; closeSettingsUI(); return; }
     if (!$('mpgOv').hidden) { mpgPushed = false; closeMenuPageUI(); return; }
     if (!$('menuOv').hidden) { menuPushed = false; menuCloseUI(); }
   });
+}
+
+/* ══ 설정 — 내 정보 · 알림 · 계정 ══
+   ★예전 입구는 메뉴 맨 위 이름줄 하나였다. 인사말처럼 보여 눌리는 자리인 줄 몰랐다.
+    그래서 '설정'(톱니바퀴)을 입구로 세우고, 이름줄도 같은 곳으로 보낸다.
+   ★저장하는 곳은 예전과 같은 /api/profile 하나다. 화면만 바뀐다.
+   ★캐디 구분(하우스/3부반)은 여기서 고치지 않는다 — 소속은 가입 때 정하고 거의 안 바뀐다.
+    이름 밑에 보여 주기만 한다. 서버는 caddieType이 안 오면 있던 값을 그대로 둔다.
+   ★배치표 이름만 한 번 더 묻는다 — 이 이름으로 배치표에서 나를 찾으므로 한 글자만 틀려도 순번·알림이 끊긴다. */
+let setPushed = false, _setBase = null, _setOkT = 0;
+function setFormVals() {
+  return { boardName: $('setName').value.trim(),
+    commuteMin: Number($('setCommute').value) || 0 };
+}
+function setDirty() {
+  if (!_setBase) return false;
+  const v = setFormVals();
+  return Object.keys(v).some((k) => String(v[k]) !== String(_setBase[k]));
+}
+function setRefreshSave() {
+  const bar = $('setBar'), b = $('setSave');
+  clearTimeout(_setOkT);
+  bar.classList.remove('ok'); b.textContent = '저장'; b.disabled = false;
+  bar.hidden = !setDirty();
+}
+function fillSettings() {
+  const p = (meState && meState.profile) || {};
+  $('setName').value = p.boardName || '';
+  $('setCommute').value = p.commuteMin ? p.commuteMin : '';
+  _setBase = setFormVals();
+  const nm = p.boardName || '회원';
+  $('setWho').textContent = nm;
+  $('setAv').textContent = nm.charAt(0);
+  $('setTag').textContent = '리버힐 캐디';
+  $('setVer').textContent = APP_BUILD ? '버전 ' + String(APP_BUILD).slice(0, 7) : '';
+}
+/* ── 알림 고르기 — 출발·티오프 미리 알림, 밤 알림 모아 받기 ──
+   ★예전엔 모두가 똑같이 '출발 10분 전'·'티오프 15분 전'·'밤 10시~아침 8시 모아 보내기'였다.
+    준비 시간은 사람마다 달라서 각자 고르게 한다. 누르면 곧바로 서버에 저장된다.
+   ★'안 받음'은 그 미리 알림만 끈다 — 출발 시각 정각 알림·도착 알림은 그대로 온다.
+   ★밤 모아 받기의 끝은 늘 아침 8시다(그때 모인 것을 한꺼번에 보낸다). 새벽 출근(1부) 알림은 늘 바로 온다. */
+const SET_PREF_DEF = { leaveBefore: 10, teeBefore: 15, quietFrom: 22 };
+function setPrefs() { return Object.assign({}, SET_PREF_DEF, (meState && meState.prefs) || {}); }
+function setSegPaint(id, v) {
+  $(id).querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', String(Number(b.dataset.v) === Number(v))));
+}
+function renderSetPrefs() {
+  const p = setPrefs();
+  setSegPaint('setLeave', p.leaveBefore); setSegPaint('setTee', p.teeBefore); setSegPaint('setQuiet', p.quietFrom);
+  if (!$('txOv').hidden) renderTxList();     // 분 수가 문구에 들어가므로
+}
+async function saveSetPref(seg, key, v) {
+  const before = setPrefs()[key];
+  if (Number(before) === Number(v)) return;
+  meState.prefs = Object.assign({}, meState.prefs || {}, { [key]: v });
+  renderSetPrefs();                                    // 누른 것이 바로 보이게 먼저 칠한다
+  $('setErr2').textContent = '';
+  $(seg).classList.add('busy');
+  try {
+    const r = await postJSON('/api/prefs', { [key]: v });
+    if (!r || !r.ok) throw new Error((r && r.error) || '');
+    meState.prefs = r.prefs || meState.prefs;
+    if (key === 'leaveBefore' && lastToday) renderToday(lastToday);   // 홈의 '몇 분 전에 출발 알림' 글도 따라 바뀐다
+  } catch (e) {
+    meState.prefs = Object.assign({}, meState.prefs || {}, { [key]: before });
+    $('setErr2').textContent = e.message || '저장하지 못했어요. 잠시 뒤 다시 눌러 주세요.';
+  }
+  $(seg).classList.remove('busy');
+  renderSetPrefs();
+}
+/* ── 알림 문구 수정 — 근무 날 시간 맞춰 오는 네 가지(곧 출발·출발 시간·도착·곧 티오프)를 내 말로 ──
+   ★바꿀 수 있는 건 이 넷뿐이다. 근무 배정·휴무 같은 배치표 소식은 내용이 정확해야 해서 손대지 않는다.
+   ★제목(곧 출발 등)은 그대로 두고 본문만 바꾼다 — 잠금 화면에서 무슨 알림인지 한눈에 알아야 한다.
+   ★[출발 시각] 같은 자리는 보낼 때 그날 값으로 채운다(서버가 같은 표를 쓴다). 읽히는 말로 둔다.
+   ★'기본'으로 두면 아무것도 저장하지 않는다 — 나중에 기본 문구를 다듬으면 그대로 따라온다. */
+const SET_TX = [
+  { k: 'leave10', name: '곧 출발 알림', title: '곧 출발', min: 'leaveBefore', toks: ['이름', '몇 분', '출발 시각', '티오프 시각'], pre: [
+    ['기본', '[이름]님, [몇 분]분 뒤 [출발 시각] 출발입니다. 준비해주세요.'],
+    ['짧게', '[몇 분]분 뒤 출발 ([출발 시각])'],
+    ['부드럽게', '[이름]님, 곧 나설 시간이에요. [출발 시각]에 출발해요.'] ] },
+  { k: 'leave', name: '출발 시간 알림', title: '출발 시간', toks: ['이름', '출발 시각', '도착 시각', '티오프 시각'], pre: [
+    ['기본', '[이름]님, 지금 출발하세요. 도착 [도착 시각] · 티오프 [티오프 시각].'],
+    ['짧게', '지금 출발 · 티오프 [티오프 시각]'],
+    ['부드럽게', '[이름]님, 이제 나설 시간이에요. 조심히 운전하세요.'] ] },
+  { k: 'arrive', name: '도착 알림', title: '도착·백대기', toks: ['이름', '도착 시각', '백대기 시각', '티오프 시각'], pre: [
+    ['기본', '[이름]님, 골프장 도착 시간입니다. 백대기 [백대기 시각]까지 준비해주세요.'],
+    ['짧게', '도착 · 백대기 [백대기 시각]'],
+    ['부드럽게', '[이름]님, 잘 도착했나요? [백대기 시각]까지 천천히 준비해요.'] ] },
+  { k: 'tee', name: '곧 티오프 알림', title: '곧 티오프', min: 'teeBefore', toks: ['이름', '몇 분', '티오프 시각'], pre: [
+    ['기본', '[이름]님, [몇 분]분 뒤 [티오프 시각] 티오프입니다. 코스로 이동해주세요.'],
+    ['짧게', '[몇 분]분 뒤 티오프 ([티오프 시각])'],
+    ['부드럽게', '[이름]님, 곧 티오프예요. 오늘 라운드도 힘내요.'] ] },
+];
+const SET_TX_RE = /\[(이름|몇 분|출발 시각|도착 시각|백대기 시각|티오프 시각)\]/g;
+let _txCur = null, _txSel = 0, _txBase = '', _txOkT = 0;
+function setTxMine(k) { const t = (setPrefs().texts || {})[k]; return typeof t === 'string' && t.trim() ? t : null; }
+function setTxText(it) { return setTxMine(it.k) || it.pre[0][1]; }
+function setTxFill(t, it) {
+  const p = setPrefs(), nm = ((meState && meState.profile) || {}).boardName || '회원';
+  const v = { '이름': nm, '몇 분': it.min ? String(p[it.min] || 10) : '', '출발 시각': '06:50', '도착 시각': '07:30', '백대기 시각': '07:40', '티오프 시각': '08:05' };
+  return String(t).replace(SET_TX_RE, (m, x) => v[x]);
+}
+function renderSetTxRow() {
+  const n = SET_TX.filter((it) => setTxMine(it.k)).length;
+  const v = $('setTxV'); v.textContent = n ? n + '개 바꿈' : '기본'; v.classList.toggle('base', !n);
+}
+function renderTxList() {
+  $('txList').innerHTML = SET_TX.map((it, i) => {
+    return `<button class="set-r tx-it" type="button" data-i="${i}">
+      <span class="set-l"><span class="k">${esc(it.name)}${setTxMine(it.k) ? '<em class="tx-mine">내 문구</em>' : ''}</span>
+        <span class="tx-cur">${esc(setTxFill(setTxText(it), it))}</span></span>
+      <span class="tx-go">수정<svg class="set-chev" viewBox="0 0 24 24" aria-hidden="true"><polyline points="9 6 15 12 9 18"/></svg></span></button>`;
+  }).join('');
+}
+function txSlideIn(el, st) {
+  el.querySelector('.mpg-sc').scrollTop = 0;
+  el.hidden = false; void el.offsetWidth; el.classList.add('on');
+  history.pushState(st, '');
+}
+function txSlideOut(el) { el.classList.remove('on'); setTimeout(() => { if (!el.classList.contains('on')) el.hidden = true; }, 280); }
+function openTxList() { renderTxList(); txSlideIn($('txOv'), { set: 1, tx: 1 }); }
+// 뒤로 — 쌓아 둔 기록이 있으면 뒤로가기에 맡긴다(popstate가 닫는다). 먼저 닫고 뒤로가면 한 칸 더 닫힌다.
+function closeTxList() { if (history.state && history.state.tx && !history.state.txed) history.back(); else txSlideOut($('txOv')); }
+function closeTxEd() { if (history.state && history.state.txed) history.back(); else txSlideOut($('txEdOv')); }
+function txNow() { return _txSel < 3 ? _txCur.pre[_txSel][1] : $('txIn').value.replace(/\s+/g, ' ').trim(); }
+function renderTxEd() {
+  const it = _txCur, own = _txSel === 3;
+  $('txOpts').querySelectorAll('.tx-op').forEach((b) => b.setAttribute('aria-checked', String(Number(b.dataset.j) === _txSel)));
+  $('txOwn').hidden = !own;
+  $('txCnt').textContent = $('txIn').value.length + '/80';
+  const t = txNow();
+  $('txPvT').textContent = it.title;
+  $('txPvB').textContent = setTxFill(t || it.pre[0][1], it);
+  const bar = $('txBar'), b = $('txSave');
+  clearTimeout(_txOkT); bar.classList.remove('ok'); b.textContent = '저장'; b.disabled = false;
+  bar.hidden = !(t && t !== _txBase);
+}
+function openTxEd(i) {
+  const it = _txCur = SET_TX[i];
+  $('txEdT').textContent = it.name + ' 수정';
+  _txBase = setTxText(it);
+  const j = it.pre.findIndex((x) => x[1] === _txBase);
+  _txSel = j >= 0 ? j : 3;
+  $('txIn').value = _txSel === 3 ? _txBase : '';
+  $('txOpts').innerHTML = it.pre.map((x, j) =>
+    `<div class="set-r tx-op" role="radio" tabindex="0" data-j="${j}"><span class="tx-rd"></span><span class="set-l"><span class="k">${esc(x[0])}</span><span class="d">${esc(setTxFill(x[1], it))}</span></span></div>`).join('')
+    + `<div class="set-r tx-op" role="radio" tabindex="0" data-j="3"><span class="tx-rd"></span><span class="set-l"><span class="k">직접 쓰기</span></span></div>`;
+  $('txTok').innerHTML = it.toks.map((x) => `<button type="button" data-t="${x}">+ ${esc(x === '이름' ? '내 이름' : x)}</button>`).join('');
+  $('txErr').textContent = '';
+  renderTxEd();
+  txSlideIn($('txEdOv'), { set: 1, tx: 1, txed: 1 });
+}
+function pickTxOpt(j) {
+  if (j === 3 && _txSel !== 3 && !$('txIn').value.trim()) $('txIn').value = txNow();   // 고르던 문구에서 시작해 고치게
+  _txSel = j; $('txErr').textContent = '';
+  renderTxEd();
+  if (j === 3) { const ta = $('txIn'); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
+}
+async function saveTx() {
+  const it = _txCur; if (!it) return;
+  const t = txNow();
+  if (!t) { $('txErr').textContent = '문구를 적어 주세요.'; return; }
+  const send = t === it.pre[0][1] ? null : t;     // 기본과 같으면 저장하지 않는다(기본을 따라가게)
+  const bar = $('txBar'), b = $('txSave'); b.disabled = true; b.textContent = '저장하는 중';
+  try {
+    const r = await postJSON('/api/prefs', { texts: { [it.k]: send } });
+    if (!r || !r.ok) throw new Error((r && r.error) || '저장하지 못했어요. 잠시 뒤 다시 눌러 주세요.');
+    meState.prefs = r.prefs || meState.prefs;
+    _txBase = t;
+    renderSetTxRow(); renderTxList();
+    bar.classList.add('ok'); b.textContent = '저장했어요';
+    _txOkT = setTimeout(() => { bar.hidden = true; bar.classList.remove('ok'); closeTxEd(); }, 900);   // 보여 주고 목록으로
+  } catch (e) { $('txErr').textContent = e.message || '저장하지 못했어요.'; b.disabled = false; b.textContent = '저장'; }
+}
+function initSetTx() {
+  $('setTxGo').onclick = openTxList;
+  $('txBack').onclick = closeTxList;
+  $('txEdBack').onclick = closeTxEd;
+  $('txList').onclick = (e) => { const b = e.target.closest('.tx-it'); if (b) openTxEd(Number(b.dataset.i)); };
+  $('txOpts').onclick = (e) => { const b = e.target.closest('.tx-op'); if (b) pickTxOpt(Number(b.dataset.j)); };
+  $('txOpts').onkeydown = (e) => { const b = e.target.closest('.tx-op'); if (b && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); pickTxOpt(Number(b.dataset.j)); } };
+  $('txIn').addEventListener('input', () => { $('txErr').textContent = ''; renderTxEd(); });
+  // 끼워 넣기 — 커서 자리에 [출발 시각] 같은 자리를 넣는다. 글자에 바로 붙으면 한 칸 띄운다
+  $('txTok').onclick = (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    const ta = $('txIn');
+    const s0 = ta.selectionStart ?? ta.value.length, s1 = ta.selectionEnd ?? ta.value.length;
+    const ins = (s0 > 0 && !/\s/.test(ta.value.charAt(s0 - 1)) ? ' ' : '') + '[' + b.dataset.t + ']'
+      + (s1 < ta.value.length && !/[\s.,·)]/.test(ta.value.charAt(s1)) ? ' ' : '');
+    if (ta.value.length - (s1 - s0) + ins.length > 80) { $('txErr').textContent = '80자까지 쓸 수 있어요.'; return; }
+    ta.value = ta.value.slice(0, s0) + ins + ta.value.slice(s1);
+    ta.focus(); ta.setSelectionRange(s0 + ins.length, s0 + ins.length);
+    renderTxEd();
+  };
+  $('txUndo').onclick = () => { const j = _txCur.pre.findIndex((x) => x[1] === _txBase); _txSel = j >= 0 ? j : 3; $('txIn').value = _txSel === 3 ? _txBase : ''; $('txErr').textContent = ''; renderTxEd(); };
+  $('txSave').onclick = saveTx;
+}
+// 앱 새로 받기 — 폰에 남은 옛 화면 파일을 지우고 다시 연다.
+//  ★서비스워커는 지우지 않는다 — 알림 구독이 거기 붙어 있어서 지우면 근무 알림이 끊긴다. 받아 둔 파일만 비운다.
+async function setReloadApp() {
+  const b = $('setReload');
+  b.disabled = true; b.textContent = '받는 중';
+  try { if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.map((k) => caches.delete(k))); } } catch { /* 무해 */ }
+  try { if (swReg) await swReg.update(); } catch { /* 무해 */ }
+  try { sessionStorage.removeItem('rlBuild'); } catch { /* 무해 */ }
+  location.reload();
+}
+function openSettings() {
+  if (!(meState && meState.authed)) return;
+  gwSeen('profile');                       // 업적 '나의 자리' — 예전 프로필 창을 처음 연 날과 같은 뜻
+  $('setMe').hidden = isTesterRole();
+  fillSettings();
+  $('setErr').textContent = '';
+  $('setConfirm').hidden = true;
+  setRefreshSave();
+  renderSetNotify();
+  renderSetPrefs();
+  renderSetTxRow();
+  ['txOv', 'txEdOv'].forEach((id) => { const e = $(id); e.classList.remove('on'); e.hidden = true; });
+  $('setErr2').textContent = '';
+  const el = $('setOv');
+  el.querySelector('.mpg-sc').scrollTop = 0;
+  el.hidden = false;
+  void el.offsetWidth;
+  el.classList.add('on');
+  if (!(history.state && history.state.set)) { history.pushState({ set: 1 }, ''); setPushed = true; }
+}
+function closeSettingsUI() {
+  const el = $('setOv');
+  el.classList.remove('on');
+  setTimeout(() => { if (!el.classList.contains('on')) el.hidden = true; }, 280);
+}
+function closeSettings() {
+  closeSettingsUI();
+  if (setPushed && history.state && history.state.set) { setPushed = false; history.back(); }
+}
+async function saveSettings() {
+  const v = setFormVals();
+  if (!v.boardName) { $('setErr').textContent = '배치표에 뜨는 이름을 적어 주세요.'; $('setName').focus(); return; }
+  if (!v.commuteMin) { $('setErr').textContent = '출근 걸리는 시간을 분으로 적어 주세요.'; $('setCommute').focus(); return; }
+  $('setErr').textContent = '';
+  const bar = $('setBar'), b = $('setSave');
+  b.disabled = true; b.textContent = '저장하는 중';
+  try {
+    const r = await postJSON('/api/profile', v);
+    if (!r || !r.ok) throw new Error((r && r.error) || '저장하지 못했어요. 잠시 뒤 다시 눌러 주세요.');
+    await loadMe();
+    fillSettings();
+    if (!$('menuOv').hidden) renderMenu();   // 뒤에 깔린 메뉴 맨 위 이름도 새 이름으로
+    bar.classList.add('ok'); b.textContent = '저장했어요';
+    _setOkT = setTimeout(() => { if (!setDirty()) bar.hidden = true; bar.classList.remove('ok'); }, 1600);
+    loadToday();
+  } catch (e) { $('setErr').textContent = e.message || '저장하지 못했어요.'; b.disabled = false; b.textContent = '저장'; }
+}
+function trySaveSettings() {
+  if (!setDirty()) return;
+  const before = (_setBase && _setBase.boardName) || '', after = $('setName').value.trim();
+  if (before && after && before !== after) {
+    $('setCfOld').textContent = before; $('setCfNew').textContent = after;
+    $('setConfirm').hidden = false;
+    $('setCfYes').focus();
+    return;
+  }
+  saveSettings();
+}
+// 알림 줄 — 켜짐 / 꺼짐(켜기 단추) / 막힘 / 설치해야 됨
+async function renderSetNotify() {
+  const pill = $('setNotiPill'), btn = $('setNotiBtn'), msg = $('setNotiMsg');
+  const put = (cls, txt, sub, showBtn) => {
+    pill.className = 'set-pill ' + cls; pill.textContent = txt; pill.hidden = !!showBtn;
+    msg.textContent = sub || ''; btn.hidden = !showBtn; btn.disabled = false; btn.textContent = '켜기';
+  };
+  const supported = ('serviceWorker' in navigator) && ('PushManager' in window) && ('Notification' in window);
+  const { isIOS } = iosInfo();
+  if (!supported) {
+    if (isIOS && !isStandalone()) return put('no', '설치하면 가능', '홈 화면에 설치한 앱에서만 받아요', false);
+    return put('no', '못 받음', '', false);
+  }
+  if (Notification.permission === 'denied') return put('no', '막힘', '폰 설정에서 이 앱 알림을 허용해 주세요', false);
+  let sub = null; try { sub = swReg && await swReg.pushManager.getSubscription(); } catch { /* 무해 */ }
+  if (Notification.permission === 'granted' && sub) return put('on', '켜짐', '', false);
+  put('', '', '', true);
+}
+function initSettings() {
+  $('setBack').onclick = closeSettings;
+  ['setName', 'setCommute'].forEach((id) => $(id).addEventListener('input', () => { $('setErr').textContent = ''; setRefreshSave(); }));
+  // 키보드의 '완료'(엔터)로도 저장
+  ['setName', 'setCommute'].forEach((id) => $(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); trySaveSettings(); } }));
+  $('setSave').onclick = trySaveSettings;
+  $('setUndo').onclick = () => { fillSettings(); $('setErr').textContent = ''; setRefreshSave(); };
+  $('setCfNo').onclick = () => { $('setConfirm').hidden = true; $('setName').focus(); };
+  $('setCfYes').onclick = () => { $('setConfirm').hidden = true; saveSettings(); };
+  $('setConfirm').onclick = (e) => { if (e.target === $('setConfirm')) $('setConfirm').hidden = true; };
+  $('setNotiBtn').onclick = async () => {
+    await enableNotifications('setNotiBtn', 'setNotiMsg');
+    // 허락·거절이 정해졌으면 줄을 다시 그린다. 아직 못 정했으면(오류) 오류 글을 그대로 남긴다
+    if ('Notification' in window && Notification.permission !== 'default') renderSetNotify();
+    else $('setNotiBtn').textContent = '켜기';
+  };
+  [['setLeave', 'leaveBefore'], ['setTee', 'teeBefore'], ['setQuiet', 'quietFrom']].forEach(([id, key]) => {
+    $(id).onclick = (e) => { const b = e.target.closest('button'); if (b) saveSetPref(id, key, Number(b.dataset.v)); };
+  });
+  $('setReload').onclick = setReloadApp;
+  initSetTx();
+  // 로그아웃 — 설정과 메뉴를 함께 닫고 로그인 화면으로
+  $('setLogout').onclick = () => {
+    setPushed = false; menuPushed = false;
+    ['txEdOv', 'txOv', 'setOv', 'menuOv'].forEach((id) => { const e = $(id); e.classList.remove('on'); e.hidden = true; });
+    doLogout();
+  };
 }
 
 // 접속 하트비트 — 앱이 화면에 떠 있는 동안 30초마다 핑(운영 모니터의 접속중/나감 표시).

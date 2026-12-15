@@ -8,6 +8,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import { addSubscription, broadcast, broadcastOps, flushDeferred, initPush } from './push.mjs';
+import { getPrefs, updatePrefs, fillText } from './prefs.mjs';
 import { startCrawler } from './crawler.mjs';
 import { isScheduleWriter, PERSONAL_REQUEST_RE, looksLikeBoardPost } from './analyzer.mjs';
 import { fetchArticle } from './naverArticle.mjs';
@@ -389,7 +390,15 @@ app.get('/api/me', (req, res) => {
       caddieType: prof.caddie_type || (String(prof.part) === '3' ? 'part3' : 'house'),
       homeKm: prof.home_km, commuteMin: prof.commute_min, carNo: prof.car_no,
       workplace: prof.workplace, kmPerL: prof.km_per_l, stationId: prof.station_id, fuelEnabled: !!prof.fuel_enabled },
+    prefs: getPrefs(req.user.id),
     needsOnboarding });
+});
+// 알림 설정 저장(앱 '설정' 화면) — 출발·티오프 미리 알림, 밤 알림 모아 받기, 근무 날 알림 문구.
+//  보낸 값만 바꾼다. texts의 값이 null이면 그 알림은 기본 문구로 돌아간다.
+app.post('/api/prefs', requireAuth, (req, res) => {
+  const r = updatePrefs(req.user.id, req.body);
+  if (!r.ok) return res.status(400).json(r);
+  res.json(r);
 });
 // 접속 하트비트 — 앱이 열려 있는 동안 주기적으로 호출. 마지막 활동 시각만 갱신(운영 모니터의 접속중/나감 판별).
 //  게이트 앞에 둬서 로그인만 돼 있으면(대기 회원 포함) 접속 상태가 잡힌다. 비로그인은 그냥 통과.
@@ -3863,19 +3872,27 @@ const LEAVE_REMIND_BEFORE = Number(process.env.LEAVE_REMIND_BEFORE_MIN ?? 10);
 const REMIND_GRACE = Number(process.env.REMIND_GRACE_MIN ?? 12);
 const toMinOfDay = (hhmm) => { const m = String(hhmm || '').match(/(\d{1,2}):(\d{2})/); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
 
-function timelineReminders(c, name) {
+function timelineReminders(c, name, prefs) {
   const L = toMinOfDay(c.leave), A = toMinOfDay(c.arrive), T = toMinOfDay(c.tee);
   if (L == null || A == null || T == null) return [];
+  // ★회원이 앱 설정에서 고른 값 — 미리 알림 분(0이면 그 알림은 안 보낸다)과 내 문구.
+  const p = prefs || {};
+  const lb = Number.isFinite(Number(p.leaveBefore)) ? Number(p.leaveBefore) : LEAVE_REMIND_BEFORE;
+  const tb = Number.isFinite(Number(p.teeBefore)) ? Number(p.teeBefore) : TEE_REMIND_BEFORE;
+  const tx = p.texts || {};
   // 고정 시간표(샷건)인 날의 가운데 지점은 '백대기'가 아니라 '출석 확인'이다 — 늦으면 벌당이라 말이 정확해야 한다.
   const midKo = c.fixed ? '출석 확인' : '백대기';
-  return [
+  const v = { '이름': name, '출발 시각': c.leave, '도착 시각': c.arrive, '백대기 시각': c.standby, '티오프 시각': c.tee };
+  const say = (k, min, def) => (tx[k] ? fillText(tx[k], { ...v, '몇 분': min }) : def);
+  const out = [
     // ★이 넷은 '행동을 요구하는' 알림이라 청유형을 남긴다(상태 알림의 서술형 규칙과 다른 이유).
     //  다만 느낌표는 뺀다 — 알림은 그 자체로 이미 다급하다. 제목의 부는 부르는 쪽이 붙인다.
-    { key: 'leave10', at: L - LEAVE_REMIND_BEFORE, level: 'check', title: '곧 출발', body: `${name}님, ${LEAVE_REMIND_BEFORE}분 뒤 ${c.leave} 출발입니다. 준비해주세요.` },
-    { key: 'leave',   at: L,                       level: 'high',  title: '출발 시간', body: `${name}님, 지금 출발하세요. 도착 ${c.arrive} · 티오프 ${c.tee}.` },
-    { key: 'arrive',  at: A,                       level: 'check', title: `도착·${midKo}`, body: `${name}님, 골프장 도착 시간입니다. ${midKo} ${c.standby}까지 준비해주세요.` },
-    { key: 'tee',     at: T - TEE_REMIND_BEFORE,   level: 'high',  title: '곧 티오프', body: `${name}님, ${TEE_REMIND_BEFORE}분 뒤 ${c.tee} 티오프입니다. 코스로 이동해주세요.` },
+    lb > 0 && { key: 'leave10', at: L - lb, level: 'check', title: '곧 출발', body: say('leave10', lb, `${name}님, ${lb}분 뒤 ${c.leave} 출발입니다. 준비해주세요.`) },
+    { key: 'leave',   at: L,                       level: 'high',  title: '출발 시간', body: say('leave', '', `${name}님, 지금 출발하세요. 도착 ${c.arrive} · 티오프 ${c.tee}.`) },
+    { key: 'arrive',  at: A,                       level: 'check', title: `도착·${midKo}`, body: say('arrive', '', `${name}님, 골프장 도착 시간입니다. ${midKo} ${c.standby}까지 준비해주세요.`) },
+    tb > 0 && { key: 'tee', at: T - tb, level: 'high', title: '곧 티오프', body: say('tee', tb, `${name}님, ${tb}분 뒤 ${c.tee} 티오프입니다. 코스로 이동해주세요.`) },
   ];
+  return out.filter(Boolean);
 }
 
 
@@ -3892,7 +3909,7 @@ async function fireRoundReminders(mem, name, t, prefix, roundLabel, store, nowMi
   if (!c) return false;
   // ★조출(1부) 근무 알림만 조용시간(22~07시) 예외로 통과 — 새벽 출발이라 안 울리면 지각 위험.
   const bypassQuiet = prefix === 'p1-';
-  let rems = timelineReminders(c, name);
+  let rems = timelineReminders(c, name, getPrefs(mem.id));
   // ★부는 항상 제목 맨 앞에 붙인다 — 두 탕인 날 '출발 시간'만 두 번 뜨면 어느 라운드인지 알 수 없다.
   //  키(prefix)는 그대로 둔다: 저장된 발송 기록의 키라, 바꾸면 오늘 것이 다시 울린다.
   rems = rems.map((r) => ({ ...r, key: prefix + r.key, title: `${roundLabel} ${r.title}` }));

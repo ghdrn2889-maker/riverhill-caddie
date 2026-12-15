@@ -2708,6 +2708,139 @@
     .mpg-todo li{font-size:12px;line-height:1.75;color:#7a6a4a;}
     .mpg-note{font-size:12px;line-height:1.7;color:#67726d;  /* 2.8→4.5:1 */margin:14px 2px 0;word-break:keep-all;}
     @media (prefers-reduced-motion:reduce){ .mpg{transition:none;} }
+    /* ══ 설정 — 내 정보 · 알림 · 계정을 한 화면에 ══
+       ★예전엔 메뉴 맨 위 이름줄만이 입구였다. 인사말처럼 보여 아무도 누르지 않았다.
+        사람들은 내 정보를 고칠 때 '설정'을 찾는다 — 그 말과 톱니바퀴를 입구로 둔다.
+       ★가입 화면과 다른 모양으로 둔다. 같은 상자를 다시 쓰면 '가입을 다시 하나?' 싶다.
+       ★칸 이름은 무엇인지, 밑의 작은 줄은 어디에 쓰는지 — 설명을 칸 밖에 뭉쳐 두지 않는다.
+       ★저장 단추는 고친 게 있을 때만 아래에서 올라온다. 늘 떠 있는 꺼진 단추는 화면을 무겁게 한다. */
+    .set-sc{padding-top:18px;}
+    #txOv .set-sc{padding-top:14px;}
+    .set-id{display:flex;align-items:center;gap:13px;padding:2px 4px 4px;}
+    .set-av{width:50px;height:50px;border-radius:50%;background:#0f3d2e;color:#e9f6f1;display:flex;align-items:center;
+            justify-content:center;font-size:20px;font-weight:850;flex:0 0 auto;}
+    .set-idt{display:flex;flex-direction:column;gap:3px;min-width:0;}
+    .set-idt b{font-size:20px;font-weight:880;letter-spacing:-.04em;color:#17231d;}
+    .set-idt span{font-size:12.5px;font-weight:750;color:#56776a;}
+    .set-h{font-size:13px;font-weight:850;color:#3d4a44;margin:26px 4px 9px;letter-spacing:-.02em;}
+    .set-c{background:#fff;border-radius:18px;overflow:hidden;box-shadow:0 1px 2px rgba(20,30,26,.05),0 0 0 1px #e9eeeb;}
+    .set-r{display:flex;align-items:center;gap:12px;min-height:62px;padding:10px 16px;border:0;background:transparent;
+           width:100%;font-family:inherit;text-align:left;box-sizing:border-box;position:relative;cursor:text;}
+    .set-r+.set-r::before{content:'';position:absolute;top:0;left:16px;right:0;height:1px;background:#eef1ef;}
+    .set-l{display:flex;flex-direction:column;gap:3px;flex:0 1 auto;min-width:0;}
+    .set-l .k{font-size:14.5px;font-weight:760;color:#17231d;letter-spacing:-.025em;}
+    .set-l .d{font-size:11.5px;font-weight:600;color:#86918c;letter-spacing:-.015em;word-break:keep-all;}
+    .set-l .d:empty{display:none;}
+    .set-r input{flex:1 1 auto;min-width:0;width:0;border:0;background:transparent;font:inherit;font-size:16px;font-weight:820;
+                 color:#0f3d2e;text-align:right;padding:6px 0;outline:none;letter-spacing:-.02em;caret-color:#0c8f6a;}
+    .set-r input::placeholder{color:#b3bcb7;font-weight:650;}
+    .set-r input[type=number]{-moz-appearance:textfield;}
+    .set-r input::-webkit-outer-spin-button,.set-r input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0;}
+    .set-r:focus-within{background:#f4faf7;}
+    .set-v{flex:1 1 auto;display:flex;align-items:baseline;justify-content:flex-end;gap:3px;min-width:0;}
+    .set-v input{flex:0 1 auto;width:4.2em;}
+    .set-v em{font-style:normal;font-size:13px;font-weight:750;color:#86918c;}
+    .set-err{font-size:12.5px;font-weight:750;color:#c2453a;margin:9px 6px 0;word-break:keep-all;}
+    .set-err:empty{display:none;}
+    .set-pill{margin-left:auto;font-size:12px;font-weight:850;border-radius:99px;padding:5px 11px;background:#eef2f0;color:#5c6b64;flex:0 0 auto;}
+    .set-pill.on{background:#d7f0e6;color:#0f3d2e;}
+    .set-pill.no{background:#f8e3e1;color:#a5372d;}
+    .set-pill[hidden],.set-on[hidden]{display:none;}
+    .set-on{margin-left:auto;flex:0 0 auto;border:0;border-radius:99px;background:#0c8f6a;color:#fff;font:inherit;
+            font-size:13px;font-weight:850;padding:8px 16px;cursor:pointer;}
+    .set-on:active{transform:scale(.96);}
+    .set-on:disabled{opacity:.55;}
+    .set-out{cursor:pointer;justify-content:center;gap:7px;min-height:54px;color:#c2453a;font-size:14.5px;font-weight:820;
+             -webkit-tap-highlight-color:transparent;}
+    .set-out svg{width:18px;height:18px;stroke:currentColor;stroke-width:2;fill:none;stroke-linecap:round;stroke-linejoin:round;}
+    .set-out:active{background:#fbf1f0;}
+    .set-c2{margin-top:26px;}
+    .set-on2{background:#eef2f0;color:#0f3d2e;}
+    /* 고르는 칸 — 칸 이름 밑에 고를 것을 한 줄로. 누르면 곧바로 저장된다(저장 단추 없음) */
+    .set-r.stk{flex-direction:column;align-items:stretch;gap:10px;padding:14px 16px;cursor:default;}
+    .set-seg{display:flex;gap:4px;background:#f1f4f2;border-radius:12px;padding:3px;}
+    .set-seg button{flex:1 1 0;min-width:0;border:0;background:transparent;border-radius:9px;font:inherit;font-size:13px;font-weight:760;
+                    color:#5c6b64;padding:9px 2px;cursor:pointer;white-space:nowrap;letter-spacing:-.03em;
+                    transition:background-color .15s ease,color .15s ease,box-shadow .15s ease;-webkit-tap-highlight-color:transparent;}
+    .set-seg button[aria-checked=true]{background:#fff;color:#0f3d2e;font-weight:860;box-shadow:0 1px 3px rgba(20,30,26,.12);}
+    .set-seg button:focus-visible{outline:2px solid #0c8f6a;outline-offset:1px;}
+    .set-seg.busy{opacity:.6;pointer-events:none;}
+    .set-go{cursor:pointer;-webkit-tap-highlight-color:transparent;}
+    .set-go:active{background:#f4faf7;}
+    .set-go-v{margin-left:auto;font-size:13px;font-weight:800;color:#0c8f6a;flex:0 0 auto;}
+    .set-go-v.base{color:#8c9792;}
+    .set-chev{width:16px;height:16px;stroke:#a4afa9;stroke-width:2.4;fill:none;stroke-linecap:round;stroke-linejoin:round;flex:0 0 auto;}
+    /* ══ 알림 문구 수정 ══
+       ★처음 만든 모양(아래서 올라오는 창·카드 속 카드·한꺼번에 뜨는 단추 열 개)은 무엇을 하라는 건지 안 보였다.
+        목록은 '한 줄 = 알림 하나 + 오른쪽 수정', 고치는 화면은 '미리보기 + 고를 것 넷'만 남긴다.
+        쓰는 칸과 끼워 넣기 단추는 '직접 쓰기'를 고를 때만 연다. */
+    .tx-it{cursor:pointer;align-items:center;padding:14px 14px 14px 16px;-webkit-tap-highlight-color:transparent;}
+    .tx-it:active{background:#f4faf7;}
+    .tx-it .set-l{flex:1 1 auto;gap:4px;}
+    .tx-it .k{display:flex;align-items:center;gap:7px;}
+    .tx-mine{font-style:normal;font-size:11px;font-weight:850;color:#0f3d2e;background:#d7f0e6;border-radius:99px;padding:2px 8px;}
+    .tx-cur{font-size:13px;line-height:1.5;color:#6b7771;word-break:keep-all;overflow-wrap:anywhere;
+            display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;}
+    .tx-go{flex:0 0 auto;display:flex;align-items:center;gap:1px;font-size:13.5px;font-weight:850;color:#0c8f6a;}
+    .tx-go .set-chev{stroke:#0c8f6a;}
+    .tx-h1{margin-top:4px;}
+    /* 폰 알림처럼 보이는 미리보기 */
+    .tx-nt{display:flex;gap:11px;align-items:flex-start;background:#fff;border-radius:18px;padding:14px 15px;
+           box-shadow:0 4px 16px rgba(20,30,26,.08),0 0 0 1px #e6ebe8;}
+    .tx-nt-ic{width:26px;height:26px;border-radius:7px;flex:0 0 auto;margin-top:1px;background:linear-gradient(135deg,#0f3d2e,#1c6b50);}
+    .tx-nt-tx{display:flex;flex-direction:column;gap:3px;min-width:0;}
+    .tx-nt-tx b{font-size:14px;font-weight:850;color:#17231d;letter-spacing:-.02em;}
+    .tx-nt-tx span{font-size:14px;line-height:1.5;color:#3d4a44;word-break:keep-all;overflow-wrap:anywhere;}
+    /* 고를 것 — 동그라미 + 이름 + 실제 문구 */
+    .tx-op{cursor:pointer;align-items:flex-start;gap:12px;padding:14px 16px;-webkit-tap-highlight-color:transparent;}
+    .tx-op .set-l{flex:1 1 auto;gap:4px;}
+    .tx-op .d{font-size:13px !important;line-height:1.5;color:#6b7771 !important;font-weight:500 !important;}
+    .tx-rd{width:20px;height:20px;border-radius:50%;border:2px solid #c5cfca;flex:0 0 auto;margin-top:1px;box-sizing:border-box;
+           transition:border-color .15s ease,border-width .15s ease;}
+    .tx-op[aria-checked=true]{background:#f2faf6;}
+    .tx-op[aria-checked=true] .tx-rd{border:6px solid #0c8f6a;}
+    .tx-op[aria-checked=true] .k{color:#0f3d2e;}
+    .tx-op:focus-visible,.tx-it:focus-visible,.set-go:focus-visible,.tx-tok button:focus-visible{outline:2px solid #0c8f6a;outline-offset:-2px;}
+    .tx-own{background:#f2faf6;padding:0 16px 16px 48px;}
+    .tx-own[hidden]{display:none;}
+    #txIn{width:100%;box-sizing:border-box;border:1.5px solid #0c8f6a;border-radius:14px;padding:12px 13px;font:inherit;font-size:16px;
+          line-height:1.5;color:#17231d;resize:none;outline:none;background:#fff;word-break:keep-all;}
+    .tx-own-r{display:flex;justify-content:flex-end;gap:10px;font-size:11.5px;color:#86918c;margin:7px 3px 9px;word-break:keep-all;}
+    .tx-own-r em{font-style:normal;font-variant-numeric:tabular-nums;flex:0 0 auto;}
+    .tx-tok{display:flex;flex-wrap:wrap;gap:6px;}
+    .tx-tok button{border:1.5px solid #d9e2dd;background:#fff;color:#0f3d2e;border-radius:99px;font:inherit;font-size:13px;font-weight:780;
+                   padding:7px 12px;cursor:pointer;}
+    .tx-tok button:active{background:#eef3f0;}
+    .set-bar{flex:0 0 auto;display:flex;gap:8px;background:#fff;box-shadow:0 -1px 0 #e6ebe8,0 -6px 18px rgba(20,30,26,.06);
+             padding:10px 14px calc(10px + env(safe-area-inset-bottom,0));animation:setUp .22s cubic-bezier(.32,.72,0,1);}
+    .set-bar[hidden]{display:none;}
+    .set-bar button{border:0;border-radius:14px;font:inherit;font-size:15px;font-weight:850;padding:14px;cursor:pointer;}
+    .set-undo{flex:0 0 auto;background:#eef2f0;color:#3d4a44;padding:14px 18px !important;}
+    .set-save{flex:1 1 auto;background:#0f3d2e;color:#fff;}
+    .set-save:disabled{opacity:.7;cursor:default;}
+    .set-bar.ok .set-undo{display:none;}
+    .set-bar.ok .set-save{background:#d7f0e6;color:#0f3d2e;opacity:1;}
+    @keyframes setUp{from{transform:translateY(100%);}to{transform:none;}}
+    .set-on:focus-visible,.set-out:focus-visible,.set-bar button:focus-visible,
+    .set-cf-b button:focus-visible,.mnu-b:focus-visible{outline:2px solid #0c8f6a;outline-offset:2px;}
+    .set-cf{position:absolute;inset:0;background:rgba(15,25,20,.42);display:flex;align-items:flex-end;justify-content:center;z-index:2;
+            animation:setFade .18s ease;}
+    .set-cf[hidden]{display:none;}
+    .set-cf-in{background:#fff;border-radius:22px 22px 0 0;width:100%;max-width:600px;box-sizing:border-box;
+               padding:24px 20px calc(18px + env(safe-area-inset-bottom,0));animation:setUp .24s cubic-bezier(.32,.72,0,1);}
+    .set-cf-in h5{margin:0;font-size:18px;font-weight:880;letter-spacing:-.04em;color:#17231d;}
+    .set-cf-nm{display:flex;align-items:center;gap:9px;margin:16px 0 12px;padding:13px 15px;background:#f3f6f4;border-radius:14px;
+               font-size:17px;font-weight:850;}
+    .set-cf-nm s{color:#8c9792;font-weight:750;}
+    .set-cf-nm b{color:#0c8f6a;}
+    .set-cf-nm svg{width:18px;height:18px;stroke:#8c9792;stroke-width:2.2;fill:none;stroke-linecap:round;stroke-linejoin:round;}
+    .set-cf-in p{font-size:13px;line-height:1.65;color:#556158;margin:0;word-break:keep-all;}
+    .set-cf-b{display:flex;gap:8px;margin-top:20px;}
+    .set-cf-b button{flex:1;border:0;border-radius:14px;font:inherit;font-size:15px;font-weight:850;padding:14px;cursor:pointer;}
+    .set-cf-b .no{background:#eef2f0;color:#3d4a44;}
+    .set-cf-b .yes{background:#0f3d2e;color:#fff;}
+    @keyframes setFade{from{opacity:0;}to{opacity:1;}}
+    @media (prefers-reduced-motion:reduce){ .set-bar,.set-cf,.set-cf-in{animation:none;} .set-seg button,.tx-rd{transition:none;} }
 /* ── 성장 공간(업적) ──────────────────────────────────────
    ★이 블록은 시안 trophy-space-v3.html에서 기계로 뽑아 #growOv 아래로 범위를 좁힌 것이다.
     손으로 옮겨 적지 않았다 — 시안과 앱이 조금씩 어긋나는 걸 막으려고 생성기를 거쳤다.
@@ -3111,7 +3244,7 @@
     </div>
   </div>
 
-  <!-- 햄버거 메뉴(전체화면) — 이름줄을 누르면 프로필 수정, 그 아래는 바로가기 그리드(JS가 그림) -->
+  <!-- 햄버거 메뉴(전체화면) — 이름줄이나 바로가기의 '설정'을 누르면 설정, 그 아래는 바로가기 그리드(JS가 그림) -->
   <div class="mnu" id="menuOv" hidden>
     <div class="mnu-hd">
       <button class="mnu-who" id="mnuWho" type="button">
@@ -3119,10 +3252,6 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="9 6 15 12 9 18"/></svg>
       </button>
       <span class="mnu-sp"></span>
-      <button class="mnu-b lbl" id="mnuLogout" type="button">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
-        <span class="cap">로그아웃</span>
-      </button>
       <button class="mnu-b" id="mnuClose" type="button" aria-label="닫기">
         <svg viewBox="0 0 24 24" aria-hidden="true"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
       </button>
@@ -3150,6 +3279,103 @@
       <div class="mpg-t" id="mpgTitle"></div>
     </div>
     <div class="mpg-sc" id="mpgBody"></div>
+  </div>
+
+  <!-- 설정 — 내 정보 · 알림 · 계정을 한 화면에. 메뉴 위로 밀려 들어오고 뒤로가기로 메뉴에 돌아간다 -->
+  <div class="mpg" id="setOv" hidden>
+    <div class="mpg-hd">
+      <button class="mpg-bk" id="setBack" type="button" aria-label="뒤로">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>
+      </button>
+      <div class="mpg-t">설정</div>
+    </div>
+    <div class="mpg-sc set-sc">
+      <div class="set-id">
+        <span class="set-av" id="setAv" aria-hidden="true">김</span>
+        <span class="set-idt"><b id="setWho">회원</b><span id="setTag">리버힐 캐디</span></span>
+      </div>
+      <section id="setMe">
+        <div class="set-h">내 정보</div>
+        <div class="set-c">
+          <label class="set-r"><span class="set-l"><span class="k">배치표 이름</span></span><input id="setName" type="text" maxlength="20" autocomplete="off" placeholder="홍길동"></label>
+          <label class="set-r"><span class="set-l"><span class="k">출근 걸리는 시간</span></span><span class="set-v"><input id="setCommute" type="number" inputmode="numeric" placeholder="60"><em>분</em></span></label>
+        </div>
+        <div class="set-err" id="setErr" role="alert"></div>
+      </section>
+      <div class="set-h">알림</div>
+      <div class="set-c">
+        <div class="set-r"><span class="set-l"><span class="k">근무 알림</span><span class="d" id="setNotiMsg"></span></span><span class="set-pill" id="setNotiPill">확인 중</span><button class="set-on" id="setNotiBtn" type="button" hidden>켜기</button></div>
+        <div class="set-r stk"><span class="set-l"><span class="k">출발 미리 알림</span></span>
+          <div class="set-seg" id="setLeave" role="radiogroup" aria-label="출발 미리 알림">
+            <button type="button" data-v="0">안 받음</button><button type="button" data-v="10">10분 전</button><button type="button" data-v="20">20분 전</button><button type="button" data-v="30">30분 전</button></div></div>
+        <div class="set-r stk"><span class="set-l"><span class="k">티오프 미리 알림</span></span>
+          <div class="set-seg" id="setTee" role="radiogroup" aria-label="티오프 미리 알림">
+            <button type="button" data-v="0">안 받음</button><button type="button" data-v="10">10분 전</button><button type="button" data-v="15">15분 전</button><button type="button" data-v="30">30분 전</button></div></div>
+        <div class="set-r stk"><span class="set-l"><span class="k">밤 알림 모아 받기</span></span>
+          <div class="set-seg" id="setQuiet" role="radiogroup" aria-label="밤 알림 모아 받기">
+            <button type="button" data-v="-1">안 모음</button><button type="button" data-v="21">9시부터</button><button type="button" data-v="22">10시부터</button><button type="button" data-v="23">11시부터</button></div></div>
+        <button class="set-r set-go" id="setTxGo" type="button"><span class="set-l"><span class="k">알림 문구 수정</span></span><span class="set-go-v" id="setTxV">기본</span><svg class="set-chev" viewBox="0 0 24 24" aria-hidden="true"><polyline points="9 6 15 12 9 18"/></svg></button>
+      </div>
+      <div class="set-err" id="setErr2" role="alert"></div>
+      <div class="set-h">앱</div>
+      <div class="set-c">
+        <div class="set-r"><span class="set-l"><span class="k">앱 새로 받기</span><span class="d" id="setVer"></span></span><button class="set-on set-on2" id="setReload" type="button">새로 받기</button></div>
+      </div>
+      <div class="set-c set-c2">
+        <button class="set-r set-out" id="setLogout" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>로그아웃</button>
+      </div>
+    </div>
+    <!-- 고친 게 있을 때만 아래에서 올라오는 저장 줄 -->
+    <div class="set-bar" id="setBar" hidden>
+      <button class="set-undo" id="setUndo" type="button">되돌리기</button>
+      <button class="set-save" id="setSave" type="button">저장</button>
+    </div>
+    <!-- 배치표 이름을 바꿀 때만 한 번 더 묻는다 — 이 이름으로 배치표에서 나를 찾기 때문 -->
+    <div class="set-cf" id="setConfirm" hidden>
+      <div class="set-cf-in" role="dialog" aria-modal="true" aria-labelledby="setCfT">
+        <h5 id="setCfT">배치표 이름을 바꿀까요?</h5>
+        <div class="set-cf-nm"><s id="setCfOld"></s><svg viewBox="0 0 24 24" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="13 6 19 12 13 18"/></svg><b id="setCfNew"></b></div>
+        <p>배치표에 뜨는 글자와 한 글자라도 다르면 내 순번을 못 찾고 근무 알림도 안 와요.</p>
+        <div class="set-cf-b"><button class="no" id="setCfNo" type="button">다시 볼게요</button><button class="yes" id="setCfYes" type="button">바꾸기</button></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 알림 문구 수정 ① 목록 — 알림 하나가 한 줄, 오른쪽 '수정'을 누르면 ② 고치는 화면 -->
+  <div class="mpg" id="txOv" hidden>
+    <div class="mpg-hd">
+      <button class="mpg-bk" id="txBack" type="button" aria-label="뒤로"><svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg></button>
+      <div class="mpg-t">알림 문구 수정</div>
+    </div>
+    <div class="mpg-sc set-sc">
+      <div class="set-c" id="txList"></div>
+    </div>
+  </div>
+  <!-- 알림 문구 수정 ② 고치기 — 맨 위 미리보기, 그 밑에 고를 것 넷. 직접 쓰기를 고를 때만 쓰는 칸이 열린다 -->
+  <div class="mpg" id="txEdOv" hidden>
+    <div class="mpg-hd">
+      <button class="mpg-bk" id="txEdBack" type="button" aria-label="뒤로"><svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg></button>
+      <div class="mpg-t" id="txEdT">알림 수정</div>
+    </div>
+    <div class="mpg-sc set-sc">
+      <div class="set-h tx-h1">이렇게 와요</div>
+      <div class="tx-nt"><span class="tx-nt-ic" aria-hidden="true"></span><span class="tx-nt-tx"><b id="txPvT"></b><span id="txPvB"></span></span></div>
+      <div class="set-h">문구 고르기</div>
+      <div class="set-c">
+      <div id="txOpts" role="radiogroup" aria-label="문구 고르기"></div>
+      <div class="tx-own" id="txOwn" hidden>
+        <textarea id="txIn" maxlength="80" rows="3" aria-label="직접 쓰는 문구" placeholder="하고 싶은 말을 적어 주세요"></textarea>
+        <div class="tx-own-r"><em id="txCnt">0/80</em></div>
+        <div class="tx-tok" id="txTok"></div>
+      </div>
+      </div>
+      <div class="set-err" id="txErr" role="alert"></div>
+    </div>
+    <div class="set-bar" id="txBar" hidden>
+      <button class="set-undo" id="txUndo" type="button">되돌리기</button>
+      <button class="set-save" id="txSave" type="button">저장</button>
+    </div>
   </div>
 
   <!-- 가입(온보딩) · 가입 신청서 출력 연출 -->

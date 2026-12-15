@@ -17,6 +17,7 @@
 import { appendJSONL } from './store.mjs';
 import { loadUserJSON, saveUserJSON } from './store.mjs';
 import { broadcast, inQuietHours } from './push.mjs';
+import { userInQuiet } from './prefs.mjs';
 import { activeMembers } from './users.mjs';
 import { loadToday } from './today.mjs';
 import { danbuMsg } from './notifytext.mjs';
@@ -134,7 +135,8 @@ export async function autoNotifyPart(part, { rows = null, cutLine = 0, by = '교
     if (markNotified(m.id, p, today)) { out.skipped.push(m.id); continue; }
     const cm = currentStateMsg(pl, m.board_name, today);
     // 조용시간엔 1부 근무자만 곧바로. 나머지는 broadcast가 대기열에 넣었다가 아침에 내보낸다.
-    const now = !quiet || worksPart1(m.id);
+    //  ★모아 받을 시간은 회원마다 다르다(앱 설정) — 전체 시각이 아니라 이 회원 기준으로 본다.
+    const now = !userInQuiet(m.id) || worksPart1(m.id);
     try {
       await broadcast({ title: cm.title, body: cm.body, url: '/', level: 'high', bypassQuiet: now }, m.id);
       (now ? out.sent : out.queued).push(m.id);
