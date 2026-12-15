@@ -1,7 +1,7 @@
 // 회원별 알림 설정 — 앱 '설정' 화면에서 고른 값(data/users/{id}/prefs.json).
 //  · leaveBefore: 출발 미리 알림(분). 0 = 안 받음.
 //  · teeBefore:   티오프 미리 알림(분). 0 = 안 받음.
-//  · quietFrom:   밤 알림 모아 받기 시작 시각(시). -1 = 모으지 않음. 끝은 늘 아침(QUIET_END_HOUR)이라 아침 발송은 그대로.
+//  ★밤 알림(조용시간)은 회원이 고르지 않는다 — 모두 같은 기본(QUIET_START_HOUR~QUIET_END_HOUR). 예전에 저장된 quietFrom은 무시.
 //  · texts:       근무 날 네 알림(leave10·leave·arrive·tee)의 내 문구. 없으면 기본 문구.
 //  ★배치표 소식(근무 배정·휴무 등)은 문구를 바꿀 수 없다 — 내용이 정확해야 해서.
 import { loadUserJSON, saveUserJSON } from './store.mjs';
@@ -10,7 +10,6 @@ const FILE = 'prefs.json';
 const CHOICES = {
   leaveBefore: [0, 10, 20, 30],
   teeBefore: [0, 10, 15, 30],
-  quietFrom: [-1, 21, 22, 23],
 };
 const TEXT_KEYS = ['leave10', 'leave', 'arrive', 'tee'];
 const TEXT_MAX = 80;
@@ -20,7 +19,6 @@ export function defaultPrefs() {
   return {
     leaveBefore: envNum('LEAVE_REMIND_BEFORE_MIN', 10),
     teeBefore: envNum('TEE_REMIND_BEFORE_MIN', 15),
-    quietFrom: envNum('QUIET_START_HOUR', 22),
     texts: {},
   };
 }
@@ -61,10 +59,9 @@ export function updatePrefs(userId, body) {
   return { ok: true, prefs: getPrefs(userId) };
 }
 
-// 밤 알림 모아 받기 — 이 회원에게 지금이 모아 둘 시간인가. 끝 시각은 모두 같다(아침 일괄 발송과 맞춤).
+// 조용시간 — 지금이 알림을 아침으로 미룰 시간인가. 모든 회원 같은 기본값(예전과 동일).
 export function userInQuiet(userId, h = new Date().getHours()) {
-  const s = getPrefs(userId).quietFrom;
-  if (s < 0) return false;
+  const s = envNum('QUIET_START_HOUR', 22);
   const e = envNum('QUIET_END_HOUR', 8);
   return s <= e ? (h >= s && h < e) : (h >= s || h < e);
 }

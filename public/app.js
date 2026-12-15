@@ -5948,19 +5948,19 @@ function fillSettings() {
   $('setTag').textContent = '리버힐 캐디';
   $('setVer').textContent = APP_BUILD ? '버전 ' + String(APP_BUILD).slice(0, 7) : '';
 }
-/* ── 알림 고르기 — 출발·티오프 미리 알림, 밤 알림 모아 받기 ──
+/* ── 알림 고르기 — 출발·티오프 미리 알림 ──
    ★예전엔 모두가 똑같이 '출발 10분 전'·'티오프 15분 전'·'밤 10시~아침 8시 모아 보내기'였다.
     준비 시간은 사람마다 달라서 각자 고르게 한다. 누르면 곧바로 서버에 저장된다.
    ★'안 받음'은 그 미리 알림만 끈다 — 출발 시각 정각 알림·도착 알림은 그대로 온다.
-   ★밤 모아 받기의 끝은 늘 아침 8시다(그때 모인 것을 한꺼번에 보낸다). 새벽 출근(1부) 알림은 늘 바로 온다. */
-const SET_PREF_DEF = { leaveBefore: 10, teeBefore: 15, quietFrom: 22 };
+   ★밤 알림은 회원이 고르지 않는다 — 몇 시부터 몇 시까지 울리는지 알 수 없어서 뺐다(2026-12-15). */
+const SET_PREF_DEF = { leaveBefore: 10, teeBefore: 15 };
 function setPrefs() { return Object.assign({}, SET_PREF_DEF, (meState && meState.prefs) || {}); }
 function setSegPaint(id, v) {
   $(id).querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', String(Number(b.dataset.v) === Number(v))));
 }
 function renderSetPrefs() {
   const p = setPrefs();
-  setSegPaint('setLeave', p.leaveBefore); setSegPaint('setTee', p.teeBefore); setSegPaint('setQuiet', p.quietFrom);
+  setSegPaint('setLeave', p.leaveBefore); setSegPaint('setTee', p.teeBefore);
   if (!$('txOv').hidden) renderTxList();     // 분 수가 문구에 들어가므로
 }
 async function saveSetPref(seg, key, v) {
@@ -6211,7 +6211,7 @@ function initSettings() {
     if ('Notification' in window && Notification.permission !== 'default') renderSetNotify();
     else $('setNotiBtn').textContent = '켜기';
   };
-  [['setLeave', 'leaveBefore'], ['setTee', 'teeBefore'], ['setQuiet', 'quietFrom']].forEach(([id, key]) => {
+  [['setLeave', 'leaveBefore'], ['setTee', 'teeBefore']].forEach(([id, key]) => {
     $(id).onclick = (e) => { const b = e.target.closest('button'); if (b) saveSetPref(id, key, Number(b.dataset.v)); };
   });
   $('setReload').onclick = setReloadApp;
