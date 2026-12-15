@@ -2802,17 +2802,7 @@
     .tx-op[aria-checked=true]{background:#f2faf6;}
     .tx-op[aria-checked=true] .tx-rd{border:6px solid #0c8f6a;}
     .tx-op[aria-checked=true] .k{color:#0f3d2e;}
-    .tx-op:focus-visible,.tx-it:focus-visible,.set-go:focus-visible,.tx-tok button:focus-visible{outline:2px solid #0c8f6a;outline-offset:-2px;}
-    .tx-own{background:#f2faf6;padding:0 16px 16px 48px;}
-    .tx-own[hidden]{display:none;}
-    #txIn{width:100%;box-sizing:border-box;border:1.5px solid #0c8f6a;border-radius:14px;padding:12px 13px;font:inherit;font-size:16px;
-          line-height:1.5;color:#17231d;resize:none;outline:none;background:#fff;word-break:keep-all;}
-    .tx-own-r{display:flex;justify-content:flex-end;gap:10px;font-size:11.5px;color:#86918c;margin:7px 3px 9px;word-break:keep-all;}
-    .tx-own-r em{font-style:normal;font-variant-numeric:tabular-nums;flex:0 0 auto;}
-    .tx-tok{display:flex;flex-wrap:wrap;gap:6px;}
-    .tx-tok button{border:1.5px solid #d9e2dd;background:#fff;color:#0f3d2e;border-radius:99px;font:inherit;font-size:13px;font-weight:780;
-                   padding:7px 12px;cursor:pointer;}
-    .tx-tok button:active{background:#eef3f0;}
+    .tx-op:focus-visible,.tx-it:focus-visible,.set-go:focus-visible{outline:2px solid #0c8f6a;outline-offset:-2px;}
     .set-bar{flex:0 0 auto;display:flex;gap:8px;background:#fff;box-shadow:0 -1px 0 #e6ebe8,0 -6px 18px rgba(20,30,26,.06);
              padding:10px 14px calc(10px + env(safe-area-inset-bottom,0));animation:setUp .22s cubic-bezier(.32,.72,0,1);}
     .set-bar[hidden]{display:none;}
@@ -3363,11 +3353,6 @@
       <div class="set-h">문구 고르기</div>
       <div class="set-c">
       <div id="txOpts" role="radiogroup" aria-label="문구 고르기"></div>
-      <div class="tx-own" id="txOwn" hidden>
-        <textarea id="txIn" maxlength="80" rows="3" aria-label="직접 쓰는 문구" placeholder="하고 싶은 말을 적어 주세요"></textarea>
-        <div class="tx-own-r"><em id="txCnt">0/80</em></div>
-        <div class="tx-tok" id="txTok"></div>
-      </div>
       </div>
       <div class="set-err" id="txErr" role="alert"></div>
     </div>

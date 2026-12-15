@@ -6018,15 +6018,6 @@ function setTxFill(t, it) {
   const v = { '이름': nm, '몇 분': it.min ? String(p[it.min] || 10) : '', '출발 시각': '06:50', '도착 시각': '07:30', '백대기 시각': '07:40', '티오프 시각': '08:05' };
   return String(t).replace(SET_TX_RE, (m, x) => v[x]);
 }
-// 쓴 글이 그대로 알림이 되게 — 이 알림에서 못 채우는 자리나 깨진 괄호는 저장 전에 막는다
-//  (막지 않으면 '[이' 나 '[몇 분]' 같은 글자가 알림에 그대로 찍혀 나간다)
-function txBad(t, it) {
-  let bad = '';
-  const rest = String(t).replace(SET_TX_RE, (m, x) => { if (!bad && !it.toks.includes(x)) bad = `'${x}'은 이 알림에 넣을 수 없어요. 지워 주세요.`; return ''; });
-  if (bad) return bad;
-  if (/[\[\]]/.test(rest)) return '괄호가 깨진 곳이 있어요. [이름] 같은 자리는 지우고 아래 단추로 다시 넣어 주세요.';
-  return '';
-}
 function renderSetTxRow() {
   const n = SET_TX.filter((it) => setTxMine(it.k)).length;
   const v = $('setTxV'); v.textContent = n ? n + '개 바꿈' : '기본'; v.classList.toggle('base', !n);
@@ -6060,49 +6051,37 @@ function setTxPart() {
   const pt = pf.caddieType === 'part3' ? '3' : String(pf.part || '');
   return pt === '1' ? '1부(조출) ' : (pt ? pt + '부 ' : '');
 }
-function txNow() { return _txSel < 3 ? _txCur.pre[_txSel][1] : $('txIn').value.replace(/\s+/g, ' ').trim(); }
+function txNow() { return _txCur.pre[_txSel][1]; }
 function renderTxEd() {
-  const it = _txCur, own = _txSel === 3;
+  const it = _txCur;
   $('txOpts').querySelectorAll('.tx-op').forEach((b) => b.setAttribute('aria-checked', String(Number(b.dataset.j) === _txSel)));
-  $('txOwn').hidden = !own;
-  $('txCnt').textContent = $('txIn').value.length + '/80';
   const t = txNow();
   $('txPvT').textContent = setTxPart() + it.title;   // 실제 폰에는 '3부 곧 출발'처럼 부가 앞에 붙는다
-  $('txPvB').textContent = setTxFill(t || it.pre[0][1], it);
-  const bad = own ? txBad(t, it) : '';
-  if (bad) $('txErr').textContent = bad;
+  $('txPvB').textContent = setTxFill(t, it);
   const bar = $('txBar'), b = $('txSave');
   clearTimeout(_txOkT); bar.classList.remove('ok'); b.textContent = '저장'; b.disabled = false;
-  bar.hidden = !(t && t !== _txBase) || !!bad;
+  bar.hidden = t === _txBase;
 }
 function openTxEd(i) {
   const it = _txCur = SET_TX[i];
   $('txEdT').textContent = it.name + ' 수정';
   _txBase = setTxText(it);
   const j = it.pre.findIndex((x) => x[1] === _txBase);
-  _txSel = j >= 0 ? j : 3;
-  $('txIn').value = _txSel === 3 ? _txBase : '';
+  _txSel = j >= 0 ? j : 0;      // 고르는 문구에 없는 옛 문구면 '기본'이 골라져 있다(저장하면 기본으로)
   $('txOpts').innerHTML = it.pre.map((x, j) =>
-    `<div class="set-r tx-op" role="radio" tabindex="0" data-j="${j}"><span class="tx-rd"></span><span class="set-l"><span class="k">${esc(x[0])}</span><span class="d">${esc(setTxFill(x[1], it))}</span></span></div>`).join('')
-    + `<div class="set-r tx-op" role="radio" tabindex="0" data-j="3"><span class="tx-rd"></span><span class="set-l"><span class="k">직접 쓰기</span></span></div>`;
-  $('txTok').innerHTML = it.toks.map((x) => `<button type="button" data-t="${x}">+ ${esc(x)}</button>`).join('');
+    `<div class="set-r tx-op" role="radio" tabindex="0" data-j="${j}"><span class="tx-rd"></span><span class="set-l"><span class="k">${esc(x[0])}</span><span class="d">${esc(setTxFill(x[1], it))}</span></span></div>`).join('');
   $('txErr').textContent = '';
   $('txConfirm').hidden = true;
   renderTxEd();
   txSlideIn($('txEdOv'), { set: 1, tx: 1, txed: 1 });
 }
 function pickTxOpt(j) {
-  if (j === 3 && _txSel !== 3 && !$('txIn').value.trim()) $('txIn').value = txNow();   // 고르던 문구에서 시작해 고치게
   _txSel = j; $('txErr').textContent = '';
   renderTxEd();
-  if (j === 3) { const ta = $('txIn'); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
 }
 async function saveTx() {
   const it = _txCur; if (!it) return;
   const t = txNow();
-  if (!t) { $('txErr').textContent = '문구를 적어 주세요.'; return; }
-  const bad = _txSel === 3 ? txBad(t, it) : '';
-  if (bad) { $('txErr').textContent = bad; return; }
   const send = t === it.pre[0][1] ? null : t;     // 기본과 같으면 저장하지 않는다(기본을 따라가게)
   const bar = $('txBar'), b = $('txSave'); b.disabled = true; b.textContent = '저장하는 중';
   try {
@@ -6125,20 +6104,7 @@ function initSetTx() {
   $('txList').onclick = (e) => { const b = e.target.closest('.tx-it'); if (b) openTxEd(Number(b.dataset.i)); };
   $('txOpts').onclick = (e) => { const b = e.target.closest('.tx-op'); if (b) pickTxOpt(Number(b.dataset.j)); };
   $('txOpts').onkeydown = (e) => { const b = e.target.closest('.tx-op'); if (b && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); pickTxOpt(Number(b.dataset.j)); } };
-  $('txIn').addEventListener('input', () => { $('txErr').textContent = ''; renderTxEd(); });
-  // 끼워 넣기 — 커서 자리에 [출발 시각] 같은 자리를 넣는다. 글자에 바로 붙으면 한 칸 띄운다
-  $('txTok').onclick = (e) => {
-    const b = e.target.closest('button'); if (!b) return;
-    const ta = $('txIn');
-    const s0 = ta.selectionStart ?? ta.value.length, s1 = ta.selectionEnd ?? ta.value.length;
-    const ins = (s0 > 0 && !/\s/.test(ta.value.charAt(s0 - 1)) ? ' ' : '') + '[' + b.dataset.t + ']'
-      + (s1 < ta.value.length && !/[\s.,·)]/.test(ta.value.charAt(s1)) ? ' ' : '');
-    if (ta.value.length - (s1 - s0) + ins.length > 80) { $('txErr').textContent = '80자까지 쓸 수 있어요.'; return; }
-    ta.value = ta.value.slice(0, s0) + ins + ta.value.slice(s1);
-    ta.focus(); ta.setSelectionRange(s0 + ins.length, s0 + ins.length);
-    renderTxEd();
-  };
-  $('txUndo').onclick = () => { const j = _txCur.pre.findIndex((x) => x[1] === _txBase); _txSel = j >= 0 ? j : 3; $('txIn').value = _txSel === 3 ? _txBase : ''; $('txErr').textContent = ''; renderTxEd(); };
+  $('txUndo').onclick = () => { const j = _txCur.pre.findIndex((x) => x[1] === _txBase); _txSel = j >= 0 ? j : 0; $('txErr').textContent = ''; renderTxEd(); };
   $('txSave').onclick = saveTx;
 }
 // 앱 새로 받기 — 폰에 남은 옛 화면 파일을 지우고 다시 연다.
