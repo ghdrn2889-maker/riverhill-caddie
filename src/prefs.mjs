@@ -13,6 +13,14 @@ const CHOICES = {
 };
 const TEXT_KEYS = ['leave10', 'leave', 'arrive', 'tee'];
 const TEXT_MAX = 80;
+// 알림마다 채울 수 있는 자리 — 앱의 '+ 이름' 단추와 같다. 그 밖의 [..]나 깨진 괄호는 받지 않는다
+//  (안 막으면 '[몇 분]'·'[이' 같은 글자가 알림에 그대로 찍혀 나간다)
+const TEXT_TOKS = {
+  leave10: ['이름', '몇 분', '출발 시각', '티오프 시각'],
+  leave: ['이름', '출발 시각', '도착 시각', '티오프 시각'],
+  arrive: ['이름', '도착 시각', '백대기 시각', '티오프 시각'],
+  tee: ['이름', '몇 분', '티오프 시각'],
+};
 
 function envNum(k, d) { const n = Number(process.env[k]); return Number.isFinite(n) ? n : d; }
 export function defaultPrefs() {
@@ -52,6 +60,10 @@ export function updatePrefs(userId, body) {
       if (v == null || String(v).trim() === '') { delete next.texts[k]; continue; }
       const s = String(v).replace(/\s+/g, ' ').trim();
       if (s.length > TEXT_MAX) return { ok: false, error: `문구는 ${TEXT_MAX}자까지 적을 수 있어요.` };
+      let badTok = false;
+      const rest = s.replace(TOKEN_RE, (m, x) => { if (!TEXT_TOKS[k].includes(x)) badTok = true; return ''; });
+      if (badTok) return { ok: false, error: '이 알림에 넣을 수 없는 자리가 있어요.' };
+      if (/[\[\]]/.test(rest)) return { ok: false, error: '괄호가 깨진 곳이 있어요.' };
       next.texts[k] = s;
     }
   }
