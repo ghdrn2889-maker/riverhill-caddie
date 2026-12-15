@@ -72,7 +72,7 @@ export function buildMemberRounds({ uid, primaryPart, base, minorPartOn, tISO, t
     const isSpare = SPARE.includes(tp.status);
     const hasPos = Number(tp.myPosition) > 0;
     if (!isWork && !(isSpare && hasPos)) continue;
-    if (pp !== primaryPart && isWork && !tp.teeTime && !isChulgn) continue; // 비대표 근무는 티오프 확정분만
+    // (예전: 대표가 아닌 부의 근무는 티오프가 잡혀야만 보였다 — 대표 부는 미정이어도 보이는데. 12/9 모든 부 같게: '티오프 미정'으로 보인다.)
     const tpISO = worklog.labelToISO(tp.date);
     const sameDay = !tpISO || tpISO === tISO || (!tISO && tpISO >= todayISO);
     if (!sameDay) continue;
