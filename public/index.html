@@ -121,6 +121,52 @@
        이미 꽉 찬 장면이라 표식이 하나 더 붙으면 거슬린다(사용자 판단). 탭만 조용히 받는다.
        ★히어로는 장면이라 버튼으로 감싸지도 않는다(안에 조작 요소가 생기면 버튼 안의 버튼이 된다). */
     #todayHero { cursor:pointer; }
+    /* ── 내일 가배치(맛보기) — 본배치 대시보드 옆 한 장. 옆으로 넘기거나 위 단추로 언제든 바꾼다 ──
+       가배치가 없으면 단추도 둘째 장도 숨어서 예전 홈과 똑같다. 본배치가 오면 서버가 그날 가배치를 내린다. */
+    .ga-sw { display:flex; gap:4px; padding:4px; margin:0 0 10px; background:#e5ebe7; border-radius:99px; }
+    .ga-sw[hidden] { display:none; }
+    .ga-sw button { flex:1; border:0; background:transparent; border-radius:99px; padding:9px 0; font:inherit; font-size:14px;
+      font-weight:800; letter-spacing:-.02em; color:#5d6b64; cursor:pointer; transition:background-color .2s ease,color .2s ease,box-shadow .2s ease; }
+    .ga-sw button[aria-selected=true] { background:#fff; color:#0f3d2e; box-shadow:0 1px 4px rgba(20,40,30,.13); }
+    .ga-sw button:focus-visible { outline:2px solid #0c8f6a; outline-offset:2px; }
+    .ga-sw .ga-sw-d { font-weight:700; font-size:12px; color:#8a968f; margin-left:4px; }
+    .ga-sw button[aria-selected=true] .ga-sw-d { color:#5f7a6c; }
+    .hpg { display:flex; align-items:flex-start; overflow-x:auto; overflow-y:hidden; scroll-snap-type:x mandatory; scrollbar-width:none;
+      margin:-10px -14px; padding:10px 0; overscroll-behavior-x:contain; -webkit-overflow-scrolling:touch; }
+    .hpg::-webkit-scrollbar { display:none; }
+    .hpg.solo { overflow-x:hidden; height:auto !important; }
+    .hpg-pg { flex:0 0 100%; box-sizing:border-box; padding:0 14px; scroll-snap-align:center; scroll-snap-stop:always; display:flex; min-width:0; }
+    .hpg-pg[hidden] { display:none; }
+    .hpg-pg > .hero { flex:1 1 auto; min-width:0; }
+    /* 두 장 키가 달라도 서로 늘이지 않는다 — 보고 있는 장의 키에 칸을 맞춘다(gaFit) */
+    .ga-card { background:#fbfcfa; border:1.5px dashed #a9bfb2; box-shadow:none; display:flex; flex-direction:column; }
+    .ga-top { display:flex; align-items:center; gap:8px; }
+    .ga-tag { font-size:12px; font-weight:800; color:#7a5a12; background:#fdf1d2; border:1px solid #f0d993; border-radius:99px; padding:3px 10px; }
+    .ga-date { font-size:13px; font-weight:700; color:#5d6b64; }
+    .ga-card .label { margin-top:14px; }
+    .ga-card h3 { color:#17231d; }
+    .ga-card .sub { color:#55635c; }
+    .ga-tiles { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin-top:14px; }
+    .ga-tile { background:#fff; border:1px solid #e1e8e3; border-radius:14px; padding:11px 10px; min-width:0; }
+    .ga-tile .k { font-size:12px; color:#7a877f; font-weight:700; }
+    .ga-tile .v { font-size:22px; font-weight:850; letter-spacing:-.04em; color:#17231d; margin-top:4px; font-variant-numeric:tabular-nums; white-space:nowrap; }
+    .ga-tile .v small { font-size:13px; font-weight:750; margin-left:1px; }
+    .ga-tile.me { background:#eef7f2; border-color:#cfe6d9; }
+    .ga-tile.me .v { color:#0f6b4c; }
+    .ga-card.spare .ga-tile.me { background:#fff6e6; border-color:#f1dcb0; }
+    .ga-card.spare .ga-tile.me .v { color:#9a6510; }
+    .ga-near { margin-top:14px; border:1px solid #e1e8e3; border-radius:14px; background:#fff; padding:6px 0; }
+    .ga-near-h { font-size:12px; font-weight:700; color:#7a877f; padding:4px 14px 6px; }
+    .ga-nr { display:flex; align-items:center; gap:10px; padding:5px 14px; font-size:15px; color:#33423b; }
+    .ga-nr .n { width:30px; text-align:right; font-variant-numeric:tabular-nums; color:#8a968f; font-weight:700; font-size:13px; }
+    .ga-nr .nm { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .ga-nr.me { background:#eef7f2; font-weight:800; color:#0f3d2e; }
+    .ga-card.spare .ga-nr.me { background:#fff6e6; color:#7a4d08; }
+    .ga-nr.me .n { color:inherit; }
+    .ga-nr .me-t { font-size:12px; font-weight:800; }
+    .ga-cut { display:flex; align-items:center; gap:8px; padding:3px 14px; font-size:11.5px; font-weight:800; color:#0c8f6a; }
+    .ga-cut::before, .ga-cut::after { content:''; flex:1; border-top:1.5px dashed #9fd0b8; }
+    .ga-foot { margin:auto 0 0; padding-top:16px; font-size:12px; line-height:1.55; color:#7a877f; }
 
     /* ── ★오늘의 기록 위젯(접힌 메모지) ──
        기록은 앱 안에서 유일하게 '종이 결'(크림·금색·Georgia 이탤릭)로 제 정체성을 갖는다.
@@ -3516,6 +3562,13 @@
 
     <!-- 오늘 -->
     <section class="view body" id="view-today">
+      <!-- ★본배치 ↔ 내일 가배치 — 가배치가 있을 때만 보인다. 옆으로 넘겨도 바뀌고 이 단추로도 바뀐다 -->
+      <div class="ga-sw" id="gaSw" role="tablist" aria-label="본배치와 내일 가배치 바꾸기" hidden>
+        <button type="button" role="tab" data-p="0" aria-selected="true">본배치</button>
+        <button type="button" role="tab" data-p="1" aria-selected="false">내일 가배치<span class="ga-sw-d" id="gaSwD"></span></button>
+      </div>
+      <div class="hpg solo" id="heroPager">
+      <div class="hpg-pg">
       <section class="hero" id="todayHero" role="button" tabindex="0" aria-label="오늘 내 상황 — 배치표로 이동">
         <div class="fx" id="wxFx" aria-hidden="true"></div>
         <span class="wxref" id="wxRef" hidden></span>
@@ -3527,6 +3580,19 @@
         <div id="boardSlot" class="in" style="--j:4"></div>
         <div class="hero-cheer in" id="heroCheer" style="--j:4" hidden></div>
       </section>
+      </div>
+      <div class="hpg-pg" id="gaPg" hidden>
+      <section class="hero ga-card" id="gaHero" aria-label="내일 가배치">
+        <div class="ga-top"><span class="ga-tag">가배치</span><span class="ga-date" id="gaDate"></span></div>
+        <div class="label">내일 내 상황 · 가배치 기준</div>
+        <h3 id="gaTitle">—</h3>
+        <p class="sub" id="gaSub"></p>
+        <div class="ga-tiles" id="gaTiles"></div>
+        <div class="ga-near" id="gaNear" hidden></div>
+        <p class="ga-foot" id="gaFoot"></p>
+      </section>
+      </div>
+      </div>
 
       <!-- 2부 라운드("2,3 출근" 두 탕) — 2부 근무가 잡힌 날만 3부 위에 카드로 -->
       <div id="round2Slot" hidden></div>

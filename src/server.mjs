@@ -65,6 +65,7 @@ import { processMemberRound, setMemberRoundDeps, offNotified, markOffNotified } 
 import { dayPlanFor, planCommute } from './dayplan.mjs';
 import { collectPartRosters, buildCrossPartSwaps, swapBare, cellOwnerSub } from './crossparts.mjs';
 import { useClaudeReader, claudeMonitorParts, claudeDutyList, claudeHeadcount, claudeBoardParts, claudeBoardDate, claudeBoardDanbu, claudeBoardCrewAll, teeGaps, nameCheckBoard } from './boardreader.mjs';
+import { ingestProvisional, provisionalCardFor } from './gaboard.mjs';
 import { ingestVerdict as dayboardIngest, summarize as dayboardSummary, overlayDayboardOnVerdict } from './dayboard.mjs';
 import { extractChangeSet, changeSetHasContent } from './changeset.mjs';
 
@@ -516,7 +517,7 @@ app.post('/api/screen-check', requireAuth, (req, res) => {
 // ★/work-income — 바깥 회계 앱이 부르는 창구. 세션 쿠키가 아니라 전용 열쇠로
 //  핸들러 안에서 스스로 인증한다(쿠키는 SameSite=Lax라 다른 출처에서 안 실린다).
 //  열쇠 발급/회수(/work-income/token)는 이 목록 밖이라 로그인이 있어야 한다 — 그게 맞다.
-const OPEN_API = ['/config', '/health', '/ingest', '/ingest-image', '/simulate', '/auth', '/me', '/logout', '/duty'];
+const OPEN_API = ['/config', '/health', '/ingest', '/ingest-image', '/ingest-provisional', '/simulate', '/auth', '/me', '/logout', '/duty'];
 app.use('/api', (req, res, next) => {
   const p = req.path;
   // ★정확히 이 한 경로만 열린다 — OPEN_API에 넣으면 startsWith 때문에
@@ -1024,6 +1025,38 @@ app.post('/api/ingest-image', async (req, res) => {
     }
     res.json({ ok: true, id: full.id, file: path.basename(file), noPush, pushed: !!out.pushed, body: out.body, teamCount: out.teamCount, cutLine: out.cutLine });
   } catch (e) { console.error('[ingest-image]', e.message); res.status(500).json({ error: e.message }); }
+});
+
+// ── 가배치(내일 맛보기) 사진 받기 ──────────────────────────────────────────────
+//  노트북 카톡 감시가 '리버힐 컨트리클럽' 방의 가배치표 사진을 보낸다.
+//  ★ingest-image(본배치 길)와 완전히 다른 길이다 — notifyForArticle을 안 거친다.
+//   근무 기록·수입·알림·배치표 저장소·검수 어디에도 안 닿고, 오직 data/provisional-board.json(gaboard.mjs)만 쓴다.
+//  판독은 몇 분 걸려서 받자마자 답하고 뒤에서 읽는다. 인증은 ingest-image와 같다(로그인 또는 INGEST_TOKEN).
+app.post('/api/ingest-provisional', (req, res) => {
+  const token = req.get('x-token') || req.query.token || req.body?.token;
+  if (!req.user && process.env.INGEST_TOKEN && token !== process.env.INGEST_TOKEN) {
+    return res.status(401).json({ error: '인증 실패(로그인 또는 토큰 필요)' });
+  }
+  const raw = String(req.body?.image || '');
+  const dm = raw.match(/^data:(image\/\w+);base64,([\s\S]+)$/);
+  const b64 = dm ? dm[2] : (/^[A-Za-z0-9+/=\s]+$/.test(raw) && raw.length > 100 ? raw.replace(/\s/g, '') : '');
+  if (!b64) return res.status(400).json({ error: 'image(dataURL 또는 base64) 필요' });
+  const buf = Buffer.from(b64, 'base64');
+  const source = String(req.body?.source || '카톡 컨트리클럽');
+  const force = ['1', 'true', 'yes'].includes(String(req.query.force || req.body?.force || '').toLowerCase());
+  console.log(`📋 [가배치] 사진 수신 (${Math.round(buf.length / 1024)}KB, ${source}) — 뒤에서 읽음`);
+  ingestProvisional(buf, { source, force })
+    .then((r) => { if (r.skipped) console.log(`·  [가배치] 건너뜀 — ${r.why}`); else if (!r.ok) console.warn(`⚠️ [가배치] ${r.why}`); })
+    .catch((e) => console.error('[가배치] 판독 오류:', e.message));
+  res.json({ ok: true, accepted: true });
+});
+
+// 내 가배치 카드 — 홈 '내일 가배치' 장. 가배치가 없거나 그 날짜 본배치가 들어왔으면 card:null(장이 숨는다).
+app.get('/api/provisional', (req, res) => {
+  try {
+    const prof = getProfile(req.user.id) || {};
+    res.json({ ok: true, card: provisionalCardFor(prof.board_name || '') });
+  } catch (e) { console.error('[가배치] 카드 오류:', e.message); res.json({ ok: true, card: null }); }
 });
 
 // 새 두뇌(judge) 검증용: 글을 통합 판단기로만 돌려 결과 확인 (푸시 안 함, 라이브 흐름 무관).
@@ -3336,7 +3369,16 @@ async function notifyForArticle(full, result = {}, opts = {}) {
   if (_danbu) console.log(`·  [단부제] 그날 부가 ${_danbu.part}부 하나뿐인 배치표 — 본배치표로 봅니다: ${String(full.subject || '').slice(0, 40)}`);
   const _isFullBoard = /전체|전부/.test(full.subject || '') || _boardTables.length >= 2 || !!_danbu;
   // ★앱이 그날을 'N부' 대신 '단부제'라고 부르게 날짜를 적어 둔다. 부가 둘 이상 실린 배치표가 오면 걷는다.
-  try { if (_isBoardImg && boardISO) { if (_danbu) markDanbuDay(boardISO, _danbu.part); else if (_boardTables.length >= 2) clearDanbuDay(boardISO); } } catch (e) { console.error('[단부제 날 표시 오류]', e.message); }
+  //  ★날짜는 boardISO(3부 틀 판독의 날짜)만 믿으면 안 된다 — 단부제 표엔 3부가 없어 그 날짜가 비고,
+  //   그래서 12/16 단부제가 적히지 않아 전체 배치표·알림이 '2부'로 나왔다(12/15 사용자 지적). 머리말 날짜·제목 날짜로 메운다.
+  try {
+    if (_isBoardImg) {
+      let _dISO = boardISO;
+      if (!_dISO) { try { _dISO = worklog.labelToISO(String((await claudeBoardDate(full)) || '')); } catch { _dISO = ''; } }
+      if (!_dISO) _dISO = worklog.labelToISO((String(full.subject || '').match(/\d{4}년\s*\d{1,2}\s*월\s*\d{1,2}\s*일/) || [])[0] || '');
+      if (_dISO) { if (_danbu) markDanbuDay(_dISO, _danbu.part); else if (_boardTables.length >= 2) clearDanbuDay(_dISO); }
+    }
+  } catch (e) { console.error('[단부제 날 표시 오류]', e.message); }
   const previewMode = !!(_isBoardImg && _isFullBoard && boardISO && out.rawVerdict?.rosterReliable && !isPreviewSent(boardISO));
   opts = { ...opts, previewMode, boardISO };
   if (previewMode) console.log(`📢 본배치표 최초(${boardISO}) — 개별 알림 억제 · 통합 예고 발송 예정: ${full.subject}`);

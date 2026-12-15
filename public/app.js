@@ -496,6 +496,63 @@ async function loadToday() {
   catch { if (!todayOk) { $('heroTitle').textContent = '일정을 확인하지 못했어요'; $('heroSub').textContent = '잠시 후 다시 시도합니다.'; } }
   loadWeather();
   loadCheer();
+  loadGa();
+}
+// ── 내일 가배치(맛보기) — 본배치 대시보드 옆 한 장 ──
+//  가배치는 카톡에 사진으로만 올라오는 '참고용' 배치표다. 근무 기록·알림·수입에는 절대 안 쓴다 — 이 한 장에만 보인다.
+//  서버가 내 이름을 가배치에서 찾았을 때만 card 를 준다(못 찾으면 없음 → 예전 홈과 똑같다).
+//  그날 본배치가 반영되면 서버가 그날 가배치를 내린다 → 다음 불러오기에서 이 장이 사라진다.
+let gaCard = null, gaPage = 0;
+async function loadGa() {
+  try { const r = await (await fetch('/api/provisional')).json(); gaCard = r && r.ok && r.card ? r.card : null; } catch { /* 못 받으면 지난 것 그대로 */ }
+  renderGa();
+}
+function gaGo(p, smooth = true) {
+  const pg = $('heroPager'); if (!pg) return;
+  gaPage = p;
+  pg.scrollTo({ left: p * pg.clientWidth, behavior: smooth && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'auto' });
+  gaSyncSw();
+}
+// 보고 있는 장의 키에 칸을 맞춘다 — 안 그러면 짧은 장 밑에 빈 자리가 생긴다
+function gaFit() {
+  const pg = $('heroPager'); if (!pg || pg.classList.contains('solo')) { if (pg) pg.style.height = ''; return; }
+  const cur = pg.children[gaPage]; if (cur) pg.style.height = (cur.offsetHeight + 20) + 'px';
+}
+function gaSyncSw() { gaFit(); $('gaSw').querySelectorAll('button').forEach((b) => b.setAttribute('aria-selected', String(Number(b.dataset.p) === gaPage))); }
+function renderGa() {
+  const c = gaCard, on = !!c;
+  $('gaSw').hidden = !on; $('gaPg').hidden = !on; $('heroPager').classList.toggle('solo', !on);
+  if (!on) { if (gaPage) gaGo(0, false); return; }
+  const spare = c.status === 'spare';
+  $('gaHero').classList.toggle('spare', spare);
+  $('gaSwD').textContent = c.dateShort || '';
+  $('gaDate').textContent = c.dateLabel || '';
+  $('gaTitle').textContent = spare ? '대기 예상' : '근무 예상';
+  $('gaSub').textContent = spare ? '가배치대로면 대기예요. 앞에서 빠지면 들어갈 수 있어요.' : '가배치대로면 근무예요. 본배치에서 바뀔 수 있어요.';
+  const tile = (k, v, u, me) => `<div class="ga-tile${me ? ' me' : ''}"><div class="k">${k}</div><div class="v">${esc(String(v))}${u ? `<small>${u}</small>` : ''}</div></div>`;
+  $('gaTiles').innerHTML = tile('부', c.part || '—', '')
+    + tile('내 순번', c.pos || '—', c.pos ? '번' : '', true)
+    + (spare ? tile('대기', c.spareRank || '—', c.spareRank ? '번째' : '') : tile('티오프', c.tee || '—', ''));
+  // 가배치 순번에서 내 앞뒤 몇 명 — 근무선이 사이에 있으면 줄로 긋는다
+  const cut = Number(c.cut) || 0, near = Array.isArray(c.near) ? c.near : [];
+  $('gaNear').hidden = !near.length;
+  $('gaNear').innerHTML = near.length ? `<div class="ga-near-h">가배치 순번 · 내 앞뒤</div>` + near.map((x, i) => {
+    const line = cut && i > 0 && near[i - 1].n <= cut && x.n > cut ? `<div class="ga-cut">근무선 ${cut}번</div>` : '';
+    const me = x.n === c.pos;
+    return line + `<div class="ga-nr${me ? ' me' : ''}"><span class="n">${x.n}</span><span class="nm">${esc(x.name || '')}</span>${me ? '<span class="me-t">나</span>' : ''}</div>`;
+  }).join('') : '';
+  $('gaFoot').textContent = `${c.seenAt ? c.seenAt + ' ' : ''}카톡에 올라온 가배치 기준이에요. 본배치가 올라오면 이 화면은 사라져요.`;
+  gaFit();
+}
+function initGa() {
+  $('gaSw').onclick = (e) => { const b = e.target.closest('button'); if (b) gaGo(Number(b.dataset.p)); };
+  let t = 0;
+  $('heroPager').addEventListener('scroll', () => {
+    clearTimeout(t);
+    t = setTimeout(() => { const pg = $('heroPager'); const p = Math.round(pg.scrollLeft / Math.max(1, pg.clientWidth)); if (p !== gaPage) { gaPage = p; gaSyncSw(); } }, 60);
+  }, { passive: true });
+  if (window.ResizeObserver) { const ro = new ResizeObserver(() => gaFit()); [...$('heroPager').children].forEach((c) => ro.observe(c)); }
+  addEventListener('resize', () => gaGo(gaPage, false));
 }
 // WMO 코드 → 배경 카테고리 / 한글 설명.
 function wmoCategory(code) {
@@ -5152,7 +5209,7 @@ async function main() {
     const q = new URLSearchParams(location.search);
     if (q.has('new')) { _freshLogin = true; q.delete('new'); const s = q.toString(); history.replaceState(null, '', location.pathname + (s ? '?' + s : '') + location.hash); }
   } catch { /* 무해 */ }
-  tickDate(); initNav(); initBoardSwipe(); initWorklogButtons(); initLedgerButtons(); initCartButtons(); initHomeWidgets(); initAccount(); initFax();
+  tickDate(); initNav(); initBoardSwipe(); initWorklogButtons(); initLedgerButtons(); initCartButtons(); initHomeWidgets(); initGa(); initAccount(); initFax();
   initInstallPrompt();
   // ★렌더를 서비스워커·푸시 준비보다 먼저 — 초기 화면(홈)이 최대한 빨리 뜨게(SW register/update 대기로 스플래시가 길어지던 문제).
   loadMe();

@@ -19,7 +19,8 @@
   }
   function e(s) { return typeof esc === 'function' ? esc(s) : String(s == null ? '' : s); }
   // ★단부제 날은 'N부'가 아니라 '단부제'(12/14 사용자 지적 — 전체 배치표에 아직 2부)
-  function fbBu(p) { try { if (typeof lastToday !== 'undefined' && lastToday && lastToday.danbu) return '단부제'; } catch (x) {} return p + '부'; }
+  //  판마다 서버가 단 r.danbu 가 있으면 그것(구경용 옆 판 포함), 없으면 지금 보는 그날(lastToday.danbu).
+  function fbBu(p, dan) { var on = dan; try { if (on === undefined) on = typeof lastToday !== 'undefined' && lastToday && lastToday.danbu; } catch (x) {} return on ? '단부제' : p + '부'; }
   var WK = ['일', '월', '화', '수', '목', '금', '토'];
   function dayHead(label) {
     var m = String(label || '').match(/(\d{4})년\s*(\d{1,2})\s*월\s*(\d{1,2})\s*일/);
@@ -69,15 +70,15 @@
   }
   function head(rounds, r) {
     var tabs = rounds.length >= 2
-      ? '<div class="fbx-parts">' + rounds.map(function (x, i) { return '<button data-i="' + i + '" class="' + (i === boardActiveIdx ? 'on' : '') + (x.viewOnly ? ' vw' : '') + '">' + fbBu(x.part) + '</button>'; }).join('') + '</div>'
-      : '<div class="fbx-parts one"><button class="on">' + fbBu(r.part) + '</button></div>';
+      ? '<div class="fbx-parts">' + rounds.map(function (x, i) { return '<button data-i="' + i + '" class="' + (i === boardActiveIdx ? 'on' : '') + (x.viewOnly ? ' vw' : '') + '">' + fbBu(x.part, x.danbu) + '</button>'; }).join('') + '</div>'
+      : '<div class="fbx-parts one"><button class="on">' + fbBu(r.part, r.danbu) + '</button></div>';
     var dl = r.viewOnly && r.dateLabel ? r.dateLabel : (lastToday && lastToday.date) || r.dateLabel || '';
     var wx = (typeof lastWx !== 'undefined' && lastWx && (lastWx.hi != null || lastWx.lo != null))
       ? '<span class="fbx-wx"><b>' + (lastWx.hi != null ? lastWx.hi : '-') + '°</b> / ' + (lastWx.lo != null ? lastWx.lo : '-') + '°</span>' : '';
     var warn = (r.viewOnly && r.dateMismatch) ? '<div class="fbx-warn">' + e(r.dateLabel || '') + ' 판독본이에요 · 오늘 것과 다를 수 있어요</div>' : '';
     var s = sub(r);
     return '<div class="fbx-head"><div class="fbx-l1">' + lampOf(r) + '<span class="fbx-ttl">전체 배치표</span>' + tabs + '</div>'
-      + '<div class="fbx-scr"><div class="fbx-date"><span>' + dayHead(dl) + ' · <b>' + fbBu(r.part) + '</b></span>' + wx + '</div>'
+      + '<div class="fbx-scr"><div class="fbx-date"><span>' + dayHead(dl) + ' · <b>' + fbBu(r.part, r.danbu) + '</b></span>' + wx + '</div>'
       + cells(r) + (s ? '<div class="fbx-sub">' + s + '</div>' : '') + '</div>' + warn + '</div>';
   }
   function entriesOf(r) {
@@ -149,7 +150,7 @@
     var names = []; r.roster.forEach(function (c) { var n = occOf(c); if (n && names.indexOf(n) < 0) names.push(n); });
     var who = '';
     var el = document.createElement('div'); el.className = 'fp-ov';
-    el.innerHTML = '<div class="fp-sh" role="dialog" aria-label="' + p + '번 자리 고치기"><div class="fp-hd"><b>' + fbBu(r.part) + ' ' + p + '번 자리 고치기 <span class="fp-adm">관리자</span></b><button type="button" class="fp-x" data-fpc aria-label="닫기"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>'
+    el.innerHTML = '<div class="fp-sh" role="dialog" aria-label="' + p + '번 자리 고치기"><div class="fp-hd"><b>' + fbBu(r.part, r.danbu) + ' ' + p + '번 자리 고치기 <span class="fp-adm">관리자</span></b><button type="button" class="fp-x" data-fpc aria-label="닫기"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>'
       + '<p class="fp-tx">이 자리에 실제로 선 사람을 적어요. <em>회원이면 그 사람 화면도 ' + p + '번으로 바뀌어요.</em> 회원이 아니면 전체 배치표에만 적혀요.</p>'
       + '<div class="fp-ref">지금 표에 보이는 이름 <b>' + e(shown || '—') + '</b>' + (uk ? ' · 확인 필요' : '') + '</div>'
       + '<label class="fp-wl" for="admWi">' + p + '번에 선 사람</label>'

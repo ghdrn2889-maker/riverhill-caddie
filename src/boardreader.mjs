@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { withDaba } from './daba.mjs';
 import { getPartBoundaries, readPartWithClaude, readColumnRoster, getRosterColumns, readSummaryCounts, readOffList, getCrewColumns, readCrewColumn, claudeBudgetLeft, claudeTimeouts, readPartHolistic, readRosterVerbatim, readDutyBox, readTeeRows, readHeadcountBox, readHeaderDate, readNamesOnBoard } from './claudereader.mjs';
 import { snapStrong, snapName, confirmedCaddies, officialNearCandidates, officialCaddies } from './roster.mjs';
@@ -16,6 +17,14 @@ import { raiseBoardIssue } from './boardalert.mjs';
 import { fixedSlots, flexSlots } from './kakaogolf.mjs';
 import { partExtras } from './dayframe.mjs';
 import { partWindow, inPartWindow } from './parts.mjs';
+
+// ★가배치 모드 — 가배치(내일 맛보기) 사진을 읽을 때는 판독만 하고 흔적을 남기지 않는다.
+//  관리자 알림(판독 손상)·이상 기록(감시가 읽어 알림을 띄움)·'직전 배치표' 기억 셋 다 본배치 몫이다.
+//  가배치가 이걸 건드리면 다음 본배치 판독이 가배치를 직전 판으로 착각하고, 관리자는 헛경보를 받는다.
+const _gaMode = new AsyncLocalStorage();
+const gaQuiet = () => !!_gaMode.getStore();
+function raiseIssue(it) { if (!gaQuiet()) raiseBoardIssue(it); }
+function noteAnomaly(rec) { if (!gaQuiet()) appendJSONL('dayboard-anomaly.jsonl', rec); }
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PY = process.env.PYTHON_BIN || 'python3';
@@ -652,7 +661,7 @@ async function readPartsOnce(img, sorted, cuts, issues = [], attempt = 0, reusab
               //   (gridMax만 보면 1~9번과 14번만 읽어도 14≥14라 그냥 통과했다).
               const _adoptGaps = teeGaps(h.tees || [], cut);
               if (_adoptGaps.length) {
-                appendJSONL('dayboard-anomaly.jsonl', { at: Date.now(), kind: 'grid_short', part: Number(b.part), teeMax: gridMax, cut, miss: _adoptGaps.slice(0, 20), articleHint: `${b.part}부 홀리스틱`, note: '티오프 누락 — 꼬리 재판독 후에도 컷 이내 빈 순번(사람 확인 필요)' });
+                noteAnomaly({ at: Date.now(), kind: 'grid_short', part: Number(b.part), teeMax: gridMax, cut, miss: _adoptGaps.slice(0, 20), articleHint: `${b.part}부 홀리스틱`, note: '티오프 누락 — 꼬리 재판독 후에도 컷 이내 빈 순번(사람 확인 필요)' });
                 issues.push({ kind: 'grid_short', part: Number(b.part), teeMax: gridMax, cut, miss: _adoptGaps.slice(0, 20) });
               }
               continue;
@@ -697,13 +706,13 @@ async function readPartsOnce(img, sorted, cuts, issues = [], attempt = 0, reusab
       const holes = _rosterHoles(roster);
       if (holes.length) {
         console.warn(`[boardreader] 부${b.part} 명단 구멍 ${holes.length}칸(순번 ${holes.slice(0, 12).join(',')}${holes.length > 12 ? '…' : ''}) — 열 하단 절단/누락 의심`);
-        appendJSONL('dayboard-anomaly.jsonl', { at: Date.now(), kind: 'roster_holes', part: Number(b.part), holes: holes.slice(0, 30), rosterLen: roster.length, cut, note: '명단 중간 빈 순번 — 열 하단 절단 또는 판독 누락(사람 확인 필요)' });
+        noteAnomaly({ at: Date.now(), kind: 'roster_holes', part: Number(b.part), holes: holes.slice(0, 30), rosterLen: roster.length, cut, note: '명단 중간 빈 순번 — 열 하단 절단 또는 판독 누락(사람 확인 필요)' });
         // ★알림은 여기가 아니라 채택 확정 후(raiseAdoptedBoardIssues) — 그때 최종 명단으로 다시 세서 쏜다.
       }
       const tconf = _teeConflicts(r.tee);
       if (tconf.length) {
         console.warn(`[boardreader] 부${b.part} 티오프 충돌(${tconf.join(',')}) — 순번↔시각 밀림 의심`);
-        appendJSONL('dayboard-anomaly.jsonl', { at: Date.now(), kind: 'tee_conflict', part: Number(b.part), times: tconf, note: '한 시각 3명↑ 또는 코스 중복 — 순번↔시각 사다리 밀림(사람 확인 필요)' });
+        noteAnomaly({ at: Date.now(), kind: 'tee_conflict', part: Number(b.part), times: tconf, note: '한 시각 3명↑ 또는 코스 중복 — 순번↔시각 사다리 밀림(사람 확인 필요)' });
       }
       parts[String(b.part)] = { roster: snapRoster(roster), tee: r.tee, cut, x0: b.x0, x1: b.x1 };
     } catch (e) { console.error(`[boardreader] 부 ${b.part} 오류:`, e.message); }
@@ -835,8 +844,8 @@ export function purgeCrossPartContamination(parts) {
         pa._contaminated = true;
         const detail = hits.map((h) => `순번${h.i + 1} ${h.b}`);
         console.warn(`[boardreader] ★교차오염 정리: ${a}부에서 3부 전용 이름 ${hits.length}개 제거(크롭 번짐) — ${detail.slice(0, 12).join(', ')}`);
-        try { appendJSONL('dayboard-anomaly.jsonl', { at: Date.now(), kind: 'cross_part_contamination', part: Number(a), purged: hits.length, names: detail, note: '옆 부(3부) 명단이 크롭 번짐으로 이 부에 유입 → 제거. 부 명단 불완전할 수 있어 관리자 검수 권장.' }); } catch { /* noop */ }
-        raiseBoardIssue({ kind: 'cross_part_contamination', part: Number(a), purged: hits.length, names: detail });
+        try { noteAnomaly({ at: Date.now(), kind: 'cross_part_contamination', part: Number(a), purged: hits.length, names: detail, note: '옆 부(3부) 명단이 크롭 번짐으로 이 부에 유입 → 제거. 부 명단 불완전할 수 있어 관리자 검수 권장.' }); } catch { /* noop */ }
+        raiseIssue({ kind: 'cross_part_contamination', part: Number(a), purged: hits.length, names: detail });
       }
     }
   } catch (e) { console.error('[교차오염 정리 오류]', e.message); }
@@ -1100,25 +1109,25 @@ export function raiseAdoptedBoardIssues(parts, attemptIssues = []) {
     // ★먼저 남의 부 시간을 버린다 — 세기 전에 버려야 그 뒤 검사가 진짜 구멍을 본다.
     for (const f of dropForeignPartTees(parts)) {
       console.warn(`⚠️ [판독] ${f.part}부 티오프에 남의 부 시간 ${f.dropped.length}칸 — 버림(${f.part}부는 ${f.window}): ${f.dropped.join(' · ')}`);
-      raiseBoardIssue({ kind: 'foreign_part_tee', part: Number(f.part), times: f.dropped, window: f.window });
+      raiseIssue({ kind: 'foreign_part_tee', part: Number(f.part), times: f.dropped, window: f.window });
     }
     for (const p of Object.keys(parts || {})) {
       const pd = parts[p] || {};
       const holes = _rosterHoles(pd.roster || []);
-      if (holes.length) raiseBoardIssue({ kind: 'roster_holes', part: Number(p), holes: holes.slice(0, 30), rosterLen: (pd.roster || []).length, cut: pd.cut || 0 });
+      if (holes.length) raiseIssue({ kind: 'roster_holes', part: Number(p), holes: holes.slice(0, 30), rosterLen: (pd.roster || []).length, cut: pd.cut || 0 });
       const tconf = _teeConflicts(pd.tee || []);
-      if (tconf.length) raiseBoardIssue({ kind: 'tee_conflict', part: Number(p), times: tconf });
+      if (tconf.length) raiseIssue({ kind: 'tee_conflict', part: Number(p), times: tconf });
       // ★단부제 날은 시간표 자체가 평소와 다르다(12/14: 10:06부터 7분) — 평소 격자와 견주면 전 칸이 '격자 밖'이 된다.
       const off = pd._danbu ? [] : _offGridTees(pd.tee || [], p, pd.dateKey || '');
-      if (off.length) raiseBoardIssue({ kind: 'offgrid_tee', part: Number(p), times: off });
+      if (off.length) raiseIssue({ kind: 'offgrid_tee', part: Number(p), times: off });
       // ★티오프 짧음 — 구제(rescueTee)가 못 채운 것만 여기 남는다. 부를 가리지 않고 본다.
       const gaps = teeGaps(pd.tee || [], pd.cut || 0);
-      if (gaps.length) raiseBoardIssue({ kind: 'grid_short', part: Number(p), teeMax: (pd.tee || []).length, cut: pd.cut || 0, miss: gaps.slice(0, 20) });
+      if (gaps.length) raiseIssue({ kind: 'grid_short', part: Number(p), teeMax: (pd.tee || []).length, cut: pd.cut || 0, miss: gaps.slice(0, 20) });
     }
     // ★명단 자체의 앞뒤 — 부를 가로질러 봐야 보이는 것들이라 부별 루프 밖에서 한 번에 본다.
-    for (const it of rosterSanity(parts || {})) raiseBoardIssue(it);
+    for (const it of rosterSanity(parts || {})) raiseIssue(it);
     // 시도 단위로만 알 수 있는 손상(3부 홀리스틱 티오프 하단 누락) — 그 시도가 채택됐을 때만 전달됨.
-    for (const it of attemptIssues) raiseBoardIssue(it);
+    for (const it of attemptIssues) raiseIssue(it);
   } catch (e) { console.error('[판독손상] 채택본 점검 오류:', e.message); }
 }
 
@@ -1189,7 +1198,7 @@ export async function incrPlan(img) {
 
 // 이번 판독 결과를 다음 비교의 기준으로 남긴다. ★결함 있는 판독(_fault)은 재사용 금지 — 오독을 대물림한다.
 function incrRemember(img, { bounds, cuts, parts, offList, roleList, crewAll, dutyList, headcount, dateLabel, clean }) {
-  if (!incrOn() || !clean || !bounds || !bounds.length) return;
+  if (!incrOn() || !clean || !bounds || !bounds.length || gaQuiet()) return;
   try {
     fs.mkdirSync(INCR_DIR, { recursive: true });
     const dst = path.join(INCR_DIR, `prev_${Date.now()}${path.extname(img) || '.png'}`);
@@ -1494,6 +1503,11 @@ export async function readBoardByClaude(imageOrUrl, { known = confirmedCaddies()
     _claudeCalls: used, _fault: lastFault };
 }
 
+// 가배치 사진 판독 — 본배치와 같은 판독기, 단 흔적 없이(위 가배치 모드). 결과는 gaboard.mjs 만 쓴다.
+export function readProvisionalBoard(img, opts = {}) {
+  return _gaMode.run(true, () => readBoardByClaude(img, opts));
+}
+
 // ★즉시 토글(재시작 불필요) — data/use-claude-reader 파일 있으면 배치표 판독을 서버 Claude로. 롤백=rm 파일.
 //  (env CLAUDE_READER=1 도 허용.) 판독 시점마다 확인 → touch/rm 즉시 반영. 실패·캡초과면 judge가 로컬/Gemini 폴백.
 export function useClaudeReader() {
@@ -1519,7 +1533,7 @@ export function useHolisticP3() {
 // ── 배치표 셀 파서 — "차은경(54)"·"신지현(1,3)"·"정진영(조하빈)"(순번교환)·"우겸조(찾근)" 해석. ──
 //  name=실제 그 자리 사람(교환이면 점유자), holder=공백제거 키, duty=근무태그('54'/'1,3'/'찾근'), cross=부중복.
 //  (judge.mjs normRosterName과 동일 규칙 — import 순환 피하려 여기 축약 복제.)
-function parseCell(cell) {
+export function parseCell(cell) {
   const s = String(cell || '').trim();
   const m = s.match(/^(.*?)\s*\(([^)]*)\)\s*(.*)$/);
   if (!m) return { name: s, holder: s.replace(/\s/g, ''), duty: '', cross: false };
