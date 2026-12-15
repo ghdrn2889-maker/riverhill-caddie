@@ -13,6 +13,8 @@ def rd(*p):
     return io.open(os.path.join(ROOT, *p), encoding='utf-8').read()
 
 html = head_file('public/index.html')
+if os.environ.get('INDEX_FILE'):   # 아직 안 올린 index.html 고침을 샘플로 먼저 볼 때
+    html = io.open(os.environ['INDEX_FILE'], encoding='utf-8').read()
 appjs = head_file('public/app.js')
 if os.environ.get('APPJS_FILE'):   # 아직 안 올린 app.js 고침을 샘플로 먼저 볼 때(골라 낸 조각 파일)
     appjs = io.open(os.environ['APPJS_FILE'], encoding='utf-8').read()

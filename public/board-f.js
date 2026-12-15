@@ -558,7 +558,7 @@ window.__BU = function (p) { try { if (typeof lastToday !== 'undefined' && lastT
     }
     return o + '</g>';
   }
-  function scenePostcard(mode, season) {
+  function scenePostcard(mode, season, vac) {
     var c = SKY[mode], L = LAND[season], w = 320, h = 190, winter = season === 'winter', summer = season === 'summer';
     var o = '<svg class="scn" viewBox="0 0 ' + w + ' ' + h + '" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><linearGradient id="sk_c" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + c.s1 + '"/><stop offset="1" stop-color="' + c.s2 + '"/></linearGradient>'
       + '<pattern id="chk" width="4" height="4" patternUnits="userSpaceOnUse"><rect width="4" height="4" fill="#fff6ee"/><rect width="2" height="2" fill="#d8473a"/><rect x="2" y="2" width="2" height="2" fill="#d8473a"/></pattern></defs>'
@@ -582,8 +582,15 @@ window.__BU = function (p) { try { if (typeof lastToday !== 'undefined' && lastT
       + '<path d="M-6 -15.5 Q0 -13 6 -15.5 L6 -13.6 Q0 -11 -6 -13.6Z M3 -14.5 l2 6 h-2.6Z" fill="#e2574c"/><rect x="-5" y="-31" width="10" height="5" rx="1" fill="#2d3644"/><rect x="-7" y="-26.6" width="14" height="1.8" rx=".9" fill="#2d3644"/>'
       + '<circle cx="-2.2" cy="-22" r=".9" fill="#2d3644"/><circle cx="2.2" cy="-22" r=".9" fill="#2d3644"/><path d="M0 -20.2 l5 1 l-5 1Z" fill="#f08a2c"/><circle cx="0" cy="-9" r=".9" fill="#2d3644"/><circle cx="0" cy="-5.5" r=".9" fill="#2d3644"/>'
       + '<path d="M-8 -11 l-7 -5 M-13.5 -15 l-2 -3 M8 -11 l7 -5 M13.5 -15 l2 -3" stroke="#6e4a35" stroke-width="1.1" stroke-linecap="round"/></g>';
+    if (vac) { var pc = mode === 'night' ? '#e8ecf6' : '#ffffff', tr = mode === 'night' ? 'rgba(232,236,246,.5)' : 'rgba(255,255,255,.85)';
+      o += '<path d="M28 62 Q70 54 104 40" fill="none" stroke="' + tr + '" stroke-width="1.6" stroke-dasharray="4 4" stroke-linecap="round"/>'
+        + '<g transform="translate(116 35) rotate(-22)"><path d="M-12 0 Q-12 -2.6 -8 -2.6 H9 Q14 -2.4 15 0 Q14 2.4 9 2.6 H-8 Q-12 2.6 -12 0Z" fill="' + pc + '"/>'
+        + '<path d="M-1 -2 L-6 -11 H-2.5 L5 -2Z M-1 2 L-6 11 H-2.5 L5 2Z M-12 -1 L-15 -6 H-12.5 L-9 -1Z" fill="' + pc + '"/>'
+        + '<path d="M-5 -.6 H8" stroke="' + (mode === 'night' ? '#8b96b8' : '#9fc3df') + '" stroke-width="1.1" stroke-dasharray="1.6 1.4"/>'
+        + (mode === 'night' ? '<circle class="st" cx="15" cy="0" r="1.1" fill="#ff6b5a"/>' : '') + '</g>'; }
     o += '<g class="car"><animateMotion dur="18s" begin="-7s" repeatCount="indefinite" rotate="auto" path="M-20 188 Q70 176 130 160 T250 146 T340 140"/><rect x="-13" y="-8" width="26" height="9" rx="3" fill="#e2574c"/><path d="M-8 -8 L-4 -14 H5 L9 -8Z" fill="#e2574c"/>'
-      + (winter ? '<path d="M-4.6 -14 Q0.5 -16.8 5.6 -14 Q5.2 -13.4 4.6 -13.6 H-4Z" fill="#fff"/>' : '') + '<path d="M-5 -9 L-2.5 -12.5 H1 V-9Z M2.5 -9 V-12.5 H4.5 L7 -9Z" fill="#cfe8f7"/><circle cx="-7" cy="2" r="3" fill="#25303d"/><circle cx="7" cy="2" r="3" fill="#25303d"/></g>';
+      + (winter ? '<path d="M-4.6 -14 Q0.5 -16.8 5.6 -14 Q5.2 -13.4 4.6 -13.6 H-4Z" fill="#fff"/>' : '')
+      + (vac ? '<rect x="-5" y="-20" width="10" height="6" rx="1.2" fill="#f2b33d"/><path d="M-2 -20 V-22 H2 V-20" stroke="#8a5a2a" stroke-width=".9" fill="none"/><path d="M-5 -17 H5" stroke="#c98a22" stroke-width=".8"/>' : '') + '<path d="M-5 -9 L-2.5 -12.5 H1 V-9Z M2.5 -9 V-12.5 H4.5 L7 -9Z" fill="#cfe8f7"/><circle cx="-7" cy="2" r="3" fill="#25303d"/><circle cx="7" cy="2" r="3" fill="#25303d"/></g>';
     o += '</g>';
     if (mode === 'night') o += '<path stroke="' + c.orb + '" stroke-width="1.5" opacity=".45" d="M190 124h26M196 130h16M200 136h10"/>';
     o += fall(season) + '</svg>';
@@ -715,7 +722,7 @@ window.__BU = function (p) { try { if (typeof lastToday !== 'undefined' && lastT
     var card = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])), today = cardOff ? card : new Date(card.getTime() - off * 864e5);
     var Y = today.getUTCFullYear(), M = today.getUTCMonth() + 1, D = today.getUTCDate(), tISO = isoOf(today), WD = '일월화수목금토';
     ofLoad(Y);
-    var J = OFJ.days || {}, tj = J[tISO] || {}, nx = '배치표 오면 알려드려요', tmrWork = false;
+    var J = OFJ.days || {}, tj = J[tISO] || {}, nx = (('Notification' in window) && Notification.permission === 'granted') ? '배치표 오면 알려드려요' : '배치표 오면 여기 떠요', tmrWork = false;
     var isW = ['assigned', 'work', 'your_turn'].includes(s.status);
     if (off === 1 && isW) {   // 내일 근무 감지 — 내일 카드에서 바로
       tmrWork = true;
@@ -733,7 +740,7 @@ window.__BU = function (p) { try { if (typeof lastToday !== 'undefined' && lastT
     var kind = ot === 'sick' ? 'sick' : ot === 'vacation' ? 'vac' : 'off';
     var word = { off: '휴무', sick: '병가', vac: '휴가' }[kind], season = seasonOf(M), mode = skyMode();
     var line = tmrWork ? pickOf(MSG_TMR[kind], tISO + kind + 't') : pickOf(MSG[kind][season], tISO + kind);
-    return '<div class="ofc k-' + kind + ' s-' + season + '"><div class="ofc-scn">' + (kind === 'sick' ? sceneSick(mode, season) : scenePostcard(mode, season))
+    return '<div class="ofc k-' + kind + ' s-' + season + '"><div class="ofc-scn">' + (kind === 'sick' ? sceneSick(mode, season) : scenePostcard(mode, season, kind === 'vac'))
       + '<div class="ofc-stamp"><span>' + word + '</span><small>RIVERHILL</small></div>'
       + '</div><div class="ofc-back"><div class="ofc-msg"><div class="ofc-wd"><b>' + word + '</b><span>' + M + '월 ' + D + '일 ' + WD[today.getUTCDay()] + '요일</span></div>' + signBox() + '</div>'
       + '<div class="ofc-to' + (tmrWork ? ' tw' : '') + '"><small>다음 일정</small><span>' + nx + '</span><em>' + line + '</em></div></div></div>';
