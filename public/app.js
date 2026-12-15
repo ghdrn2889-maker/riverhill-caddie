@@ -5906,7 +5906,11 @@ function initMenu() {
   $('mpgBack').onclick = closeMenuPage;
   // 폰 뒤로가기: 하위 페이지가 열려 있으면 그것부터, 아니면 메뉴를 닫는다(앱은 안 나감).
   window.addEventListener('popstate', () => {
-    if (!$('txEdOv').hidden && $('txEdOv').classList.contains('on')) { txSlideOut($('txEdOv')); return; }
+    if (!$('txEdOv').hidden && $('txEdOv').classList.contains('on')) {
+      // 폰 뒤로가기로 나가려는데 안 저장한 게 있으면 — 화면을 그대로 두고(기록 다시 쌓기) 한 번 묻는다
+      if (txDirty()) { history.pushState({ set: 1, tx: 1, txed: 1 }, ''); $('txConfirm').hidden = false; return; }
+      $('txConfirm').hidden = true; txSlideOut($('txEdOv')); return;
+    }
     if (!$('txOv').hidden && $('txOv').classList.contains('on')) { txSlideOut($('txOv')); return; }
     if (!$('setOv').hidden) { setPushed = false; closeSettingsUI(); return; }
     if (!$('mpgOv').hidden) { mpgPushed = false; closeMenuPageUI(); return; }
@@ -6019,9 +6023,11 @@ function renderSetTxRow() {
   const v = $('setTxV'); v.textContent = n ? n + '개 바꿈' : '기본'; v.classList.toggle('base', !n);
 }
 function renderTxList() {
+  const p = setPrefs();
   $('txList').innerHTML = SET_TX.map((it, i) => {
-    return `<button class="set-r tx-it" type="button" data-i="${i}">
-      <span class="set-l"><span class="k">${esc(it.name)}${setTxMine(it.k) ? '<em class="tx-mine">내 문구</em>' : ''}</span>
+    const off = it.min && Number(p[it.min]) === 0;     // 미리 알림을 '안 받음'으로 둔 것 — 고쳐도 오지 않는다
+    return `<button class="set-r tx-it${off ? ' tx-off' : ''}" type="button" data-i="${i}">
+      <span class="set-l"><span class="k">${esc(it.name)}${off ? '<em class="tx-offt">안 받음</em>' : (setTxMine(it.k) ? '<em class="tx-mine">내 문구</em>' : '')}</span>
         <span class="tx-cur">${esc(setTxFill(setTxText(it), it))}</span></span>
       <span class="tx-go">수정<svg class="set-chev" viewBox="0 0 24 24" aria-hidden="true"><polyline points="9 6 15 12 9 18"/></svg></span></button>`;
   }).join('');
@@ -6036,6 +6042,15 @@ function openTxList() { renderTxList(); txSlideIn($('txOv'), { set: 1, tx: 1 });
 // 뒤로 — 쌓아 둔 기록이 있으면 뒤로가기에 맡긴다(popstate가 닫는다). 먼저 닫고 뒤로가면 한 칸 더 닫힌다.
 function closeTxList() { if (history.state && history.state.tx && !history.state.txed) history.back(); else txSlideOut($('txOv')); }
 function closeTxEd() { if (history.state && history.state.txed) history.back(); else txSlideOut($('txEdOv')); }
+// 고른 문구를 저장하지 않았는가 — 저장 단추가 떠 있는 상태와 같은 뜻
+function txDirty() { if (!_txCur || $('txBar').classList.contains('ok')) return false; const t = txNow(); return !!t && t !== _txBase; }
+// 뒤로(화면 단추·폰 뒤로가기) — 안 저장한 게 있으면 한 번 묻는다
+function leaveTxEd() { if (txDirty()) { $('txConfirm').hidden = false; $('txCfSave').focus(); return; } closeTxEd(); }
+function setTxPart() {
+  const pf = (meState && meState.profile) || {};
+  const pt = pf.caddieType === 'part3' ? '3' : String(pf.part || '');
+  return pt === '1' ? '1부(조출) ' : (pt ? pt + '부 ' : '');
+}
 function txNow() { return _txSel < 3 ? _txCur.pre[_txSel][1] : $('txIn').value.replace(/\s+/g, ' ').trim(); }
 function renderTxEd() {
   const it = _txCur, own = _txSel === 3;
@@ -6043,7 +6058,7 @@ function renderTxEd() {
   $('txOwn').hidden = !own;
   $('txCnt').textContent = $('txIn').value.length + '/80';
   const t = txNow();
-  $('txPvT').textContent = it.title;
+  $('txPvT').textContent = setTxPart() + it.title;   // 실제 폰에는 '3부 곧 출발'처럼 부가 앞에 붙는다
   $('txPvB').textContent = setTxFill(t || it.pre[0][1], it);
   const bar = $('txBar'), b = $('txSave');
   clearTimeout(_txOkT); bar.classList.remove('ok'); b.textContent = '저장'; b.disabled = false;
@@ -6059,8 +6074,9 @@ function openTxEd(i) {
   $('txOpts').innerHTML = it.pre.map((x, j) =>
     `<div class="set-r tx-op" role="radio" tabindex="0" data-j="${j}"><span class="tx-rd"></span><span class="set-l"><span class="k">${esc(x[0])}</span><span class="d">${esc(setTxFill(x[1], it))}</span></span></div>`).join('')
     + `<div class="set-r tx-op" role="radio" tabindex="0" data-j="3"><span class="tx-rd"></span><span class="set-l"><span class="k">직접 쓰기</span></span></div>`;
-  $('txTok').innerHTML = it.toks.map((x) => `<button type="button" data-t="${x}">+ ${esc(x === '이름' ? '내 이름' : x)}</button>`).join('');
+  $('txTok').innerHTML = it.toks.map((x) => `<button type="button" data-t="${x}">+ ${esc(x)}</button>`).join('');
   $('txErr').textContent = '';
+  $('txConfirm').hidden = true;
   renderTxEd();
   txSlideIn($('txEdOv'), { set: 1, tx: 1, txed: 1 });
 }
@@ -6089,7 +6105,10 @@ async function saveTx() {
 function initSetTx() {
   $('setTxGo').onclick = openTxList;
   $('txBack').onclick = closeTxList;
-  $('txEdBack').onclick = closeTxEd;
+  $('txEdBack').onclick = leaveTxEd;
+  $('txCfLeave').onclick = () => { $('txConfirm').hidden = true; _txBase = txNow(); closeTxEd(); };   // 안 저장하고 나감 — 다시 열면 저장된 문구로 시작
+  $('txCfSave').onclick = () => { $('txConfirm').hidden = true; saveTx(); };
+  $('txConfirm').onclick = (e) => { if (e.target === $('txConfirm')) $('txConfirm').hidden = true; };
   $('txList').onclick = (e) => { const b = e.target.closest('.tx-it'); if (b) openTxEd(Number(b.dataset.i)); };
   $('txOpts').onclick = (e) => { const b = e.target.closest('.tx-op'); if (b) pickTxOpt(Number(b.dataset.j)); };
   $('txOpts').onkeydown = (e) => { const b = e.target.closest('.tx-op'); if (b && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); pickTxOpt(Number(b.dataset.j)); } };
