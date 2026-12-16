@@ -586,6 +586,71 @@ def main():
                "_ms": int((_time.time() - t0) * 1000)})
         return
 
+    # ── tee_cells: 티오프표의 칠해진 칸이 OUT(왼쪽)인지 IN(오른쪽)인지 색으로 잰다(판독 호출 0회). ──
+    #  ★왜: 12/16 #30924 — 5·6번은 IN 칸에 칠해져 있는데 글자 판독이 OUT 으로 읽었다. 칸의 좌우는 색이 정답이다.
+    #  OUT·IN 머리칸(남색)을 찾고, 그 아래 같은 폭에서 분홍으로 칠해진 칸을 위에서부터 센다.
+    #  반환: {"tables":[{"x0":OUT칸 왼쪽(0~1),"cells":[{"y":0~1,"side":"OUT"|"IN"}]}]} — 머리칸을 못 찾으면 tables=[]
+    if cfg.get("tee_cells"):
+        W, H = im.size
+        px = im.convert("RGB").load()
+        HDR = (16, 44, 66)
+        isn = lambda p: abs(p[0] - HDR[0]) + abs(p[1] - HDR[1]) + abs(p[2] - HDR[2]) < 50
+        #  칠한 칸 = 색이 뚜렷한 칸(부마다 색이 다르다 — 1부·단부제 분홍, 2부 파랑, 인턴 노랑). 흰 칸·회색 줄·남색 글자는 아니다.
+        isp = lambda p: max(p) - min(p) >= 60 and max(p) >= 150
+        segs, hy = [], None
+        for y in range(int(H * 0.03), int(H * 0.3)):
+            runs, a = [], None
+            for x in range(W + 1):
+                on = x < W and isn(px[x, y])
+                if on and a is None: a = x
+                if not on and a is not None: runs.append((a, x - 1)); a = None
+            tot = sum(b - a + 1 for a, b in runs)
+            if tot > W * 0.4: continue
+            good = [(a, b) for a, b in runs if W * 0.012 <= b - a + 1 <= W * 0.1]
+            if len(good) >= 2: segs, hy = good, y; break
+        tables = []
+        if hy is not None:
+            i = 0
+            while i + 1 < len(segs):
+                a, b = segs[i], segs[i + 1]
+                w = a[1] - a[0] + 1
+                if 0.4 * w <= b[0] - a[1] <= 3.5 * w:
+                    tables.append((a, b)); i += 2
+                else: i += 1
+            y0 = hy
+            cx = (segs[0][0] + segs[0][1]) // 2
+            while y0 < H and isn(px[cx, y0]): y0 += 1
+            out = []
+            light = lambda p: min(p) >= 200
+            for a, b in tables:
+                cells = []
+                # 표 끝 — 시간 칸(OUT과 IN 사이)이 더는 밝은 칸이 아니게 되는 곳(아래 공지·근무표 띠). 글자는 칸을 다 못 덮는다.
+                tx = [a[1] + 1 + int((b[0] - a[1] - 1) * f) for f in (0.1, 0.3, 0.5, 0.7, 0.9)]
+                yend, dark = H, 0
+                for y in range(y0, H):
+                    dark = dark + 1 if sum(1 for x in tx if not light(px[x, y])) >= 4 else 0
+                    if dark >= 4: yend = y - 3; break
+                for side, (c0, c1) in (("OUT", a), ("IN", b)):
+                    w = c1 - c0 + 1
+                    xs = [c0 + int(w * f) for f in (0.08, 0.15, 0.3, 0.5, 0.7, 0.85, 0.92)]   # 숫자 글자가 가운데를 가려도 가장자리는 분홍
+                    run = None
+                    for y in range(y0, yend + 1):
+                        on = y < yend and sum(1 for x in xs if isp(px[x, y])) >= 3
+                        if on and run is None: run = y
+                        if not on and run is not None:
+                            if y - run >= 4: cells.append({"y": round((run + y - 1) / 2 / H, 4), "side": side, "h": y - run})
+                            run = None
+                # 한 줄 높이보다 한참 낮은 띠(머리칸 밑 테두리 등)는 칸이 아니다
+                if cells:
+                    hs = sorted(c["h"] for c in cells); med = hs[len(hs) // 2]
+                    cells = [c for c in cells if c["h"] >= med * 0.6]
+                for c in cells: c.pop("h", None)
+                cells.sort(key=lambda c: (c["y"], 0 if c["side"] == "OUT" else 1))
+                out.append({"x0": round(a[0] / W, 4), "x1": round((b[1] + 1) / W, 4), "cells": cells})
+            tables = out
+        _emit({"tables": tables, "header_y": round((hy or 0) / H, 4), "_ms": int((_time.time() - t0) * 1000)})
+        return
+
     # ── diff_bands: 직전 배치표 그림과 픽셀로 비교해 '구역별로 바뀐 픽셀 수'를 낸다(판독 호출 0회). ──
     #  배치표가 바뀔 땐 통째로 바뀌지 않는다(이름 하나·티오프 하나). 그런데 우리는 매번 1·2·3부를
     #  처음부터 전부 다시 읽어 호출을 태웠고, 멀쩡하던 부를 다시 읽다가 새 오독이 생길 여지도 있었다.

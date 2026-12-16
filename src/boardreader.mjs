@@ -1490,6 +1490,7 @@ export async function readBoardByClaude(imageOrUrl, { known = confirmedCaddies()
     } catch (e) { console.error('[boardreader] 머리말 날짜 판독 실패:', e.message); }
   }
 
+  try { await verifyTeeCourses(img, best); } catch (e) { console.error('[코스 색 검사] 실패 — 판독 그대로:', e.message); }
   incrRemember(img, { bounds: bestBounds, cuts, parts: best, offList: offOk ? offList : null, roleList, crewAll: crewAllOk ? crewAll : null, dutyList, headcount, dateLabel, clean: !lastFault });
   if (plan) {
     console.log(`[증분] 이번 판독 ${used}콜 — 그대로 쓴 구역: ${[...plan.unchanged].join(',') || '없음'}`);
@@ -1502,6 +1503,59 @@ export async function readBoardByClaude(imageOrUrl, { known = confirmedCaddies()
     // 근무표 전원과 근무칸 — 단부제 날 '순번 밖 = 배치 휴무' 대상을 가를 때 쓴다(빈 칸인 사람만. 동반·프리 등은 다른 일로 근무).
     crewAll: crewAllOk ? crewAll : null,
     _claudeCalls: used, _fault: lastFault };
+}
+
+// ★코스(OUT·IN)는 칸의 '자리'가 정답이다 — 칠해진 칸이 시간 왼쪽이면 OUT, 오른쪽이면 IN.
+//  12/16 #30924: 5·6번이 IN 칸에 칠해져 있는데 글자 판독이 OUT 으로 읽어 회원 화면에 OUT 이 떴다(사용자 지적).
+//  사진 색으로 칸 자리를 재서(판독 호출 0회) 판독한 티오프와 '줄 모양'이 똑같을 때만 코스를 고친다.
+//   줄 모양 = 시각순으로 한 줄에 몇 칸(1 또는 2)인지의 나열. 하나라도 다르면(줄을 덜 읽음·인턴 칸 등) 손대지 않는다.
+export function teeCourseFix(tee, cells) {
+  const list = (tee || []).filter((t) => Number(t.pos) > 0 && /\d{1,2}:\d{2}/.test(String(t.time || '')));
+  if (!list.length || !Array.isArray(cells) || !cells.length) return null;
+  const mins = (t) => { const m = String(t).match(/(\d{1,2}):(\d{2})/); return +m[1] * 60 + +m[2]; };
+  const byTime = new Map();
+  for (const t of list) { const k = mins(t.time); if (!byTime.has(k)) byTime.set(k, []); byTime.get(k).push(t); }
+  const tGroups = [...byTime.keys()].sort((a, b) => a - b).map((k) => byTime.get(k));
+  const cGroups = [];
+  const ys = cells.slice().sort((a, b) => a.y - b.y);
+  for (const c of ys) { const g = cGroups[cGroups.length - 1]; if (g && Math.abs(g[0].y - c.y) < 0.004) g.push(c); else cGroups.push([c]); }
+  if (tGroups.length !== cGroups.length) return null;
+  for (let i = 0; i < tGroups.length; i++) {
+    if (tGroups[i].length !== cGroups[i].length || tGroups[i].length > 2) return null;
+    if (cGroups[i].length === 2 && cGroups[i][0].side === cGroups[i][1].side) return null;
+  }
+  const fixes = [];
+  for (let i = 0; i < tGroups.length; i++) {
+    const g = tGroups[i], c = cGroups[i];
+    if (g.length === 1) {
+      if (String(g[0].course || '').toUpperCase() !== c[0].side) { fixes.push(`${g[0].pos}번 ${g[0].time} ${g[0].course || '?'}→${c[0].side}`); g[0].course = c[0].side; }
+    } else {
+      const ok = new Set(g.map((t) => String(t.course || '').toUpperCase()));
+      if (ok.has('OUT') && ok.has('IN')) continue;     // 같은 시각 둘 — 이미 하나씩이면 판독을 믿는다
+      const [a, b] = g.slice().sort((x, y) => x.pos - y.pos);
+      if (a.course !== 'OUT') fixes.push(`${a.pos}번 ${a.time} ${a.course || '?'}→OUT`);
+      if (b.course !== 'IN') fixes.push(`${b.pos}번 ${b.time} ${b.course || '?'}→IN`);
+      a.course = 'OUT'; b.course = 'IN';
+    }
+  }
+  return fixes;
+}
+async function verifyTeeCourses(img, parts) {
+  const ps = Object.keys(parts || {}).filter((p) => Array.isArray(parts[p]?.tee) && parts[p].tee.length);
+  if (!ps.length) return;
+  const r = await runPy({ image: img, tee_cells: true }, 30000);
+  const tables = (r && Array.isArray(r.tables) ? r.tables : []).filter((t) => t.cells && t.cells.length);
+  if (!tables.length) { console.log('[코스 색 검사] 티오프표 머리칸을 못 찾음 — 판독 그대로'); return; }
+  const used = new Set();
+  for (const p of ps) {
+    // 이 부 티오프와 줄 모양이 똑같은 표가 '하나'일 때만 — 둘 이상이면 어느 표인지 모르니 손대지 않는다
+    const cand = tables.map((t, i) => ({ i, f: used.has(i) ? null : teeCourseFix(parts[p].tee.map((x) => ({ ...x })), t.cells) })).filter((x) => x.f);
+    if (cand.length !== 1) { console.log(`[코스 색 검사] ${p}부 — 맞는 표 ${cand.length}개라 판독 그대로`); continue; }
+    used.add(cand[0].i);
+    const fixes = teeCourseFix(parts[p].tee, tables[cand[0].i].cells);
+    if (fixes && fixes.length) { console.log(`[코스 색 검사] ${p}부 코스 고침(칸 자리 기준): ${fixes.join(', ')}`); appendJSONL('tee-course-fix.jsonl', { at: Date.now(), part: p, fixes }); }
+    else console.log(`[코스 색 검사] ${p}부 — 판독한 코스가 칸 자리와 모두 같음`);
+  }
 }
 
 // 가배치 사진 판독 — 본배치와 같은 판독기, 단 흔적 없이(위 가배치 모드). 결과는 gaboard.mjs 만 쓴다.
