@@ -2567,7 +2567,7 @@ function revisionDay(full, txt = '') {
   const postISO = _kstISO(t), nextISO = _kstISO(t + 86400000);
   const s0 = `${(full && full.subject) || ''} ${txt}`;
   if (/내일/.test(s0)) return nextISO;
-  if (/오늘|금일|당일/.test(s0)) return postISO;
+  if (/오늘|금일|금인|당일/.test(s0)) return postISO;   // '금인' = 금일 오타(12/16 #30913)
   try {
     const s = loadBoardPartsStore();
     const tgt = String((s && s.targetISO) || '');

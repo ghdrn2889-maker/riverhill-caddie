@@ -17,6 +17,7 @@ import { raiseBoardIssue } from './boardalert.mjs';
 import { fixedSlots, flexSlots } from './kakaogolf.mjs';
 import { partExtras } from './dayframe.mjs';
 import { partWindow, inPartWindow } from './parts.mjs';
+import { loadBoardPartsStore } from './boardparts.mjs';
 
 // ★가배치 모드 — 가배치(내일 맛보기) 사진을 읽을 때는 판독만 하고 흔적을 남기지 않는다.
 //  관리자 알림(판독 손상)·이상 기록(감시가 읽어 알림을 띄움)·'직전 배치표' 기억 셋 다 본배치 몫이다.
@@ -1667,6 +1668,54 @@ export function claudeReadFault(article) {
   return (img && _readFaults.get(img)?.reason) || '';
 }
 
+// ★그림 머리말이 '내일'인데 실은 오늘 표인 경우(12/16 #30913 사용자 지적).
+//  경기과가 '금인(금일) 변동 배치표'를 올렸는데 머리말이 '12월 17일 목요일'(다음 날 양식)이었다.
+//  머리말을 믿어 내일 새 배치표로 받는 바람에 ① 같은 날 대바 이어받기가 안 돌아 오늘 대바 3건이 사라졌고
+//  ② 회원에게 '내일 근무 배정' 알림이 나갔고 ③ 진짜 내일 배치표의 예고가 막혔다.
+//  그래서 머리말이 '올린 날 다음 날'일 때 아래 중 하나면 오늘 표로 본다:
+//   · 제목이 오늘이라고 말한다(오늘·금일·금인·당일) — 날짜 숫자를 직접 적은 제목은 제외
+//   · 같은 부의 오늘 저장본과 순번이 거의 같다(이름의 90% 이상이 ±2칸 안) — 날이 바뀌면 순번이 돌아서 이렇게 못 겹친다
+const _kst = (ms) => new Date(ms + 9 * 3600000).toISOString().slice(0, 10);
+const _isoOfLabel = (l) => { const m = String(l || '').match(/(\d{4})\s*년\s*(\d{1,2})\s*월\s*(\d{1,2})\s*일/); return m ? `${m[1]}-${String(m[2]).padStart(2, '0')}-${String(m[3]).padStart(2, '0')}` : ''; };
+const _bareNm = (c) => String(c || '').replace(/\(.*?\)/g, '').replace(/\s+/g, '').trim();
+export function sameLineup(a, b) {
+  const A = (a || []).map(_bareNm), B = (b || []).map(_bareNm);
+  const names = A.filter(Boolean);
+  if (names.length < 10 || B.filter(Boolean).length < 10) return 0;
+  let hit = 0;
+  A.forEach((n, i) => { if (!n) return; for (let d = -2; d <= 2; d++) if (B[i + d] === n) { hit++; break; } });
+  return hit / names.length;
+}
+export function fixMisdatedHeader(article, board) {
+  if (!board || board._dateChecked) return board;
+  board._dateChecked = true;
+  const hd = _isoOfLabel(board.dateLabel);
+  if (!hd) return board;
+  const wt = Number(article && article.writeDate) || Date.parse((article && article.writeDate) || '') || Date.now();
+  const postISO = _kst(wt), nextISO = _kst(wt + 86400000);
+  if (hd !== nextISO) return board;
+  const subj = String((article && article.subject) || '');
+  let why = '';
+  if (/오늘|금일|금인|당일/.test(subj) && !/\d{1,2}\s*월\s*\d{1,2}\s*일|\d{1,2}\s*[./]\s*\d{1,2}/.test(subj)) why = `제목이 오늘이라고 함("${subj.slice(0, 20)}")`;
+  if (!why) {
+    try {
+      const st = loadBoardPartsStore();
+      for (const [p, pd] of Object.entries(board.parts || {})) {
+        const sp = st && st.parts && st.parts[p];
+        if (!sp || String(sp._targetISO || '') !== postISO) continue;
+        const r = sameLineup(pd && pd.roster, sp.roster);
+        if (r >= 0.9) { why = `${p}부 순번이 오늘 저장본과 ${Math.round(r * 100)}% 같음`; break; }
+      }
+    } catch { /* 저장본 없음 → 머리말 그대로 */ }
+  }
+  if (!why) return board;
+  const [y, m, d] = postISO.split('-').map(Number);
+  console.warn(`⚠ [머리말 날짜] ${board.dateLabel}로 적혀 있지만 오늘(${postISO}) 표로 봅니다 — ${why}: ${subj.slice(0, 40)}`);
+  board._headerDate = board.dateLabel;
+  board.dateLabel = `${y}년 ${m}월 ${d}일`;
+  return board;
+}
+
 // judge() 진입점 — article(회원 기준) → 그 회원 부(部) verdict. 합본은 캐시로 1회 판독 후 해당 부만 변환.
 //  해당 부가 판독에 없으면(예: 다른 부만 잘라 올린 변동) null → judge가 로컬/Gemini 폴백.
 export async function readBoardClaudeVerdict(article, member) {
@@ -1690,6 +1739,7 @@ export async function readBoardClaudeVerdict(article, member) {
     _noteReadFault(img, why);
     return null;
   }
+  fixMisdatedHeader(article, board);   // ★머리말이 '내일'인 오늘 표(12/16) — 대바 이어받기 전에 날짜부터 바로잡는다
   // ★대바 — 배치표 댓글의 순번 바꿈을 덮어씌운다(src/daba.mjs). 같은 댓글이면 다시 부르지 않는다.
   board = await withDaba(article, board);
   const part = String(member?.part || '3').replace(/\D/g, '') || '3';
