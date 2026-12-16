@@ -20,6 +20,7 @@ import { loadBoardPartsStore } from './boardparts.mjs';
 import { recordBoardRead } from './analytics.mjs';
 import { broadcast as pushBroadcast } from './push.mjs';
 import { getProfile } from './users.mjs';
+import { customLead } from './prefs.mjs';
 import * as worklog from './worklog.mjs';
 import * as journal from './journal.mjs';
 
@@ -125,6 +126,10 @@ export async function processMemberRound(userId, member, out, full, opts = {}) {
   const kakao = D.isKakao(full);
   const nameKey = String(member.name || '').replace(/\s/g, '');
   let title = out.title, body = out.body;
+  // ★회원이 설정에서 고른 배치표 소식 문구(근무 배정·티오프 변경) — 첫 줄만 바꾸고 시간 줄은 그대로(12/17).
+  let txKey = null, txLead = '', txVals = null;
+  const leadVals = (c, from) => ({ '이름': member.name, '날짜': dayWordFor(c?.date) || '오늘', '부': pl,
+    '티오프 시각': c?.teeTime || '', '코스': c?.course ? String(c.course).toUpperCase() : '', '이전 티오프': from || '' });
   const baseRet = () => ({ push: out.push, title, body, status: out.status, relevant: out.relevant,
     category: v?.category || null, change: null, reversal: false, part });
 
@@ -271,6 +276,7 @@ export async function processMemberRound(userId, member, out, full, opts = {}) {
         } else if (teeChanged) {
           const t = composeNotify('tee', notifyContextOf(part, member.name, next, { teeFrom: prevS.teeTime }));
           title = t.title; body = t.body + schedLine(next.teeTime, next.course, member.commuteMin);
+          txKey = 'teechg'; txLead = t.body; txVals = leadVals(next, prevS.teeTime);
           out.push = 'high';
           rearmPartReminders(userId, part);
         }
@@ -311,10 +317,12 @@ export async function processMemberRound(userId, member, out, full, opts = {}) {
       if (isWork(n.status) && teeChg && teeChg.to) {
         const t = composeNotify('tee', notifyContextOf(part, member.name, n, { teeFrom: teeChg.from }));
         title = t.title; body = t.body + schedLine(n.teeTime, n.course, member.commuteMin) + combo;
+        txKey = 'teechg'; txLead = t.body; txVals = leadVals(n, teeChg.from);
         out.push = 'high';
       } else if (isWork(n.status) && (gotTee || becameWork || change.reversal)) {
         title = statusTitle(n.status, part); out.push = 'high';   // 근무 배정은 확정 알림(옛 두 길 모두 그랬다)
         body = `${out.body || `${member.name}님, ${dayW} ${pl} 근무예요.`}${combo}`;
+        if (n.teeTime) { txKey = 'work'; txLead = String(body).split('\n')[0]; txVals = leadVals(n); }
         if (n.teeTime) rearmPartReminders(userId, part);
       } else if (change.reversal) {
         title = statusTitle(n.status, part);
@@ -347,6 +355,7 @@ export async function processMemberRound(userId, member, out, full, opts = {}) {
       const t = composeNotify('tee', notifyContextOf(part, member.name,
         { date: merged?.next?.date || '', teeTime: teeChg.to, course: merged?.next?.course || '' }, { teeFrom: teeChg.from }));
       title = t.title; body = t.body;
+      txKey = 'teechg'; txLead = t.body; txVals = leadVals({ date: merged?.next?.date || '', teeTime: teeChg.to, course: merged?.next?.course || '' }, teeChg.from);
       out.push = 'high';
     } else out.push = 'low';
   }
@@ -445,6 +454,10 @@ export async function processMemberRound(userId, member, out, full, opts = {}) {
     saveUserJSON(userId, pf, log);
   }
 
+  if (txKey && txLead && String(body).startsWith(txLead)) {
+    const c = customLead(userId, txKey, txVals);
+    if (c) body = c + String(body).slice(txLead.length);
+  }
   // ★단부제 날이면 제목·본문의 '2부'를 '단부제'로 — 보내기 직전 한 곳에서(12/14 사용자 지시)
   { const dd = merged && merged.next && merged.next.date; title = danbuText(title, part, dd); body = danbuText(body, part, dd); }
   if (opts.previewMode) {

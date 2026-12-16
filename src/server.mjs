@@ -8,7 +8,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import { addSubscription, broadcast, broadcastOps, flushDeferred, initPush } from './push.mjs';
-import { getPrefs, updatePrefs, fillText } from './prefs.mjs';
+import { getPrefs, updatePrefs, fillText, customLead } from './prefs.mjs';
 import { startCrawler } from './crawler.mjs';
 import { isScheduleWriter, PERSONAL_REQUEST_RE, looksLikeBoardPost } from './analyzer.mjs';
 import { fetchArticle } from './naverArticle.mjs';
@@ -3824,6 +3824,13 @@ function composePreview0(userId, dayISO, dayW) {
   }
   if (workParts.length === 1) {
     const p = workParts[0], s = slots[p], pl = partLabel(p);
+    // ★회원이 설정에서 고른 '근무 배정' 문구 — 첫 줄만 바꾸고 그 밑에 티오프·백대기·도착·출발 줄을 늘 붙인다(12/17).
+    const lead = s.teeTime ? customLead(userId, 'work', { '이름': name, '날짜': dayW, '부': pl, '티오프 시각': s.teeTime, '코스': s.course ? String(s.course).toUpperCase() : '' }) : null;
+    if (lead) {
+      const c = commuteInfo(s.teeTime, prof.commute_min);
+      const line = c ? `\n티오프 ${c.tee}${s.course ? ` (${String(s.course).toUpperCase()}코스)` : ''} · 백대기 ${c.standby} · 도착 ${c.arrive} · 집에서 ${c.leave} 출발` : '';
+      return { title: `${dayW} ${pl} 근무 배정`, body: lead + line };
+    }
     return { title: `${dayW} ${pl} 근무 배정`, body: `${name}님, ${dayW} ${pl} 근무입니다. 티오프 ${s.teeTime || '미정'}${s.course ? `(${s.course})` : ''}${s.myPosition ? ` · 순번 ${s.myPosition}번` : ''}.` };
   }
   // ★휴무는 사람 단위 — 어느 부 카드에 적혔든 본다(12/9). 예전엔 3부 카드만 봐서 소속 1부 회원 휴무는 예고가 없었다.

@@ -6043,8 +6043,9 @@ async function saveSetPref(seg, key, v) {
   $(seg).classList.remove('busy');
   renderSetPrefs();
 }
-/* ── 알림 문구 수정 — 근무 날 시간 맞춰 오는 네 가지(곧 출발·출발 시간·도착·곧 티오프)를 내 말로 ──
-   ★바꿀 수 있는 건 이 넷뿐이다. 근무 배정·휴무 같은 배치표 소식은 내용이 정확해야 해서 손대지 않는다.
+/* ── 알림 문구 수정 — 근무 날 시간 맞춰 오는 네 가지(곧 출발·출발 시간·도착·곧 티오프)와 배치표 소식 둘을 내 말로 ──
+   ★배치표 소식은 근무 배정·티오프 변경 둘만(12/17 사용자). 첫 줄만 바뀌고, 그 밑 티오프·백대기·도착·출발 줄은
+    늘 그대로 붙는다(내용이 정확해야 해서). 휴무·스페어 같은 다른 소식은 손대지 않는다.
    ★제목(곧 출발 등)은 그대로 두고 본문만 바꾼다 — 잠금 화면에서 무슨 알림인지 한눈에 알아야 한다.
    ★[출발 시각] 같은 자리는 보낼 때 그날 값으로 채운다(서버가 같은 표를 쓴다). 읽히는 말로 둔다.
    ★'기본'으로 두면 아무것도 저장하지 않는다 — 나중에 기본 문구를 다듬으면 그대로 따라온다. */
@@ -6065,14 +6066,25 @@ const SET_TX = [
     ['기본', '[이름]님, [몇 분]분 뒤 [티오프 시각] 티오프입니다. 코스로 이동해주세요.'],
     ['짧게', '[몇 분]분 뒤 티오프 ([티오프 시각])'],
     ['부드럽게', '[이름]님, 곧 티오프예요. 오늘 라운드도 힘내요.'] ] },
+  { k: 'work', grp: 'b', name: '근무 배정 알림', title: '근무 배정', sub: '새 배치표가 올라왔을 때', line: true, pre: [
+    ['기본', '[이름]님, [날짜] 근무 배정됐어요!'],
+    ['짧게', '[날짜] [부] 근무 · 티오프 [티오프 시각] [코스]'],
+    ['부드럽게', '[이름]님, [날짜] [부] 근무가 잡혔어요. 미리 준비해 두세요.'] ] },
+  { k: 'teechg', grp: 'b', name: '티오프 변경 알림', title: '티오프 변경', sub: '당일 변동으로 시간이 바뀌었을 때', line: true, pre: [
+    ['기본', '[날짜] [부] 티오프가 [이전 티오프] → [티오프 시각] [코스](으)로 바뀌었습니다.'],
+    ['짧게', '티오프 변경 [이전 티오프] → [티오프 시각] [코스]'],
+    ['부드럽게', '[이름]님, 티오프 시간이 바뀌었어요. [이전 티오프] → [티오프 시각] [코스]'] ] },
 ];
-const SET_TX_RE = /\[(이름|몇 분|출발 시각|도착 시각|백대기 시각|티오프 시각)\]/g;
+// 배치표 소식 밑에 늘 붙는 시간 줄 — 고른 문구와 상관없이 그대로 온다(보기용 시각).
+const SET_TX_LINE = '티오프 08:05 (OUT코스) · 백대기 07:15 · 도착 07:05 · 집에서 06:25 출발';
+const SET_TX_RE = /\[(이름|몇 분|출발 시각|도착 시각|백대기 시각|티오프 시각|날짜|부|이전 티오프|코스)\]/g;
 let _txCur = null, _txSel = 0, _txBase = '', _txOkT = 0;
 function setTxMine(k) { const t = (setPrefs().texts || {})[k]; return typeof t === 'string' && t.trim() ? t : null; }
 function setTxText(it) { return setTxMine(it.k) || it.pre[0][1]; }
 function setTxFill(t, it) {
   const p = setPrefs(), nm = ((meState && meState.profile) || {}).boardName || '회원';
-  const v = { '이름': nm, '몇 분': it.min ? String(p[it.min] || 10) : '', '출발 시각': '06:50', '도착 시각': '07:30', '백대기 시각': '07:40', '티오프 시각': '08:05' };
+  const v = { '이름': nm, '몇 분': it.min ? String(p[it.min] || 10) : '', '출발 시각': '06:50', '도착 시각': '07:30', '백대기 시각': '07:40', '티오프 시각': '08:05',
+    '날짜': it.k === 'work' ? '내일' : '오늘', '부': setTxPart().trim() || '3부', '이전 티오프': '07:58', '코스': 'OUT' };
   return String(t).replace(SET_TX_RE, (m, x) => v[x]);
 }
 function renderSetTxRow() {
@@ -6081,13 +6093,17 @@ function renderSetTxRow() {
 }
 function renderTxList() {
   const p = setPrefs();
-  $('txList').innerHTML = SET_TX.map((it, i) => {
+  const row = (it, i) => {
     const off = it.min && Number(p[it.min]) === 0;     // 미리 알림을 '안 받음'으로 둔 것 — 고쳐도 오지 않는다
     return `<button class="set-r tx-it${off ? ' tx-off' : ''}" type="button" data-i="${i}">
       <span class="set-l"><span class="k">${esc(it.name)}${off ? '<em class="tx-offt">안 받음</em>' : (setTxMine(it.k) ? '<em class="tx-mine">내 문구</em>' : '')}</span>
-        <span class="tx-cur">${esc(setTxFill(setTxText(it), it))}</span></span>
+        ${it.sub ? `<span class="tx-sub">${esc(it.sub)}</span>` : ''}<span class="tx-cur">${esc(setTxFill(setTxText(it), it))}</span></span>
       <span class="tx-go">수정<svg class="set-chev" viewBox="0 0 24 24" aria-hidden="true"><polyline points="9 6 15 12 9 18"/></svg></span></button>`;
-  }).join('');
+  };
+  const grp = (g) => SET_TX.map((it, i) => (it.grp === g ? row(it, i) : '')).join('');
+  $('txList').innerHTML = `<div class="set-h">근무 날 알림</div><div class="set-c">${grp(undefined)}</div>`
+    + `<div class="set-h">배치표 소식</div><div class="set-c">${grp('b')}</div>`
+    + '<p class="tx-note">배치표 소식은 첫 줄만 바뀌어요. 티오프·백대기·도착·출발 시간 줄은 그대로 함께 와요.</p>';
 }
 function txSlideIn(el, st) {
   el.querySelector('.mpg-sc').scrollTop = 0;
@@ -6114,7 +6130,7 @@ function renderTxEd() {
   $('txOpts').querySelectorAll('.tx-op').forEach((b) => b.setAttribute('aria-checked', String(Number(b.dataset.j) === _txSel)));
   const t = txNow();
   $('txPvT').textContent = setTxPart() + it.title;   // 실제 폰에는 '3부 곧 출발'처럼 부가 앞에 붙는다
-  $('txPvB').textContent = setTxFill(t, it);
+  $('txPvB').textContent = setTxFill(t, it) + (it.line ? '\n' + SET_TX_LINE : '');
   const bar = $('txBar'), b = $('txSave');
   clearTimeout(_txOkT); bar.classList.remove('ok'); b.textContent = '저장'; b.disabled = false;
   bar.hidden = t === _txBase;
