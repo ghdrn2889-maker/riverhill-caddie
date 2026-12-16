@@ -121,6 +121,10 @@ export function carryOnto(roster, occ) {
   const ownSeen = new Set();
   for (const c of out) { const s = splitCell(c), n = s.occ; if (!n) continue; if (s.holder === n && !ownSeen.has(n)) { ownSeen.add(n); continue; } if (seen.has(n)) { conflict = n; break; } seen.add(n); }
   if (conflict) return { roster: roster.slice(), slots: roster.slice(), left: [], changed: 0, conflict, boardNo: {} };
+  // ★자리를 남에게 넘긴 주인도 '떠난 사람'이다(12/16 이하늘 — 8번을 양태록에게 넘겼는데 2부 카드가 스페어로 남았다).
+  //  주인 이름이 새 표 어디에도 '나오는 사람'으로 없으면 이 부를 떠난 것이다.
+  const occNow = new Set(out.map((c) => bare(splitCell(c).occ)).filter(Boolean));
+  for (const c of roster || []) { const h = bare(splitCell(c).holder); if (h && h in occ && !occNow.has(h) && !left.includes(h)) left.push(h); }
   // slots = 배치표 칸 그대로(빈 칸 유지 — 댓글 번호가 배치표 번호라서), roster = 빈 칸 뺀 계산용
   const boardNo = {}; out.forEach((c, i) => { const n = bare(splitCell(c).occ); if (n) boardNo[n] = i + 1; });
   const filled = out.filter((x) => bare(x));
