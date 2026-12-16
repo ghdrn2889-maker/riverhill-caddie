@@ -2362,7 +2362,10 @@ function systemRelevant(full) {
   const t = `${full?.subject || ''} ${full?.text || ''}`;
   if (Array.isArray(full?.images) && full.images.length && /배치표|번호표|시간표/.test(full?.subject || '')) return true; // 배치표 이미지(어느 부든)
   if (/[123]\s*부/.test(t)) return true;                                    // 부 명시(1·2·3)
-  if (/당추|당일\s*추가|추가|커트|컷|취소|변경|배정|콜|님\s*까지|순번|스페어|대기\s*바꿈|대바/.test(t)) return true; // 변동 신호
+  // ★'당일 변동사항' 게시판에 사진이 붙은 글은 배치표다 — 12/16 #30924 '13팀 그대로~ 시간변동만 있습니다'(사진)가
+  //  아래 말들에 안 걸려 통째로 버려졌고, 바뀐 티오프가 앱에 안 들어갔다(사용자 지적).
+  if (Array.isArray(full?.images) && full.images.length && /변동/.test(`${full?.menuName || ''}`)) return true;
+  if (/당추|당일\s*추가|추가|커트|컷|취소|변경|변동|캔슬|배정|콜|님\s*까지|순번|스페어|대기\s*바꿈|대바|\d+\s*팀|시간|티오프/.test(t)) return true; // 변동 신호
   try { for (const m of activeMembers()) if (m.board_name && t.includes(m.board_name)) return true; } catch { /* noop */ } // 활성 회원 이름
   return false;
 }
