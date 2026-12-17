@@ -4419,10 +4419,20 @@ if (kakaoOn()) {
     if (boardReadOff()) return;   // ★옛 판독을 끓 때 같이 쉬는다
     const h = new Date().getHours();
     if (h < 7 || h >= 24) return;
-    kakaoGolfTick({ from: 3, days: 12, fallback: teescannerOn() ? teeFetchOpen : null, fallbackName: '티스캐너' }).catch((e) => console.error('[카카오골프/먼날]', e.message));
+    // ★12/18 사용자: 가장 먼 날부터 — 티스캐너는 D+14까지 판다(실측). 판매 전 날은 tick 이 알아서 건너뛴다.
+    kakaoGolfTick({ from: 3, days: 16, farFirst: true, alsoKakao: true, fallback: teescannerOn() ? teeFetchOpen : null, fallbackName: '티스캐너' }).catch((e) => console.error('[카카오골프/먼날]', e.message));
   };
   setTimeout(kakaoFarTick, 90000);
   setInterval(kakaoFarTick, 60 * 60 * 1000);
+  // ★판매 창의 끝(막 열리는 날)은 15분마다, 밤낮없이 — 고객이 아침 칸을 사 가기 전에 그날 틀을 봐야 한다(12/18 사용자).
+  //  언제 새 날짜가 열리는지 아직 모른다. 열린 순간은 '판매가 열린 것을 처음 봤습니다' 로그와 day-kind.json 의 firstAt 에 남는다.
+  //  요청은 15분에 날짜 4개 × 창구 2곳 = 8건.
+  const kakaoEdgeTick = () => {
+    if (boardReadOff()) return;
+    kakaoGolfTick({ from: 12, days: 16, farFirst: true, alsoKakao: true, fallback: teescannerOn() ? teeFetchOpen : null, fallbackName: '티스캐너' }).catch((e) => console.error('[카카오골프/판매끝]', e.message));
+  };
+  setTimeout(kakaoEdgeTick, 150000);
+  setInterval(kakaoEdgeTick, 15 * 60 * 1000);
   console.log(`⛳ 카카오골프 예약 관측: ${KAKAO_TICK_MS / 60000}분 간격(07~24시, 오늘+내일치) — ${bookingDashOnly() ? '순번 계산기 대시보드 전용(앱 연결 끊음)' : '관리자 관측 전용'}${bookingSource() === 'teescanner' ? ' · 티스캐너만' : ''}`);
 
   // ★대조 표본 — 배치표가 그 칸을 실제로 갖게 된 시각을 남긴다.

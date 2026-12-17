@@ -15,6 +15,7 @@ import { dayFrameParts, reframeSlots } from './dayframe.mjs';
 import { ROOT_DIR } from './env.mjs';
 import { raiseBoardIssue } from './boardalert.mjs';
 import { danbuPartOn } from './danbudays.mjs';
+import { dayKind, recordDayKind } from './daykind.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -60,6 +61,8 @@ const key = (mins, course) => `${toHM(mins)}|${course}`;
 //   여름표 하나로는 한 칸도 안 맞아서 12/1~12/18 채점이 0칸 적중이었고, 순번 계산기의 며칠 앞이 전부 비었다.
 //  기준표의 seasons 에 기간(from~to, 월-일)과 그 철의 틀 여러 개(variants)를 적는다.
 //   그날 어느 틀인지는: ①단부제로 표시된 날(배치표가 알려 줌) → danbu 틀
+//                       ①-2 판매에 처음 나온 시각으로 가른 그날 모양(daykind.mjs, 12/18 사용자 규칙)
+//                           — 6~9시 칸이 있으면 1·2부, 첫 칸이 9시 30분 뒤면 단부제
 //                       ②그날 판매중으로 본 칸이 어떤 틀의 표지(sign) 시간대에 들면 → 그 틀
 //                       ③아니면 default 틀.
 //  seasons 밖의 날은 예전처럼 맨 위 parts·flex·hold 를 쓴다(여름표 그대로).
@@ -80,6 +83,11 @@ export function frameFor(date, hintKeys = null) {
   const vs = season.variants, names = Object.keys(vs);
   let pick = '';
   if (danbuPartOn(`${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`)) pick = names.find((n) => vs[n].danbu) || '';
+  if (!pick) {
+    const k = dayKind(d);
+    if (k && k.kind === '단부제') pick = names.find((n) => vs[n].danbu) || '';
+    else if (k && k.kind === '두부') pick = names.find((n) => vs[n].default && !vs[n].danbu) || names.find((n) => !vs[n].danbu) || '';
+  }
   if (!pick) {
     let keys = hintKeys ? [...hintKeys] : [];
     const snap = loadSnapshot(d);
@@ -655,18 +663,40 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 //  ★먼 날부터 봐둬야 '한 번이라도 판매중인 걸 봤는가'가 쌓인다. 하루 전에야 처음 보면
 //   이미 팔린 칸과 골프장이 지운 칸이 똑같이 '한 번도 안 열림'으로 보인다(실측: 8/17을 8/16 저녁에 처음 봤다).
 //  fallback: 카카오가 멈췄을 때 대신 '판매중 목록'을 줄 함수(티스캐너). 없으면 예전 그대로 실패로 남는다.
-export async function tick({ days = 3, from = 0, fallback = null, fallbackName = '대타' } = {}) {
+//  ★farFirst: 가장 먼 날부터 거꾸로 본다(12/18 사용자) — 판매가 막 열린 날을 고객보다 먼저 봐야 그날 틀(1·2부·3부·단부제)이 다 보인다.
+//  ★alsoKakao: 주 창구가 티스캐너여도 카카오 판매중 목록을 한 번 더 받아 '그날 모양'에만 보탠다(팀 수 셈에는 안 씀).
+//  아직 판매가 안 열린 날(판매중 0칸, 본 적도 없음)은 건너뛴다 — 0칸을 '전 칸 만석'으로 적으면 안 된다.
+const _busy = new Set();
+export async function tick({ days = 3, from = 0, fallback = null, fallbackName = '대타', farFirst = false, alsoKakao = false } = {}) {
   if (!kakaoOn()) return;
   const today = new Date();
-  for (let i = from; i < days; i++) {
+  const idx = []; for (let i = from; i < days; i++) idx.push(i);
+  if (farFirst) idx.reverse();
+  const teeFirst = bookingSource() === 'teescanner' && fallback;
+  const seen = (fn, name) => async (dt) => { const o = await fn(dt); try { recordDayKind(dt, o, name); } catch { /* 기록 실패는 관측을 막지 않는다 */ } return o; };
+  for (const i of idx) {
     const d = new Date(today); d.setDate(d.getDate() + i);
     const date = ymd(d);
+    if (_busy.has(date)) continue;   // 다른 주기(먼날·판매끝)가 지금 이 날짜를 보고 있다 — 스냅샷을 겹쳐 쓰지 않게 건너뛴다
+    _busy.add(date);
     try {
       const prev = loadSnapshot(date);
+      if (alsoKakao && teeFirst) {
+        try { recordDayKind(date, await fetchOpen(date), '카카오'); } catch (e) { /* 카카오가 막혀도 티스캐너로 계속 */ }
+        await sleep(1500);
+      }
+      let openFn = teeFirst ? seen(fallback, fallbackName) : seen(fetchOpen, '카카오');
+      if (!prev) {
+        // 처음 보는 날 — 판매가 열렸는지부터. 안 열렸으면 스냅샷을 만들지 않는다.
+        let o = null;
+        try { o = await openFn(date); } catch (e) { if (teeFirst || !fallback) throw e; }   // 카카오가 막혔으면 아래 대타 길로
+        if (o && !o.length) { _busy.delete(date); await sleep(1500); continue; }
+        if (o) { console.log(`·  [예약 관측] ${date} 판매가 열린 것을 처음 봤습니다 — 판매중 ${o.length}칸`); openFn = async () => o; }
+      }
       let snap;
       try {
-        if (bookingSource() === 'teescanner' && fallback) snap = await bookedFor(date, prev, { openFrom: fallback, sourceName: fallbackName });
-        else snap = await bookedFor(date, prev);
+        if (teeFirst) snap = await bookedFor(date, prev, { openFrom: openFn, sourceName: fallbackName });
+        else snap = await bookedFor(date, prev, { openFrom: openFn });
       } catch (e) {
         if (bookingSource() === 'teescanner') throw e;   // 이미 대타가 주 창구다 — 카카오로 되돌아가지 않는다
         // ★카카오가 멈춘 날 관측이 통째로 비는 게 진짜 손해다. 같은 물량을 파는 다른 창구가 있으면 그걸로 채운다.
@@ -674,7 +704,7 @@ export async function tick({ days = 3, from = 0, fallback = null, fallbackName =
         if (!fallback) throw e;
         console.error(`[카카오골프] ${date} 조회 실패:`, e.message);
         try {
-          snap = await bookedFor(date, prev, { openFrom: fallback, sourceName: fallbackName });
+          snap = await bookedFor(date, prev, { openFrom: seen(fallback, fallbackName), sourceName: fallbackName });
         } catch (e2) {
           // ★대타도 같은 답을 내놓으면 그건 고장이 아니라 사실이다(둘 다 0칸 = 정말 팔 게 없다).
           //  그 경우 억지로 채우지 않는다 — 없는 팀을 만들어내는 것보다 비어 있는 게 낫다.
@@ -729,6 +759,7 @@ export async function tick({ days = 3, from = 0, fallback = null, fallbackName =
           note: `카카오골프 연속 ${h.streak}회 실패 — ${h.lastErr || ''}`.slice(0, 90) });
       }
     }
+    _busy.delete(date);
     await sleep(1500);   // robots.txt Crawl-delay: 1 — 넉넉히 지킨다
   }
 }
