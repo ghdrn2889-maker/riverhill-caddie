@@ -22,7 +22,7 @@ const norm = (t) => (String(t || '').match(/\d{1,2}:\d{2}/) || [''])[0];
 //  ★날짜를 받는다 — 그날의 운영 선언(원웨이·앞뒤 늘리기)이 격자에 그대로 보여야 한다.
 //   엔진이 판정하는 틀과 화면이 그리는 격자가 갈라지면, 관리자는 자기가 무엇을 고쳤는지 알 수 없다.
 function schedShape(dateKey = '') {
-  const slots = fixedSlots();
+  const slots = fixedSlots(dateKey);
   if (!slots.length) return {};
   const parts = {};
   const mins = new Set();

@@ -194,7 +194,7 @@ function _teeConflicts(tees) {
 //   판독이 격자에 없는 시각을 봤다면 그건 오독이거나 끼워진 칸이고, 둘 다 사람이 봐야 한다.
 //  ★이미 관리자가 '＋칸'으로 넣어둔 칸은 아는 칸이므로 다시 안 알린다.
 function _offGridTees(tees, part, dateKey = '') {
-  const ok = new Set([...fixedSlots(), ...flexSlots()]
+  const ok = new Set([...fixedSlots(dateKey), ...flexSlots(dateKey)]
     .filter((f) => String(f.part) === String(part)).map((f) => f.time));
   for (const k of partExtras(dateKey, part)) ok.add(String(k).split('|')[0]);
   const hm = (n) => `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`;

@@ -51,11 +51,12 @@ function history() {
   //  여름엔 첫 관측(열하루 전)에 06:30이 판매중이라 아무것도 안 빠진다.
   //  비워두는 칸(06:23 같은 hold·flex)은 판정 대상이 아니라 '찬 칸'에도 없다 — 판매중으로 착각하지 않게 뺀다.
   const kOf = (x) => `${x.time}|${x.course}`;
-  const notJudged = new Set([...holdSlots(), ...flexSlots()].map(kOf));
-  const fixed1 = fixedSlots().map(kOf).filter((k) => partOfKey(k) === '1' && !notJudged.has(k));
   const mins = (k) => { const [h, m] = String(k).split('|')[0].split(':').map(Number); return h * 60 + m; };
   const series = {};
   for (const [date, recs] of Object.entries(byDate)) {
+    // 그날의 틀로(겨울표·단부제) — 여름표로 보면 겨울 1부 칸이 하나도 안 맞는다
+    const notJudged = new Set([...holdSlots(date), ...flexSlots(date)].map(kOf));
+    const fixed1 = fixedSlots(date).map(kOf).filter((k) => partOfKey(k) === '1' && !notJudged.has(k));
     const first = new Set(recs[0].newBooked || []);
     const ever = new Set(fixed1.filter((k) => !first.has(k)));
     for (const r of recs) for (const k of r.freed || []) if (partOfKey(k) === '1') ever.add(k);

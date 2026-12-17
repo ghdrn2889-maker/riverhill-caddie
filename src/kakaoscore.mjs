@@ -63,7 +63,7 @@ export function scoreDay(dateYYYYMMDD, { labelToISO = () => '' } = {}) {
   const boards = buildBoardsView({ labelToISO }).filter((b) => b.targetISO === iso);
   if (!boards.length) return { date, ok: false, why: '그 날짜 배치표 없음(아직 안 올라왔거나 지난 날)' };
 
-  const held = new Set([...holdSlots(), ...flexSlots()].map((f) => K(f.time, f.course)))
+  const held = new Set([...holdSlots(date), ...flexSlots(date)].map((f) => K(f.time, f.course)))
   ;[...(snap.frameExtra || [])].forEach((k) => held.delete(k));   // 그날 살아난 칸은 비움이 아니다
   const { first, firstTick } = firstBookedAt(date);
   const internTees = new Set(((loadJSON('intern-tees.json', {}) || {})[date]?.tees || []).map((t) => K(t.time, t.course)));
@@ -119,8 +119,8 @@ export function scoreDay(dateYYYYMMDD, { labelToISO = () => '' } = {}) {
     // ★어떤 설정으로 잰 것인지 — 이게 없으면 나중에 '언제부터 나빠졌나'를 못 되짚는다.
     config: { closeLead: Number(process.env.KAKAO_SALE_CLOSE_LEAD || 70),
       blindOn: ['1', 'true', 'yes'].includes(String(process.env.KAKAO_BLIND || '').toLowerCase()),
-      hold: holdSlots().map((f) => K(f.time, f.course)), flex: flexSlots().map((f) => K(f.time, f.course)),
-      frame: fixedSlots().length, snapSeen: Number(snap.seenCount || 0),
+      hold: holdSlots(date).map((f) => K(f.time, f.course)), flex: flexSlots(date).map((f) => K(f.time, f.course)),
+      frame: fixedSlots(date).length, frameName: snap.frame || '', snapSeen: Number(snap.seenCount || 0),
       // ★선언이 늘려 만든 칸을 판정에서 뺀 목록 — 이 규칙 전후로 정확도를 갈라 볼 수 있어야 한다
       //  (8/19 3부 18:52 OUT/IN이 이 규칙 없이 허위 팀이 됐다).
       grownSkipped: Array.isArray(snap.grownSkipped) ? snap.grownSkipped : [] } };

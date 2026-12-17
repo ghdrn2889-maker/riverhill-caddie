@@ -14,6 +14,7 @@ import { loadJSON, saveJSON, appendJSONL, DATA_DIR } from './store.mjs';
 import { dayFrameParts, reframeSlots } from './dayframe.mjs';
 import { ROOT_DIR } from './env.mjs';
 import { raiseBoardIssue } from './boardalert.mjs';
+import { danbuPartOn } from './danbudays.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -54,10 +55,48 @@ const ymd = (d) => `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0'
 export const toHM = (mins) => `${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`;
 const key = (mins, course) => `${toHM(mins)}|${course}`;
 
+// ── 철마다 바뀌는 틀(겨울표) ─────────────────────────────────────────
+//  ★12/1부터 티오프 틀이 통째로 바뀌었다 — 1부 07:21 시작, 7분 격자가 여름표보다 2분 늦다(08:57 → 08:59).
+//   여름표 하나로는 한 칸도 안 맞아서 12/1~12/18 채점이 0칸 적중이었고, 순번 계산기의 며칠 앞이 전부 비었다.
+//  기준표의 seasons 에 기간(from~to, 월-일)과 그 철의 틀 여러 개(variants)를 적는다.
+//   그날 어느 틀인지는: ①단부제로 표시된 날(배치표가 알려 줌) → danbu 틀
+//                       ②그날 판매중으로 본 칸이 어떤 틀의 표지(sign) 시간대에 들면 → 그 틀
+//                       ③아니면 default 틀.
+//  seasons 밖의 날은 예전처럼 맨 위 parts·flex·hold 를 쓴다(여름표 그대로).
+const _todayKey = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10).replace(/-/g, '');
+const _dKey = (d) => (d == null || d === '') ? _todayKey() : String(d).replace(/\D/g, '').slice(0, 8);
+function _inSeason(s, md) {
+  const a = String(s.from || '').replace(/\D/g, ''), b = String(s.to || '').replace(/\D/g, '');
+  if (a.length !== 4 || b.length !== 4) return false;
+  return a <= b ? (md >= a && md <= b) : (md >= a || md <= b);
+}
+const _inRange = (k, r) => { const m = toMin(String(k).split('|')[0]); return m != null && m >= toMin(r.from) && m <= toMin(r.to); };
+export function frameFor(date, hintKeys = null) {
+  const cfg = loadSchedule();
+  if (!cfg) return { cfg: null, season: '', variant: '' };
+  const d = _dKey(date);
+  const season = (Array.isArray(cfg.seasons) ? cfg.seasons : []).find((s) => s && s.variants && _inSeason(s, d.slice(4, 8)));
+  if (!season || d.length !== 8) return { cfg, season: '', variant: '' };
+  const vs = season.variants, names = Object.keys(vs);
+  let pick = '';
+  if (danbuPartOn(`${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`)) pick = names.find((n) => vs[n].danbu) || '';
+  if (!pick) {
+    let keys = hintKeys ? [...hintKeys] : [];
+    const snap = loadSnapshot(d);
+    if (snap) keys = keys.concat(snap.everOpenKeys || [], snap.openKeys || []);
+    for (const n of names) { const sg = vs[n].sign; if (sg && keys.some((k) => _inRange(k, sg))) { pick = n; break; } }
+  }
+  if (!pick) pick = names.find((n) => vs[n].default) || names[0];
+  const v = vs[pick] || {};
+  return { cfg: { ...cfg, cadence: v.cadence || season.cadence || cfg.cadence, parts: v.parts || {}, flex: v.flex || [], hold: v.hold || [], exceptions: v.exceptions || [] },
+    season: season.name || '', variant: pick };
+}
+
 // ── 고정 시간표 → 칸 목록 ─────────────────────────────────────────────
 //  이 표가 엔진의 기준이다. 틀리면 전부 틀리므로 관리자가 직접 고치는 파일로 둔다.
-export function fixedSlots() {
-  const cfg = loadSchedule();
+//  ★날짜를 준다 — 철마다 틀이 다르다(위 frameFor). 안 주면 오늘 기준.
+export function fixedSlots(date, hintKeys = null) {
+  const cfg = frameFor(date, hintKeys).cfg;
   if (!cfg || !cfg.parts) return [];
   const cad = Number(cfg.cadence) || 7;
   const courses = Array.isArray(cfg.courses) && cfg.courses.length ? cfg.courses : ['OUT', 'IN'];
@@ -78,8 +117,7 @@ export function fixedSlots() {
 //  예약팀장 공식(2026-08-17): 1부는 더운 날 06:16을 열고 08:50을 빼며, 3부는 빠른 시간 수요가 많으면 앞으로 연다.
 //  ★이 칸들은 여집합에 넣지 않는다 — 안 뜬다고 찼다고 볼 근거가 없다(원래 그날 없는 칸일 수 있다).
 //   그래서 기준표(parts)에서 빼고 여기 따로 적는다. 카카오에 뜨면 '그날 틀이 늘었다'는 신호로 읽는다.
-function expand(list) {
-  const cfg = loadSchedule();
+function expand(list, cfg = loadSchedule()) {
   const courses = Array.isArray(cfg?.courses) && cfg.courses.length ? cfg.courses : ['OUT', 'IN'];
   const out = [];
   for (const f of (Array.isArray(list) ? list : [])) {
@@ -89,10 +127,10 @@ function expand(list) {
   }
   return out;
 }
-export const flexSlots = () => expand(loadSchedule()?.flex);
+export const flexSlots = (date, hintKeys = null) => { const c = frameFor(date, hintKeys).cfg; return expand(c?.flex, c); };
 // 기본틀 '안'이지만 기본으로 비워두는 칸 — 각 부의 맨 앞. 안 쓰는 날 판매에서 내려가는데
 //  그게 '예약이 찼다'와 똑같이 보인다(8/18 06:23 실증: 없는 팀 2개를 만들었다).
-export const holdSlots = () => expand(loadSchedule()?.hold);
+export const holdSlots = (date, hintKeys = null) => { const c = frameFor(date, hintKeys).cfg; return expand(c?.hold, c); };
 
 // ── 카카오골프: 그날 '아직 예약 가능한' 티오프 ────────────────────────
 //  ★우리가 만든 통로가 아니다. 저쪽이 주소나 응답 형태를 바꾸면 끊긴다.
@@ -237,9 +275,11 @@ export function blindSlots(sell, fixed, mature = SELL_MATURE) {
 export async function bookedFor(dateYYYYMMDD, prevSnap = null, { openFrom = fetchOpen, sourceName = '카카오골프' } = {}) {
   // 이전 스냅샷의 '열린 적 있음' 기록을 이어받는다 — 완판과 미운영을 가르는 유일한 근거다.
   if (!prevSnap) prevSnap = loadSnapshot(String(dateYYYYMMDD));
-  const base = fixedSlots();
-  if (!base.length) throw new Error(`고정 티오프 시간표(${SCHEDULE_FILE}) 없음 — 엔진의 기준표다`);
   const open = await openFrom(dateYYYYMMDD);
+  // 그날의 틀(철·단부제)을 판매중 칸까지 보고 정한다
+  const fr = frameFor(dateYYYYMMDD, open.map((o) => key(o.mins, o.course)));
+  const base = fixedSlots(dateYYYYMMDD, open.map((o) => key(o.mins, o.course)));
+  if (!base.length) throw new Error(`고정 티오프 시간표(${SCHEDULE_FILE}) 없음 — 엔진의 기준표다`);
   const openSet = new Set(open.map((o) => key(o.mins, o.course)));
 
   // ── 그날의 '틀'을 정한다 — 기본틀은 고정이 아니라 예약팀이 앞뒤로 늘리고 줄인다 ──────────
@@ -250,14 +290,14 @@ export async function bookedFor(dateYYYYMMDD, prevSnap = null, { openFrom = fetc
   //  ★되살아나는 법: 그 날짜에 카카오가 그 칸을 한 번이라도 '판매중'으로 보여주면
   //   = 예약팀이 그날 그 칸을 쓴다는 뜻이다. 그때부터 그 날짜의 틀에 편입해 정상 판정한다.
   //   그 뒤 사라지면 진짜 예약이다. D+6까지 미리 보고 있으니 대개 제때 잡힌다(사용자 설계).
-  const flexAll = flexSlots();
-  const heldSet = new Set([...holdSlots(), ...flexAll].map((f) => key(f.mins, f.course)));
+  const flexAll = expand(fr.cfg?.flex, fr.cfg);
+  const heldSet = new Set([...expand(fr.cfg?.hold, fr.cfg), ...flexAll].map((f) => key(f.mins, f.course)));
   const frameExtra = new Set(prevSnap?.frameExtra || []);
   for (const o of open) { const k = key(o.mins, o.course); if (heldSet.has(k)) frameExtra.add(k); }
   const inFrame = (f) => { const k = key(f.mins, f.course); return !heldSet.has(k) || frameExtra.has(k); };
   // ★관리자의 하루치 운영 선언이 마지막에 온다 — 아침에 이미 아는 사실을 저녁까지 추론하지 않는다.
   //  선언이 없으면 이 줄은 아무 일도 하지 않는다(기존 경로 그대로).
-  const _cfg = loadSchedule() || {};
+  const _cfg = fr.cfg || {};
   const framed = reframeSlots([...base, ...flexAll].filter(inFrame), {
     cadence: Number(_cfg.cadence) || 7, courses: _cfg.courses, frame: dayFrameParts(dateYYYYMMDD),
   });
@@ -499,10 +539,19 @@ export async function bookedFor(dateYYYYMMDD, prevSnap = null, { openFrom = fetc
   if (pulled.size) for (const p of Object.keys(peakByPart)) {
     if (Array.isArray(peakByPart[p])) peakByPart[p] = peakByPart[p].filter((x) => !pulled.has(`${x.time}|${x.course}`));
   }
+  // 틀이 바뀌었으면(여름표 → 겨울표) 옛 틀의 칸이 최대치에 남아 있다 — 지금 틀에 없는 칸은 걷어낸다
+  {
+    const inFrameNow = new Set(fixed.map((f) => key(f.mins, f.course)));
+    for (const p of Object.keys(peakByPart)) {
+      if (Array.isArray(peakByPart[p])) peakByPart[p] = peakByPart[p].filter((x) => inFrameNow.has(`${x.time}|${x.course}`));
+      if (Array.isArray(peakByPart[p]) && !peakByPart[p].length) delete peakByPart[p];
+    }
+  }
   for (const [p, arr] of Object.entries(byPart)) {
     if (!peakByPart[p] || arr.length > peakByPart[p].length) peakByPart[p] = arr.map((x) => ({ time: x.time, course: x.course }));
   }
   return { date: String(dateYYYYMMDD), at: Date.now(), source: sourceName, fixedCount: fixed.length,
+    frame: fr.variant ? `${fr.season} ${fr.variant}` : '기본',   // 그날 쓴 틀(겨울 두부·겨울 단부제·기본)
     openCount: open.length, bookedCount: booked.length, byPart, peakByPart, unknown,
     frameExtra: [...frameExtra].sort(),             // 이 날짜에서 살아난(=예약팀이 쓰는) 비움 칸
     flexOpen,                                       // 이번 틱에 새로 살아난 칸 = 틀이 늘어난 순간
