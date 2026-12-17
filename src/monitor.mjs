@@ -36,6 +36,7 @@ import { keyFromLabel } from './boardpending.mjs';   // 수동 인턴은 날짜�
 import { renderDaejo } from '../tools/gen-daejo.mjs';
 import { renderBooking } from '../tools/gen-booking.mjs';
 import { buildForecast, recordForecast } from './forecast.mjs';
+import { recordDayStaff } from './daystaff.mjs';   // 그날 휴무·배지 인원을 날마다 쌓는다(순번 계산기 어림 재료)
 import { internTeesFor, manualFor as internManualFor, setManual as setInternTees, clearManual as clearInternTees, toggle as toggleInternTee } from './interns.mjs';
 
 loadEnv();
@@ -1367,6 +1368,8 @@ app.get('/api/forecast', gate, (req, res) => {
 setInterval(() => {
   try { const n = recordForecast({ labelToISO: worklog.labelToISO }); if (n) console.log(`📈 순번 계산기 예상 ${n}건 기록(채점용)`); }
   catch (e) { console.error('순번 계산기 예상 기록 오류:', e.message); }
+  try { if (recordDayStaff({ labelToISO: worklog.labelToISO })) console.log('📋 그날 휴무·배지 인원 기록'); }
+  catch (e) { console.error('그날 인원 기록 오류:', e.message); }
 }, 10 * 60 * 1000);
 
 app.get('/', gate, (req, res) => { res.set('Cache-Control', 'no-cache'); res.sendFile(path.join(ROOT_DIR, 'monitor', 'index.html')); });
