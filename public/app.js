@@ -2067,7 +2067,7 @@ function jDayBadge(d) {
   if (d.excluded) return ['removed', '제외'];   // 셀은 좁아 짧게(편집기 칩은 '순번 제외' 그대로)
   if (d.kind === 'off') return d.offType === 'sick' ? ['sick', '병가'] : d.offType === 'vacation' ? ['vac', '휴가'] : ['off', '휴무'];
   if (d.kind === 'spare') return ['spare', '스페어'];
-  if (d.kind === 'work') { const eff = (d.effParts && d.effParts.length) ? d.effParts : ['3']; return [jComboClass(eff), jCombo(eff)]; }
+  if (d.kind === 'work') { const eff = (d.effParts && d.effParts.length) ? d.effParts : ['3']; return [jComboClass(eff), (d.danbu && eff.length === 1) ? '단부제' : jCombo(eff)]; }   // ★단부제 날은 '2부'가 아니라 '단부제'(12/17 사용자)
   return null;
 }
 // 하루 → 편집기 초기 상태.
