@@ -286,8 +286,10 @@ function myDaysAhead({ parts, days, me, apps, boardISO }) {
   // ★조출·프조·당조는 그날만 앞으로 불려 나온 것 — 다음 날은 원래 자기 조 자리로 돌아간다(12/17 사용자 확인).
   //  그래서 '일한 사람(줄 끝으로)'이 아니라 휴무처럼 예전 줄의 제자리에 끼워 넣는다. 다른 배지는 여전히 셈 밖.
   const BACK_TAGS = new Set(['조출', '프조', '당조', '포찾', '당번']);   // 포찾도 같다(12/17 사용자)
+  // ★54·2,3·1,3(두 부 이상 도는 날)도 그날만 조출처럼 예외 — 다음 날은 원래 순번으로 돌아간다(12/17 사용자)
+  const isBack = (t) => BACK_TAGS.has(t) || /^54$/.test(String(t)) || /^\d\s*,\s*\d$/.test(String(t));
   // ★당번은 그날 근무를 안 한다 — 차례를 안 쓰고 그대로 유지(12/17 사용자). 대개 줄에 없고 근무표에만 있어 휴무처럼 제자리로 돌린다.
-  if (!offToday && rows[idx].tag && !BACK_TAGS.has(rows[idx].tag)) return { part: pt.part, why: `오늘 '${rows[idx].tag}' 배지라 차례 셈 밖입니다(경기과가 그날 정함)` };
+  if (!offToday && rows[idx].tag && !isBack(rows[idx].tag)) return { part: pt.part, why: `오늘 '${rows[idx].tag}' 배지라 차례 셈 밖입니다(경기과가 그날 정함)` };
   const ringRows = rows.filter((r) => !r.tag);             // 차례대로 도는 사람들(오늘 줄)
   const nm = (r) => r.holder || r.occ;
   const cutR = ringRows.filter((r) => r.no <= pt.cut).length;   // 오늘 일한 사람 수(차례 줄 기준)
@@ -298,7 +300,7 @@ function myDaysAhead({ parts, days, me, apps, boardISO }) {
   rememberRing(boardISO, pt.part, today);
   const back = [];
   for (const g of apps.list || []) if (g.kind === '휴무' || g.kind === '당번') for (const x of g.names) if (!today.includes(x.name)) back.push(x.name);
-  for (const r of rows) if (r.tag && BACK_TAGS.has(r.tag)) { const n = nm(r); if (!today.includes(n) && !back.includes(n)) back.push(n); }
+  for (const r of rows) if (r.tag && isBack(r.tag)) { const n = nm(r); if (!today.includes(n) && !back.includes(n)) back.push(n); }
   const ring = placeReturning(today, back, pt.part, boardISO);
   const meName = offToday ? me : nm(rows[idx]);
   const meR = ring.indexOf(meName);
