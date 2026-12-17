@@ -99,7 +99,7 @@ export async function ingestProvisional(buf, { source = '', at = Date.now(), for
     const parts = {};
     for (const [p, pd] of Object.entries(board.parts)) {
       parts[p] = { roster: Array.isArray(pd.roster) ? pd.roster : [], cut: Number(pd.cut) || 0, danbu: !!pd._danbu,
-        tee: (pd.tee || []).map((t) => ({ pos: Number(t.pos), time: String(t.time || '') })).filter((t) => t.pos > 0 && /^\d{1,2}:\d{2}$/.test(t.time)) };
+        tee: (pd.tee || []).map((t) => ({ pos: Number(t.pos), time: String(t.time || ''), course: /^(IN|OUT)$/i.test(String(t.course || '')) ? String(t.course).toUpperCase() : '' })).filter((t) => t.pos > 0 && /^\d{1,2}:\d{2}$/.test(t.time)) };
     }
     const all = loadLive();
     // ★휴대폰 원본이 이미 있으면 노트북 미리보기(흐림)로 덮지 않는다.
@@ -136,7 +136,8 @@ export function provisionalCardFor(boardName, now = Date.now()) {
     if (OFF_RE.test(cells[i].duty || '')) return null;
     const pos = i + 1, cut = Number(pd.cut) || 0;
     const status = cut && pos > cut ? 'spare' : 'work';
-    const tee = status === 'work' ? ((pd.tee || []).find((t) => t.pos === pos) || {}).time || '' : '';
+    const _t = status === 'work' ? ((pd.tee || []).find((t) => t.pos === pos) || {}) : {};
+    const tee = _t.time || '', course = _t.course || '';
     // 내 앞 셋·뒤 둘 — 끝에 걸리면 반대쪽으로 채워 여섯을 맞춘다
     let a = Math.max(0, i - 3), b = Math.min(cells.length, a + 6);
     a = Math.max(0, b - 6);
@@ -149,7 +150,7 @@ export function provisionalCardFor(boardName, now = Date.now()) {
     const seenDay = kstISO(e.at) === today ? '오늘' : kstISO(e.at) === addDays(today, -1) ? '어제' : `${Number(kstISO(e.at).slice(5, 7))}/${Number(kstISO(e.at).slice(8, 10))}`;
     return {
       status, part: pd.danbu ? '단부제' : `${p}부`, pos, cut,
-      spareRank: status === 'spare' ? pos - cut : 0, tee, near,
+      spareRank: status === 'spare' ? pos - cut : 0, tee, course, near,
       date: iso, dateLabel: `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일 (${dow})${dayW}`,
       dateShort: `${d.getUTCMonth() + 1}/${d.getUTCDate()}`, seenAt: `${seenDay} ${kstHM(e.at)}`,
     };
@@ -168,13 +169,13 @@ export function provisionalBoardFor(boardName, now = Date.now()) {
   const nk = String(boardName || '').replace(/\s/g, '');
   const parts = Object.entries(e.parts || {}).sort((a, b) => Number(a[0]) - Number(b[0])).map(([p, pd]) => {
     const cells = (pd.roster || []).map((c) => parseCell(c));
-    const teeOf = {};
-    for (const t of pd.tee || []) if (t.pos > 0 && !teeOf[t.pos]) teeOf[t.pos] = t.time;
+    const teeOf = {}, crsOf = {};
+    for (const t of pd.tee || []) if (t.pos > 0 && !teeOf[t.pos]) { teeOf[t.pos] = t.time; crsOf[t.pos] = t.course || ''; }
     const i = nk ? cells.findIndex((c) => c.holder === nk) : -1;
     return {
       part: p, label: pd.danbu ? '단부제' : `${p}부`, danbu: !!pd.danbu, cut: Number(pd.cut) || 0,
       myPos: i >= 0 && !OFF_RE.test(cells[i].duty || '') ? i + 1 : 0,
-      rows: cells.map((c, k) => ({ n: k + 1, name: c.name || '', tee: teeOf[k + 1] || '' })),
+      rows: cells.map((c, k) => ({ n: k + 1, name: c.name || '', tee: teeOf[k + 1] || '', crs: crsOf[k + 1] || '' })),
     };
   }).filter((x) => x.rows.length);
   if (!parts.length) return null;

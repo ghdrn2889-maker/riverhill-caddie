@@ -65,7 +65,7 @@
     var bits = [];
     if (r.cut) bits.push(r.cut + '번까지 근무 예상');
     if (r.myPos && r.cut && r.myPos > r.cut) bits.push(r.myPos - r.cut - 1 <= 0 ? '바로 다음 차례' : '앞에 ' + (r.myPos - r.cut - 1) + '명');
-    else if (r.myPos) bits.push('내 순번 ' + r.myPos + '번');
+    else if (r.myPos) { var mr = r.rows[r.myPos - 1]; bits.push('내 순번 ' + r.myPos + '번' + (mr && mr.crs && mr.tee ? ' · ' + e(mr.crs) + ' 코스' : '')); }
     return bits.join(' · ');
   }
   function head(r) {
@@ -84,7 +84,12 @@
     var right = x.tee && work ? '<span class="fbx-tm">' + e(x.tee) + '</span>'
       : (!work && r.cut ? '<span class="fbx-tm sp">스페어 ' + (x.n - r.cut) + '</span>' : '<span class="fbx-tm dim">--:--</span>');
     return '<div class="fbx-row ' + (me ? 'me' : work ? 'wk' : 'sp') + '"' + (me ? ' data-me="1"' : '') + '><span class="fbx-nb">' + x.n + '</span><span class="fbx-nm">' + e(x.name || '—')
-      + (me ? '<em>나</em>' : '') + '</span><span class="fbx-crs none"></span>' + right + '</div>';
+      + (me ? '<em>나</em>' : '') + '</span>' + (work && x.tee ? crsChip(x.crs) : '<span class="fbx-crs none"></span>') + right + '</div>';
+  }
+  // OUT/IN 칩 — 본배치 전체 배치표(board-fb.js)와 같은 모양
+  function crsChip(c) {
+    c = String(c || '').toUpperCase();
+    return c === 'IN' || c === 'OUT' ? '<span class="fbx-crs ' + (c === 'IN' ? 'in' : 'out') + '">' + c + '</span>' : '<span class="fbx-crs none"></span>';
   }
   function list(r) {
     if (order === 'time') {

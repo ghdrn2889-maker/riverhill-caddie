@@ -532,7 +532,7 @@ function renderGa() {
   const tile = (k, v, u, me) => `<div class="ga-tile${me ? ' me' : ''}"><div class="k">${k}</div><div class="v">${esc(String(v))}${u ? `<small>${u}</small>` : ''}</div></div>`;
   $('gaTiles').innerHTML = tile('부', c.part || '—', '')
     + tile('내 순번', c.pos || '—', c.pos ? '번' : '', true)
-    + (spare ? tile('대기', c.spareRank || '—', c.spareRank ? '번째' : '') : tile('티오프', c.tee || '—', ''));
+    + (spare ? tile('대기', c.spareRank || '—', c.spareRank ? '번째' : '') : tile('티오프', c.tee || '—', c.tee && c.course ? ' ' + c.course : ''));
   // 가배치 순번에서 내 앞뒤 몇 명 — 근무선이 사이에 있으면 줄로 긋는다
   const cut = Number(c.cut) || 0, near = Array.isArray(c.near) ? c.near : [];
   $('gaNear').hidden = !near.length;

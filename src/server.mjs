@@ -65,7 +65,7 @@ import { processMemberRound, setMemberRoundDeps, offNotified, markOffNotified } 
 import { dayPlanFor, planCommute } from './dayplan.mjs';
 import { collectPartRosters, buildCrossPartSwaps, swapBare, cellOwnerSub } from './crossparts.mjs';
 import { useClaudeReader, claudeMonitorParts, claudeDutyList, claudeHeadcount, claudeBoardParts, claudeBoardDate, claudeBoardDanbu, claudeBoardCrewAll, teeGaps, nameCheckBoard } from './boardreader.mjs';
-import { ingestProvisional, provisionalCardFor, provisionalBoardFor } from './gaboard.mjs';
+import { ingestProvisional, provisionalCardFor, provisionalBoardFor, realBoardFor as provisionalHasRealBoard } from './gaboard.mjs';
 import { ingestVerdict as dayboardIngest, summarize as dayboardSummary, overlayDayboardOnVerdict } from './dayboard.mjs';
 import { extractChangeSet, changeSetHasContent } from './changeset.mjs';
 
@@ -1080,9 +1080,11 @@ app.post('/api/ingest-phone-photo', express.raw({ type: ['image/*', 'application
     return res.status(400).json({ error: 'JPG/PNG 사진이 필요합니다' });
   }
   const now = Date.now();
-  const recent = Object.values(provisionalNotices() || {}).some((n) => n && now - (n.at || 0) <= PHONE_GA_WINDOW_MS);
+  // ★그 날짜 본배치가 이미 올라왔으면 그 예고는 끝난 것이다 — 다음 가배치 예고가 올 때까지 사진을 읽지 않는다.
+  const _iso = (d) => /^\d{8}$/.test(String(d || '')) ? `${String(d).slice(0, 4)}-${String(d).slice(4, 6)}-${String(d).slice(6, 8)}` : '';
+  const recent = Object.values(provisionalNotices() || {}).some((n) => n && now - (n.at || 0) <= PHONE_GA_WINDOW_MS && !(n.date && _iso(n.date) && provisionalHasRealBoard(_iso(n.date))));
   if (!recent) {
-    console.log(`·  [휴대폰 사진] 받았지만 버림 — 최근 12시간 안에 가배치 예고가 없음(${Math.round(buf.length / 1024)}KB, 저장 안 함)`);
+    console.log(`·  [휴대폰 사진] 받았지만 버림 — 최근 12시간 안에 가배치 예고가 없거나 그 날 본배치가 이미 나옴(${Math.round(buf.length / 1024)}KB, 저장 안 함)`);
     return res.json({ ok: true, used: false, why: '가배치 예고 없음 — 버림' });
   }
   console.log(`📋 [가배치] 휴대폰 원본 사진 수신 (${Math.round(buf.length / 1024)}KB) — 뒤에서 읽음`);

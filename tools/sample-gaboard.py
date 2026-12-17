@@ -72,20 +72,20 @@ if READ is not None:
     CARD = None
     for p_, pd in sorted(READ['parts'].items(), key=lambda kv: int(kv[0])):
         cells = [_cell(c) for c in pd.get('roster') or []]
-        tee_of = {}
+        tee_of, crs_of = {}, {}
         for t in pd.get('tee') or []:
-            if t.get('pos') and t['pos'] not in tee_of: tee_of[t['pos']] = t.get('time', '')
+            if t.get('pos') and t['pos'] not in tee_of: tee_of[t['pos']] = t.get('time', ''); crs_of[t['pos']] = str(t.get('course') or '').upper()
         cut = int(pd.get('cut') or 0)
         dan = bool(pd.get('_danbu') or pd.get('danbu'))
         idx = next((k for k, c in enumerate(cells) if c[0].replace(' ', '') == ME), -1)
         _parts.append({'part': p_, 'label': '단부제' if dan else '%s부' % p_, 'danbu': dan, 'cut': cut,
                        'myPos': idx + 1 if idx >= 0 else 0,
-                       'rows': [{'n': k + 1, 'name': c[0], 'tee': tee_of.get(k + 1, '')} for k, c in enumerate(cells)]})
+                       'rows': [{'n': k + 1, 'name': c[0], 'tee': tee_of.get(k + 1, ''), 'crs': crs_of.get(k + 1, '')} for k, c in enumerate(cells)]})
         if idx >= 0 and CARD is None:
             pos = idx + 1; st_ = 'spare' if cut and pos > cut else 'work'
             a_ = max(0, idx - 3); b_ = min(len(cells), a_ + 6); a_ = max(0, b_ - 6)
             CARD = {'status': st_, 'part': '단부제' if dan else '%s부' % p_, 'pos': pos, 'cut': cut,
-                    'spareRank': pos - cut if st_ == 'spare' else 0, 'tee': tee_of.get(pos, '') if st_ == 'work' else '',
+                    'spareRank': pos - cut if st_ == 'spare' else 0, 'tee': tee_of.get(pos, '') if st_ == 'work' else '', 'course': crs_of.get(pos, '') if st_ == 'work' else '',
                     'near': [{'n': k + 1, 'name': cells[k][0]} for k in range(a_, b_)],
                     'date': '2026-12-18', 'dateLabel': '12월 18일 (금) · 내일', 'dateShort': '12/18', 'seenAt': '오늘 20:38'}
     BOARD = {'date': '2026-12-18', 'month': 12, 'day': 18, 'dow': '금', 'dayWord': '내일', 'seenAt': '오늘 20:38', 'parts': _parts}
