@@ -4010,7 +4010,7 @@ setInterval(checkTimelineReminders, 60 * 1000); // 1분마다 체크
 console.log(`⏰ 출근 타임라인 리마인더: 출발 ${LEAVE_REMIND_BEFORE}분전·출발정각·도착·티오프 ${TEE_REMIND_BEFORE}분전 (1분 체크)`);
 
 // ── 근무 마침 알림 ── 그날 수익이 정산에 잡히는 바로 그 순간, 회원에게 한 번 알린다.
-//  ★수익은 따로 '기록되는' 순간이 없다. isWorkDone(티오프 + 4시간 30분)이 참이 되면 그날이
+//  ★수익은 따로 '기록되는' 순간이 없다. isWorkDone(티오프 + 4시간, 또는 완료 도장)이 참이 되면 그날이
 //   정산의 '예정'에서 '근무 확정'으로 넘어가고, 그 순간부터 금액이 합계에 들어간다.
 //   걸 이벤트가 없으니 여기서 그 문턱을 넘는 순간을 지켜본다.
 //  ★두 탕이면 마지막 라운드가 끝날 때 한 번만 — settleAtMin이 이미 '마지막 티오프' 기준이고,
@@ -4037,11 +4037,13 @@ async function checkSettleNotices() {
         if (store.date === todayISO && store.at) continue;              // 오늘 것은 이미 보냈다
         const day = journal.getDay(todayISO, mem.id);
         if (!day || !wd.isWorkDone(day)) continue;                      // 아직 안 마쳤거나 근무가 아닌 날
-        const at = wd.settleAtMin(day);
+        // ★완료 도장을 찍었으면 시간을 기다리지 않는다 — 찍은 그때가 마친 때다(12/17 사용자).
+        const stampedNow = wd.isStamped(day) && !wd.isSettled(day.date, wd.teesOf(day));
+        const at = stampedNow ? nowMin : wd.settleAtMin(day);
         if (at == null) continue;                                       // 티오프를 모르면 마쳤다고 보지 않는다
         // ★근무 라운드 중 티오프를 모르는 게 하나라도 있으면 그 하루가 언제 끝나는지 알 수 없다.
         //  기다린다 — 티오프가 채워지면 그때 제대로 알린다. 하루가 넘어가면 그냥 안 간다.
-        if (!wd.allWorkTeesKnown(day)) {
+        if (!stampedNow && !wd.allWorkTeesKnown(day)) {
           if (store.date !== todayISO || !store.waiting) {
             saveUserJSON(mem.id, 'settle-notify.json', { date: todayISO, waiting: true });
             const miss = Object.entries(day.rounds || {})

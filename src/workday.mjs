@@ -7,8 +7,8 @@
 //   당번을 '근무가 아님'으로 처리하면 일한 사실 자체가 기록에서 사라진다.
 import * as journal from './journal.mjs';
 
-// 라운드 소요 ≈ 4시간 30분. 티오프 후 이만큼 지나야 '일을 마쳤다'로 본다.
-export const ROUND_MIN = 270;
+// 라운드 소요 ≈ 4시간(12/17 사용자: 4시간 30분→4시간). 티오프 후 이만큼 지나야 '일을 마쳤다'로 본다.
+export const ROUND_MIN = 240;
 
 const toMin = (t) => {
   const m = String(t || '').match(/^(\d{1,2}):(\d{2})$/);
@@ -66,14 +66,24 @@ export function isWorkDay(day) {
   return Object.values(day.rounds || {}).some((r) => r && r.kind === 'work');
 }
 
+// 완료 도장을 찍은 날인가 — 라운드 점검의 '근무 완료' 도장(journal이 stampedAt를 얹어 준다).
+//  ★2026-12-17 사용자: 시간(티오프 + ROUND_MIN)이 기본이고, 도장을 찍으면 그 즉시 그날 근무를 마친 것으로 본다.
+//   도장을 풀면 다시 시간으로만 판정한다 — 시간이 이미 지났으면 금액은 그대로, 안 지났으면 아직 근무 중.
+//   내일 날짜에 미리 찍힌 도장은 세지 않는다(아직 나가지 않은 근무다).
+export function isStamped(day, now = Date.now()) {
+  if (!day || !day.stampedAt) return false;
+  const today = new Date(now + 9 * 3600 * 1000).toISOString().slice(0, 10);
+  return String(day.date) <= today;
+}
+
 // 마친 근무 — 이 날이 '근무 확정'이다. 모든 화면이 세는 숫자는 이것 하나여야 한다.
 export function isWorkDone(day, now = Date.now()) {
-  return isWorkDay(day) && isSettled(day.date, teesOf(day), now);
+  return isWorkDay(day) && (isSettled(day.date, teesOf(day), now) || isStamped(day, now));
 }
 
 // 아직 안 한 근무(내일 배치표·오늘 진행 중) — 세되, 다른 칸에 센다.
 export function isUpcomingWork(day, now = Date.now()) {
-  return isWorkDay(day) && !isSettled(day.date, teesOf(day), now);
+  return isWorkDay(day) && !isWorkDone(day, now);
 }
 
 // ── ② 캐디피 대상인가 ─────────────────────────────────────

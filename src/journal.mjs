@@ -184,12 +184,28 @@ export function removeDay(dateISO, userId = 1) {
 export function getDay(dateISO, userId = 1) {
   if (!dateISO || !/^\d{4}-\d{2}-\d{2}$/.test(dateISO)) return null;
   const j = loadUserJSON(userId, FILE, {});
-  return j[dateISO] || null;
+  return withStamp(j[dateISO] || null, loadStamps(userId));
+}
+
+// 완료 도장(라운드 점검의 '근무 완료') — 그날 기록에 stampedAt를 얹어 내린다(저장은 안 한다).
+//  ★근무를 마쳤는지는 workday.isWorkDone이 정한다. 도장이 찍혀 있으면 시간을 기다리지 않고 마친 날로 본다.
+//   cartcheck.mjs가 이 파일을 import하므로 거꾸로 import하지 않고 파일을 직접 읽는다.
+function loadStamps(userId) {
+  const cc = loadUserJSON(userId, 'cartcheck.json', {}) || {};
+  const out = {};
+  for (const [d, r] of Object.entries(cc)) if (r && r.stampedAt) out[d] = r.stampedAt;
+  return out;
+}
+function withStamp(day, stamps) {
+  if (!day || !stamps[day.date]) return day;
+  return { ...day, stampedAt: stamps[day.date] };
 }
 
 export function listJournal({ year, month } = {}, userId = 1) {
   const j = loadUserJSON(userId, FILE, {});
+  const stamps = loadStamps(userId);
   return Object.values(j)
+    .map((d) => withStamp(d, stamps))
     .filter((d) => {
       if (!year) return true;
       const [y, m] = String(d.date).split('-').map(Number);
