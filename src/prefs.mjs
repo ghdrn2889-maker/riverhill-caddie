@@ -12,7 +12,7 @@ const CHOICES = {
   leaveBefore: [0, 10, 20, 30],
   teeBefore: [0, 10, 15, 30],
 };
-const TEXT_KEYS = ['leave10', 'leave', 'arrive', 'tee', 'work', 'teechg'];
+const TEXT_KEYS = ['leave10', 'leave', 'arrive', 'tee', 'work', 'teechg', 'settle'];
 const TEXT_MAX = 80;
 // 알림마다 채울 수 있는 자리 — 앱의 '+ 이름' 단추와 같다. 그 밖의 [..]나 깨진 괄호는 받지 않는다
 //  (안 막으면 '[몇 분]'·'[이' 같은 글자가 알림에 그대로 찍혀 나간다)
@@ -23,6 +23,7 @@ const TEXT_TOKS = {
   tee: ['이름', '몇 분', '티오프 시각'],
   work: ['이름', '날짜', '부', '티오프 시각', '코스'],
   teechg: ['이름', '날짜', '부', '이전 티오프', '티오프 시각', '코스'],
+  settle: ['이름', '부', '금액'],   // 수익 기록 알림(근무 마침) — 본문 한 줄
 };
 
 function envNum(k, d) { const n = Number(process.env[k]); return Number.isFinite(n) ? n : d; }
@@ -82,7 +83,7 @@ export function userInQuiet(userId, h = new Date().getHours()) {
 }
 
 // 내 문구의 [이름] 같은 자리를 그날 값으로 채운다.
-const TOKEN_RE = /\[(이름|몇 분|출발 시각|도착 시각|백대기 시각|티오프 시각|날짜|부|이전 티오프|코스)\]/g;
+const TOKEN_RE = /\[(이름|몇 분|출발 시각|도착 시각|백대기 시각|티오프 시각|날짜|부|이전 티오프|코스|금액)\]/g;
 export function fillText(t, v) {
   return String(t).replace(TOKEN_RE, (m, x) => (v[x] != null && v[x] !== '' ? String(v[x]) : m));
 }

@@ -28,6 +28,14 @@ FAKE = r"""
       ['leaveBefore', 'teeBefore'].forEach(function (k) { if (b[k] !== undefined) prefs[k] = b[k]; });
       return { ok: true, prefs: JSON.parse(JSON.stringify(prefs)) };
     },
+    // 근무 일지 보기(?journal) — 12월 일부. 14·16·17일은 단부제 날(서버가 danbu:true 를 얹어 준다)
+    '/api/journal': function () {
+      var W = function (d, tee, extra) { var o = { date: '2026-12-' + d, kind: 'work', teeTime: tee, rounds: { '2': { kind: 'work', teeTime: tee } },
+        effParts: ['2'], work: true, settled: true, payable: true }; for (var k in extra || {}) o[k] = extra[k]; return o; };
+      var S = function (d, extra) { var o = { date: '2026-12-' + d, kind: 'spare', rounds: { '2': { kind: 'spare' } } }; for (var k in extra || {}) o[k] = extra[k]; return o; };
+      return { ok: true, days: [W('01', '12:40'), S('02'), W('03', '11:37'), W('04', '12:54'), W('05', '12:19'), S('06'), S('07'), S('08'), S('09'), S('10'),
+        W('12', '13:36'), W('13', '13:01'), S('14', { danbu: true }), S('15'), S('16', { danbu: true }), W('17', '10:48', { danbu: true })] };
+    },
   };
   var realFetch = window.fetch;
   window.fetch = function (url, opt) {
@@ -46,7 +54,7 @@ FAKE = r"""
   window.addEventListener('load', function () {
     var n = 0, t = setInterval(function () {
       if (++n > 50) return clearInterval(t);
-      if (typeof meState !== "undefined" && meState && meState.authed) { clearInterval(t); try { openSettings(); openTxList(); var m = location.search.match(/ed(\d)/); if (m) openTxEd(+m[1]); } catch (e) { console.error(e); } }
+      if (typeof meState !== "undefined" && meState && meState.authed) { clearInterval(t); try { if (/journal/.test(location.search)) { jViewY = 2026; jViewM = 12; showView('worklog'); var jd = location.search.match(/jd(\d\d)/); if (jd) setTimeout(function () { openDayEditor('2026-12-' + jd[1]); }, 400); return; } openSettings(); openTxList(); var m = location.search.match(/ed(\d)/); if (m) openTxEd(+m[1]); } catch (e) { console.error(e); } }
     }, 100);
   });
 })();

@@ -2054,6 +2054,9 @@ function jComboClass(parts) {
   return { '1': 'jc-p1', '2': 'jc-p2', '3': 'jc-p3', '13': 'jc-13', '23': 'jc-23', '12': 'jc-12', '54': 'jc-54' }[k] || 'jc-p3';
 }
 // 부 조합 라벨: 3부↑=54, 2개=1·3/2·3, 1개=3부. (탕 표현 안 씀)
+// 일지 편집기의 부 이름 — 단부제 날이면 '단부제'.
+function jBu(p) { return (typeof jEdit !== 'undefined' && jEdit && jEdit.danbu) ? '단부제' : `${p}부`; }
+function jPartList(cur) { return (typeof jEdit !== 'undefined' && jEdit && jEdit.danbu) ? [cur || '2'] : ['1', '2', '3']; }
 function jCombo(parts) { if (!parts || !parts.length) return ''; if (parts.length >= 3) return '54'; if (parts.length === 2) return parts.slice().sort().join('·'); return parts[0] + '부'; }
 
 // 하루 → [배지 색클래스, 라벨]. 기록 없으면 null.
@@ -2067,7 +2070,7 @@ function jDayBadge(d) {
   if (d.excluded) return ['removed', '제외'];   // 셀은 좁아 짧게(편집기 칩은 '순번 제외' 그대로)
   if (d.kind === 'off') return d.offType === 'sick' ? ['sick', '병가'] : d.offType === 'vacation' ? ['vac', '휴가'] : ['off', '휴무'];
   if (d.kind === 'spare') return ['spare', '스페어'];
-  if (d.kind === 'work') { const eff = (d.effParts && d.effParts.length) ? d.effParts : ['3']; return [jComboClass(eff), (d.danbu && eff.length === 1) ? '단부제' : jCombo(eff)]; }   // ★단부제 날은 '2부'가 아니라 '단부제'(12/17 사용자)
+  if (d.kind === 'work') { const eff = (d.effParts && d.effParts.length) ? d.effParts : ['3']; return (d.danbu && eff.length === 1) ? ['jc-p1', '단부제'] : [jComboClass(eff), jCombo(eff)]; }   // ★단부제 날은 '2부'가 아니라 '단부제' — 색은 1부처럼 분홍(12/17 사용자)
   return null;
 }
 // 하루 → 편집기 초기 상태.
@@ -2082,6 +2085,7 @@ function jDayToEdit(d) {
     : { kind: 'work', parts: ['3'] };
   base.memo = (d && d.memo) || '';
   base.mood = (d && d.mood) || '';
+  base.danbu = !!(d && d.danbu);   // ★단부제 날 — 부 단추는 '단부제' 하나(12/17 사용자)
   return base;
 }
 
@@ -2285,15 +2289,15 @@ function drawDayEditor() {
   const dutyKo = jEdit.kind === 'beoldang' ? '벌당' : '당번';
   const dutyHrs = jEdit.kind === 'beoldang' ? 13 : 7;
   const res = jEdit.kind === 'del' ? '이 날 기록을 지웁니다'
-    : isWork ? `${jCombo(jEdit.parts) || '부 선택'} · 캐디피 정산 자동 반영`
+    : isWork ? `${(jEdit.danbu ? '단부제' : jCombo(jEdit.parts)) || '부 선택'} · 캐디피 정산 자동 반영`
     : isDuty ? `${jEdit.parts[0] || '부 선택'}${jEdit.parts.length ? '부' : ''} ${dutyKo} · ${dutyHrs}시간 · 무보수(정산 미반영)`
     : ({ spare: '스페어', off: '휴무', vacation: '휴가', sick: '병가', removed: '순번 제외' })[jEdit.kind];
   const showMood = jEdit.kind !== 'del' && jEdit.kind !== 'removed';
   const pen = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>';
   ed.innerHTML = `<div class="jed-h">${mdL} <b>· 이 날 기록</b></div>
     <div class="jkinds">${KINDS.map(([k, lab, c]) => `<button class="jkbtn ${c}${jEdit.kind === k ? ' on' : ''}" data-k="${k}">${lab}</button>`).join('')}${exists ? `<button class="jkbtn jdel${jEdit.kind === 'del' ? ' on' : ''}" data-k="del">지우기</button>` : ''}</div>
-    ${isWork ? `<div class="jparts"><span class="jplabel">부</span>${['1', '2', '3'].map((p) => `<button class="jpchip${jEdit.parts.includes(p) ? ' on' : ''}" data-p="${p}">${p}부</button>`).join('')}<div class="jphint">그날 뛴 부를 다 누르세요 · 여러 개 = 복수 근무(2·3부·54)</div></div>` : ''}
-    ${isDuty ? `<div class="jparts"><span class="jplabel">부</span>${['1', '2', '3'].map((p) => `<button class="jpchip${jEdit.parts[0] === p ? ' on' : ''}" data-p="${p}">${p}부</button>`).join('')}<div class="jphint">${dutyKo}는 부에 따라 출근 시각이 정해져요 · 하나만 고르세요</div></div>` : ''}
+    ${isWork ? `<div class="jparts"><span class="jplabel">부</span>${jPartList(jEdit.parts[0]).map((p) => `<button class="jpchip${jEdit.parts.includes(p) ? ' on' : ''}" data-p="${p}">${jBu(p)}</button>`).join('')}<div class="jphint">그날 뛴 부를 다 누르세요 · 여러 개 = 복수 근무(2·3부·54)</div></div>` : ''}
+    ${isDuty ? `<div class="jparts"><span class="jplabel">부</span>${jPartList(jEdit.parts[0]).map((p) => `<button class="jpchip${jEdit.parts[0] === p ? ' on' : ''}" data-p="${p}">${jBu(p)}</button>`).join('')}<div class="jphint">${dutyKo}는 부에 따라 출근 시각이 정해져요 · 하나만 고르세요</div></div>` : ''}
     ${showMood ? `<div class="jmood"><div class="jmood-l">${pen}오늘의 기분과 한 줄</div><div class="jmoods">${JMOODS.map((m) => `<button class="jmoodbtn${jEdit.mood === m.k ? ' on' : ''}" data-m="${m.k}"><span class="fw">${jFaceSVG(m.k, 36)}</span><em>${m.l}</em></button>`).join('')}</div><div class="jmemo-ip"><input id="jMemoIn" maxlength="60" placeholder="그날의 순간을 한 줄로…" value="${esc(jEdit.memo || '')}"><span class="jmemo-cnt" id="jMemoCnt"></span></div></div>` : ''}
     <div class="jed-res${isWork && !jEdit.parts.length ? ' muted' : ''}">→ ${res}</div>
     <button class="jed-save">${exists ? '저장' : '추가'}</button>
@@ -6074,17 +6078,21 @@ const SET_TX = [
     ['기본', '[날짜] [부] 티오프가 [이전 티오프] → [티오프 시각] [코스](으)로 바뀌었습니다.'],
     ['짧게', '티오프 변경 [이전 티오프] → [티오프 시각] [코스]'],
     ['부드럽게', '[이름]님, 티오프 시간이 바뀌었어요. [이전 티오프] → [티오프 시각] [코스]'] ] },
+  { k: 'settle', grp: 'c', name: '수익 기록 알림', title: '오늘 수익이 자동 기록되었습니다', ptitle: true, sub: '그날 근무를 마쳐 일당이 정산에 들어갔을 때', pre: [
+    ['기본', '[부] [금액] — 정확하게 기재되었는지 확인하세요.'],
+    ['짧게', '오늘 [부] [금액] 기록'],
+    ['부드럽게', '[이름]님, 오늘도 수고했어요. [부] [금액] 기록했어요. 맞는지 한 번 봐 주세요.'] ] },
 ];
 // 배치표 소식 밑에 늘 붙는 시간 줄 — 고른 문구와 상관없이 그대로 온다(보기용 시각).
 const SET_TX_LINE = '티오프 08:05 (OUT코스) · 백대기 07:15 · 도착 07:05 · 집에서 06:25 출발';
-const SET_TX_RE = /\[(이름|몇 분|출발 시각|도착 시각|백대기 시각|티오프 시각|날짜|부|이전 티오프|코스)\]/g;
+const SET_TX_RE = /\[(이름|몇 분|출발 시각|도착 시각|백대기 시각|티오프 시각|날짜|부|이전 티오프|코스|금액)\]/g;
 let _txCur = null, _txSel = 0, _txBase = '', _txOkT = 0;
 function setTxMine(k) { const t = (setPrefs().texts || {})[k]; return typeof t === 'string' && t.trim() ? t : null; }
 function setTxText(it) { return setTxMine(it.k) || it.pre[0][1]; }
 function setTxFill(t, it) {
   const p = setPrefs(), nm = ((meState && meState.profile) || {}).boardName || '회원';
   const v = { '이름': nm, '몇 분': it.min ? String(p[it.min] || 10) : '', '출발 시각': '06:50', '도착 시각': '07:30', '백대기 시각': '07:40', '티오프 시각': '08:05',
-    '날짜': it.k === 'work' ? '내일' : '오늘', '부': setTxPart().trim() || '3부', '이전 티오프': '07:58', '코스': 'OUT' };
+    '날짜': it.k === 'work' ? '내일' : '오늘', '부': setTxPart().trim() || '3부', '이전 티오프': '07:58', '코스': 'OUT', '금액': '14만원' };
   return String(t).replace(SET_TX_RE, (m, x) => v[x]);
 }
 function renderSetTxRow() {
@@ -6103,7 +6111,8 @@ function renderTxList() {
   const grp = (g) => SET_TX.map((it, i) => (it.grp === g ? row(it, i) : '')).join('');
   $('txList').innerHTML = `<div class="set-h">근무 날 알림</div><div class="set-c">${grp(undefined)}</div>`
     + `<div class="set-h">배치표 소식</div><div class="set-c">${grp('b')}</div>`
-    + '<p class="tx-note">배치표 소식은 첫 줄만 바뀌어요. 티오프·백대기·도착·출발 시간 줄은 그대로 함께 와요.</p>';
+    + '<p class="tx-note">배치표 소식은 첫 줄만 바뀌어요. 티오프·백대기·도착·출발 시간 줄은 그대로 함께 와요.</p>'
+    + `<div class="set-h">정산 소식</div><div class="set-c">${grp('c')}</div>`;
 }
 function txSlideIn(el, st) {
   el.querySelector('.mpg-sc').scrollTop = 0;
@@ -6129,7 +6138,7 @@ function renderTxEd() {
   const it = _txCur;
   $('txOpts').querySelectorAll('.tx-op').forEach((b) => b.setAttribute('aria-checked', String(Number(b.dataset.j) === _txSel)));
   const t = txNow();
-  $('txPvT').textContent = setTxPart() + it.title;   // 실제 폰에는 '3부 곧 출발'처럼 부가 앞에 붙는다
+  $('txPvT').textContent = it.ptitle ? it.title : setTxPart() + it.title;   // 정산 알림 제목엔 부가 안 붙는다   // 실제 폰에는 '3부 곧 출발'처럼 부가 앞에 붙는다
   $('txPvB').textContent = setTxFill(t, it) + (it.line ? '\n' + SET_TX_LINE : '');
   const bar = $('txBar'), b = $('txSave');
   clearTimeout(_txOkT); bar.classList.remove('ok'); b.textContent = '저장'; b.disabled = false;

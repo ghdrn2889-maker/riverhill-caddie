@@ -4062,9 +4062,13 @@ async function checkSettleNotices() {
           continue;
         }
         const info = ledger.daySettle(todayISO, mem.id);
-        const parts = (info?.parts || []).map((p) => notifyPartLabel(p)).join('·');
+        const _pl = info?.parts || [];
+        // ★단부제 날은 '2부'가 아니라 '단부제'(12/17 사용자)
+        const parts = (_pl.length === 1 && danbuPartOn(todayISO)) ? '단부제' : _pl.map((p) => notifyPartLabel(p)).join('·');
         const money = manwon(info?.revenue || 0);
         const what = parts ? `${parts} ${money}` : money;
+        // ★설정의 '수익 기록 알림' 문구를 고른 회원이면 본문을 그걸로(12/17 사용자). 제목은 그대로.
+        const myBody = customLead(mem.id, 'settle', { '이름': mem.board_name || '', '부': parts, '금액': money });
         // ★조용시간(22시~)이라도 보낸다 — 3부 마지막 티오프면 마치는 시각이 23시가 된다.
         //  자는 사람을 깨우는 게 아니라 방금 일을 끝낸 사람에게 보내는 것이다.
         //  다만 새벽(07시 전)은 예외로 두지 않는다 — 그 시각에 마쳐지는 라운드는 없고,
@@ -4072,7 +4076,7 @@ async function checkSettleNotices() {
         const h = kst.getUTCHours();
         await broadcast({
           title: '오늘 수익이 자동 기록되었습니다',
-          body: `${what} — 정확하게 기재되었는지 확인하세요.`,
+          body: myBody || `${what} — 정확하게 기재되었는지 확인하세요.`,
           url: '/#settle', level: 'normal', bypassQuiet: h >= 7,
         }, mem.id);
         saveUserJSON(mem.id, 'settle-notify.json', { ...mark, sent: what });
