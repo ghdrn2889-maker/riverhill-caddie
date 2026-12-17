@@ -10,7 +10,7 @@
 //  ★3부는 둘 다 계산하지 않는다 — 해가 짧아진 9월부터 안 여는 칸을 찬 칸으로 센다(고치는 중).
 import fs from 'node:fs';
 import path from 'node:path';
-import { DATA_DIR, loadJSON, saveJSON } from './store.mjs';
+import { DATA_DIR, loadJSON, saveJSON, appendJSONL } from './store.mjs';
 import { buildBoardsView } from './boardsview.mjs';
 import { isPartClosed } from './closure.mjs';
 import { loadSnapshot, fixedSlots, holdSlots, flexSlots } from './kakaogolf.mjs';
@@ -29,6 +29,10 @@ const quant = (arr, q) => { const b = arr.slice().sort((x, y) => x - y); if (!b.
 
 // ── 예약 기록·정답(배치표 팀 수) 읽기 — 파일이 바뀌었을 때만 다시 읽는다 ──────────────
 let _cache = { sig: '', series: null, truth: null };
+// ★예약 기록이 엉터리였던 날들 — 12/1부터 티오프 틀이 바뀌었는데 기준표는 여름표라 한 칸도 안 맞았다.
+//  겨울표를 넣은 12/17까지의 '찬 칸 수'는 틀로 센 숫자라, 배우는 데(지난 날들의 늘어난 팀 수)도 채점에도 안 쓴다.
+const SERIES_BAD = [['20261201', '20261217']];
+const badDay = (ymd) => SERIES_BAD.some(([a, b]) => ymd >= a && ymd <= b);
 function sigOf(f) { try { const s = fs.statSync(path.join(DATA_DIR, f)); return `${s.size}:${s.mtimeMs}`; } catch { return '0'; } }
 function readLines(f, fn) {
   let txt = '';
@@ -40,12 +44,12 @@ function history() {
   if (_cache.sig === sig) return _cache;
   const truth = {};
   readLines('kakao-score.jsonl', (j) => {
-    if (!j.parts || !j.date) return;
+    if (!j.parts || !j.date || badDay(String(j.date))) return;
     const t = truth[j.date] || (truth[j.date] = {});
     for (const [p, v] of Object.entries(j.parts)) if (v && v.board > 0) t[p] = { board: v.board, boardAt: v.boardAt || j.at };
   });
   const byDate = {};
-  readLines('kakao-golf.jsonl', (j) => { if (j.date) (byDate[j.date] || (byDate[j.date] = [])).push(j); });
+  readLines('kakao-golf.jsonl', (j) => { if (j.date && !badDay(String(j.date))) (byDate[j.date] || (byDate[j.date] = [])).push(j); });
   // ★해 뜨기 전 칸 — 겨울엔 06:30~06:58이 아예 없다(11/24 실측: 그 10칸이 한 번도 판매중이 아닌데 '찬 칸'으로 셌다).
   //  그날 1부에서 한 번이라도 판매중이던 가장 이른 칸보다 앞선 칸은 '없는 칸'으로 뺀다.
   //  여름엔 첫 관측(열하루 전)에 06:30이 판매중이라 아무것도 안 빠진다.
@@ -242,6 +246,7 @@ export function buildForecast({ labelToISO = () => '', me = '', now = Date.now()
     days, ahead,
     growth: { 1: g('1'), 2: g('2') },
     score: scoreTable(H),
+    live: predScore(),                       // 실제로 그때 낸 예상이 배치표와 얼마나 맞았나(12/17부터 쌓임)
     truthDays: Object.keys(H.truth).length,
     source: { name: '티스캐너', lastOk: h.lastOk || 0, streak: h.streak || 0, lastErr: h.lastErr || '' },
     names: [...new Set(parts.flatMap((pt) => (pt.rows || []).map((r) => r.occ)).filter(Boolean))],
@@ -364,8 +369,10 @@ function selfCheck(boardISO, pt, ring, out) {
   try { st = loadJSON(CHECK_FILE, {}) || {}; } catch { st = {}; }
   const nextISO = (out.list[0] && out.list[0].iso) || '';
   let dirty = false;
-  if (nextISO && out.start && !st[nextISO]) { st[nextISO] = { part: pt.part, start: out.start, from: boardISO, at: Date.now() }; dirty = true; }
-  const mine = st[boardISO];
+  // 부마다 따로 적는다(예전엔 날짜 하나에 한 부뿐이었다 — 'iso' 키는 옛 기록)
+  const nk = `${nextISO}|${pt.part}`;
+  if (nextISO && out.start && !st[nk]) { st[nk] = { part: pt.part, start: out.start, from: boardISO, at: Date.now() }; dirty = true; }
+  const mine = st[`${boardISO}|${pt.part}`] || (st[boardISO] && st[boardISO].part === pt.part ? st[boardISO] : null);
   let res = null;
   if (mine) {
     const first = ring[0] ? (ring[0].holder || ring[0].occ) : '';
@@ -379,4 +386,53 @@ function selfCheck(boardISO, pt, ring, out) {
     try { saveJSON(CHECK_FILE, st); } catch { /* 기록 실패는 화면을 막지 않는다 */ }
   }
   return { today: res, days: hist.length, hits: hist.filter((x) => x.hit).length };
+}
+
+// ══ 2단계 채점 — 그때 낸 예상을 적어 두고, 배치표가 오면 맞대 본다(12/17 사용자 "2단계 채점도 시작해") ══
+//  위 scoreTable 은 지난 기록으로 '되돌려 맞혀 본' 성적이다. 이건 진짜로 그 시각에 화면이 냈던 숫자다.
+//  하루 두 번(낮 12시·저녁 8시) 앞으로 며칠 부별 예상 팀 수를 적고, 부마다 '내일 줄은 누구부터'도 적는다
+//  (내 이름에 배지가 붙은 날에도 줄 기억·맞았나 기록이 끊기지 않게 — 11/23 뒤로 멈춰 있었다).
+const PRED_FILE = 'forecast-preds.jsonl', PRED_STATE = 'forecast-preds-state.json';
+const PRED_HOURS = [12, 20];
+export function recordForecast({ labelToISO = () => '', now = Date.now() } = {}) {
+  const h = new Date(now + KST).getUTCHours();
+  if (!PRED_HOURS.includes(h)) return 0;
+  const todayYmd = ymdOfISO(isoOfMs(now));
+  const slot = `${todayYmd}-${h}`;
+  const st = loadJSON(PRED_STATE, {}) || {};
+  if (st.last === slot) return 0;
+  const f = buildForecast({ labelToISO, now });
+  let n = 0;
+  for (const d of f.days) {
+    if (!f.boardISO || d.iso <= f.boardISO) continue;      // 배치표가 이미 나온 날은 예상이 아니다
+    for (const p of ['1', '2']) {
+      const x = d.parts && d.parts[p]; if (!x) continue;
+      appendJSONL(PRED_FILE, { at: now, slot, ymd: d.ymd, part: p, lead: Math.round((dayStart(d.ymd) - dayStart(todayYmd)) / 86400e3), hour: h,
+        booked: x.booked ?? null, pred: x.pred ?? null, lo: x.lo ?? null, hi: x.hi ?? null, skip: x.skip ? 1 : 0, thin: x.thin ? 1 : 0,
+        frame: (loadSnapshot(d.ymd) || {}).frame || '' });
+      n++;
+    }
+  }
+  for (const pt of f.parts) {
+    if (!pt.open || pt.part === '3') continue;
+    const r0 = pt.rows.find((r) => !r.tag);
+    if (r0) { try { myDaysAhead({ parts: [pt], days: f.days, me: r0.holder || r0.occ, apps: f.apps, boardISO: f.boardISO }); } catch { /* 기록 실패는 무해 */ } }
+  }
+  st.last = slot; saveJSON(PRED_STATE, st);
+  return n;
+}
+export function predScore() {
+  const H = history();
+  const acc = {};
+  readLines(PRED_FILE, (j) => {
+    const t = H.truth[j.ymd] && H.truth[j.ymd][j.part];
+    if (!t || j.pred == null || j.at > t.boardAt) return;
+    const lbl = j.lead <= 1 ? (j.hour >= 18 ? '전날 저녁' : '전날 낮') : `${j.lead}일 전 ${j.hour >= 18 ? '저녁' : '낮'}`;
+    const o = acc[`${lbl}|${j.part}`] || (acc[`${lbl}|${j.part}`] = { lbl, part: j.part, lead: j.lead, hour: j.hour, n: 0, abs: 0, sum: 0, w2: 0, band: 0 });
+    const e = j.pred - t.board;
+    o.n++; o.abs += Math.abs(e); o.sum += e; if (Math.abs(e) <= 2) o.w2++; if (t.board >= j.lo && t.board <= j.hi) o.band++;
+  });
+  return Object.values(acc).sort((a, b) => a.part.localeCompare(b.part) || b.lead - a.lead || a.hour - b.hour)
+    .map((o) => ({ lbl: o.lbl, part: o.part, n: o.n, mae: +(o.abs / o.n).toFixed(1), bias: +(o.sum / o.n).toFixed(1),
+      within2: Math.round(o.w2 / o.n * 100), inBand: Math.round(o.band / o.n * 100) }));
 }

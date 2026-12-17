@@ -35,7 +35,7 @@ import { translateOps, seedPart, tooSmall, markOps, lastOps, logOps } from './op
 import { keyFromLabel } from './boardpending.mjs';   // 수동 인턴은 날짜에 붙는다 — 라벨을 키로 바꾼다
 import { renderDaejo } from '../tools/gen-daejo.mjs';
 import { renderBooking } from '../tools/gen-booking.mjs';
-import { buildForecast } from './forecast.mjs';
+import { buildForecast, recordForecast } from './forecast.mjs';
 import { internTeesFor, manualFor as internManualFor, setManual as setInternTees, clearManual as clearInternTees, toggle as toggleInternTee } from './interns.mjs';
 
 loadEnv();
@@ -1362,6 +1362,12 @@ app.get('/api/forecast', gate, (req, res) => {
     res.set('Cache-Control', 'no-store').json(buildForecast({ labelToISO: worklog.labelToISO, me }));
   } catch (e) { console.error('순번 계산기 오류:', e.message); res.status(500).json({ ok: false, error: e.message }); }
 });
+
+// 2단계 채점 — 낮 12시·저녁 8시에 그때의 예상을 적어 둔다(배치표가 오면 /api/forecast 의 live 가 맞대 본다)
+setInterval(() => {
+  try { const n = recordForecast({ labelToISO: worklog.labelToISO }); if (n) console.log(`📈 순번 계산기 예상 ${n}건 기록(채점용)`); }
+  catch (e) { console.error('순번 계산기 예상 기록 오류:', e.message); }
+}, 10 * 60 * 1000);
 
 app.get('/', gate, (req, res) => { res.set('Cache-Control', 'no-cache'); res.sendFile(path.join(ROOT_DIR, 'monitor', 'index.html')); });
 
