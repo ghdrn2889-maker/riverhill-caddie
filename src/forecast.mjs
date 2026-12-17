@@ -276,7 +276,7 @@ function myDaysAhead({ parts, days, me, apps, boardISO }) {
   const rows = pt.rows;
   // ★조출·프조·당조는 그날만 앞으로 불려 나온 것 — 다음 날은 원래 자기 조 자리로 돌아간다(12/17 사용자 확인).
   //  그래서 '일한 사람(줄 끝으로)'이 아니라 휴무처럼 예전 줄의 제자리에 끼워 넣는다. 다른 배지는 여전히 셈 밖.
-  const BACK_TAGS = new Set(['조출', '프조', '당조']);
+  const BACK_TAGS = new Set(['조출', '프조', '당조', '포찾']);   // 포찾도 같다(12/17 사용자)
   if (rows[idx].tag && !BACK_TAGS.has(rows[idx].tag)) return { part: pt.part, why: `오늘 '${rows[idx].tag}' 배지라 차례 셈 밖입니다(경기과가 그날 정함)` };
   const ringRows = rows.filter((r) => !r.tag);             // 차례대로 도는 사람들(오늘 줄)
   const nm = (r) => r.holder || r.occ;
