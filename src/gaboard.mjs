@@ -138,3 +138,34 @@ export function provisionalCardFor(boardName, now = Date.now()) {
   }
   return null;
 }
+
+// 가배치 전체 — 홈 가배치 장의 '전체 보기'가 그린다(12/17 사용자: 가배치 전체 배치표).
+//  ★여전히 참고용이다. 순번·근무선·티오프만 준다 — 근태 칸(offList)은 작은 사진이라 자주 틀려서 안 준다.
+//  내 이름이 어느 부에 있는지(myPos)는 표에서 내 줄을 짚는 데만 쓴다. 가배치가 없으면 null.
+export function provisionalBoardFor(boardName, now = Date.now()) {
+  const live = loadLive();
+  const iso = Object.keys(live).sort()[0];
+  if (!iso) return null;
+  const e = live[iso];
+  const nk = String(boardName || '').replace(/\s/g, '');
+  const parts = Object.entries(e.parts || {}).sort((a, b) => Number(a[0]) - Number(b[0])).map(([p, pd]) => {
+    const cells = (pd.roster || []).map((c) => parseCell(c));
+    const teeOf = {};
+    for (const t of pd.tee || []) if (t.pos > 0 && !teeOf[t.pos]) teeOf[t.pos] = t.time;
+    const i = nk ? cells.findIndex((c) => c.holder === nk) : -1;
+    return {
+      part: p, label: pd.danbu ? '단부제' : `${p}부`, danbu: !!pd.danbu, cut: Number(pd.cut) || 0,
+      myPos: i >= 0 && !OFF_RE.test(cells[i].duty || '') ? i + 1 : 0,
+      rows: cells.map((c, k) => ({ n: k + 1, name: c.name || '', tee: teeOf[k + 1] || '' })),
+    };
+  }).filter((x) => x.rows.length);
+  if (!parts.length) return null;
+  const d = new Date(`${iso}T00:00:00Z`);
+  const today = kstISO(now);
+  const seenDay = kstISO(e.at) === today ? '오늘' : kstISO(e.at) === addDays(today, -1) ? '어제' : `${Number(kstISO(e.at).slice(5, 7))}/${Number(kstISO(e.at).slice(8, 10))}`;
+  return {
+    date: iso, month: d.getUTCMonth() + 1, day: d.getUTCDate(), dow: '일월화수목금토'[d.getUTCDay()],
+    dayWord: iso === addDays(today, 1) ? '내일' : iso === today ? '오늘' : '',
+    seenAt: `${seenDay} ${kstHM(e.at)}`, parts,
+  };
+}

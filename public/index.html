@@ -3244,6 +3244,8 @@
   <link rel="stylesheet" href="/board-f.css">
   <!-- 전체 배치표 새 판(board-fb.js) — 전광판과 같은 집안. ?fbx=0 이면 그 폰만 예전 판. -->
   <link rel="stylesheet" href="/board-fb.css">
+  <!-- 가배치 전체 배치표(board-ga.js) — 홈 가배치 장의 '전체 보기' -->
+  <link rel="stylesheet" href="/board-ga.css">
 </head>
 <body>
   <!-- 대기(스플래시) 화면 — 실행/새로고침 로딩 동안 노출, 준비되면 페이드아웃. JS가 .hide 부여 -->
@@ -3593,6 +3595,7 @@
         <p class="sub" id="gaSub"></p>
         <div class="ga-tiles" id="gaTiles"></div>
         <div class="ga-near" id="gaNear" hidden></div>
+        <button class="ga-all" id="gaAll" type="button">가배치 전체 보기<svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="9 6 15 12 9 18"/></svg></button>
         <p class="ga-foot" id="gaFoot"></p>
       </section>
       </div>
@@ -3683,7 +3686,15 @@
 
     <!-- 배치표 — 우리 부 전체 순번표(날씨 하늘 배경 + 글래스). 소식 피드 제거(원문·작성자 유출 차단) -->
     <section class="view" id="view-board" hidden>
-      <div id="boardFull"><div class="fb-empty">배치표를 불러오는 중…</div></div>
+      <!-- 본배치 | 가배치 — 가배치가 있을 때만 보인다. 누르거나 옆으로 밀면 같은 자리에서 미끄러져 바뀐다(board-ga.js) -->
+      <div class="fbs-sw" id="fbSw" role="tablist" aria-label="본배치와 가배치 바꾸기" hidden>
+        <button type="button" role="tab" class="main" data-w="main" data-p="0" aria-selected="true">본배치<span class="fbs-d"></span></button>
+        <button type="button" role="tab" class="ga" data-w="ga" data-p="1" aria-selected="false">가배치<span class="fbs-d"></span></button>
+      </div>
+      <div class="fbp solo" id="fbPager"><div class="fbp-tr">
+        <div class="fbp-pg"><div id="boardFull"><div class="fb-empty">배치표를 불러오는 중…</div></div></div>
+        <div class="fbp-pg" id="fbGaPg" hidden><div class="fbx" id="gaFullIn"></div></div>
+      </div></div>
     </section>
 
     <!-- 근무 기록 -->
@@ -4506,6 +4517,7 @@
   <script src="/app.js"></script>
   <script src="/board-f.js"></script>
   <script src="/board-fb.js"></script>
+  <script src="/board-ga.js"></script>
 
 </body>
 </html>

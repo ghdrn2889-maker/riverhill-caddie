@@ -65,7 +65,7 @@ import { processMemberRound, setMemberRoundDeps, offNotified, markOffNotified } 
 import { dayPlanFor, planCommute } from './dayplan.mjs';
 import { collectPartRosters, buildCrossPartSwaps, swapBare, cellOwnerSub } from './crossparts.mjs';
 import { useClaudeReader, claudeMonitorParts, claudeDutyList, claudeHeadcount, claudeBoardParts, claudeBoardDate, claudeBoardDanbu, claudeBoardCrewAll, teeGaps, nameCheckBoard } from './boardreader.mjs';
-import { ingestProvisional, provisionalCardFor } from './gaboard.mjs';
+import { ingestProvisional, provisionalCardFor, provisionalBoardFor } from './gaboard.mjs';
 import { ingestVerdict as dayboardIngest, summarize as dayboardSummary, overlayDayboardOnVerdict } from './dayboard.mjs';
 import { extractChangeSet, changeSetHasContent } from './changeset.mjs';
 
@@ -1057,6 +1057,14 @@ app.get('/api/provisional', (req, res) => {
     const prof = getProfile(req.user.id) || {};
     res.json({ ok: true, card: provisionalCardFor(prof.board_name || '') });
   } catch (e) { console.error('[가배치] 카드 오류:', e.message); res.json({ ok: true, card: null }); }
+});
+
+// 가배치 전체 — 참고용 표 한 장(순번·근무선·티오프). 근무 기록·알림과 무관.
+app.get('/api/provisional/board', (req, res) => {
+  try {
+    const prof = getProfile(req.user.id) || {};
+    res.json({ ok: true, board: provisionalBoardFor(prof.board_name || '') });
+  } catch (e) { console.error('[가배치] 전체 오류:', e.message); res.json({ ok: true, board: null }); }
 });
 
 // 새 두뇌(judge) 검증용: 글을 통합 판단기로만 돌려 결과 확인 (푸시 안 함, 라이브 흐름 무관).
