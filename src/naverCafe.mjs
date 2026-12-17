@@ -8,14 +8,16 @@ function cfg() {
   return { club, nidAut, nidSes };
 }
 
-export async function fetchLatestArticles(perPage = 20) {
+// menuId·page 를 주면 그 게시판의 그 쪽만(근태 신청 글을 거슬러 모을 때 — 순번 계산기 귀띔용).
+export async function fetchLatestArticles(perPage = 20, { menuId = '', page = 1 } = {}) {
   const { club, nidAut, nidSes } = cfg();
   if (!nidAut || !nidSes) throw new Error('.env 에 NID_AUT / NID_SES 쿠키가 없습니다.');
 
   const url = 'https://apis.naver.com/cafe-web/cafe2/ArticleListV2.json'
     + `?search.clubid=${club}`
+    + (menuId ? `&search.menuid=${encodeURIComponent(menuId)}` : '')
     + '&search.queryType=lastArticle'
-    + '&search.page=1'
+    + `&search.page=${Number(page) || 1}`
     + `&search.perPage=${perPage}`;
 
   const res = await fetch(url, {
