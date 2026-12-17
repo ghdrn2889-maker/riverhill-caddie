@@ -37,6 +37,7 @@
 
 /* 본배치 ↔ 가배치 — 전체 배치표 맨 위 단추 줄. 고른 쪽이 그 판의 색으로 켜진다 */
 .fbs-sw { display:flex; gap:0; padding:3px; margin:4px 14px 10px; background:#e4e7ee; border-radius:99px; }   /* 매트한 2D — 그라데이션·그림자 없음(12/17 사용자) */
+.fbs-sw[hidden] { display:none; }   /* ★가배치가 없으면 단추 줄을 아예 없앤다 — 위 display:flex 가 [hidden]을 덮어써서 늘 보였다 */
 .fbs-sw button { flex:1; min-height:44px; border:0; background:transparent; border-radius:99px; font:inherit; font-size:14.5px; font-weight:850; color:#5d6675; cursor:pointer; }
 .fbs-sw .fbs-d { font-size:12px; font-weight:700; margin-left:5px; opacity:.75; }
 .fbs-sw button.main[aria-selected=true] { background:#14244a; color:#ffb12e; }
