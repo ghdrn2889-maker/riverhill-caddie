@@ -37,7 +37,7 @@ import { isKnownCaddie, seedOfficial, retireOfficial, caddieStats } from './rost
 import { OFFICIAL_ROSTER, OFFICIAL_RETIRED } from './roster-official.mjs';
 import { pendingFor as noticePendingFor, markSeen as noticeMarkSeen } from './notices.mjs';
 import { raiseBoardIssue } from './boardalert.mjs';
-import { noteFromText as noteProvisional, boardIsProvisional, holdOn as provisionalHoldOn } from './provisional.mjs';
+import { noteFromText as noteProvisional, boardIsProvisional, holdOn as provisionalHoldOn, allNotices as provisionalNotices } from './provisional.mjs';
 import { checkPending, keyFromLabel } from './boardpending.mjs';
 import { kakaoAssist, assistOn, markBoardNoshow } from './kakaobridge.mjs';
 import { internTeesFor, setManual as setInternTees, clearManual as clearInternTees, toggle as toggleInternTee, manualFor as internManualFor, clearIfBoardChanged as clearInternsOnNewBoard } from './interns.mjs';
@@ -517,7 +517,7 @@ app.post('/api/screen-check', requireAuth, (req, res) => {
 // ★/work-income — 바깥 회계 앱이 부르는 창구. 세션 쿠키가 아니라 전용 열쇠로
 //  핸들러 안에서 스스로 인증한다(쿠키는 SameSite=Lax라 다른 출처에서 안 실린다).
 //  열쇠 발급/회수(/work-income/token)는 이 목록 밖이라 로그인이 있어야 한다 — 그게 맞다.
-const OPEN_API = ['/config', '/health', '/ingest', '/ingest-image', '/ingest-provisional', '/simulate', '/auth', '/me', '/logout', '/duty'];
+const OPEN_API = ['/config', '/health', '/ingest', '/ingest-image', '/ingest-provisional', '/ingest-phone-photo', '/simulate', '/auth', '/me', '/logout', '/duty'];
 app.use('/api', (req, res, next) => {
   const p = req.path;
   // ★정확히 이 한 경로만 열린다 — OPEN_API에 넣으면 startsWith 때문에
@@ -1049,6 +1049,37 @@ app.post('/api/ingest-provisional', (req, res) => {
     .then((r) => { if (r.skipped) console.log(`·  [가배치] 건너뜀 — ${r.why}`); else if (!r.ok) console.warn(`⚠️ [가배치] ${r.why}`); })
     .catch((e) => console.error('[가배치] 판독 오류:', e.message));
   res.json({ ok: true, accepted: true });
+});
+
+// ── 휴대폰 원본 사진 받기(12/17) ─────────────────────────────────────────────
+//  가배치 사진이 오면 사용자가 휴대폰 카톡에서 '저장'을 누른다 → 갤러리 KakaoTalk 앨범에 원본이 생긴다
+//  → 매크로드로이드가 그 파일을 그대로(바이트) 여기로 올린다. 노트북 미리보기(약 310px)보다 훨씬 선명하다.
+//  ★그 앨범엔 개인 사진도 들어갈 수 있다. 그래서 최근 12시간 안에 '가배치입니다' 예고가 있을 때만 가배치로 읽고,
+//   아니면 저장하지 않고 바로 버린다. 본배치 길(ingest-image)로는 절대 보내지 않는다.
+const PHONE_GA_WINDOW_MS = 12 * 3600 * 1000;
+app.post('/api/ingest-phone-photo', express.raw({ type: ['image/*', 'application/octet-stream'], limit: '25mb' }), (req, res) => {
+  const token = req.get('x-token') || req.query.token || (req.body && !Buffer.isBuffer(req.body) ? req.body.token : '');
+  if (!req.user && process.env.INGEST_TOKEN && token !== process.env.INGEST_TOKEN) {
+    return res.status(401).json({ error: '인증 실패(토큰 필요)' });
+  }
+  let buf = Buffer.isBuffer(req.body) ? req.body : null;
+  if (!buf && req.body && typeof req.body.image === 'string') {
+    const m = req.body.image.match(/^(?:data:image\/\w+;base64,)?([A-Za-z0-9+/=\s]+)$/);
+    if (m && m[1].length > 100) buf = Buffer.from(m[1].replace(/\s/g, ''), 'base64');
+  }
+  const isImg = buf && buf.length > 1000 && ((buf[0] === 0xff && buf[1] === 0xd8) || (buf[0] === 0x89 && buf[1] === 0x50));
+  if (!isImg) return res.status(400).json({ error: 'JPG/PNG 사진이 필요합니다' });
+  const now = Date.now();
+  const recent = Object.values(provisionalNotices() || {}).some((n) => n && now - (n.at || 0) <= PHONE_GA_WINDOW_MS);
+  if (!recent) {
+    console.log(`·  [휴대폰 사진] 받았지만 버림 — 최근 12시간 안에 가배치 예고가 없음(${Math.round(buf.length / 1024)}KB, 저장 안 함)`);
+    return res.json({ ok: true, used: false, why: '가배치 예고 없음 — 버림' });
+  }
+  console.log(`📋 [가배치] 휴대폰 원본 사진 수신 (${Math.round(buf.length / 1024)}KB) — 뒤에서 읽음`);
+  ingestProvisional(buf, { source: '휴대폰 원본' })
+    .then((r) => { if (r.skipped) console.log(`·  [가배치] 건너뜀 — ${r.why}`); else if (!r.ok) console.warn(`⚠️ [가배치] ${r.why}`); })
+    .catch((e) => console.error('[가배치] 판독 오류:', e.message));
+  res.json({ ok: true, used: true });
 });
 
 // 내 가배치 카드 — 홈 '내일 가배치' 장. 가배치가 없거나 그 날짜 본배치가 들어왔으면 card:null(장이 숨는다).

@@ -50,7 +50,7 @@ function loadLive() {
 const _busy = new Set();   // 같은 그림을 동시에 두 번 읽지 않게
 // ★하루 판독 한도 — 한 장에 판독 요청이 수십 번 나간다. 카톡 화면이 조금만 달리 잡혀도 '새 그림'이 되니
 //  하루에 몇 장까지만 읽는다. 본배치 판독(일일 한도 공유)이 가배치 때문에 굶으면 안 된다.
-const GA_DAILY_MAX = Number(process.env.GA_DAILY_MAX || 2);   // 12/15 시험: 한 장 17콜·30분
+const GA_DAILY_MAX = Number(process.env.GA_DAILY_MAX || 3);   // 노트북 미리보기 + 휴대폰 원본 + 여유 1   // 12/15 시험: 한 장 17콜·30분
 const READS_FILE = 'provisional-reads.json';
 function readsToday() { const r = loadJSON(READS_FILE, {}) || {}; return r.date === kstISO() ? (r.n || 0) : 0; }
 function bumpReads() { saveJSON(READS_FILE, { date: kstISO(), n: readsToday() + 1 }); }
@@ -66,7 +66,7 @@ export async function ingestProvisional(buf, { source = '', at = Date.now(), for
   bumpReads();
   _busy.add(hash);
   fs.mkdirSync(IMG_DIR, { recursive: true });
-  const img = path.join(IMG_DIR, `ga_${at}.png`);
+  const img = path.join(IMG_DIR, `ga_${at}.${buf[0] === 0xff && buf[1] === 0xd8 ? 'jpg' : 'png'}`);
   fs.writeFileSync(img, buf);
   try {
     // 본배치를 읽는 중이면 끝날 때까지 기다린다 — 둘이 겹치면 가배치 쪽이 답 없이 시간만 넘긴다(12/17).
@@ -102,6 +102,12 @@ export async function ingestProvisional(buf, { source = '', at = Date.now(), for
         tee: (pd.tee || []).map((t) => ({ pos: Number(t.pos), time: String(t.time || '') })).filter((t) => t.pos > 0 && /^\d{1,2}:\d{2}$/.test(t.time)) };
     }
     const all = loadLive();
+    // ★휴대폰 원본이 이미 있으면 노트북 미리보기(흐림)로 덮지 않는다.
+    if (all[iso] && /휴대폰/.test(all[iso].source || '') && !/휴대폰/.test(source)) {
+      try { fs.unlinkSync(img); } catch { /* noop */ }
+      console.log(`·  [가배치] ${iso} 휴대폰 원본이 이미 있어 노트북 미리보기는 안 올림`);
+      return { ok: true, skipped: true, iso, why: '휴대폰 원본이 이미 있음' };
+    }
     if (all[iso] && all[iso].img && all[iso].img !== img) { try { fs.unlinkSync(all[iso].img); } catch { /* noop */ } }
     all[iso] = { iso, at, hash, img, source, dateLabel: board.dateLabel || '', parts,
       offList: (board.offList || []).filter((o) => o && o.name).map((o) => ({ name: o.name, reason: o.reason || '' })) };
