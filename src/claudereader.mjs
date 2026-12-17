@@ -3,6 +3,7 @@
 //  ★사용량 억제: 부별 1회 + '하루 하드캡'(폭주 방지). 캡 초과 시 호출 스킵(VLM 단독으로 폴백).
 //  전제: 서버에 `claude`(v2.x) 설치 + OAuth 로그인(ghdrn2889@gmail.com MAX). API 키 아님 = 종량제 과금 없음.
 import { spawn } from 'node:child_process';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -701,7 +702,15 @@ const AUTH_LOST_RE = /Not logged in|Please run \/login|OAuth token (?:has )?expi
 let _onAuthLost = null;
 export function onClaudeAuthLost(fn) { _onAuthLost = fn; }
 
+// ★무거운 호출(부 통째 판독) 한도 — 가배치처럼 작은 미리보기 사진은 통째 판독이 10분 넘게 매달린다(12/17).
+//  이 안에서 부르면 홀리스틱·부판독은 capMs 한 번만(재시도 없음) 기다리고, 가벼운 호출은 그대로다.
+const _heavyCap = new AsyncLocalStorage();
+export function withHeavyCap(capMs, fn) { return _heavyCap.run({ capMs }, fn); }
+const HEAVY_KIND_RE = /^(홀리스틱|부판독)/;
+
 async function runClaude(prompt, kind = '기타') {
+  const hc = _heavyCap.getStore();
+  if (hc && HEAVY_KIND_RE.test(kind)) return runClaudeOnce(prompt, kind, hc.capMs, 1);
   try {
     return await runClaudeOnce(prompt, kind, CLAUDE_TIMEOUT_MS, 1);
   } catch (e) {

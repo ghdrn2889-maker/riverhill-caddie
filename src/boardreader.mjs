@@ -10,7 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { withDaba } from './daba.mjs';
-import { getPartBoundaries, readPartWithClaude, readColumnRoster, getRosterColumns, readSummaryCounts, readOffList, getCrewColumns, readCrewColumn, claudeBudgetLeft, claudeTimeouts, readPartHolistic, readRosterVerbatim, readDutyBox, readTeeRows, readHeadcountBox, readHeaderDate, readNamesOnBoard } from './claudereader.mjs';
+import { getPartBoundaries, readPartWithClaude, readColumnRoster, getRosterColumns, readSummaryCounts, readOffList, getCrewColumns, readCrewColumn, claudeBudgetLeft, claudeTimeouts, readPartHolistic, readRosterVerbatim, readDutyBox, readTeeRows, readHeadcountBox, readHeaderDate, readNamesOnBoard, withHeavyCap } from './claudereader.mjs';
 import { snapStrong, snapName, confirmedCaddies, officialNearCandidates, officialCaddies } from './roster.mjs';
 import { DATA_DIR, appendJSONL, loadJSON, saveJSON } from './store.mjs';
 import { raiseBoardIssue } from './boardalert.mjs';
@@ -671,6 +671,14 @@ async function readPartsOnce(img, sorted, cuts, issues = [], attempt = 0, reusab
           }
         } catch (e) { console.error(`[boardreader] ${b.part}부 홀리스틱 오류 → 폴백:`, e.message); }
         try { if (holReady) fs.unlinkSync(holPath); } catch { /* noop */ }
+      }
+      // ★가배치는 여기서 또 무거운 부 판독을 부르지 않는다 — 같은 이유로 매달린다(12/17). 가벼운 길로.
+      if (gaQuiet()) {
+        const cutG = Number(cuts[b.part]) || 0;
+        const lp = await gaLightPart({ img, cropPath, meta, part: b.part, cut: cutG }).catch((e) => { console.error('[가배치] 가벼운 길 오류:', e.message); return null; });
+        try { fs.unlinkSync(cropPath); } catch { /* noop */ }
+        if (lp) parts[String(b.part)] = { ...lp, x0: b.x0, x1: b.x1 };
+        continue;
       }
       const r = await readPartWithClaude(cropPath);
       // ★열 경계 — part 판독의 rosterCols가 있으면 쓰고, 없으면(들쭉날쭉) 전용 호출로 확실히 잡는다.
@@ -1574,8 +1582,34 @@ async function verifyTeeCourses(img, parts) {
 }
 
 // 가배치 사진 판독 — 본배치와 같은 판독기, 단 흔적 없이(위 가배치 모드). 결과는 gaboard.mjs 만 쓴다.
+//  ★가배치는 카톡 말풍선 미리보기(약 310px)를 키운 그림이라 글씨가 작고 흐리다. 부 통째 판독은 4분 한 번만,
+//   안 되면 아래 '가벼운 길'(열별 이름 + 티오프 줄 판독)로 바로 간다 — 12/17 통째 판독만 28분 매달리다 실패.
+const GA_HEAVY_CAP_MS = Number(process.env.GA_HEAVY_CAP_MS || 240000);
 export function readProvisionalBoard(img, opts = {}) {
-  return _gaMode.run(true, () => readBoardByClaude(img, opts));
+  return _gaMode.run(true, () => withHeavyCap(GA_HEAVY_CAP_MS, () => readBoardByClaude(img, opts)));
+}
+
+// 가배치 가벼운 길 — 무거운 통째 판독 없이 열별 이름과 티오프 줄만 읽는다. 못 읽으면 null.
+async function gaLightPart({ img, cropPath, meta, part, cut }) {
+  const rcols = await getRosterColumns(cropPath).catch(() => null);
+  const cx0 = Number(meta?.x0), cx1 = Number(meta?.x1);
+  if (!rcols || !rcols.length || !Number.isFinite(cx0) || !Number.isFinite(cx1) || cx1 <= cx0) return null;
+  const roster = await readColumnsAssemble(img, rcols, cx0, cx1, ROSTER_COL_Y1, part);
+  const filled = (roster || []).filter(Boolean).length;
+  if (!filled) return null;
+  let tee = [];
+  try {
+    const x0 = Math.min(0.97, Math.max(...rcols.map((c) => Number(c.x1) || 0)) + 0.005);
+    if (x0 > 0 && x0 < 0.97) {
+      const p = path.join(TMP, `ga_teerows_${part}_${Date.now()}.png`);
+      await runPy({ image: cropPath, crop_only: p, slice: { x0, x1: 1, y0: 0, y1: 1, lmargin: 0 }, scale: 3 }, 30000);
+      const rows = await readTeeRows(p);
+      try { fs.unlinkSync(p); } catch { /* noop */ }
+      if (rows) tee = teeLadderFromRows(rows, cut).tee || [];
+    }
+  } catch (e) { console.error('[가배치] 티오프 줄 판독 오류:', e.message); }
+  console.log(`·  [가배치] ${part}부 가벼운 길로 읽음: 명단${filled}·티${tee.length}·컷${cut}`);
+  return { roster: snapRoster(roster), tee, cut };
 }
 
 // ★즉시 토글(재시작 불필요) — data/use-claude-reader 파일 있으면 배치표 판독을 서버 Claude로. 롤백=rm 파일.
