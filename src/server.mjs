@@ -2635,7 +2635,7 @@ function bookingExtraKeys(dayISO, part, gridKeys) {
   return { keys: [...new Set(booked.filter((k) => !gridKeys.has(k) && ever.has(k) && !held.has(k)))].sort(_teeCmp) };
 }
 // 칸에서 실제로 나오는 사람 — "강아란(천예영)"=천예영, "김민찬(조출)"=김민찬
-const _TAGW = /^(찾근|조출|후출|정출|선발|당번|프리|벌당|배치|콜|정근|휴무|휴가|병가|54h?|[\d,.]+)$/;
+const _TAGW = /^(찾근|조출|프조|당조|후출|정출|선발|당번|프리|벌당|배치|콜|정근|휴무|휴가|병가|54h?|[\d,.]+)$/;
 const _occOf = (c) => { const s = String(c || ''); const m = s.match(/\(([^)]*)\)/); const base = s.replace(/\(.*$/, '').trim(); return m && /^[가-힣]{2,4}$/.test(m[1].trim()) && !_TAGW.test(m[1].trim()) ? m[1].trim() : base; };
 // ★다음 부에서 끌어올 사람(8/6 사용자 규칙 B): 다음 부 줄 앞에서부터 가용한 사람 — 이미 이 부에 있는 사람·
 //  여러 부 표시(54·1,2 등)·당번은 건너뛴다. 같은 판(본배치표+대바)에서 고르니 몇 번을 다시 돌려도 같은 사람이다.
