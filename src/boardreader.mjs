@@ -1231,7 +1231,22 @@ export function titleCutsOf(subject) {
   return out;
 }
 
-export async function readBoardByClaude(imageOrUrl, { known = confirmedCaddies(), summaryCuts = {}, titleCuts = {}, maxTries = 3 } = {}) {
+// ★본배치 판독 줄 — 가배치 판독이 본배치 판독과 겹치면 서버 Claude가 답 없이 시간만 넘긴다(12/17 실패).
+//  본배치는 언제나 바로 읽고, 가배치는 본배치 판독이 없을 때 읽는다(gaboard.mjs 가 waitMainReadIdle 로 기다림).
+let _mainReads = 0, _mainReadSeq = 0;
+export function mainReadSeq() { return _mainReadSeq; }
+export function mainReadActive() { return _mainReads > 0; }
+export async function waitMainReadIdle(maxMs = 30 * 60 * 1000) {
+  const t0 = Date.now();
+  while (_mainReads > 0 && Date.now() - t0 < maxMs) await new Promise((r) => setTimeout(r, 5000));
+  return Date.now() - t0;
+}
+export async function readBoardByClaude(...args) {
+  if (gaQuiet()) return _readBoardByClaude(...args);
+  _mainReads++; _mainReadSeq++;
+  try { return await _readBoardByClaude(...args); } finally { _mainReads--; }
+}
+async function _readBoardByClaude(imageOrUrl, { known = confirmedCaddies(), summaryCuts = {}, titleCuts = {}, maxTries = 3 } = {}) {
   const img = await ensureLocal(imageOrUrl);
   if (!img) return null;
   const startBudget = claudeBudgetLeft();

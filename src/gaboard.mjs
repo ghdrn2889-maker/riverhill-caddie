@@ -9,7 +9,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { DATA_DIR, loadJSON, saveJSON, appendJSONL } from './store.mjs';
-import { readProvisionalBoard, parseCell } from './boardreader.mjs';
+import { readProvisionalBoard, parseCell, waitMainReadIdle, mainReadActive, mainReadSeq } from './boardreader.mjs';
 import { loadBoardPartsStore } from './boardparts.mjs';
 import { labelToISO } from './worklog.mjs';
 
@@ -69,7 +69,19 @@ export async function ingestProvisional(buf, { source = '', at = Date.now(), for
   const img = path.join(IMG_DIR, `ga_${at}.png`);
   fs.writeFileSync(img, buf);
   try {
-    const board = await readProvisionalBoard(img, { maxTries: 2 });
+    // 본배치를 읽는 중이면 끝날 때까지 기다린다 — 둘이 겹치면 가배치 쪽이 답 없이 시간만 넘긴다(12/17).
+    if (mainReadActive()) {
+      console.log('·  [가배치] 본배치 판독 중 — 끝나면 읽음');
+      await waitMainReadIdle();
+    }
+    const seq0 = mainReadSeq();
+    let board = await readProvisionalBoard(img, { maxTries: 2 });
+    // 읽는 도중 본배치 판독이 끼어들어 실패했으면, 본배치가 끝난 뒤 한 번만 더 읽는다.
+    if ((!board || !board.parts || !Object.keys(board.parts).length) && mainReadSeq() !== seq0) {
+      console.log('·  [가배치] 본배치 판독과 겹쳐 못 읽음 — 본배치가 끝나면 한 번 더 읽음');
+      await waitMainReadIdle();
+      board = await readProvisionalBoard(img, { maxTries: 2 });
+    }
     if (!board || !board.parts || !Object.keys(board.parts).length) {
       try { fs.unlinkSync(img); } catch { /* noop */ }
       appendJSONL('provisional.jsonl', { at: Date.now(), kind: 'ga-read-fail', hash: hash.slice(0, 12), source });
