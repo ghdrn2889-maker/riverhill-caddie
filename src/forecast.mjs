@@ -219,15 +219,20 @@ export function buildForecast({ labelToISO = () => '', me = '', now = Date.now()
     if (unknown) d.shifted = unknown;
     const cur = bookedAt(H.series, ymd, now);
     const leadH = (now - dayStart(ymd)) / 3600e3;
+    // 그날 틀에 없는 부(단부제 날의 1부 등)는 예상하지 않는다 — 안 하면 지난 날들의 늘어난 수만큼 없는 팀이 생긴다
+    const framedParts = new Set(fixedSlots(ymd).map((f) => String(f.part)));
+    if (snap.frame) d.frame = snap.frame;
     for (const p of ['1', '2']) {
       const onBoard = boardISO === iso ? views.find((x) => x.part === p) : null;
       if (onBoard) { d.parts[p] = { board: Number(onBoard.cut) || Number(onBoard.teamCount) || 0 }; continue; }
       if (boardISO === iso && !views.find((x) => x.part === p)) { d.parts[p] = { closed: true }; continue; }
+      if (framedParts.size && !framedParts.has(p)) { d.parts[p] = { closed: true, noFrame: true }; continue; }
       if (unknown || !cur) { d.parts[p] = { skip: true }; continue; }
       const offs = offsetsAtLead(H, p, leadH, { wk: wkType(ymd) });
       if (offs.length < 4) { d.parts[p] = { booked: cur.c[p], thin: true }; continue; }
       const o = offs.map((x) => x.off);
-      d.parts[p] = { booked: cur.c[p], pred: cur.c[p] + quant(o, 0.5), lo: cur.c[p] + quant(o, 0.25), hi: cur.c[p] + quant(o, 0.75), n: offs.length };
+      const z = (v) => Math.max(0, v);   // 팀 수는 0 밑으로 안 간다
+      d.parts[p] = { booked: cur.c[p], pred: z(cur.c[p] + quant(o, 0.5)), lo: z(cur.c[p] + quant(o, 0.25)), hi: z(cur.c[p] + quant(o, 0.75)), n: offs.length };
       Object.defineProperty(d.parts[p], 'raw', { value: o.map((x) => cur.c[p] + x), enumerable: false });
     }
     if (ymd < todayYmd) continue;
