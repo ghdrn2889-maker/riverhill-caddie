@@ -1044,6 +1044,12 @@ app.post('/api/ingest-provisional', (req, res) => {
   const buf = Buffer.from(b64, 'base64');
   const source = String(req.body?.source || '카톡 컨트리클럽');
   const force = ['1', 'true', 'yes'].includes(String(req.query.force || req.body?.force || '').toLowerCase());
+  // ★노트북 미리보기(카톡 말풍선 약 310px)는 앱에 안 올린다(12/17 사용자) — 이름을 남의 이름으로 잘못 읽어
+  //  엉뚱한 회원에게 자리가 뜬다. 가배치는 휴대폰 원본(/api/ingest-phone-photo)만 쓴다. 되살리기: GA_LAPTOP=1.
+  if (/컨트리클럽/.test(source) && !['1', 'true', 'yes'].includes(String(process.env.GA_LAPTOP || '').toLowerCase())) {
+    console.log(`·  [가배치] 노트북 미리보기 사진 받음(${Math.round(buf.length / 1024)}KB) — 앱에 안 올림(휴대폰 원본만 씀)`);
+    return res.json({ ok: true, accepted: false, why: '노트북 미리보기는 안 씀' });
+  }
   console.log(`📋 [가배치] 사진 수신 (${Math.round(buf.length / 1024)}KB, ${source}) — 뒤에서 읽음`);
   ingestProvisional(buf, { source, force })
     .then((r) => { if (r.skipped) console.log(`·  [가배치] 건너뜀 — ${r.why}`); else if (!r.ok) console.warn(`⚠️ [가배치] ${r.why}`); })
