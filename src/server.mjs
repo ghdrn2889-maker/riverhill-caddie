@@ -1060,6 +1060,7 @@ const PHONE_GA_WINDOW_MS = 12 * 3600 * 1000;
 app.post('/api/ingest-phone-photo', express.raw({ type: ['image/*', 'application/octet-stream'], limit: '25mb' }), (req, res) => {
   const token = req.get('x-token') || req.query.token || (req.body && !Buffer.isBuffer(req.body) ? req.body.token : '');
   if (!req.user && process.env.INGEST_TOKEN && token !== process.env.INGEST_TOKEN) {
+    console.log(`·  [휴대폰 사진] 거절 — 토큰이 없거나 틀림(${req.get('content-type') || '형식 없음'})`);
     return res.status(401).json({ error: '인증 실패(토큰 필요)' });
   }
   let buf = Buffer.isBuffer(req.body) ? req.body : null;
@@ -1068,7 +1069,10 @@ app.post('/api/ingest-phone-photo', express.raw({ type: ['image/*', 'application
     if (m && m[1].length > 100) buf = Buffer.from(m[1].replace(/\s/g, ''), 'base64');
   }
   const isImg = buf && buf.length > 1000 && ((buf[0] === 0xff && buf[1] === 0xd8) || (buf[0] === 0x89 && buf[1] === 0x50));
-  if (!isImg) return res.status(400).json({ error: 'JPG/PNG 사진이 필요합니다' });
+  if (!isImg) {
+    console.log(`·  [휴대폰 사진] 거절 — 사진이 아님(형식 ${req.get('content-type') || '없음'}, ${Buffer.isBuffer(req.body) ? req.body.length : 0}바이트)`);
+    return res.status(400).json({ error: 'JPG/PNG 사진이 필요합니다' });
+  }
   const now = Date.now();
   const recent = Object.values(provisionalNotices() || {}).some((n) => n && now - (n.at || 0) <= PHONE_GA_WINDOW_MS);
   if (!recent) {
