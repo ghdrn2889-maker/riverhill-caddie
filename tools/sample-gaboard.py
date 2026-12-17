@@ -26,11 +26,19 @@ def inline_js(m):
 head = re.sub(r'<link rel="stylesheet" href="/([\w.-]+\.css)">', inline_css, head)
 body = re.sub(r'<link rel="stylesheet" href="/([\w.-]+\.css)">', inline_css, body)
 
+READ = None   # 서버 판독 결과 그대로({"parts":{"2":{"roster":[],"tee":[{pos,time}],"cut":30,"_danbu":true}},"dateLabel":…}) — 있으면 그걸로
 if SRC and os.path.exists(SRC):
-    names = json.load(io.open(SRC, encoding='utf-8'))['roster']
+    _j = json.load(io.open(SRC, encoding='utf-8'))
+    if 'parts' in _j: READ = _j
+    else: names = _j['roster']
+if READ is not None:
+    names = []
+elif SRC and os.path.exists(SRC):
+    pass
 else:
     names = ['강아란', '박선하', '배문숙', '전호성', '정민철', '우정민', '박수현', '오동현', '김홍구', '김상미'] + ['캐디%02d' % i for i in range(11, 47)]
 ME = '김홍구'
+if READ is not None: names = ['김홍구'] + ['캐디%02d' % i for i in range(2, 47)]   # 아래 지어낸 판은 READ 판이 덮어쓴다
 CUT = 17
 times, h, m = [], 10, 6
 while len(times) < CUT:
@@ -47,6 +55,40 @@ a = max(0, i - 3); b = min(len(names), a + 6); a = max(0, b - 6)
 CARD = {'status': 'work' if my <= CUT else 'spare', 'part': '단부제', 'pos': my, 'cut': CUT, 'spareRank': 0,
         'tee': times[i] if 0 <= i < CUT else '', 'near': [{'n': k + 1, 'name': names[k]} for k in range(a, b)],
         'date': '2026-12-18', 'dateLabel': '12월 18일 (금) · 내일', 'dateShort': '12/18', 'seenAt': '오늘 13:20'}
+
+# 서버 판독 결과가 있으면 gaboard.mjs(provisionalBoardFor·provisionalCardFor)와 같은 규칙으로 판·장을 만든다.
+_DUTY = re.compile(r'^(찾근|조출|프조|당조|포찾|후출|정출|선발|당번|프리|벌당|배치|콜|정근|휴무|휴가|병가|연차|반차|월차|격리)$')
+def _cell(c):
+    s_ = str(c or '').strip()
+    m_ = re.match(r'^(.*?)\s*\(([^)]*)\)\s*(.*)$', s_)
+    if not m_: return s_, ''
+    base, inner, tail = m_.group(1).strip(), re.sub(r'\s', '', m_.group(2)), m_.group(3).strip()
+    isnum = re.match(r'^[\d,.]+$', inner)
+    if tail and re.search('[가-힣]', tail): return tail, inner if isnum else ''
+    if isnum or _DUTY.match(inner): return base, inner
+    return inner or base, ''
+if READ is not None:
+    _parts = []
+    CARD = None
+    for p_, pd in sorted(READ['parts'].items(), key=lambda kv: int(kv[0])):
+        cells = [_cell(c) for c in pd.get('roster') or []]
+        tee_of = {}
+        for t in pd.get('tee') or []:
+            if t.get('pos') and t['pos'] not in tee_of: tee_of[t['pos']] = t.get('time', '')
+        cut = int(pd.get('cut') or 0)
+        dan = bool(pd.get('_danbu') or pd.get('danbu'))
+        idx = next((k for k, c in enumerate(cells) if c[0].replace(' ', '') == ME), -1)
+        _parts.append({'part': p_, 'label': '단부제' if dan else '%s부' % p_, 'danbu': dan, 'cut': cut,
+                       'myPos': idx + 1 if idx >= 0 else 0,
+                       'rows': [{'n': k + 1, 'name': c[0], 'tee': tee_of.get(k + 1, '')} for k, c in enumerate(cells)]})
+        if idx >= 0 and CARD is None:
+            pos = idx + 1; st_ = 'spare' if cut and pos > cut else 'work'
+            a_ = max(0, idx - 3); b_ = min(len(cells), a_ + 6); a_ = max(0, b_ - 6)
+            CARD = {'status': st_, 'part': '단부제' if dan else '%s부' % p_, 'pos': pos, 'cut': cut,
+                    'spareRank': pos - cut if st_ == 'spare' else 0, 'tee': tee_of.get(pos, '') if st_ == 'work' else '',
+                    'near': [{'n': k + 1, 'name': cells[k][0]} for k in range(a_, b_)],
+                    'date': '2026-12-18', 'dateLabel': '12월 18일 (금) · 내일', 'dateShort': '12/18', 'seenAt': '오늘 20:38'}
+    BOARD = {'date': '2026-12-18', 'month': 12, 'day': 18, 'dow': '금', 'dayWord': '내일', 'seenAt': '오늘 20:38', 'parts': _parts}
 
 TODAY = {'ok': True}
 if MAIN and os.path.exists(MAIN):

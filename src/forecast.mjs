@@ -134,7 +134,7 @@ function scoreTable(H) {
 }
 
 // ── 배치표 칸 읽기: "A(B)" = A 자리에 B가 나온다(대바), "A(조출)" = A의 근무 표시 ─────────
-const TAG_RE = /^(찾근|조출|프조|당조|후출|정출|선발|당번|프리|벌당|배치|콜|정근|휴무|휴가|병가|연차|반차|월차|격리|마감|54|\d\s*,\s*\d|[123]\s*부)$/;
+const TAG_RE = /^(찾근|조출|프조|당조|포찾|후출|정출|선발|당번|프리|벌당|배치|콜|정근|휴무|휴가|병가|연차|반차|월차|격리|마감|54|\d\s*,\s*\d|[123]\s*부)$/;
 export function readCell(cell) {
   const s = String(cell || '').trim();
   const m = s.match(/^([^()]*)\(([^)]*)\)\s*$/);
@@ -159,7 +159,7 @@ function applications(boardISO, views) {
     for (const r of entry.roleList || []) add(String(r.role || ''), String(r.name || ''));
   }
   const ORDER = ['휴무', '휴가', '연차', '병가', '격리', '조출', '후출', '찾근', '정출', '선발', '프리', '당번', '벌당', '배치'];
-  const KIND = (k) => (/휴무|휴가|연차|병가|격리|월차|반차/.test(k) ? 'off' : /조출|프조|당조|후출|찾근|정출/.test(k) ? 'early' : /선발|프리/.test(k) ? 'lead' : 'duty');
+  const KIND = (k) => (/휴무|휴가|연차|병가|격리|월차|반차/.test(k) ? 'off' : /조출|프조|당조|포찾|후출|찾근|정출/.test(k) ? 'early' : /선발|프리/.test(k) ? 'lead' : 'duty');
   const list = [...groups.entries()].map(([k, names]) => ({ kind: k, cls: KIND(k), names }));
   list.sort((a, b) => ((ORDER.indexOf(a.kind) + 1) || 99) - ((ORDER.indexOf(b.kind) + 1) || 99));
   return { list, fromBoardMemory: fresh, headcount: fresh ? (entry.headcount || null) : null };
