@@ -837,6 +837,7 @@ async function handleIngest(req, res) {
   //  필터(화이트리스트/일정단서)로 버려지기 '전에' 신호를 살린다. 카페에 같은 배치표가 뜨면 rememberBoard가 해제.
   if (/사진(을)?\s*보냈습니다|^\s*사진\s*$/.test(text) && (isScheduleWriter(sender) || isScheduleWriter(roomName) || /주임|번호표/.test(`${roomName} ${sender}`))) {
     flagStaleBoardPhoto(roomName || sender);
+    try { saveJSON('ga-photo-hint.json', { at: Date.now(), from: String(roomName || sender).slice(0, 30) }); } catch { /* noop */ }   // 휴대폰 원본 가배치 사진의 문(아래 ingest-phone-photo) — 재시작해도 남게 파일로
   }
   // ★가배치 예고는 화이트리스트보다 먼저 잡는다 — 이건 '누가 말했나'보다 '말이 나왔나'가 중요하다.
   //  놓치면 참고용 배치표가 정본을 덮는다. 발신자 필터에 걸려 버려지기 전에 신호부터 살린다.
@@ -1065,6 +1066,10 @@ app.post('/api/ingest-provisional', (req, res) => {
 //  ★그 앨범엔 개인 사진도 들어갈 수 있다. 그래서 최근 12시간 안에 '가배치입니다' 예고가 있을 때만 가배치로 읽고,
 //   아니면 저장하지 않고 바로 버린다. 본배치 길(ingest-image)로는 절대 보내지 않는다.
 const PHONE_GA_WINDOW_MS = 12 * 3600 * 1000;
+// ★12/18 — 주임님이 "가배치입니다" 말 없이 사진만 보내고("본배치 1부추가시 …" 같은 말만 붙임) 사용자가 저장한
+//  가배치 원본이 '예고 없음'으로 버려졌다. 배치표 쓰는 사람·주임님이 사진을 보낸 지 12시간 안이어도 문을 연다.
+//  그림 머리말 날짜가 오늘 이전이거나 그 날 본배치가 이미 있으면 ingestProvisional 이 어차피 안 올린다.
+const lastBoardPhotoAt = () => { try { return Number((loadJSON('ga-photo-hint.json', {}) || {}).at) || 0; } catch { return 0; } };
 app.post('/api/ingest-phone-photo', express.raw({ type: ['image/*', 'application/octet-stream'], limit: '25mb' }), (req, res) => {
   const token = req.get('x-token') || req.query.token || (req.body && !Buffer.isBuffer(req.body) ? req.body.token : '');
   if (!req.user && process.env.INGEST_TOKEN && token !== process.env.INGEST_TOKEN) {
@@ -1085,11 +1090,12 @@ app.post('/api/ingest-phone-photo', express.raw({ type: ['image/*', 'application
   // ★그 날짜 본배치가 이미 올라왔으면 그 예고는 끝난 것이다 — 다음 가배치 예고가 올 때까지 사진을 읽지 않는다.
   const _iso = (d) => /^\d{8}$/.test(String(d || '')) ? `${String(d).slice(0, 4)}-${String(d).slice(4, 6)}-${String(d).slice(6, 8)}` : '';
   const recent = Object.values(provisionalNotices() || {}).some((n) => n && now - (n.at || 0) <= PHONE_GA_WINDOW_MS && !(n.date && _iso(n.date) && provisionalHasRealBoard(_iso(n.date))));
-  if (!recent) {
-    console.log(`·  [휴대폰 사진] 받았지만 버림 — 최근 12시간 안에 가배치 예고가 없거나 그 날 본배치가 이미 나옴(${Math.round(buf.length / 1024)}KB, 저장 안 함)`);
+  const photoHint = now - lastBoardPhotoAt() <= PHONE_GA_WINDOW_MS;
+  if (!recent && !photoHint) {
+    console.log(`·  [휴대폰 사진] 받았지만 버림 — 최근 12시간 안에 가배치 예고·주임님 사진이 없거나 그 날 본배치가 이미 나옴(${Math.round(buf.length / 1024)}KB, 저장 안 함)`);
     return res.json({ ok: true, used: false, why: '가배치 예고 없음 — 버림' });
   }
-  console.log(`📋 [가배치] 휴대폰 원본 사진 수신 (${Math.round(buf.length / 1024)}KB) — 뒤에서 읽음`);
+  console.log(`📋 [가배치] 휴대폰 원본 사진 수신 (${Math.round(buf.length / 1024)}KB${recent ? '' : ', 예고 말 없이 주임님 사진만 옴'}) — 뒤에서 읽음`);
   ingestProvisional(buf, { source: '휴대폰 원본' })
     .then((r) => { if (r.skipped) console.log(`·  [가배치] 건너뜀 — ${r.why}`); else if (!r.ok) console.warn(`⚠️ [가배치] ${r.why}`); })
     .catch((e) => console.error('[가배치] 판독 오류:', e.message));
