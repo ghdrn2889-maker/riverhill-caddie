@@ -1,0 +1,120 @@
+/* 순번 계산기(관제판) — 홈 '출근 전광판'(board-f.css)과 같은 판: 늘 어두운 판, 노란 숫자, 초록은 근무.
+   날짜 띠 → 그날 요약(큰 숫자·예약 눈금) → 줄 전원 칸 → 예약 변동. */
+.fc { --board:#111317; --cell:#1a1d23; --cell2:#20242b; --line:#262a31; --amb:#ffc53d; --txt:#ece8dd; --mut:#8c929b; --dim:#5d636c;
+      --go:#3ddc84; --half:#ffb12e; --spare:#7d8590; --up:#3ddc84; --dn:#ff7a66;
+      --mono:"SF Mono","Roboto Mono",ui-monospace,Menlo,Consolas,monospace; }
+.fc-load { font-size:13px; color:#67726d; padding:20px 4px; }
+.fc-board { background:var(--board); color:var(--txt); border-radius:18px; overflow:hidden; font-variant-numeric:tabular-nums;
+      box-shadow:0 0 0 1px #2b3038, 0 14px 30px -14px rgba(0,0,0,.55); }
+.fc-board * { box-sizing:border-box; }
+
+/* 머리줄 */
+.fc-hd { display:flex; align-items:baseline; justify-content:space-between; gap:10px; padding:13px 15px 4px; }
+.fc-ttl { font-size:13px; font-weight:900; letter-spacing:.02em; color:var(--amb); }
+.fc-at { font-size:11px; font-weight:700; color:var(--mut); }
+
+/* 날짜 띠 */
+.fc-days { display:flex; gap:6px; overflow-x:auto; padding:9px 15px 12px; scrollbar-width:none; }
+.fc-days::-webkit-scrollbar { display:none; }
+.fc-day { flex:0 0 auto; min-width:62px; display:flex; flex-direction:column; align-items:center; gap:3px; padding:8px 9px 7px;
+      border:1px solid var(--line); border-radius:11px; background:var(--cell); color:var(--txt); font:inherit; cursor:pointer; }
+.fc-day b { font-size:13px; font-weight:850; letter-spacing:-.02em; white-space:nowrap; }
+.fc-day em { font-style:normal; font-size:10.5px; font-weight:800; white-space:nowrap; }
+.fc-day em.w { color:var(--go); } .fc-day em.h { color:var(--half); } .fc-day em.s { color:var(--spare); }
+.fc-day em.r { color:var(--amb); } .fc-day em.n { color:var(--dim); }
+.fc-day.on { border-color:var(--amb); background:#2a2412; box-shadow:inset 0 0 0 1px var(--amb); }
+.fc-day:focus-visible { outline:2px solid var(--amb); outline-offset:2px; }
+
+/* 그날 요약 */
+.fc-sum { display:grid; grid-template-columns:auto minmax(0,1fr); gap:10px 16px; align-items:end; margin:0 15px; padding:14px 0 14px; border-top:1px solid var(--line); }
+.fc-cap { font-size:11.5px; font-weight:800; color:var(--mut); }
+.fc-big { display:flex; align-items:flex-end; gap:3px; margin-top:6px; font-size:40px; line-height:1; }
+.fc-fl { display:inline-flex; align-items:center; justify-content:center; position:relative; width:.72em; height:1.18em; border-radius:.1em;
+      background:linear-gradient(#272b32 0 50%, #1d2026 50% 100%); color:var(--amb); font-family:var(--mono); font-weight:700;
+      box-shadow:inset 0 1px 0 rgba(255,255,255,.07), 0 1px 1px rgba(0,0,0,.6); }
+.fc-fl::after { content:''; position:absolute; left:0; right:0; top:50%; height:1px; background:rgba(0,0,0,.75); }
+.fc-big small { font-size:14px; font-weight:800; color:var(--mut); margin:0 0 4px 4px; }
+.fc-none { font-size:20px; font-weight:850; color:var(--mut); }
+.fc-sub { font-size:11.5px; font-weight:700; color:var(--mut); margin-top:7px; }
+.fc-sumR { min-width:0; padding-bottom:2px; }
+.fc-gauge { position:relative; height:12px; border-radius:4px; background:var(--cell2); box-shadow:inset 0 0 0 1px var(--line); overflow:hidden; }
+.fc-gauge i { position:absolute; top:0; bottom:0; display:block; }
+.fc-gauge .bk { left:0; background:#4a5260; }
+.fc-gauge .bd { background:repeating-linear-gradient(135deg, rgba(255,197,61,.55) 0 3px, rgba(255,197,61,.18) 3px 6px); }
+.fc-gauge .pd { width:2px; margin-left:-1px; background:var(--amb); }
+.fc-gl { display:flex; justify-content:space-between; gap:8px; margin-top:6px; font-size:11px; font-weight:700; color:var(--mut); }
+.fc-gl b { color:var(--txt); font-weight:850; }
+.fc-oth { display:flex; flex-wrap:wrap; gap:2px 10px; margin-top:8px; font-size:11.5px; font-weight:750; color:var(--mut); }
+.fc-me { grid-column:1 / -1; font-size:13.5px; font-weight:700; color:var(--txt); background:var(--cell); border:1px solid var(--line);
+      border-radius:11px; padding:10px 12px; word-break:keep-all; }
+.fc-me b { font-weight:900; }
+.fc-me.w b { color:var(--go); } .fc-me.h b { color:var(--half); } .fc-me.s b { color:var(--txt); } .fc-me.r b { color:var(--amb); }
+
+/* 줄 전원 */
+.fc-lh { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:14px 15px 8px; border-top:1px solid var(--line); }
+.fc-lh b { font-size:13px; font-weight:900; }
+.fc-lh > span { font-size:11px; font-weight:700; color:var(--mut); }
+.fc-key { display:flex; align-items:center; gap:4px; }
+.fc-key i { width:9px; height:9px; border-radius:2px; margin-left:6px; }
+.fc-key i.w { background:var(--go); } .fc-key i.h { background:var(--half); } .fc-key i.s { background:var(--spare); }
+.fc-tagnote { margin:0 15px 9px; font-size:11.5px; line-height:1.5; color:var(--mut); word-break:keep-all; }
+.fc-grid { list-style:none; margin:0; padding:0 11px 14px; display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:5px; }
+.fc-tl { position:relative; min-width:0; background:var(--cell); border-radius:8px; padding:6px 6px 8px; overflow:hidden;
+      box-shadow:inset 0 0 0 1px var(--line); }
+.fc-tl s { display:block; text-decoration:none; font-family:var(--mono); font-size:10px; font-weight:700; color:var(--dim); }
+.fc-tl b { display:block; font-size:13px; font-weight:850; letter-spacing:-.03em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:1px; }
+.fc-tl em { display:block; font-style:normal; font-size:10.5px; font-weight:800; margin-top:2px; white-space:nowrap; }
+.fc-tl i { position:absolute; left:0; bottom:0; height:3px; display:block; }
+.fc-tl u { display:block; text-decoration:none; font-size:9.5px; color:var(--dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.fc-tl.w b { color:var(--txt); } .fc-tl.w em { color:var(--go); } .fc-tl.w i { background:var(--go); }
+.fc-tl.h b { color:var(--txt); } .fc-tl.h em { color:var(--half); } .fc-tl.h i { background:var(--half); }
+.fc-tl.s { background:#15171b; } .fc-tl.s b { color:var(--mut); } .fc-tl.s em { color:var(--dim); } .fc-tl.s i { background:var(--spare); }
+.fc-tl em .bk { color:#9bd2ff; font-weight:800; }
+.fc-tl s span { font-weight:600; opacity:.8; }
+.fc-tl u.ap { color:var(--amb); font-weight:800; margin-top:2px; }
+.fc-tl u.ap.x { color:var(--dim); text-decoration:line-through; font-weight:600; }
+.fc-feed.fc-ap li b { color:var(--amb); font-weight:800; }
+.fc-feed.fc-ap li.x span, .fc-feed.fc-ap li.x b { color:var(--dim); }
+.fc-ap li.x .d { text-decoration:line-through; }
+.fc-ap li small { color:var(--amb); font-size:10px; font-weight:800; }
+.fc-feed.fc-ap li { grid-template-columns:20px auto minmax(0,1fr) auto; }
+.fc-feed.fc-ap li .o { font-family:var(--mono); font-weight:900; color:var(--amb); text-align:right; }
+.fc-feed.fc-ap li.x .o { color:var(--dim); }
+.fc-feed.fc-ap li .d i { display:block; font-style:normal; font-size:10.5px; font-weight:700; color:var(--mut); margin-top:2px; }
+.fc-feed.fc-ap li .d i b.full { color:var(--dn); font-weight:850; }
+.fc-tagnote b.q { color:var(--amb); }
+.fc-q { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:0 15px 10px; padding:8px 10px; border:1px dashed var(--line); border-radius:10px; font-size:12px; color:var(--mut); }
+.fc-q span { font-weight:800; color:var(--txt); }
+.fc-q input { width:46px; padding:4px 6px; border:1px solid var(--line); border-radius:7px; background:var(--cell); color:var(--txt); font:inherit; }
+.fc-q button { margin-left:auto; padding:5px 12px; border:0; border-radius:8px; background:var(--amb); color:#111; font:inherit; font-weight:850; cursor:pointer; }
+.fc-q input:focus-visible, .fc-q button:focus-visible { outline:2px solid var(--amb); outline-offset:2px; }
+/* 맨 위 — 그날 신청자 수 */
+.fc-apt { margin:6px 15px 2px; padding:10px 12px; border:1px solid #3a3118; border-radius:12px; background:#1d1a10; }
+.fc-apt-h { display:flex; align-items:baseline; justify-content:space-between; gap:8px; font-size:12px; color:var(--mut); }
+.fc-apt-h > b { color:var(--amb); font-size:12.5px; font-weight:900; }
+.fc-apt-h span b { color:var(--txt); font-weight:900; }
+.fc-apt-c { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+.fc-apt-c span { display:inline-flex; align-items:baseline; gap:4px; padding:4px 9px; border-radius:99px; background:var(--cell2); font-size:12px; font-weight:750; }
+.fc-apt-c span b { color:var(--amb); font-size:15px; font-weight:900; font-family:var(--mono); }
+.fc-feed.fc-ap li .t { white-space:nowrap; font-size:11.5px; }
+.fc-feed.fc-ap .n { text-align:right; }
+.fc-tl em.tg { color:var(--amb); }
+.fc-tl.me { box-shadow:inset 0 0 0 2px var(--amb); background:#2a2412; }
+.fc-tl.me b { color:var(--amb); }
+.fc-cut { grid-column:1 / -1; display:flex; align-items:center; gap:8px; margin:3px 2px; }
+.fc-cut::before, .fc-cut::after { content:''; flex:1 1 auto; height:0; border-top:2px dashed var(--amb); opacity:.8; }
+.fc-cut span { flex:0 0 auto; font-size:11.5px; font-weight:900; color:var(--amb); }
+.fc-cut small { font-size:10.5px; font-weight:700; color:var(--mut); }
+.fc-tl.chg { animation:fcflip .6s cubic-bezier(.3,.75,.35,1) both; }
+@keyframes fcflip { 0% { transform:perspective(200px) rotateX(70deg); opacity:.4; } 60% { transform:perspective(200px) rotateX(-8deg); } 100% { transform:none; opacity:1; } }
+@media (prefers-reduced-motion: reduce) { .fc-tl.chg { animation:none; } }
+
+/* 예약 변동 */
+.fc-feed ul { list-style:none; margin:0; padding:0 15px 14px; }
+.fc-feed li { display:grid; grid-template-columns:44px minmax(0,1fr) auto 44px; gap:8px; align-items:baseline; padding:7px 0; font-size:12.5px; }
+.fc-feed li + li { border-top:1px solid var(--line); }
+.fc-feed .t { font-family:var(--mono); font-size:11.5px; color:var(--mut); }
+.fc-feed .d { font-weight:750; }
+.fc-feed b { font-weight:900; } .fc-feed b.up { color:var(--up); } .fc-feed b.dn { color:var(--dn); }
+.fc-feed .n { text-align:right; color:var(--mut); }
+.fc-empty { margin:0; padding:2px 15px 16px; font-size:12px; line-height:1.55; color:var(--mut); word-break:keep-all; }

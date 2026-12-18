@@ -66,6 +66,8 @@ import { dayPlanFor, planCommute } from './dayplan.mjs';
 import { collectPartRosters, buildCrossPartSwaps, swapBare, cellOwnerSub } from './crossparts.mjs';
 import { useClaudeReader, claudeMonitorParts, claudeDutyList, claudeHeadcount, claudeBoardParts, claudeBoardDate, claudeBoardDanbu, claudeBoardCrewAll, teeGaps, nameCheckBoard } from './boardreader.mjs';
 import { ingestProvisional, provisionalCardFor, provisionalBoardFor, realBoardFor as provisionalHasRealBoard } from './gaboard.mjs';
+import { forecastFor } from './forecast.mjs';
+import { setQuota } from './applyposts.mjs';
 import { ingestVerdict as dayboardIngest, summarize as dayboardSummary, overlayDayboardOnVerdict } from './dayboard.mjs';
 import { extractChangeSet, changeSetHasContent } from './changeset.mjs';
 
@@ -1100,6 +1102,21 @@ app.get('/api/provisional', (req, res) => {
     const prof = getProfile(req.user.id) || {};
     res.json({ ok: true, card: provisionalCardFor(prof.board_name || '') });
   } catch (e) { console.error('[가배치] 카드 오류:', e.message); res.json({ ok: true, card: null }); }
+});
+
+// 순번 계산기(회원 메뉴) — 예약 수로 앞으로 며칠 내 차례를 어림한다. 참고용, 근무 기록·알림과 무관.
+app.get('/api/forecast/me', (req, res) => {
+  try {
+    const prof = getProfile(req.user.id) || {};
+    const out = forecastFor(String(prof.board_name || ''), { labelToISO: worklog.labelToISO });
+    if (out && req.user.role === 'admin') out.admin = true;   // 그달 휴무·조출 한도 적는 칸
+    res.set('Cache-Control', 'no-store').json(out);
+  } catch (e) { console.error('[순번 계산기] 회원 화면 오류:', e.message); res.json({ ok: false }); }
+});
+// 그달 휴무·조출 한도 — 달마다 바뀌어 관리자가 소식 듣고 적는다(12/18 사용자). 계산기 귀띔에만 쓴다.
+app.post('/api/forecast/quota', requireAdmin, (req, res) => {
+  try { res.json({ ok: true, quota: setQuota(String((req.body && req.body.ym) || ''), req.body || {}) }); }
+  catch (e) { res.status(400).json({ ok: false, error: e.message }); }
 });
 
 // 가배치 전체 — 참고용 표 한 장(순번·근무선·티오프). 근무 기록·알림과 무관.

@@ -107,6 +107,7 @@ export function buildRollCall(board = currentBoard(), roster = OFFICIAL_ROSTER) 
 //  그 사람들이 매일 '설명 안 됨'으로 세어지던 것(12/11~14 김기선·이경진·조민주·최인아)을 막는다.
 //  날짜별로 기억해 근무표가 없는 수정본 그림으로 다시 돌아도 잃지 않는다. 이미 근태·역할이 있으면 그걸 둔다.
 const CREW_FILE = 'rollcall-crew.json';
+const CREW_KEEP = 800;   // ★한 달 휴무·조출 셈(applyposts monthTally)이 날짜별 근무칸을 읽는다 — 두 해 넘게 둔다
 export function crewExtras(crewAll) {
   const out = {};
   for (const [nm, d] of Object.entries(crewAll || {})) { const t = String(d || '').replace(/\s/g, ''); if (nm && t) out[nm] = t; }
@@ -120,7 +121,7 @@ export function recordRollCall(board = currentBoard(), declared = null, crewAll 
     let extra = null;
     if (crewAll && Object.keys(crewAll).length) {
       extra = crewExtras(crewAll); store[key0] = extra;
-      const ks = Object.keys(store).sort(); while (ks.length > KEEP_DAYS) delete store[ks.shift()];
+      const ks = Object.keys(store).sort(); while (ks.length > CREW_KEEP) delete store[ks.shift()];
       saveJSON(CREW_FILE, store);
     } else extra = store[key0] || null;
     if (extra) board = { ...board, duty: { ...extra, ...(board.duty || {}) } };

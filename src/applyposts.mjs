@@ -107,7 +107,9 @@ export function recordApplyPosts(articles) {
 }
 
 // 그날(iso) 신청 — 올린 시각 순. 뒤에 온 취소는 앞의 같은 사람·같은 종류 신청을 지운다(지운 건 cancelled 로 남긴다).
-//  rank = 그 종류 안에서 살아 있는 신청 중 몇 번째로 올렸나(선착순).
+//  order = 종류를 가리지 않고 그날 살아 있는 신청을 모두 합쳐 몇 번째로 올렸나(12/18 사용자: "그날 신청한
+//   사람들을 종합해서 시간순으로 각각 몇 번째로 신청했는지"). 종류별 몇 번째는 한 달 쓸 수 있는 개수가
+//   달마다 바뀌어 뜻이 없다.
 export function appliesFor(iso) {
   let st = {};
   try { st = loadJSON(FILE, {}) || {}; } catch { return []; }
@@ -128,7 +130,68 @@ export function appliesFor(iso) {
     if (out.some((x) => x.name === e.name && x.kind === e.kind && !x.cancelled && !x.cancelOnly)) continue;   // 같은 신청을 두 번 올린 글 — 먼저 올린 시각이 선착순
     out.push({ name: e.name, kind: e.kind, at: e.ts });
   }
-  const cnt = {};
-  for (const x of out) { if (x.cancelled || x.cancelOnly) continue; cnt[x.kind] = (cnt[x.kind] || 0) + 1; x.rank = cnt[x.kind]; }
+  let k = 0;
+  for (const x of out) { if (x.cancelled || x.cancelOnly) continue; x.order = ++k; }
   return out;
+}
+
+// ══ 한 달 셈 — 캐디마다 휴무·조출이 실제로 몇 번 나갔고, 신청했다가 몇 번 반려됐나 ══
+//  12/18 사용자: "매달 리버힐 캐디들 한 명씩 구분해서 휴무가 실제로 몇 번 나갔는지 카운터 하는 게 중요하고
+//   휴무를 신청했는데 그날 신청이 반려됐을 때도 마찬가지야. 조출도 원칙상 한 달에 한 번씩 … 포인트 여부에 따라
+//   2번 이상 쓸 수 있기도 하다."
+//  나감 = 그날 본배치 근무표(rollcall-crew.json, 이름→근무칸 글자)에 그 글자가 찍힌 날.
+//  반려 = 신청 글은 살아 있는데 그날 근무표에 그 글자가 없다. 근무표를 아직 못 본 날(앞날)은 기다림.
+//  한 달에 쓸 수 있는 개수는 달마다 바뀌어 관리자가 적는다(apply-quota.json).
+export function kindGroup(kind) {
+  if (/휴무/.test(kind)) return '휴무';
+  if (/조출|당조|프조/.test(kind)) return '조출';
+  if (/찾|포찾/.test(kind)) return '찾근';
+  return kind;
+}
+function statusGroup(t) {
+  t = String(t || '');
+  if (/휴무|프리/.test(t)) return '휴무';
+  if (/조출/.test(t)) return '조출';
+  if (/찾근/.test(t)) return '찾근';
+  if (/후출/.test(t)) return '후출';
+  return t;
+}
+const QUOTA_FILE = 'apply-quota.json';
+export function getQuota(ym) { const q = (loadJSON(QUOTA_FILE, {}) || {})[ym]; return q && typeof q === 'object' ? q : null; }
+export function setQuota(ym, q) {
+  if (!/^\d{4}-\d{2}$/.test(ym)) throw new Error('달 형식');
+  const all = loadJSON(QUOTA_FILE, {}) || {};
+  const v = {};
+  for (const g of ['휴무', '조출']) { const n = Number(q && q[g]); if (Number.isFinite(n) && n >= 0 && n <= 31) v[g] = Math.round(n); }
+  if (Object.keys(v).length) all[ym] = v; else delete all[ym];
+  saveJSON(QUOTA_FILE, all);
+  return all[ym] || null;
+}
+const GROUPS = ['휴무', '조출', '찾근', '후출'];
+// ym = 'YYYY-MM' → { ym, quota, since:'YYYY-MM-DD'|'', days, people:{이름:{휴무:{out,ask,no,wait},…}} }
+export function monthTally(ym) {
+  let crew = {}, st = {};
+  try { crew = loadJSON('rollcall-crew.json', {}) || {}; } catch { /* 없음 */ }
+  try { st = loadJSON(FILE, {}) || {}; } catch { /* 없음 */ }
+  const pre = ym.replace('-', '');
+  const seen = Object.keys(crew).filter((k) => k.startsWith(pre)).sort();
+  const people = {};
+  const cell = (n, g) => ((people[n] || (people[n] = {}))[g] || (people[n][g] = { out: 0, ask: 0, no: 0, wait: 0 }));
+  for (const k of seen) for (const [n, t] of Object.entries(crew[k] || {})) { const g = statusGroup(t); if (GROUPS.includes(g)) cell(n, g).out++; }
+  // 그달 날짜에 걸린 신청 — 날짜마다 취소를 걸러 살아 있는 것만
+  const isos = new Set();
+  for (const r of Object.values(st)) for (const d of (r.p && r.p.dates) || []) if (d.startsWith(ym)) isos.add(d);
+  for (const iso of isos) {
+    const key = iso.replace(/-/g, ''), rec = crew[key];
+    const done = new Set();
+    for (const a of appliesFor(iso)) {
+      if (a.cancelled || a.cancelOnly) continue;
+      const g = kindGroup(a.kind); if (!GROUPS.includes(g)) continue;
+      const id = a.name + '|' + g; if (done.has(id)) continue; done.add(id);   // 당조와 조출을 같이 써도 하루 한 번
+      const c = cell(a.name, g); c.ask++;
+      if (!rec) c.wait++;
+      else if (statusGroup(rec[a.name]) !== g) c.no++;
+    }
+  }
+  return { ym, quota: getQuota(ym), since: seen.length ? `${seen[0].slice(0, 4)}-${seen[0].slice(4, 6)}-${seen[0].slice(6)}` : '', days: seen.length, people };
 }

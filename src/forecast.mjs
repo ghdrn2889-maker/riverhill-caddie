@@ -15,6 +15,8 @@ import { buildBoardsView } from './boardsview.mjs';
 import { isPartClosed } from './closure.mjs';
 import { loadSnapshot, fixedSlots, holdSlots, flexSlots } from './kakaogolf.mjs';
 import { teeHealth } from './teescanner.mjs';
+import { offRateSamples, badgeSamples } from './daystaff.mjs';
+import { appliesFor, monthTally, kindGroup } from './applyposts.mjs';
 
 const KST = 9 * 3600e3;
 const isoOfMs = (ms) => new Date(ms + KST).toISOString().slice(0, 10);
@@ -167,7 +169,9 @@ function applications(boardISO, views) {
   const KIND = (k) => (/휴무|휴가|연차|병가|격리|월차|반차/.test(k) ? 'off' : /조출|프조|당조|포찾|후출|찾근|정출/.test(k) ? 'early' : /선발|프리/.test(k) ? 'lead' : 'duty');
   const list = [...groups.entries()].map(([k, names]) => ({ kind: k, cls: KIND(k), names }));
   list.sort((a, b) => ((ORDER.indexOf(a.kind) + 1) || 99) - ((ORDER.indexOf(b.kind) + 1) || 99));
-  return { list, fromBoardMemory: fresh, headcount: fresh ? (entry.headcount || null) : null };
+  // crew = 그날 배치표의 조편성표(1조→4조 차례 그대로, 이름→그날 상태). 줄 셈의 뼈대다.
+  const crew = fresh && entry.crewAll && typeof entry.crewAll === 'object' && !Array.isArray(entry.crewAll) ? entry.crewAll : null;
+  return { list, fromBoardMemory: fresh, headcount: fresh ? (entry.headcount || null) : null, crew };
 }
 
 export function buildForecast({ labelToISO = () => '', me = '', now = Date.now() } = {}) {
@@ -336,10 +340,19 @@ function myDaysAhead({ parts, days, me, apps, boardISO }) {
       row.pred = x.pred; row.lo = x.lo; row.hi = x.hi;
       let work = 0;
       const next = new Array(N);
+      // ★앞날의 휴무·배지는 모른다 — 지난 날들 기록으로 어림해 섞는다(12/18 사용자 "정답이 아니라 근접한 예상치").
+      //  하루 휴무 비율은 그날 하나를 뽑아 줄 전원에 같이 쓴다(바쁜 날은 다 같이 덜 빼 준다). 나는 나온다고 본다.
+      //  쉰 사람은 차례를 날리고 제자리에 남는다 — 줄은 그 사람을 지나쳐 다음 사람으로 간다.
+      const offS = offRateSamples(d.ymd), bS = badgeSamples(pt.part, d.ymd);
+      row.offPct = Math.round(quant(offS.rates, 0.5) * 100); row.offBy = offS.by; row.offN = offS.n;
       for (let i = 0; i < N; i++) {
         const teams = x.raw[Math.floor(rnd() * x.raw.length)];
-        const used = Math.max(0, teams - tagged);          // 배지 칸이 먼저 팀을 먹는다
-        if (ranks[i] <= used) { work++; next[i] = ranks[i] + L - used; } else next[i] = ranks[i] - used;
+        const tg = bS ? bS[Math.floor(rnd() * bS.length)] : Math.max(0, tagged + Math.floor(rnd() * 3) - 1);
+        const used = Math.max(0, teams - tg);              // 배지 칸이 먼저 팀을 먹는다
+        const q = offS.rates[Math.floor(rnd() * offS.rates.length)];
+        let got = 0, pos = 0, me = false;
+        while (got < used && pos < L) { pos++; if (pos === ranks[i]) { got++; me = true; } else if (rnd() >= q) got++; }
+        if (me) { work++; next[i] = ranks[i] + L - pos; } else next[i] = ranks[i] - pos;
       }
       ranks = next;
       row.prob = Math.round(work / N * 100);
@@ -457,3 +470,194 @@ export function predScore() {
     .map((o) => ({ lbl: o.lbl, part: o.part, n: o.n, mae: +(o.abs / o.n).toFixed(1), bias: +(o.sum / o.n).toFixed(1),
       within2: Math.round(o.w2 / o.n * 100), inBand: Math.round(o.band / o.n * 100) }));
 }
+
+// ══ 회원 앱 '순번 계산기' — 그날 줄 전체가 어떻게 움직일지 보는 관제판(12/17 사용자: 전원·따로 메뉴,
+//    "개인이더라도 그날 캐디들 전체 배치표가 어떤 식으로 움직일 건지 실시간으로 변동되는 관제 화면") ══
+//  ★참고용 어림이다. 근무 기록·수입·알림·배치표 판정에는 절대 안 쓴다 — 이 화면에만 보인다.
+//  본배치가 나온 날은 어림 대신 본배치 그대로(전원 순번·티오프)를 보여 준다.
+//  줄 셈은 위 myDaysAhead 와 같은 규칙이다(다음 날은 오늘 일 못 한 첫 사람부터, 배지 다음 날은 제자리, 당번은 그대로).
+//  다른 점: 나 한 사람이 아니라 줄 전원의 '그날 근무 가능성'을 센다.
+const FEED_FROM = Date.parse('2026-12-17T22:00:00+09:00');   // 겨울 틀로 바꾼 뒤부터(그 전 기록은 여름표로 센 숫자라 변동이 아니다)
+// ★줄 = 조편성표 차례(12/18 사용자 "나는 항상 1조 1번이라서 4조 마지막 쪽인 오동현이랑 박수현하고 거의 같이 있고").
+//  1조 1번 → … → 4조 끝 → 다시 1조 1번으로 도는 고리. 다음 날은 '오늘 일한 마지막 사람 다음'부터 시작한다.
+//  휴무·조출·당번 같은 그날 배지는 고리 속 제자리 그대로(차례를 날렸거나 돌아올 뿐). 휴가·병가·동반은 며칠 이어져 뺀다.
+//  예전엔 오늘 배치표 줄로 고리를 만들어, 단부제 날 줄 밖으로 빠진 4조 끝·1조 앞이 엉뚱한 자리에 끼워졌다.
+const LONG_OFF = /휴가|병가|동반|격리|접종|연차/;
+function ringFor(pt, apps, boardISO) {
+  const crew = apps && apps.crew;
+  if (crew && Object.keys(crew).length >= 40) {
+    const rows = pt.rows, nm = (r) => r.holder || r.occ;
+    const all = Object.keys(crew);
+    const ring = all.filter((n) => !LONG_OFF.test(String(crew[n] || '')));
+    const ringRows = rows.filter((r) => !r.tag);
+    const worked = new Set(ringRows.filter((r) => r.no <= pt.cut).map(nm));
+    // 시작점: 오늘 줄에서 일 못 한 첫 사람 중 고리에 있는 사람. 없으면 고리에서 일한 마지막 사람 다음.
+    let start = -1;
+    for (const r of ringRows) { if (r.no <= pt.cut) continue; const i = ring.indexOf(nm(r)); if (i >= 0) { start = i; break; } }
+    if (start < 0) { let last = -1; for (const r of ringRows) { if (r.no > pt.cut) continue; const i = ring.indexOf(nm(r)); if (i >= 0) last = i; } start = last >= 0 ? (last + 1) % ring.length : 0; }
+    const order = [];
+    for (let k = 0; k < ring.length; k++) order.push(ring[(start + k) % ring.length]);
+    const tagged = rows.filter((r) => r.tag && r.tag !== '당번').length;
+    const badges = rows.filter((r) => r.tag && r.tag !== '당번').map((r) => ({ name: nm(r), tag: r.tag }));
+    // 복귀 표시 = 오늘 휴무·배지로 차례를 안 쓴 사람(고리 속 제자리로 그대로 돈다)
+    const back = order.filter((n) => crew[n] && !worked.has(n) && !/선발/.test(crew[n]));
+    // 조 번호: 고정 조편성표(JOFIX)에 있는 사람은 그 조, 새로 온 사람은 바로 뒤에 선 아는 사람의 조
+    const joOf = {};
+    let nextJo = 0;
+    for (let i = all.length - 1; i >= 0; i--) { const n = all[i]; if (JO_OF[n]) nextJo = JO_OF[n]; joOf[n] = JO_OF[n] || nextJo || 4; }
+    return { order, back, tagged, badges, crewStatus: crew, joOf, worked };
+  }
+  return ringForBoard(pt, apps, boardISO);
+}
+// 고정 조편성표(board/core6.js JOFIX, 2026-08-30 배치표 실물) — 조 번호만 여기서 얻는다. 차례는 그날 조편성표를 따른다.
+const JOFIX = [
+  ['김홍구','김상미','전형준','성지현','안정희','김정미','강성일','안준우','이은지','박신훈','석정일',
+   '장소희','홍준표','연승준','고하나','문태익','정용호','김주희','우겸조','윤형수','송민지'],
+  ['정진영','최수원','김수룡','이승현','박상욱','구경은','강민순','이지은','김민찬','임태희','박하늘',
+   '허웅진','신지현','홍아름','김희용','강아란','이수련','박시윤','서동명','박선하','고창민'],
+  ['서동환','김수안','조예린','김동윤','한지홍','정유경','정용만','남재권','배문숙','양태록','곽호완',
+   '김태리','박준서','장미화','권미영','김동우','장성원','정이슬','조하빈','류곤','박영순'],
+  ['천예영','전호성','박태영','최수아','박진수','표승완','도대영','김서현','이하늘','심영운','강경순',
+   '강혜영','차은경','김기선','김예원','정민철','우정민','박수현','오동현']
+];
+const JO_OF = {}; JOFIX.forEach((l, i) => l.forEach((n) => { JO_OF[n] = i + 1; }));
+function ringForBoard(pt, apps, boardISO) {
+  const rows = pt.rows, nm = (r) => r.holder || r.occ;
+  const BACK_TAGS = new Set(['조출', '프조', '당조', '포찾', '당번']);
+  const isBack = (t) => BACK_TAGS.has(t) || /^54$/.test(String(t)) || /^\d\s*,\s*\d$/.test(String(t));
+  const ringRows = rows.filter((r) => !r.tag);
+  const cutR = ringRows.filter((r) => r.no <= pt.cut).length;
+  const startRow = ringRows[cutR] || ringRows[0];
+  const today = ringRows.map(nm);
+  const back = [];
+  for (const g of apps.list || []) if (g.kind === '휴무' || g.kind === '당번') for (const x of g.names) {
+    const pp = String(x.note || '').match(/([123])\s*부/);
+    if (pp && pp[1] !== pt.part) continue;                        // 다른 부 사람은 이 줄로 안 돌아온다
+    if (!today.includes(x.name) && !back.includes(x.name)) back.push(x.name);
+  }
+  for (const r of rows) if (r.tag && isBack(r.tag)) { const n = nm(r); if (!today.includes(n) && !back.includes(n)) back.push(n); }
+  const ring = placeReturning(today, back, pt.part, boardISO);
+  const startR = Math.max(0, ring.indexOf(nm(startRow)));
+  const worked = new Set(ringRows.filter((r) => r.no <= pt.cut).map(nm));
+  const order = [];
+  for (let k = 0; k < ring.length; k++) { const n = ring[(startR + k) % ring.length]; if (!worked.has(n)) order.push(n); }
+  for (const n of today) if (worked.has(n)) order.push(n);
+  const tagged = rows.filter((r) => r.tag && r.tag !== '당번').length;
+  const badges = rows.filter((r) => r.tag && r.tag !== '당번').map((r) => ({ name: nm(r), tag: r.tag }));
+  return { order, back, tagged, badges };
+}
+function capacityOf(ymd, p) { try { return fixedSlots(ymd).filter((f) => String(f.part) === p).length; } catch { return 0; } }
+function feedOf(H, days, now) {
+  const out = [];
+  const from = Math.max(FEED_FROM, now - 48 * 3600e3);
+  for (const d of days) {
+    const s = H.series[d.ymd] || [];
+    for (let i = 1; i < s.length; i++) {
+      if (s[i].at < from) continue;
+      for (const p of ['1', '2']) {
+        const dl = (s[i].c[p] || 0) - (s[i - 1].c[p] || 0);
+        if (dl) out.push({ at: s[i].at, iso: d.iso, label: d.label, part: p, delta: dl, total: s[i].c[p] || 0 });
+      }
+    }
+  }
+  return out.sort((a, b) => b.at - a.at).slice(0, 30);
+}
+export function forecastFor(me, { labelToISO = () => '', now = Date.now() } = {}) {
+  const f = buildForecast({ labelToISO, me, now });
+  const H = history();
+  const fromIso = f.boardISO || isoOfMs(now);
+  const days0 = (f.days || []).filter((d) => d.iso >= fromIso);
+  // 어느 줄을 볼까 — 내 이름이 있는(또는 오늘 휴무·당번으로 근무표에 있는) 부, 없으면 3부 아닌 첫 부
+  const a = f.ahead || {};
+  const openParts = f.parts.filter((x) => x.open);
+  const pt = openParts.find((x) => x.part === a.part) || openParts.find((x) => x.part !== '3') || null;
+  const st = pt ? ringFor(pt, f.apps, f.boardISO) : null;
+  const L = st ? st.order.length : 0;
+  const usedOf = (t) => Math.min(L, Math.max(0, t - (st ? st.tagged : 0)));
+
+  // 본배치 날 — 부마다 전원 그대로
+  const board = {};
+  for (const x of openParts) board[x.part] = { cut: x.cut, teams: x.teams,
+    rows: x.rows.map((r) => ({ no: r.no, name: r.occ, holder: r.holder || '', tag: r.tag || '', work: !!r.work, tee: r.tee || '' })) };
+
+  // 앞날 — 1000번 돌려 사람마다 그날 근무 가능성
+  const N = 1000;
+  let seed = 12345;
+  const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
+  const ptr = new Int32Array(N);
+  let mp = 0, stopped = '';
+  const days = [];
+  const tallies = {};
+  for (const d of days0) {
+    const danbu = /단부제/.test(d.frame || '');
+    const teams = {};
+    for (const p of ['1', '2']) {
+      const x = d.parts && d.parts[p]; if (!x) continue;
+      if (x.board != null) teams[p] = { board: x.board };
+      else if (x.closed) continue;
+      else if (x.pred != null) teams[p] = { pred: x.pred, lo: x.lo, hi: x.hi, booked: x.booked, cap: capacityOf(d.ymd, p) };
+      else if (x.skip) teams[p] = { why: '시간표가 바뀐 날이라 못 셈' };
+      else if (x.thin) teams[p] = { booked: x.booked, why: '견줄 지난 날이 모자람' };
+    }
+    const day = { iso: d.iso, label: d.label, danbu, frame: d.frame || '', isBoard: d.iso === f.boardISO, seenAt: d.seenAt || 0, teams };
+    {   // 본배치가 나온 날도 맨 위 신청자 수는 보여 준다
+      try { day.applies = appliesFor(d.iso); } catch { day.applies = []; }
+      // 신청한 사람마다 그달 휴무·조출이 몇 번 나갔고 몇 번 반려됐나 + 그달 한도(관리자 기재)
+      const ym = d.iso.slice(0, 7);
+      try { if (!(ym in tallies)) tallies[ym] = monthTally(ym); } catch { tallies[ym] = null; }
+      const T = tallies[ym];
+      if (T) {
+        day.month = { ym, quota: T.quota, since: T.since, days: T.days };
+        for (const a of day.applies) {
+          const g = kindGroup(a.kind), c = T.people[a.name] && T.people[a.name][g];
+          a.group = g;
+          if (c) a.tally = { out: c.out, no: c.no };
+          const lim = T.quota && T.quota[g];
+          if (lim != null && c && c.out >= lim) a.full = 1;   // 그달 한도만큼 이미 나감
+        }
+      }
+    }
+    if (!day.isBoard && st && !stopped) {
+      const x = d.parts && d.parts[pt.part];
+      if (pt.part === '3') stopped = '3부 팀 수는 아직 셀 수 없어요';
+      else if (!x || x.pred == null || !x.raw) stopped = d.none ? '예약을 아직 못 본 날이에요' : (x && x.skip) ? '시간표가 바뀐 날이라 줄을 셀 수 없어요' : '팀 수를 어림할 수 없는 날이에요';
+      if (stopped) day.stop = stopped;
+      else {
+        // ★앞날의 휴무·배지 어림(myDaysAhead 와 같은 셈) — 사람마다 그날 쉴지 뽑고, 줄은 쉰 사람을 지나쳐 간다.
+        //  화면의 가능성은 '그 사람이 그날 나온다면' 일이 될 가능성이다(자기가 쉬는 경우는 빼고 센다).
+        const offS = offRateSamples(d.ymd), bS = badgeSamples(pt.part, d.ymd);
+        const tgOf = () => (bS ? bS[Math.floor(rnd() * bS.length)] : Math.max(0, st.tagged + Math.floor(rnd() * 3) - 1));
+        const work = new Array(L).fill(0), here = new Array(L).fill(0);
+        const off = new Uint8Array(L);
+        for (let i = 0; i < N; i++) {
+          const u = Math.min(L, Math.max(0, x.raw[Math.floor(rnd() * x.raw.length)] - tgOf()));
+          const q = offS.rates[Math.floor(rnd() * offS.rates.length)];
+          for (let j = 0; j < L; j++) { off[j] = rnd() < q ? 1 : 0; if (!off[j]) here[j]++; }
+          let got = 0, k = 0;
+          while (got < u && k < L) { const j = (ptr[i] + k) % L; if (!off[j]) { work[j]++; got++; } k++; }
+          ptr[i] = (ptr[i] + k) % L;
+        }
+        const qMed = quant(offS.rates, 0.5);
+        const reach = (t) => Math.min(L, Math.round(usedOf(t) / (1 - qMed)));   // 쉰 사람을 지나치니 마감선은 그만큼 뒤로
+        // 그날 신청 글(올린 시각 순) — 줄은 원래 차례대로 두고, 신청한 사람 칸 옆에 귀띔만 붙인다(12/18 사용자)
+        const byName = {};
+        for (const a of day.applies || []) (byName[a.name] || (byName[a.name] = [])).push(a);
+        const rows = [];
+        for (let k = 0; k < L; k++) { const j = (mp + k) % L, n = st.order[j];
+          const row = { name: n, prob: here[j] ? Math.round(work[j] / here[j] * 100) : 0, back: d.iso === nextIso(f.boardISO) && st.back.includes(n) };
+          if (st.joOf) row.jo = st.joOf[n] || 0;
+          if (byName[n]) row.apply = byName[n].map((a) => ({ kind: a.kind, at: a.at, order: a.order || 0, full: a.full ? 1 : 0, cancelled: a.cancelled ? 1 : 0, cancelOnly: a.cancelOnly ? 1 : 0 }));
+          rows.push(row); }
+        day.line = { part: pt.part, tagged: st.tagged, badgeHist: !!bS, cut: reach(x.pred), lo: reach(x.lo), hi: reach(x.hi), teams: usedOf(x.pred),
+          offPct: Math.round(qMed * 100), offBy: offS.by, offN: offS.n, rows };
+        mp = (mp + reach(x.pred)) % L;
+      }
+    } else if (!day.isBoard && stopped) day.stop = stopped;
+    days.push(day);
+  }
+  const mine = f.mine ? { part: f.mine.part, no: f.mine.no, work: !!f.mine.work, tee: f.mine.tee || '', tag: f.mine.tag || '', cut: f.mine.cut || 0 } : null;
+  return { ok: true, at: f.at, me, boardISO: f.boardISO, mine, why: a.why || '', part: pt ? pt.part : '',
+    badges: st ? st.badges : [], board, days, feed: feedOf(H, days0, now),
+    source: { lastOk: (f.source && f.source.lastOk) || 0 } };
+}
+function nextIso(iso) { if (!iso) return ''; return isoOfMs(Date.parse(`${iso}T12:00:00+09:00`) + 86400e3); }
