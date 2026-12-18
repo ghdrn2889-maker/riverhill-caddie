@@ -175,7 +175,8 @@ export function provisionalBoardFor(boardName, now = Date.now()) {
     return {
       part: p, label: pd.danbu ? '단부제' : `${p}부`, danbu: !!pd.danbu, cut: Number(pd.cut) || 0,
       myPos: i >= 0 && !OFF_RE.test(cells[i].duty || '') ? i + 1 : 0,
-      rows: cells.map((c, k) => ({ n: k + 1, name: c.name || '', tee: teeOf[k + 1] || '', crs: crsOf[k + 1] || '' })),
+      // tag = 명단 칸에 같이 적힌 근무 표시(찾근·조출·프조…). 12/18 사용자: 1부가 조출인지 찾근인지 안 나온다.
+      rows: cells.map((c, k) => ({ n: k + 1, name: c.name || '', tag: !c.cross && c.duty && !OFF_RE.test(c.duty) ? c.duty : '', tee: teeOf[k + 1] || '', crs: crsOf[k + 1] || '' })),
     };
   }).filter((x) => x.rows.length);
   if (!parts.length) return null;

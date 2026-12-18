@@ -1066,6 +1066,32 @@ app.post('/api/ingest-provisional', (req, res) => {
 //  ★그 앨범엔 개인 사진도 들어갈 수 있다. 그래서 최근 12시간 안에 '가배치입니다' 예고가 있을 때만 가배치로 읽고,
 //   아니면 저장하지 않고 바로 버린다. 본배치 길(ingest-image)로는 절대 보내지 않는다.
 const PHONE_GA_WINDOW_MS = 12 * 3600 * 1000;
+// ★가배치 알림(12/18 사용자: "올라오긴 했는데 알림이 안 왔어") — 가배치에 이름이 있는 회원에게 내 자리 한 줄.
+//  참고용이라 문구에 '본배치에서 바뀔 수 있어요'를 늘 붙인다. 같은 날짜·같은 자리는 다시 안 보낸다
+//  (다시 읽어 자리가 바뀌면 그때만 또). 회원 알림 임시 차단(push-admin-only)·조용시간은 broadcast 가 그대로 지킨다.
+function notifyProvisional(iso) {
+  let sent = {};
+  try { sent = loadJSON('ga-notified.json', {}) || {}; } catch { sent = {}; }
+  for (const k of Object.keys(sent)) if (k.split('|')[0] < iso) delete sent[k];   // 지난 날짜는 지운다
+  let n = 0;
+  for (const m of activeMembers()) {
+    let c = null;
+    try { c = provisionalCardFor(m.board_name); } catch { c = null; }
+    if (!c || c.date !== iso) continue;
+    const sig = `${c.part}|${c.pos}|${c.cut}|${c.tee}`, key = `${iso}|${m.id}`;
+    if (sent[key] === sig) continue;
+    const again = !!sent[key];
+    sent[key] = sig;
+    const title = `${c.dateShort} 가배치${again ? ' 바뀜' : ''} · ${c.part} ${c.pos}번`;
+    const body = c.status === 'spare'
+      ? `가배치대로면 대기 ${c.spareRank}번째예요(근무선 ${c.cut}번). 본배치에서 바뀔 수 있어요.`
+      : `가배치대로면 근무예요${c.tee ? ` · ${c.tee}${c.course ? ' ' + c.course : ''}` : ''}. 본배치에서 바뀔 수 있어요.`;
+    broadcast({ title, body, url: '/', level: 'normal' }, m.id).catch((e) => console.error('[가배치] 알림 오류:', e.message));
+    n++;
+  }
+  try { saveJSON('ga-notified.json', sent); } catch { /* noop */ }
+  console.log(`📮 [가배치] ${iso} 알림 ${n}명`);
+}
 // ★12/18 — 주임님이 "가배치입니다" 말 없이 사진만 보내고("본배치 1부추가시 …" 같은 말만 붙임) 사용자가 저장한
 //  가배치 원본이 '예고 없음'으로 버려졌다. 배치표 쓰는 사람·주임님이 사진을 보낸 지 12시간 안이어도 문을 연다.
 //  그림 머리말 날짜가 오늘 이전이거나 그 날 본배치가 이미 있으면 ingestProvisional 이 어차피 안 올린다.
@@ -1097,7 +1123,7 @@ app.post('/api/ingest-phone-photo', express.raw({ type: ['image/*', 'application
   }
   console.log(`📋 [가배치] 휴대폰 원본 사진 수신 (${Math.round(buf.length / 1024)}KB${recent ? '' : ', 예고 말 없이 주임님 사진만 옴'}) — 뒤에서 읽음`);
   ingestProvisional(buf, { source: '휴대폰 원본' })
-    .then((r) => { if (r.skipped) console.log(`·  [가배치] 건너뜀 — ${r.why}`); else if (!r.ok) console.warn(`⚠️ [가배치] ${r.why}`); })
+    .then((r) => { if (r.skipped) console.log(`·  [가배치] 건너뜀 — ${r.why}`); else if (!r.ok) console.warn(`⚠️ [가배치] ${r.why}`); else notifyProvisional(r.iso); })
     .catch((e) => console.error('[가배치] 판독 오류:', e.message));
   res.json({ ok: true, used: true });
 });

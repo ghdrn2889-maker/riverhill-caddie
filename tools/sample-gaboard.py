@@ -90,6 +90,11 @@ if READ is not None:
                     'date': '2026-12-18', 'dateLabel': '12월 18일 (금) · 내일', 'dateShort': '12/18', 'seenAt': '오늘 20:38'}
     BOARD = {'date': '2026-12-18', 'month': 12, 'day': 18, 'dow': '금', 'dayWord': '내일', 'seenAt': '오늘 20:38', 'parts': _parts}
 
+# 서버가 실제로 낸 답({"board":…, "card":…})을 그대로 쓰기 — 환경변수 GA_REAL=파일
+if os.environ.get('GA_REAL') and os.path.exists(os.environ['GA_REAL']):
+    _r = json.load(io.open(os.environ['GA_REAL'], encoding='utf-8'))
+    BOARD = _r.get('board') or BOARD; CARD = _r.get('card') or CARD
+
 TODAY = {'ok': True}
 if MAIN and os.path.exists(MAIN):
     mb = json.load(io.open(MAIN, encoding='utf-8'))

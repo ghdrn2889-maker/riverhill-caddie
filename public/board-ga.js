@@ -84,8 +84,10 @@
     var right = x.tee && work ? '<span class="fbx-tm">' + e(x.tee) + '</span>'
       : (!work && r.cut ? '<span class="fbx-tm sp">스페어 ' + (x.n - r.cut) + '</span>' : '<span class="fbx-tm dim">--:--</span>');
     return '<div class="fbx-row ' + (me ? 'me' : work ? 'wk' : 'sp') + '"' + (me ? ' data-me="1"' : '') + '><span class="fbx-nb">' + x.n + '</span><span class="fbx-nm">' + e(x.name || '—')
-      + (me ? '<em>나</em>' : '') + '</span>' + (work && x.tee ? crsChip(x.crs) : '<span class="fbx-crs none"></span>') + right + '</div>';
+      + tagChip(x) + (me ? '<em>나</em>' : '') + '</span>' + (work && x.tee ? crsChip(x.crs) : '<span class="fbx-crs none"></span>') + right + '</div>';
   }
+  // 근무 표시(찾근·조출·프조…) — 이름 옆 작은 꼬리표(12/18 사용자)
+  function tagChip(x) { return x.tag ? '<i class="gaf-dt">' + e(x.tag) + '</i>' : ''; }
   // OUT/IN 칩 — 본배치 전체 배치표(board-fb.js)와 같은 모양
   function crsChip(c) {
     c = String(c || '').toUpperCase();
@@ -103,7 +105,7 @@
       return groups.map(function (g) {
         var hasMe = g.items.some(function (x) { return x.n === r.myPos; });
         return '<div class="fbx-grp' + (g.t ? '' : ' sp') + (hasMe ? ' me' : '') + '"><div class="fbx-gt">' + (g.t ? e(g.t) : '대기') + '</div><div class="fbx-gr">'
-          + g.items.map(function (x) { var me = x.n === r.myPos; return '<div class="fbx-gi' + (me ? ' me' : '') + '"' + (me ? ' data-me="1"' : '') + '><span class="fbx-nb">' + x.n + '</span><span class="fbx-nm">' + e(x.name || '—') + '</span></div>'; }).join('')
+          + g.items.map(function (x) { var me = x.n === r.myPos; return '<div class="fbx-gi' + (me ? ' me' : '') + '"' + (me ? ' data-me="1"' : '') + '><span class="fbx-nb">' + x.n + '</span><span class="fbx-nm">' + e(x.name || '—') + tagChip(x) + '</span></div>'; }).join('')
           + '</div></div>';
       }).join('');
     }
