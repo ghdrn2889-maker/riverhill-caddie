@@ -358,12 +358,13 @@
       // 취소한 신청은 배지로 안 붙인다 — 다른 신청이 없으면 일반 상태(단계 말)로 돌아간다(12/19 사용자)
       var live = (r.apply || []).filter(function (a) { return !a.cancelled && !a.cancelOnly; });
       var ap = live.map(function (a) {
-        var kc = a.kind === '휴무' ? 'k-off' : a.kind === '조출' ? 'k-jo' : 'k-etc';
+        // 색(12/20 사용자): 조출 계열(조출·프조·당조) 분홍 / 찾근 계열(찾근·포찾·당찾) 녹차 / 후출 파랑 / 휴무 주황
+        var kc = a.kind === '휴무' ? 'k-off' : /조출|프조|당조/.test(a.kind) ? 'k-jo' : /찾/.test(a.kind) ? 'k-ch' : /후출/.test(a.kind) ? 'k-hu' : 'k-etc';
         return '<u class="ap ' + kc + (a.cancelled || a.cancelOnly ? ' x' : '') + '">' + e(a.kind) + (a.cancelled || a.cancelOnly ? ' 취소' : ' 신청') + '</u>';
       }).join('');
       if (!ap) ap = '<u class="ap lv ' + band(r.prob) + '">' + word(r.prob) + '</u>';   // 신청 없는 사람 = 그날 단계 말(12/19 사용자)
       var pv = prevP[r.name], pvOn = pv != null && pv >= 30;
-      if (pvOn) bot = '<em>' + r.prob + '%<small class="pv">전날 ' + pv + '%</small></em>';
+      if (pvOn) bot = '<em class="haspv"><small class="pv">전날 ' + pv + '%</small>' + r.prob + '%</em>';   // 전날은 % 왼쪽에(12/20 사용자)
       var apTxt = live.map(function (a) { return '그날 ' + a.order + '번째로 ' + a.kind + ' 신청'; }).join(', ');
       h += tile(r.name, '<s>' + pos + (r.jo ? ' <span>' + r.jo + '조</span>' : '') + '</s><b>' + e(r.name) + ap + '</b>' + bot + '<i style="width:' + r.prob + '%"></i>', band(r.prob) + (mine ? ' me' : '') + (live.length ? ' hasap' : ''),
         pos + '번째 ' + r.name + ' 근무 가능성 ' + r.prob + '%' + (apTxt ? ', ' + apTxt : '') + (pvOn ? ', 전날 근무 가능성 ' + pv + '%' : ''));
@@ -617,6 +618,14 @@
     planBind(root);
     var so = root.querySelector('[data-sortopen]');
     if (so) so.addEventListener('click', function () { SORTOPEN = !SORTOPEN; render(true); });
+    // 선택창 밖 아무 데나 누르면 닫힌다(12/20 사용자) — 문서에 한 번만 건다
+    if (!window.__fcSortOut) { window.__fcSortOut = 1;
+      document.addEventListener('click', function (ev) {
+        if (!SORTOPEN || (ev.target.closest && ev.target.closest('.fc-sort'))) return;
+        SORTOPEN = false; var m = document.querySelector('.fc-sortm'); if (m) m.remove();
+        var bb = document.querySelector('[data-sortopen]'); if (bb) bb.setAttribute('aria-expanded', 'false');
+      }, true);
+    }
     root.querySelectorAll('[data-sort]').forEach(function (b) { b.addEventListener('click', function () { SORT = b.getAttribute('data-sort'); SORTOPEN = false; REST = false; PREV = {}; render(true); }); });
     root.querySelectorAll('[data-rest]').forEach(function (b) {
       b.addEventListener('click', function () { REST = true; var w = b.parentNode, ol = w.parentNode;

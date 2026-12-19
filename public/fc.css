@@ -650,7 +650,9 @@
 .fc-tl b { display:flex !important; align-items:center; gap:6px; min-width:0; }
 .fc-tl b u.ap { flex:0 0 auto; margin:0; display:inline-block; text-decoration:none; font-size:11.5px; font-weight:700; padding:2px 7px; border-radius:6px; line-height:1.4; }
 .fc-tl b u.ap.k-off { background:#fff0e6; color:#e8590c; }
-.fc-tl b u.ap.k-jo { background:#ecf3fe; color:#3d6fd8; }
+.fc-tl b u.ap.k-jo { background:#fdecf3; color:#d6336c; }
+.fc-tl b u.ap.k-ch { background:#edf4e2; color:#5b7f2b; }
+.fc-tl b u.ap.k-hu { background:#ecf3fe; color:#3d6fd8; }
 .fc-tl b u.ap.k-etc { background:#f1f3f5; color:#4e5968; }
 .fc-tl b u.ap.x { background:#f1f3f5; color:#adb5bd; text-decoration:line-through; }
 /* 예상 팀 수로 / 지금 예약으로 */
@@ -677,4 +679,5 @@
 .fc-sortm button.on { background:var(--soft); font-weight:700; color:var(--txt); }
 
 /* 전날 근무 가능성(12/20) — % 밑에 작게 */
-.fc-tl em small.pv { display:block; margin-top:1px; font-size:11.5px; font-weight:500; color:#8b95a1; font-variant-numeric:tabular-nums; }
+.fc-tl em.haspv { display:flex; align-items:baseline; justify-content:flex-end; gap:6px; white-space:nowrap; }
+.fc-tl em small.pv { font-size:11.5px; font-weight:500; color:#8b95a1; font-variant-numeric:tabular-nums; }
