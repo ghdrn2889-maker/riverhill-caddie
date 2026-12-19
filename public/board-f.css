@@ -787,3 +787,4 @@ body.vxFsp #heroSub { display:none !important; }
 }
 
 .sbF .cnb .fr.none .nm { color:rgba(243,239,228,.4); text-shadow:none; font-weight:700; }   /* 내가 첫·끝 팀일 때 빈 앞뒤 자리 */
+.sbF .sbS-r[data-x] { animation:none !important; }   /* 키 맞추기 덧줄은 켜고 끌 때마다 들어오는 움직임이 다시 돈다(장 넘길 때마다 맨 위 줄이 들썩임) — 움직임 없이 그냥 보인다 */
