@@ -333,13 +333,15 @@
       if (r.gaOff) return;
       var pos = ++n, mine = r.name === J.me;
       var bot = '<em>' + r.prob + '%</em>';
-      var ap = (r.apply || []).map(function (a) {
+      // 취소한 신청은 배지로 안 붙인다 — 다른 신청이 없으면 일반 상태(단계 말)로 돌아간다(12/19 사용자)
+      var live = (r.apply || []).filter(function (a) { return !a.cancelled && !a.cancelOnly; });
+      var ap = live.map(function (a) {
         var kc = a.kind === '휴무' ? 'k-off' : a.kind === '조출' ? 'k-jo' : 'k-etc';
         return '<u class="ap ' + kc + (a.cancelled || a.cancelOnly ? ' x' : '') + '">' + e(a.kind) + (a.cancelled || a.cancelOnly ? ' 취소' : ' 신청') + '</u>';
       }).join('');
       if (!ap) ap = '<u class="ap lv ' + band(r.prob) + '">' + word(r.prob) + '</u>';   // 신청 없는 사람 = 그날 단계 말(12/19 사용자)
-      var apTxt = (r.apply || []).map(function (a) { return a.cancelled || a.cancelOnly ? a.kind + ' 취소' : '그날 ' + a.order + '번째로 ' + a.kind + ' 신청'; }).join(', ');
-      h += tile(r.name, '<s>' + pos + (r.jo ? ' <span>' + r.jo + '조</span>' : '') + '</s><b>' + e(r.name) + ap + '</b>' + bot + '<i style="width:' + r.prob + '%"></i>', band(r.prob) + (mine ? ' me' : '') + ((r.apply || []).length ? ' hasap' : ''),
+      var apTxt = live.map(function (a) { return '그날 ' + a.order + '번째로 ' + a.kind + ' 신청'; }).join(', ');
+      h += tile(r.name, '<s>' + pos + (r.jo ? ' <span>' + r.jo + '조</span>' : '') + '</s><b>' + e(r.name) + ap + '</b>' + bot + '<i style="width:' + r.prob + '%"></i>', band(r.prob) + (mine ? ' me' : '') + (live.length ? ' hasap' : ''),
         pos + '번째 ' + r.name + ' 근무 가능성 ' + r.prob + '%' + (apTxt ? ', ' + apTxt : ''));
       if (pos === cutAt) h += cutRow(bk ? '지금 예약 ' + L0.all.booked + '팀이면 · ' + cutAt + '번째까지' : '예상 약 ' + L0.all.pred + '팀이면 · ' + cutAt + '번째까지 <small>(' + vis(L.lo) + '~' + vis(L.hi) + ')</small>');
     });
