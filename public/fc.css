@@ -149,3 +149,33 @@
 .fc-apt-f li .t { color:var(--mut); font-family:var(--mono); font-size:11.5px; font-variant-numeric:tabular-nums; }
 .fc-apt-f li .n { font-weight:800; color:var(--txt); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .fc-apt-f li .k { font-weight:800; color:var(--amb); }
+
+/* 예상 배치표(12/19) — 차례 줄 / 예상 배치표 바꿈 단추, 받아 줄 사람 정하기, 부별 칸 */
+.fc-vt { display:grid; grid-template-columns:1fr 1fr; gap:4px; margin:0 15px 2px; padding:4px; border-radius:12px; background:var(--cell); border:1px solid var(--line); }
+.fc-vt button { padding:9px 0; border:0; border-radius:9px; background:transparent; color:var(--mut); font:inherit; font-size:13px; font-weight:850; cursor:pointer; }
+.fc-vt button.on { background:#2a2412; color:var(--amb); box-shadow:inset 0 0 0 1px var(--amb); }
+.fc-vt button:focus-visible, .fc-step button:focus-visible, .fc-chips button:focus-visible, .fc-rst:focus-visible { outline:2px solid var(--amb); outline-offset:2px; }
+.fc-plc { margin-top:10px; }
+.fc-pc { margin:0 15px 10px; padding:10px 11px; border-radius:12px; background:var(--cell); border:1px solid var(--line); }
+.fc-pc-h { display:flex; align-items:center; gap:8px; }
+.fc-pc-h b { font-size:14px; font-weight:900; color:var(--amb); }
+.fc-pc-h > span:not(.fc-step) { font-size:11.5px; font-weight:700; color:var(--mut); }
+.fc-step { margin-left:auto; display:flex; align-items:center; gap:6px; }
+.fc-step button { width:34px; height:34px; border-radius:9px; border:1px solid var(--line); background:var(--cell2); color:var(--txt); font:inherit; font-size:18px; font-weight:900; cursor:pointer; }
+.fc-step button:disabled { opacity:.35; cursor:default; }
+.fc-step output { min-width:42px; text-align:center; font-family:var(--mono); font-size:16px; font-weight:900; color:var(--txt); }
+.fc-chips { display:flex; flex-wrap:wrap; gap:5px; margin-top:9px; }
+.fc-chips button { display:inline-flex; align-items:baseline; gap:4px; padding:5px 9px; border-radius:99px; border:1px dashed var(--dim); background:transparent; color:var(--mut); font:inherit; font-size:12.5px; font-weight:800; cursor:pointer; }
+.fc-chips button i { font-style:normal; font-family:var(--mono); font-size:10.5px; color:var(--dim); }
+.fc-chips button small { font-size:10.5px; font-weight:700; }
+.fc-chips button.on { border:1px solid var(--amb); background:#2a2412; color:var(--txt); }
+.fc-chips button.on i, .fc-chips button.on small { color:var(--amb); }
+.fc-rst { padding:5px 10px; border-radius:8px; border:1px solid var(--line); background:var(--cell2); color:var(--txt); font:inherit; font-size:11.5px; font-weight:800; cursor:pointer; }
+.fc-ploff { margin:0 15px 12px; padding:9px 11px; border-radius:12px; background:var(--cell); border:1px solid var(--line); font-size:12.5px; line-height:1.55; }
+.fc-ploff > b { display:block; font-size:12px; font-weight:900; color:var(--amb); margin-bottom:3px; }
+.fc-ploff p { margin:0; word-break:keep-all; }
+.fc-ploff p span { font-weight:900; margin-right:6px; }
+
+/* 어림이 지난 해 이 무렵 범위 밖일 때 */
+.fc-past-w { margin:7px 0 0; padding:7px 9px; border-radius:9px; background:#2a1a14; border:1px solid #5a3426; color:var(--txt); font-size:12px; line-height:1.5; word-break:keep-all; }
+.fc-past-w b { color:var(--dn); font-weight:900; }

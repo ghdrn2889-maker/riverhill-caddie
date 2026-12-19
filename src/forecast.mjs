@@ -660,6 +660,8 @@ export function forecastFor(me, { labelToISO = () => '', now = Date.now() } = {}
   const mine = f.mine ? { part: f.mine.part, no: f.mine.no, work: !!f.mine.work, tee: f.mine.tee || '', tag: f.mine.tag || '', cut: f.mine.cut || 0 } : null;
   return { ok: true, at: f.at, me, boardISO: f.boardISO, mine, why: a.why || '', part: pt ? pt.part : '',
     badges: st ? st.badges : [], board, days, feed: feedOf(H, days0, now),
+    // 예상 배치표용 — 본배치 다음 날 아침의 조편성표 차례 줄(화면이 사람마다 정한 휴무·조출 값으로 날마다 이어 짓는다)
+    ring: st ? { from: nextIso(f.boardISO), part: pt.part, names: st.order, jo: st.joOf || null } : null,
     source: { lastOk: (f.source && f.source.lastOk) || 0 } };
 }
 function nextIso(iso) { if (!iso) return ''; return isoOfMs(Date.parse(`${iso}T12:00:00+09:00`) + 86400e3); }
