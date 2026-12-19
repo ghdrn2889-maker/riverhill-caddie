@@ -66,3 +66,11 @@
 #gaHero.has-wx .ga-date, #gaHero.has-wx .ga-foot { color:#2c3d35; }
 #gaHero.has-wx .ga-all { background:rgba(255,255,255,.72); border-color:rgba(255,255,255,.6); backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px); }
 #gaHero.wx-night.has-wx .ga-date, #gaHero.wx-night.has-wx .ga-foot { color:#d6e2f0; text-shadow:0 1px 3px rgba(0,0,0,.5); }
+/* 12/19 사용자: 아래 '카톡에 올라온 가배치 기준…' 문장은 안 띄운다 */
+#gaHero .ga-foot { display:none; }
+/* 12/19 사용자: '출발까지 16시간 23분'이 큰 시각 옆에 끼어 두 줄로 꺾였다 → 큰 시각 아래 한 줄로 */
+#gaBoardF .sbF .mid { flex-direction:column; align-items:stretch; gap:6px; }
+#gaBoardF .sbF .cd { display:flex; align-items:baseline; justify-content:space-between; gap:10px; text-align:left; padding:8px 12px; margin:2px 0 4px;
+  border-radius:10px; background:rgba(255,255,255,.05); box-shadow:inset 0 0 0 1px rgba(255,255,255,.06); }
+#gaBoardF .sbF .cd small { font-size:12.5px; }
+#gaBoardF .sbF .cd b { font-size:20px; white-space:nowrap; }
