@@ -218,6 +218,7 @@ window.__BU = function (p) { try { if (typeof lastToday !== 'undefined' && lastT
   }
   // ── 내 코스 앞뒤 팀(12/19 사용자): 순번 순서가 아니라 그날 내 코스(IN/OUT)에서 내 바로 앞·뒤로 나가는 팀 ──
   //  배치표 티오프 칸(teeGrid)에서 내 코스만 골라 시각 순으로 — 앞 둘·나·뒤 둘(끝에 걸리면 반대쪽으로 채워 다섯).
+  var XN = 8;   // 키 맞추기용 덧줄 최대 수
   function crsNb(s, pos) {
     s = s || {}; pos = Number(pos) || 0;
     var g = Array.isArray(s.teeGrid) ? s.teeGrid : [], ros = Array.isArray(s.roster3) ? s.roster3 : [];
@@ -232,9 +233,9 @@ window.__BU = function (p) { try { if (typeof lastToday !== 'undefined' && lastT
     var a = Math.max(0, i - 1), b = Math.min(same.length, i + 3);
     var nm = function (p) { var c = ros[p - 1]; return c ? (typeof occName === 'function' ? occName(c) : String(c)) : ''; };
     var rows = '';
-    for (var k = a; k < b; k++) {
+    for (var k = Math.max(0, a - XN); k < b; k++) {   // a 앞쪽은 키 맞출 때 켜는 줄(data-x, 처음엔 숨김)
       var t = same[k], p = Number(t.pos), d = k - i;
-      rows += '<div class="fr' + (d === 0 ? ' me' : '') + '" data-d="' + d + '"><span class="no">' + p + '</span><span class="nm">' + esc(nm(p) || '-') + '</span>'
+      rows += '<div class="fr' + (d === 0 ? ' me' : '') + '"' + (k < a ? ' data-x="' + (a - k) + '" hidden' : ' data-d="' + d + '"') + '><span class="no">' + p + '</span><span class="nm">' + esc(nm(p) || '-') + '</span>'
         + '<span class="tm">' + t.time + '</span><span class="rm">' + (d === 0 ? '내 팀' : d < 0 ? '앞 ' + (-d) + '팀' : '뒤 ' + d + '팀') + '</span></div>';
     }
     return '<div class="cnb"><div class="fr h"><span style="text-align:right;padding-right:4px">순번</span><span>내 코스 <b class="cnb-c">' + esc(C) + '</b> 앞뒤</span><span>티오프</span><span style="text-align:right">순서</span></div>' + rows + '</div>';
@@ -349,6 +350,8 @@ window.__BU = function (p) { try { if (typeof lastToday !== 'undefined' && lastT
       var rows = ['<div class="fr h"><span style="text-align:right;padding-right:4px">순번</span><span>이름</span><span>티오프</span><span style="text-align:right">상태</span></div>'];
       // 확정된 캐디는 티오프 시각으로 지금 상태를 짐작해 띄운다(비행기 운항 상태처럼)
       // 12/19 사용자(폰 한 화면에): 근무선 위는 두 팀만
+      //  두 장(본배치·가배치) 키를 맞출 때 짧은 판은 빈칸 대신 위 줄을 하나씩 더 보인다(12/19 사용자) — 미리 숨겨 그려 두고 board-ga.js 가 켠다
+      for (var q = Math.max(1, R.cut - 1 - XN); q < Math.max(1, R.cut - 1); q++) rows.push(row(q, 'dn', liveOf(R.tee(q))).replace('<div class="fr ', '<div data-x="' + (R.cut - 1 - q) + '" hidden class="fr '));
       for (var q = Math.max(1, R.cut - 1); q <= R.cut; q++) rows.push(row(q, 'dn', liveOf(R.tee(q))));
       rows.push('<div class="cutl sbS-r" style="--i:' + (i++) + '"><i></i><b>확정예약선</b><i></i></div>');
       // 확정예약선 바로 아래: 내 앞 대기가 적으면(2명 이하 — 12/19 3→2) 그 사람들을 그대로, 많으면 'n명 대기' 한 줄로 접고 바로 내 줄.

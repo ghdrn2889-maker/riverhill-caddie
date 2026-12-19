@@ -118,3 +118,13 @@
   :is(#gaHero,#todayHero) .bx-ic i b { width:3px; height:3px; }
   :is(#gaHero,#todayHero) .bx-t { font-size:14.5px; }
 }
+
+/* ── 본배치|가배치 탭: 흰 알약이 판 넘기는 손가락을 그대로 따라 미끄러진다(12/19 사용자 — 다 넘긴 뒤에 바뀌어 어색했다).
+   --p = 넘긴 정도(0 본배치 ~ 1 가배치), board-ga.js 가 넘길 때마다 넣는다. 글자 색도 같은 정도로 옮겨 간다. ── */
+#gaSw.ga-sl { position:relative; --p:0; }
+#gaSw.ga-sl .ga-sw-ind { position:absolute; top:4px; bottom:4px; left:4px; width:calc((100% - 12px) / 2); border-radius:99px; background:#fff;
+  box-shadow:0 1px 4px rgba(20,40,30,.13); transform:translateX(calc(var(--p) * (100% + 4px))); pointer-events:none; will-change:transform; }
+#gaSw.ga-sl button, #gaSw.ga-sl button[aria-selected=true] { position:relative; z-index:1; background:transparent; box-shadow:none; transition:none; }
+#gaSw.ga-sl button[data-p="0"] { color:color-mix(in srgb, #0f3d2e calc((1 - var(--p)) * 100%), #5d6b64); }
+#gaSw.ga-sl button[data-p="1"] { color:color-mix(in srgb, #0f3d2e calc(var(--p) * 100%), #5d6b64); }
+#gaSw.ga-sl button .ga-sw-d { color:color-mix(in srgb, #5f7a6c calc(var(--p) * 100%), #8a968f); }

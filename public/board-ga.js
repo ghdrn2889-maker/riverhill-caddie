@@ -269,7 +269,16 @@
     return html;
   }
   // 남은 시간·노선 점 — 본배치는 1초 타이머가 #boardSlot 만 채우므로 이 장은 여기서 채운다(분 단위면 충분)
+  // 키 맞추기 덧줄 — 판을 새로 그려도 켜 둔 수만큼 그대로(안 그러면 다시 그릴 때마다 판 키가 들썩인다)
+  var XC = {};
+  function applyX(slot) {
+    if (!slot) return; var n = XC[slot.id] || 0;
+    [].forEach.call(slot.querySelectorAll('[data-x]'), function (r) { var on = +r.dataset.x <= n; if (r.hidden === on) r.hidden = !on; });
+  }
+  var _rb = window.renderBoard;
+  if (typeof _rb === 'function') window.renderBoard = function () { var r = _rb.apply(this, arguments); applyX(document.getElementById('boardSlot')); return r; };
   function fill(slot) {
+    applyX(slot);
     var b = slot && slot.querySelector('.sbF'); if (!b) return;
     var cnb = b.querySelector('.cnb'), cw = b.clientHeight + 'x' + b.clientWidth + 'x' + (cnb ? cnb.clientHeight : 0);
     if (window.__fitCnb && b._cnbW !== cw) { window.__fitCnb(b); b._cnbW = b.clientHeight + 'x' + b.clientWidth + 'x' + (cnb ? cnb.clientHeight : 0); }
@@ -302,7 +311,7 @@
       var ha = a.closest('.hero'), hg = g.closest('.hero');
       var ma = document.getElementById('mainAll'), ga = document.getElementById('gaAll');
       var rel = function (e, h) { return e.getBoundingClientRect().top - h.getBoundingClientRect().top; };
-      if (ha && hg && Math.abs(rel(a, ha) - rel(g, hg)) > 1) gaFit();
+      if (ha && hg && (Math.abs(rel(a, ha) - rel(g, hg)) > 1 || Math.abs(a.offsetHeight - g.offsetHeight) > 1 || (ma && ga && !ma.hidden && !ga.hidden && ma.offsetHeight && ga.offsetHeight && Math.abs(rel(ma, ha) - rel(ga, hg)) > 0.5))) gaFit();
     }
   }, 1000);
   // ── 배경 = 그날 내 티오프 시간대 날씨(12/19 사용자). 본배치 대시보드와 같은 하늘(맑음·구름·비·눈·뇌우 × 새벽·낮·노을·밤). ──
@@ -397,9 +406,30 @@
       var hs = [].slice.call(pg.children).map(function (c) { return c.querySelector('.hero'); }).filter(Boolean);
       if (pg.classList.contains('solo')) { pg.style.height = ''; hs.forEach(function (h) { h.style.minHeight = ''; var b = h.querySelector('#boardSlot, #gaBoardF'); if (b) { b.style.marginTop = ''; b.style.removeProperty('--sbH'); } var x = h.querySelector('#mainAll, #gaAll'); if (x) x.style.marginTop = ''; }); return; }
       hs.forEach(function (h) { h.style.minHeight = ''; });
-      // 판 키는 맞추지 않는다(12/19 사용자: 짧은 판 아래 검은 빈칸이 생겼다) — 판마다 제 내용만큼
-      ['boardSlot', 'gaBoardF'].forEach(function (id) { var x = document.getElementById(id); if (x) x.style.removeProperty('--sbH'); });
-      ['mainAll', 'gaAll'].forEach(function (id) { var x = document.getElementById(id); if (x) x.style.marginTop = ''; });
+      // 판 키 맞추기(12/19) — 두 판을 제 내용 키로 잰 뒤 큰 쪽에 맞춘다(고정 553은 여백만 남겼다)
+      var sl = [document.getElementById('boardSlot'), document.getElementById('gaBoardF')];
+      sl.forEach(function (x) { if (x) x.style.removeProperty('--sbH'); });
+      var bx = sl.map(function (x) { return x && x.firstElementChild && x.firstElementChild.offsetHeight ? x.firstElementChild : null; });
+      XC = {};
+      sl.forEach(function (x) { applyX(x); });
+      if (bx[0] && bx[1]) {
+        // 짧은 판은 빈칸 대신 위 순번 줄을 하나씩 더 보인다(12/19 사용자) — 긴 판을 넘지 않을 때까지, 남는 몇 px만 아래 칸으로
+        var M0 = Math.max(bx[0].offsetHeight, bx[1].offsetHeight);
+        bx.forEach(function (e, i) {
+          if (e.offsetHeight >= M0) return;
+          var id = sl[i].id, n = 0;
+          while (n < 12) {
+            var r = e.querySelector('[data-x="' + (n + 1) + '"]'); if (!r) break;
+            r.hidden = false;
+            if (e.offsetHeight > M0) { r.hidden = true; break; }
+            n++;
+          }
+          XC[id] = n;
+        });
+        var M = Math.max(bx[0].offsetHeight, bx[1].offsetHeight);
+        sl.forEach(function (x) { x.style.setProperty('--sbH', M + 'px'); });
+        bx.forEach(function (e, i) { var d = e.offsetHeight - M; if (d) sl[i].style.setProperty('--sbH', (M - d) + 'px'); });   // 테두리·안쪽 여백만큼 덜어 정확히 M
+      }
       // 판 윗줄 맞추기(12/19 사용자: 전광판 위치도 같아야) — 머리말이 짧은 장의 판을 그만큼 내린다
       var bs = hs.map(function (h) { var b = h.querySelector('#boardSlot, #gaBoardF'); if (b) b.style.marginTop = ''; return b; });
       if (bs.every(function (b) { return b && b.offsetHeight > 0; })) {
@@ -410,12 +440,31 @@
           bs.forEach(function (b, i) { var d = Math.round(T - tp[i]); if (d > 0) { b.style.marginTop = (parseFloat(getComputedStyle(b).marginTop) + d) + 'px'; moved = true; } });
           if (!moved) break;
         }
+        // 단추도 같은 높이로(12/19 사용자: 본배치 단추가 1px 낮아 보였다 — 판 키가 1px 달라서) — 낮은 쪽에 맞춰 높은 쪽 단추를 내린다
+        var ab = [document.getElementById('mainAll'), document.getElementById('gaAll')];
+        ab.forEach(function (x) { if (x) x.style.marginTop = ''; });
+        if (ab[0] && ab[1] && !ab[0].hidden && !ab[1].hidden && ab[0].offsetHeight && ab[1].offsetHeight) {
+          var at = ab.map(function (x, i) { return x.getBoundingClientRect().top - hs[i].getBoundingClientRect().top; });
+          var AT = Math.max(at[0], at[1]);
+          ab.forEach(function (x, i) { var d = AT - at[i]; if (d > 0.5) x.style.marginTop = (parseFloat(getComputedStyle(x).marginTop) + d) + 'px'; });
+        }
       }
-      // 칸 키는 보고 있는 장에 맞춘다(짧은 장 아래 빈자리 없이)
-      var cur = pg.children[typeof gaPage === 'number' ? gaPage : 0];
-      if (cur) pg.style.height = (cur.offsetHeight + 20) + 'px';
+      var H = Math.max.apply(null, hs.map(function (h) { return h.offsetHeight; }).concat([0]));
+      hs.forEach(function (h) { h.style.minHeight = H + 'px'; });
+      pg.style.height = (H + 20) + 'px';
     };
   }
+  // 탭 알약이 넘기는 만큼 따라 움직인다(12/19 사용자) — 다 넘긴 뒤에 바뀌던 것을 손가락과 함께
+  (function () {
+    var sw = document.getElementById('gaSw'), pg = document.getElementById('heroPager'); if (!sw || !pg) return;
+    if (!sw.querySelector('.ga-sw-ind')) { var ind = document.createElement('i'); ind.className = 'ga-sw-ind'; ind.setAttribute('aria-hidden', 'true'); sw.insertBefore(ind, sw.firstChild); }
+    sw.classList.add('ga-sl');
+    var raf = 0;
+    var put = function () { raf = 0; var w = pg.clientWidth; if (!w) return; var p = Math.max(0, Math.min(1, pg.scrollLeft / w)); sw.style.setProperty('--p', p.toFixed(4)); };
+    pg.addEventListener('scroll', function () { if (!raf) raf = requestAnimationFrame(put); }, { passive: true });
+    addEventListener('resize', function () { if (!raf) raf = requestAnimationFrame(put); });
+    put();
+  })();
   var _rg = window.renderGa;
   window.renderGa = function () {
     _rg.apply(this, arguments);
