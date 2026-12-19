@@ -228,8 +228,8 @@ window.__BU = function (p) { try { if (typeof lastToday !== 'undefined' && lastT
       .sort(function (a, b) { return (toMin(a.time) - toMin(b.time)) || (Number(a.pos) - Number(b.pos)); });
     var i = -1; same.forEach(function (t, k) { if (Number(t.pos) === pos) i = k; });
     if (i < 0 || same.length < 2) return '';
-    // 넉넉히 앞 넷·뒤 넷까지 그리고, 판 키(스페어 판 키)에 넘치는 줄은 __fitCnb 가 먼 쪽부터 접는다
-    var a = Math.max(0, i - 4), b = Math.min(same.length, a + 9); a = Math.max(0, b - 9);
+    // 12/19 사용자: 내 앞 한 팀·내 뒤 두 팀만(그 이상은 판이 길어져 아래 '전체 보기'가 첫 화면에서 안 보였다)
+    var a = Math.max(0, i - 1), b = Math.min(same.length, i + 3);
     var nm = function (p) { var c = ros[p - 1]; return c ? (typeof occName === 'function' ? occName(c) : String(c)) : ''; };
     var rows = '';
     for (var k = a; k < b; k++) {
@@ -348,17 +348,18 @@ window.__BU = function (p) { try { if (typeof lastToday !== 'undefined' && lastT
       };
       var rows = ['<div class="fr h"><span style="text-align:right;padding-right:4px">순번</span><span>이름</span><span>티오프</span><span style="text-align:right">상태</span></div>'];
       // 확정된 캐디는 티오프 시각으로 지금 상태를 짐작해 띄운다(비행기 운항 상태처럼)
-      for (var q = Math.max(1, R.cut - 3); q <= R.cut; q++) rows.push(row(q, 'dn', liveOf(R.tee(q))));
+      // 12/19 사용자(폰 한 화면에): 근무선 위는 두 팀만
+      for (var q = Math.max(1, R.cut - 1); q <= R.cut; q++) rows.push(row(q, 'dn', liveOf(R.tee(q))));
       rows.push('<div class="cutl sbS-r" style="--i:' + (i++) + '"><i></i><b>확정예약선</b><i></i></div>');
-      // 확정예약선 바로 아래: 내 앞 대기가 적으면(3명 이하) 그 사람들을 그대로, 많으면 'n명 대기' 한 줄로 접고 바로 내 줄.
+      // 확정예약선 바로 아래: 내 앞 대기가 적으면(2명 이하 — 12/19 3→2) 그 사람들을 그대로, 많으면 'n명 대기' 한 줄로 접고 바로 내 줄.
       //  상태 말은 캐디들이 쓰는 대로 '스페어 n번'(12/10 사용자).
       var ahead = R.my - R.cut - 1;
       //  접힌 자리는 줄(점선) 대신 알림 문자처럼 한 마디로 — 'OOO님 앞으로 n명이 대기 중입니다'(12/10 사용자)
-      if (ahead > 3) rows.push('<div class="fr fold sbS-r" style="--i:' + (i++) + '"><span></span><span class="nm">' + esc(R.nm(R.my) || '내') + '님 앞으로 <b>' + ahead + '명</b>이 대기 중입니다</span></div>');
+      if (ahead > 2) rows.push('<div class="fr fold sbS-r" style="--i:' + (i++) + '"><span></span><span class="nm">' + esc(R.nm(R.my) || '내') + '님 앞으로 <b>' + ahead + '명</b>이 대기 중입니다</span></div>');
       else for (var w = R.cut + 1; w < R.my; w++) rows.push(row(w, '', ['wt', '스페어 ' + (w - R.cut) + '번']));
       rows.push(row(R.my, 'me', ['my', '스페어 ' + R.rank + '번']));
-      // 내 뒤 캐디도 세 사람까지(히어로 아래 안내 문구를 뺀 만큼 판을 넓혀 — 12/10 사용자)
-      for (var bk = 1; bk <= 3 && R.my + bk <= R.total; bk++) rows.push(row(R.my + bk, 'dim', ['wt', '스페어 ' + (R.rank + bk) + '번']));
+      // 내 뒤 캐디는 한 사람만(12/19 사용자: 폰 한 화면에 — 예전 세 사람)
+      for (var bk = 1; bk <= 1 && R.my + bk <= R.total; bk++) rows.push(row(R.my + bk, 'dim', ['wt', '스페어 ' + (R.rank + bk) + '번']));
       return hero(R) + '<div class="fids">' + rows.join('') + '</div>';
     },
     // 2 · 탑승구 대기열

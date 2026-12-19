@@ -172,6 +172,14 @@
   };
   function init() {
     var b = $('gaAll'); if (b) b.onclick = openGa;
+    // 가배치 대시보드 아무 데나 눌러도 가배치 전체 배치표로(12/19 사용자: 본배치 대시보드처럼 — 단추가 생겨도 이 길은 남긴다)
+    var gh = $('gaHero');
+    if (gh && !gh._tap) {
+      gh._tap = 1;
+      gh.tabIndex = 0; gh.setAttribute('role', 'button'); gh.setAttribute('aria-label', '내일 가배치 — 가배치 전체 배치표로 이동');
+      gh.addEventListener('click', function (e) { if (e.target.closest('button,a,input,select,textarea,label')) return; openGa(); });
+      gh.addEventListener('keydown', function (e) { if ((e.key === 'Enter' || e.key === ' ') && e.target === gh) { e.preventDefault(); openGa(); } });
+    }
     var sw = $('fbSw'); if (sw) sw.onclick = function (ev) { var t = ev.target.closest('button'); if (t) go(+t.dataset.p); };
     // 옆으로 밀기 — 본배치가 한 부뿐일 때만(두 부면 옆으로 밀기는 부 바꾸기 몫이다)
     var pg = $('fbPager'), sx = 0, sy = 0, on = false;
@@ -294,7 +302,7 @@
       var ha = a.closest('.hero'), hg = g.closest('.hero');
       var ma = document.getElementById('mainAll'), ga = document.getElementById('gaAll');
       var rel = function (e, h) { return e.getBoundingClientRect().top - h.getBoundingClientRect().top; };
-      if (ha && hg && (Math.abs(rel(a, ha) - rel(g, hg)) > 1 || (ma && ga && !ma.hidden && !ga.hidden && ma.offsetHeight && ga.offsetHeight && Math.abs(rel(ma, ha) - rel(ga, hg)) > 0.5))) gaFit();
+      if (ha && hg && (Math.abs(rel(a, ha) - rel(g, hg)) > 1 || Math.abs(a.offsetHeight - g.offsetHeight) > 1 || (ma && ga && !ma.hidden && !ga.hidden && ma.offsetHeight && ga.offsetHeight && Math.abs(rel(ma, ha) - rel(ga, hg)) > 0.5))) gaFit();
     }
   }, 1000);
   // ── 배경 = 그날 내 티오프 시간대 날씨(12/19 사용자). 본배치 대시보드와 같은 하늘(맑음·구름·비·눈·뇌우 × 새벽·낮·노을·밤). ──
@@ -387,8 +395,17 @@
       mainAll();
       var pg = document.getElementById('heroPager'); if (!pg) return;
       var hs = [].slice.call(pg.children).map(function (c) { return c.querySelector('.hero'); }).filter(Boolean);
-      if (pg.classList.contains('solo')) { pg.style.height = ''; hs.forEach(function (h) { h.style.minHeight = ''; var b = h.querySelector('#boardSlot, #gaBoardF'); if (b) b.style.marginTop = ''; var x = h.querySelector('#mainAll, #gaAll'); if (x) x.style.marginTop = ''; }); return; }
+      if (pg.classList.contains('solo')) { pg.style.height = ''; hs.forEach(function (h) { h.style.minHeight = ''; var b = h.querySelector('#boardSlot, #gaBoardF'); if (b) { b.style.marginTop = ''; b.style.removeProperty('--sbH'); } var x = h.querySelector('#mainAll, #gaAll'); if (x) x.style.marginTop = ''; }); return; }
       hs.forEach(function (h) { h.style.minHeight = ''; });
+      // 판 키 맞추기(12/19) — 두 판을 제 내용 키로 잰 뒤 큰 쪽에 맞춘다(고정 553은 여백만 남겼다)
+      var sl = [document.getElementById('boardSlot'), document.getElementById('gaBoardF')];
+      sl.forEach(function (x) { if (x) x.style.removeProperty('--sbH'); });
+      var bx = sl.map(function (x) { return x && x.firstElementChild && x.firstElementChild.offsetHeight ? x.firstElementChild : null; });
+      if (bx[0] && bx[1]) {
+        var M = Math.max(bx[0].offsetHeight, bx[1].offsetHeight);
+        sl.forEach(function (x) { x.style.setProperty('--sbH', M + 'px'); });
+        bx.forEach(function (e, i) { var d = e.offsetHeight - M; if (d) sl[i].style.setProperty('--sbH', (M - d) + 'px'); });   // 테두리·안쪽 여백만큼 덜어 정확히 M
+      }
       // 판 윗줄 맞추기(12/19 사용자: 전광판 위치도 같아야) — 머리말이 짧은 장의 판을 그만큼 내린다
       var bs = hs.map(function (h) { var b = h.querySelector('#boardSlot, #gaBoardF'); if (b) b.style.marginTop = ''; return b; });
       if (bs.every(function (b) { return b && b.offsetHeight > 0; })) {

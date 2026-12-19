@@ -728,14 +728,15 @@ body.vxFsp #heroSub { display:none !important; }
 .sbF .cnb .fr.me .nm, .sbF .cnb .fr.me .rm { color:#ffcf73; text-shadow:0 0 6px rgba(255,170,40,.5); }
 .sbF .cnb .fr.me::before { content:''; position:absolute; left:-1px; top:50%; margin-top:-5px; border:5px solid transparent; border-left:6px solid #ffb12e; border-right:0; filter:drop-shadow(0 0 4px rgba(255,170,40,.7)); animation:mepl 1.6s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .sbF .cnb .fr.me::before { animation:none; } }
-/* ── 판 키 = 스페어 판 키(12/19 사용자): 근무·휴무·안내 판도 같은 키, 남는 자리는 화면(검은 칸) 안으로 ── */
-#boardSlot > .sbF, #gaBoardF > .sbF { min-height:var(--sbH, 553px); display:flex; flex-direction:column; }
+/* ── 판 키: 제 내용만큼(12/19 고침 — 553 고정은 여백이 남고 아래 단추가 밀려났다). 본배치·가배치 두 장이 함께 뜨면
+   board-ga.js 가 --sbH 로 두 판을 큰 쪽 키에 맞춘다. 남는 자리는 화면(검은 칸) 안으로 ── */
+#boardSlot > .sbF, #gaBoardF > .sbF { min-height:var(--sbH, 0px); display:flex; flex-direction:column; }
 #boardSlot > .sbF > .scr, #gaBoardF > .sbF > .scr { flex:1 1 auto; }
 #boardSlot > .sbF > .scr:has(.cnb), #gaBoardF > .sbF > .scr:has(.cnb) { display:flex; flex-direction:column; }
-#boardSlot .scr > .cnb, #gaBoardF .scr > .cnb { flex:1 1 0; min-height:0; overflow:hidden; }
+#boardSlot .scr > .cnb, #gaBoardF .scr > .cnb { flex:1 1 auto; }
 .sbF .cnb .fr[hidden] { display:none; }
-/* 휴무 엽서도 같은 키 — 늘어난 만큼 그림(풍경) 칸이 커진다 */
-#boardSlot > .ofc { min-height:var(--sbH, 553px); display:flex; flex-direction:column; }
+/* 휴무 엽서도 두 장 맞출 때 같은 키 — 늘어난 만큼 그림(풍경) 칸이 커진다 */
+#boardSlot > .ofc { min-height:var(--sbH, 0px); display:flex; flex-direction:column; }
 #boardSlot > .ofc > .ofc-scn { flex:1 1 auto; }
 
 /* 큰 시각 옆 코스(12/19 사용자: 시간만 말고 어느 코스인지도) — 위에 '코스' 불빛 글자, 아래 점 글자 IN/OUT */
@@ -747,3 +748,38 @@ body.vxFsp #heroSub { display:none !important; }
 .sbF .cd .crl { display:block; font-size:15px; margin-bottom:5px; white-space:nowrap; }
 #boardSlot .sbF .bgr .crt { display:none; }
 #gaBoardF .sbF .cd .crl { display:none; }
+/* ── 폰 한 화면에(12/19 사용자: '잘못 확대한 것 같다' — 첫 화면에 판만 꽉 차고 아래 단추가 밀려났다).
+   글자 12 아래로는 안 내리고, 큰 숫자·줄 높이·여백을 약 20% 줄인다 ── */
+@media (max-width:420px) {
+  .sbF .big { font-size:46px; margin:4px 0 2px; }
+  .sbF .crt .crd { font-size:24px; }
+  .sbF .crt .un { font-size:13px; }
+  .sbF .cd { padding-bottom:5px; }
+  .sbF .cd b { font-size:18px; }
+  .sbF .cd .crl { font-size:13px; margin-bottom:3px; }
+  .sbF .route { margin-top:6px; }
+  .sbF .dots i { height:5px; max-width:5px; }
+  .sbF .ends { margin-top:4px; }
+  .sbE .l1 .d { font-size:13px; }
+  .sbE .rows { padding-bottom:9px; }
+  .sbE .rows b { font-size:15px; }
+  .sbF .annc { height:32px; }
+  .sbF .cnb { margin-top:6px; padding-top:4px; }
+  .sbF .cnb .fr { height:23px; }
+  .sbF .cnb .fr .nm { font-size:13px; }
+  .sbF .cnb .fr .tm { font-size:12.5px; }
+  .sbF .cnb .fr .rm { font-size:12px; }
+  .sbS .hero2 { margin-top:2px; }
+  .sbS .rk .big { font-size:44px; }
+  .sbS .need .nb .big { font-size:34px; }
+  .sbS .fids { margin-top:6px; }
+  .sbS .fr { height:23px; }
+  .sbS .fr.h { height:20px; }
+  .sbS .fr .nm { font-size:13px; }
+  .sbS .fr .tm { font-size:12.5px; }
+  .sbS .fr .rm { font-size:12px; }
+  .sbS .fr.fold { margin:5px 0; padding:6px 10px; }
+  .sbS .cutl { height:20px; }
+  .sbS .asof { margin-top:5px; }
+  .sbF .fp-ft { margin-top:5px; }
+}
