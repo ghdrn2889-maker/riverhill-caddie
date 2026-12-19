@@ -132,3 +132,4 @@
 /* 12/19 사용자: 가배치 장 둘레 점선 빼고(본배치 장과 같은 가는 실선), '가배치' 배지 뺀다 — 제목이 '내일 가배치' */
 #gaHero.ga-card, #gaHero.ga-card.has-wx { border:1px solid #dfe5e0; }
 #gaHero .ga-top .ga-tag { display:none; }
+#gaSw .ga-sw-d { display:none; }   /* 12/19 사용자: 탭 '내일 가배치' 옆 날짜 뺌 */
