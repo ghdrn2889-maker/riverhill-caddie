@@ -179,3 +179,4 @@
 /* 어림이 지난 해 이 무렵 범위 밖일 때 */
 .fc-past-w { margin:7px 0 0; padding:7px 9px; border-radius:9px; background:#2a1a14; border:1px solid #5a3426; color:var(--txt); font-size:12px; line-height:1.5; word-break:keep-all; }
 .fc-past-w b { color:var(--dn); font-weight:900; }
+.fc-tl.x { background:#15171b; } .fc-tl.x b { color:var(--dim); text-decoration:line-through; } .fc-tl.x em.tg { color:#ff9b8a; }   /* 가배치 근무표에 휴무·휴가·병가(12/19) */

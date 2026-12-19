@@ -608,6 +608,9 @@ export function forecastFor(me, { labelToISO = () => '', now = Date.now() } = {}
       else if (x.thin) teams[p] = { booked: x.booked, why: '견줄 지난 날이 모자람' };
     }
     const day = { iso: d.iso, label: d.label, danbu, frame: d.frame || '', isBoard: d.iso === f.boardISO, seenAt: d.seenAt || 0, teams };
+    // 그날 가배치가 이미 나왔으면 그 근무표의 휴무·휴가·병가(12/19 사용자 — 카페 글 없이 경기과로 바로 낸 휴무도 있다)
+    //  ★계산기 화면 참고용으로만. 근무 기록·수입·알림·배치표 판정에는 안 닿는다.
+    if (!day.isBoard) { const ga = gaOffFor(d.iso); if (ga) day.ga = ga; }
     try { const py = pastYears(d.ymd); if (py) day.past = py; } catch { /* 참고 줄일 뿐 */ }   // 작년 이맘때(하루 전체, 참고만)
     {   // 본배치가 나온 날도 맨 위 신청자 수는 보여 준다
       try { day.applies = appliesFor(d.iso); } catch { day.applies = []; }
@@ -635,19 +638,25 @@ export function forecastFor(me, { labelToISO = () => '', now = Date.now() } = {}
         // ★앞날의 휴무·배지 어림(myDaysAhead 와 같은 셈) — 사람마다 그날 쉴지 뽑고, 줄은 쉰 사람을 지나쳐 간다.
         //  화면의 가능성은 '그 사람이 그날 나온다면' 일이 될 가능성이다(자기가 쉬는 경우는 빼고 센다).
         const offS = offRateSamples(d.ymd), bS = badgeSamples(pt.part, d.ymd);
+        // 가배치 근무표가 있는 날은 쉬는 사람을 안다 — 어림 대신 그 사람들만 빼고, 나머지는 다 나온다고 센다
+        const gaOff = day.ga ? new Map(day.ga.off.map((x) => [x.name, x.reason])) : null;
+        const known = gaOff ? Uint8Array.from(st.order, (n) => (gaOff.has(n) ? 1 : 0)) : null;
         const tgOf = () => (bS ? bS[Math.floor(rnd() * bS.length)] : Math.max(0, st.tagged + Math.floor(rnd() * 3) - 1));
         const work = new Array(L).fill(0), here = new Array(L).fill(0);
         const off = new Uint8Array(L);
         for (let i = 0; i < N; i++) {
           const u = Math.min(L, Math.max(0, x.raw[Math.floor(rnd() * x.raw.length)] - tgOf()));
-          const q = offS.rates[Math.floor(rnd() * offS.rates.length)];
-          for (let j = 0; j < L; j++) { off[j] = rnd() < q ? 1 : 0; if (!off[j]) here[j]++; }
+          const q = known ? 0 : offS.rates[Math.floor(rnd() * offS.rates.length)];
+          for (let j = 0; j < L; j++) { off[j] = known ? known[j] : (rnd() < q ? 1 : 0); if (!off[j]) here[j]++; }
           let got = 0, k = 0;
           while (got < u && k < L) { const j = (ptr[i] + k) % L; if (!off[j]) { work[j]++; got++; } k++; }
           ptr[i] = (ptr[i] + k) % L;
         }
-        const qMed = quant(offS.rates, 0.5);
-        const reach = (t) => Math.min(L, Math.round(usedOf(t) / (1 - qMed)));   // 쉰 사람을 지나치니 마감선은 그만큼 뒤로
+        const qMed = known ? 0 : quant(offS.rates, 0.5);
+        // 쉰 사람을 지나치니 마감선은 그만큼 뒤로 — 가배치 날은 실제로 쉬는 사람을 세며 지나간다
+        const reach = known
+          ? (t) => { const u = usedOf(t); let got = 0, k = 0; while (got < u && k < L) { if (!known[(mp + k) % L]) got++; k++; } return k; }
+          : (t) => Math.min(L, Math.round(usedOf(t) / (1 - qMed)));
         // 그날 신청 글(올린 시각 순) — 줄은 원래 차례대로 두고, 신청한 사람 칸 옆에 귀띔만 붙인다(12/18 사용자)
         const byName = {};
         for (const a of day.applies || []) (byName[a.name] || (byName[a.name] = [])).push(a);
@@ -655,10 +664,11 @@ export function forecastFor(me, { labelToISO = () => '', now = Date.now() } = {}
         for (let k = 0; k < L; k++) { const j = (mp + k) % L, n = st.order[j];
           const row = { name: n, prob: here[j] ? Math.round(work[j] / here[j] * 100) : 0, back: d.iso === nextIso(f.boardISO) && st.back.includes(n) };
           if (st.joOf) row.jo = st.joOf[n] || 0;
+          if (gaOff && gaOff.has(n)) row.gaOff = gaOff.get(n);
           if (byName[n]) row.apply = byName[n].map((a) => ({ kind: a.kind, at: a.at, order: a.order || 0, full: a.full ? 1 : 0, cancelled: a.cancelled ? 1 : 0, cancelOnly: a.cancelOnly ? 1 : 0 }));
           rows.push(row); }
         day.line = { part: pt.part, tagged: st.tagged, badgeHist: !!bS, cut: reach(x.pred), lo: reach(x.lo), hi: reach(x.hi), teams: usedOf(x.pred),
-          offPct: Math.round(qMed * 100), offBy: offS.by, offN: offS.n, rows };
+          offPct: Math.round(qMed * 100), offBy: offS.by, offN: offS.n, gaOff: gaOff ? gaOff.size : 0, rows };
         mp = (mp + reach(x.pred)) % L;
       }
     } else if (!day.isBoard && stopped) day.stop = stopped;
@@ -670,5 +680,16 @@ export function forecastFor(me, { labelToISO = () => '', now = Date.now() } = {}
     // 예상 배치표용 — 본배치 다음 날 아침의 조편성표 차례 줄(화면이 사람마다 정한 휴무·조출 값으로 날마다 이어 짓는다)
     ring: st ? { from: nextIso(f.boardISO), part: pt.part, names: st.order, jo: st.joOf || null } : null,
     source: { lastOk: (f.source && f.source.lastOk) || 0 } };
+}
+// 가배치 근무표(data/provisional-board.json, 카톡 가배치 판독) — 그날 쉬는 사람만 꺼낸다
+function gaOffFor(iso) {
+  let j = null;
+  try { j = loadJSON('provisional-board.json', null); } catch { return null; }
+  const v = j && j[iso];
+  if (!v || !Array.isArray(v.offList) || !v.offList.length) return null;
+  const off = [], seen = new Set();
+  for (const o of v.offList) { const name = String((o && o.name) || '').trim(), reason = String((o && o.reason) || '휴무').trim();
+    if (name && !seen.has(name) && /휴무|휴가|병가|연차|격리|동반|월차/.test(reason)) { seen.add(name); off.push({ name, reason }); } }
+  return off.length ? { at: v.at || 0, off } : null;
 }
 function nextIso(iso) { if (!iso) return ''; return isoOfMs(Date.parse(`${iso}T12:00:00+09:00`) + 86400e3); }
