@@ -118,7 +118,7 @@
     var L = d.line, help = '';
     if (L && !d.isBoard) {
       help += '<p>줄은 조편성표 차례(1조 1번부터 4조 끝까지, 다시 1조)대로 돌아요. 앞날은 그 차례를 여러 번 굴려 본 뒤 근무 가능성이 높은 사람부터 세웠어요. 그래서 몇 번째와 가능성이 늘 같이 움직여요.</p>';
-      if (L.tagged) help += '<p>' + (L.tagJo != null ? '조출은 신청 ' + L.tagJo + '명 중 4~6명, 찾근은 신청 ' + L.tagCh + '명 중 1~2명쯤(신청이 적으면 신청한 만큼) 약 ' + L.tagged + '팀이 먼저 나가고' : '조출·프조 같은 배지 칸 약 ' + L.tagged + '팀이 먼저 나가고') + ', 줄은 그다음부터 차례로 나가요.</p>';
+      if (L.tagged) help += '<p>' + (L.tagJo != null ? '조출(신청 ' + L.tagJo + '명, 많아야 6)·찾근(신청 ' + L.tagCh + '명, 많아야 2) 약 ' + L.tagged + '팀이 먼저 나가고' + (L.tagFar ? '(조출·찾근 글은 2~4일 전에 몰려 올라와서, 아직 먼 날은 평균 조출 4·찾근 1~2로 쳤어요)' : '') : '조출·프조 같은 배지 칸 약 ' + L.tagged + '팀이 먼저 나가고') + ', 줄은 그다음부터 차례로 나가요.</p>';
       if (L.offPct) help += '<p>그날 휴무로 빠질 사람도 셌어요. 지난 ' + (L.offN ? L.offN + '일 ' + e(L.offBy === '전체' ? '' : L.offBy + ' ') + '기록' : '기본 어림') + '으로 하루 약 ' + L.offPct + '%가 쉬어서, 마감선이 그만큼 뒤로 가요. 칸마다 가능성은 그 사람이 그날 나온다고 볼 때예요.</p>';
       help += '<p>칸 아래 노란 글씨는 그날 휴무·조출 같은 신청 글을 올린 사람이에요. 받아 줬는지는 몰라서 줄은 원래 차례 그대로 두었어요.</p>';
     }
@@ -337,16 +337,17 @@
         var kc = a.kind === '휴무' ? 'k-off' : a.kind === '조출' ? 'k-jo' : 'k-etc';
         return '<u class="ap ' + kc + (a.cancelled || a.cancelOnly ? ' x' : '') + '">' + e(a.kind) + (a.cancelled || a.cancelOnly ? ' 취소' : ' 신청') + '</u>';
       }).join('');
+      if (!ap) ap = '<u class="ap lv ' + band(r.prob) + '">' + word(r.prob) + '</u>';   // 신청 없는 사람 = 그날 단계 말(12/19 사용자)
       var apTxt = (r.apply || []).map(function (a) { return a.cancelled || a.cancelOnly ? a.kind + ' 취소' : '그날 ' + a.order + '번째로 ' + a.kind + ' 신청'; }).join(', ');
-      h += tile(r.name, '<s>' + pos + (r.jo ? ' <span>' + r.jo + '조</span>' : '') + '</s><b>' + e(r.name) + ap + '</b>' + bot + '<i style="width:' + r.prob + '%"></i>', band(r.prob) + (mine ? ' me' : '') + (ap ? ' hasap' : ''),
+      h += tile(r.name, '<s>' + pos + (r.jo ? ' <span>' + r.jo + '조</span>' : '') + '</s><b>' + e(r.name) + ap + '</b>' + bot + '<i style="width:' + r.prob + '%"></i>', band(r.prob) + (mine ? ' me' : '') + ((r.apply || []).length ? ' hasap' : ''),
         pos + '번째 ' + r.name + ' 근무 가능성 ' + r.prob + '%' + (apTxt ? ', ' + apTxt : ''));
       if (pos === cutAt) h += cutRow(bk ? '지금 예약 ' + L0.all.booked + '팀이면 · ' + cutAt + '번째까지' : '예상 약 ' + L0.all.pred + '팀이면 · ' + cutAt + '번째까지 <small>(' + vis(L.lo) + '~' + vis(L.hi) + ')</small>');
     });
     var cutPos = cutAt, mp = 0, nn = 0; L.rows.forEach(function (r) { if (r.gaOff) return; nn++; if (r.name === J.me) mp = nn; });
     var lim = Math.max(cutPos, mp) + 4;
     h = splitList(h, lim);
-    return '<div class="fc-lh"><b>캐디 근무 예측</b>'
-      + '<span class="fc-key"><i class="w"></i>근무 유력 이상<i class="h"></i>유동적·미지수<i class="s"></i>불투명·희박</span></div>'
+    // 색 안내는 뺐다 — 사람마다 단계 말 배지가 붙어서 따로 풀 필요가 없다(12/19)
+    return '<div class="fc-lh"><b>캐디 근무 예측</b></div>'
       + (hasB ? '<div class="fc-lm" role="tablist">'
         + '<button type="button" role="tab" data-lm="pred" aria-selected="' + !bk + '" class="' + (bk ? '' : 'on') + '"><b>예상 팀 수로</b><span>약 ' + L0.all.pred + '팀</span></button>'
         + '<button type="button" role="tab" data-lm="book" aria-selected="' + bk + '" class="' + (bk ? 'on' : '') + '"><b>지금 예약으로</b><span>' + L0.all.booked + '팀</span></button></div>'
@@ -446,8 +447,8 @@
       .forEach(function (a) { var g = grp(a); if (PG.indexOf(g) < 0) return; var L = G[g] || (G[g] = []);
         if (!L.some(function (y) { return y.name === a.name; })) L.push({ name: a.name, kind: a.kind, at: a.at, g: g }); });
     Object.keys(G).forEach(function (g) {
-      // 받아 주는 수 기본값(12/19 사용자): 조출은 그날 4~6개라 가운데 5, 찾근은 1~2개라 2. 휴무·후출 등은 신청 전원. 사람마다 고칠 수 있다.
-      var dflt = g === '조출' ? Math.min(G[g].length, 5) : g === '찾근' ? Math.min(G[g].length, 2) : G[g].length;
+      // 받아 주는 수 기본값(12/19 실측 — 신청하면 거의 다 받아 줌): 조출은 많아야 6, 찾근은 많아야 2, 휴무·후출 등은 신청 전원. 사람마다 고칠 수 있다.
+      var dflt = g === '조출' ? Math.min(G[g].length, 6) : g === '찾근' ? Math.min(G[g].length, 2) : G[g].length;
       var k = K[g] != null ? K[g] : dflt;
       G[g].forEach(function (x, i) { var o = O[x.name + '|' + g]; x.on = o != null ? !!o : i < k; });
     });

@@ -661,3 +661,7 @@
 .fc-lm button[data-lm="book"].on { background:var(--txt); color:#fff; }
 .fc-lm button:focus-visible { outline:2px solid var(--go); outline-offset:2px; }
 .fc-lmn { margin:0 0 10px; font-size:13px; font-weight:500; color:var(--mut); }
+/* 신청 없는 캐디 — 그날 단계 말 배지(12/19) */
+.fc-tl b u.ap.lv.w { background:#e6f8f1; color:#0c8a63; }
+.fc-tl b u.ap.lv.h { background:#eef0f4; color:var(--txt); }
+.fc-tl b u.ap.lv.s { background:#f4f5f7; color:#8b95a1; }

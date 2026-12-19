@@ -481,15 +481,18 @@ function ringFor(ps, apps, boardISO) {
   for (let i = all.length - 1; i >= 0; i--) { const n = all[i]; if (JO_OF[n]) nextJo = JO_OF[n]; joOf[n] = JO_OF[n] || nextJo || 4; }
   return { order, back, tagged, badges, crewStatus: crew, joOf, worked, key: ps.map((x) => x.part).join('+') };
 }
-// ★배지 칸(줄보다 먼저 나가는 팀) 어림 — 사용자 12/19: 조출은 그날 4~6개, 찾근은 1~2개쯤 받아 준다(대략).
-//  단 신청자가 그보다 적으면 신청자만큼만(당연히). 그날 신청 글(취소 뺀 사람 수)로 자른다.
+// ★배지 칸(줄보다 먼저 나가는 팀) 어림 — 12/14~20 근태 7일 실측(12/19 사용자 확인):
+//  조출은 신청하면 거의 다 받아 준다(29건 중 27, 하루 평균 3.9명), 찾근도(평균 1.3명). 팀 수와 뚜렷한 관계는 없었다.
+//  그래서 '신청한 만큼, 조출은 많아야 6·찾근은 많아야 2'. 단 조출·찾근 글은 그날 2~4일 전에 몰려 올라오므로(중간 2.6일 전)
+//  4일 넘게 남은 날은 아직 안 올라온 신청이 있다 — 지금 신청자 수와 평균(조출 4·찾근 1~2) 중 큰 쪽으로 센다.
 //  지난 기록(badgeDraw)이 있으면 그걸 쓰고, 없으면 이 셈.
-function tagRule(applies) {
+function tagRule(applies, leadDays) {
   const nm = (g) => new Set((applies || []).filter((a) => !a.cancelled && !a.cancelOnly && kindGroup(a.kind) === g).map((a) => a.name)).size;
-  const jo = nm('조출'), ch = nm('찾근');
-  const draw = (rnd) => Math.min(jo, 4 + Math.floor(rnd() * 3)) + Math.min(ch, 1 + Math.floor(rnd() * 2));
-  const avg = (n, lo, hi) => { let s = 0; for (let v = lo; v <= hi; v++) s += Math.min(n, v); return s / (hi - lo + 1); };
-  return { draw, mean: avg(jo, 4, 6) + avg(ch, 1, 2), jo, ch };
+  const jo = nm('조출'), ch = nm('찾근'), far = leadDays > 4;
+  const joN = Math.min(6, far ? Math.max(jo, 4) : jo);
+  const chOf = (two) => Math.min(2, far ? Math.max(ch, two ? 2 : 1) : ch);
+  const P2 = 0.35;   // 먼 날 찾근이 2명일 몫(평균 1.3)
+  return { draw: (rnd) => joN + chOf(rnd() < P2), mean: joN + (far ? (1 - P2) * chOf(false) + P2 * chOf(true) : chOf(false)), jo, ch, far };
 }
 // 앞날 하루의 줄 팀 수 = 그날 열린 1·2부 어림을 더한 것(단부제 날은 부 하나). 한 부라도 못 세면 그날은 못 센다.
 function lineDay(d) {
@@ -625,7 +628,7 @@ export function forecastFor(me, { labelToISO = () => '', now = Date.now() } = {}
         const gaOff = day.ga ? new Map(day.ga.off.map((x) => [x.name, x.reason])) : null;
         const fixed = gaOff ? Uint8Array.from(st.order, (n) => (gaOff.has(n) ? 1 : 0)) : null;
         const known = fixed && !day.ga.carry ? fixed : null;   // 가배치 당일 = 쉬는 사람 다 앎 / 다음 날들 = 휴가·병가만 알고 휴무는 어림
-        const tR = tagRule(day.applies);
+        const tR = tagRule(day.applies, (dayStart(d.ymd) - now) / 864e5);
         tagMean = bS ? st.tagged : tR.mean;
         const tgOf = () => (bS ? bS(rnd) : tR.draw(rnd));
         const work = new Array(L).fill(0), here = new Array(L).fill(0);
@@ -668,7 +671,7 @@ export function forecastFor(me, { labelToISO = () => '', now = Date.now() } = {}
         //  앞날은 출발점이 시뮬마다 달라 고정 차례로 센 '몇 번째'와 섞어 센 '%'가 따로 놀았다(줄 끝 사람이 사실은 맨 앞이 되는 경우가 섞임).
         //  가능성 순으로 세우면 '몇 번째'와 '%'가 같은 셈에서 나와 앞일수록 가능성이 높다. 내일(출발점 하나)은 원래 차례와 거의 같다.
         rows.sort((p, q) => q.prob - p.prob);
-        day.line = { part: x.parts.join('+'), parts: x.parts, all: { pred: x.pred, lo: x.lo, hi: x.hi, booked: x.booked }, tagged: bS ? st.tagged : Math.round(tR.mean * 10) / 10, tagJo: tR.jo, tagCh: tR.ch, badgeHist: !!bS, cut: reach(x.pred), lo: reach(x.lo), hi: reach(x.hi), teams: usedOf(x.pred), cutB: hasB ? reach(x.booked) : null,
+        day.line = { part: x.parts.join('+'), parts: x.parts, all: { pred: x.pred, lo: x.lo, hi: x.hi, booked: x.booked }, tagged: bS ? st.tagged : Math.round(tR.mean * 10) / 10, tagJo: tR.jo, tagCh: tR.ch, tagFar: tR.far ? 1 : 0, badgeHist: !!bS, cut: reach(x.pred), lo: reach(x.lo), hi: reach(x.hi), teams: usedOf(x.pred), cutB: hasB ? reach(x.booked) : null,
           offPct: Math.round(qMed * 100), offBy: offS.by, offN: offS.n, gaOff: rows.filter((r) => r.gaOff).length, gaCarry: day.ga && day.ga.carry ? 1 : 0, rows };
         mp = (mp + reach(x.pred)) % L;
       }
