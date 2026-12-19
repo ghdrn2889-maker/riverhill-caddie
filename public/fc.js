@@ -377,8 +377,7 @@
     return '<div class="fc-lh"><b>캐디 근무 예측</b>' + (hasSeq ? sortBar() : '') + '</div>'
       + (hasB ? '<div class="fc-lm" role="tablist">'
         + '<button type="button" role="tab" data-lm="pred" aria-selected="' + !bk + '" class="' + (bk ? '' : 'on') + '"><b>예상 팀 수로</b><span>약 ' + L0.all.pred + '팀</span></button>'
-        + '<button type="button" role="tab" data-lm="book" aria-selected="' + bk + '" class="' + (bk ? 'on' : '') + '"><b>지금 예약으로</b><span>' + L0.all.booked + '팀</span></button></div>'
-        + (bk && cutAt === 0 ? '<p class="fc-lmn">지금 예약은 조출·찾근 같은 배지 칸만으로 다 차요. 줄에서는 아직 아무도 안 나가요.</p>' : '') : '')
+        + '<button type="button" role="tab" data-lm="book" aria-selected="' + bk + '" class="' + (bk ? 'on' : '') + '"><b>지금 예약으로</b><span>' + L0.all.booked + '팀</span></button></div>' : '')
       + (L.gaOff ? '<p class="fc-tagnote">' + (L.gaCarry ? '가배치에서 휴가·병가였던 ' + L.gaOff + '명(' + outN.map(e).join(', ') + ')은 풀릴 때까지 줄에서 뺐어요.' : '가배치 근무표에서 휴무·휴가·병가인 ' + L.gaOff + '명(' + outN.map(e).join(', ') + ')을 줄에서 뺐어요.') + '</p>' : '')
       + '<ol class="fc-grid">' + h + '</ol>';
     // 아래는 예전 설명(읽는 법으로 옮김) — 쓰지 않는다
