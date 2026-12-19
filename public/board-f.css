@@ -389,6 +389,10 @@
 /* ── 내 순번 고치기: 판 아래 한 줄 + 아래에서 올라오는 창 ── */
 .sbF .fp-ft { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:8px; min-height:26px; }
 .sbF .fp-lb { font-size:10.5px; font-weight:800; color:#9bb6cc; }
+/* 다음 부 스페어 장이 떠 있으면 맨 아래 왼쪽은 '2부 스페어 N번'(12/19) */
+.sbF .fp-ft > .pl1 { display:none; }
+.sbF:has(.mdp.sp.on) .fp-ft > .pl1 { display:inline; }
+.sbF:has(.mdp.sp.on) .fp-ft > .pl0 { display:none; }
 .sbF .fp-mk { display:inline-flex; align-items:center; gap:5px; font-size:10.5px; font-weight:900; color:#ffb12e; }
 .sbF .fp-mk::before { content:''; width:6px; height:6px; border-radius:50%; background:#ffb12e; box-shadow:0 0 6px rgba(255,170,40,.7); }
 .sbF .fp-bt { appearance:none; border:1px solid rgba(155,182,204,.35); background:transparent; color:#dbe6ef; font:inherit; font-size:11px; font-weight:800; padding:4px 10px; border-radius:6px; cursor:pointer; }
@@ -734,6 +738,10 @@ body.vxFsp #heroSub { display:none !important; }
 #boardSlot > .sbF > .scr, #gaBoardF > .sbF > .scr { flex:1 1 auto; }
 #boardSlot > .sbF > .scr:has(.cnb), #gaBoardF > .sbF > .scr:has(.cnb) { display:flex; flex-direction:column; }
 #boardSlot .scr > .cnb, #gaBoardF .scr > .cnb { flex:1 1 auto; }
+/* 큰 시각 장('오늘 근무·다음 근무')이 위, 내 코스 앞뒤 팀 목록은 그 밑 남는 자리만(넘치면 __fitCnb 가 먼 줄부터 숨김).
+   장은 제 키 그대로라 잘리지 않는다. 12/19 사용자 '2부까지 표시가 이상해'·'원래 시간이 바로 뜨는 디자인이 좋았는데' */
+#boardSlot .scr:has(.mdpgs) > .cnb, #gaBoardF .scr:has(.mdpgs) > .cnb { flex:1 1 0; min-height:0; overflow:hidden; }
+#boardSlot .scr:has(.cnb) > .mdpgs, #gaBoardF .scr:has(.cnb) > .mdpgs { flex:0 0 auto; margin-top:12px; }
 .sbF .cnb .fr[hidden] { display:none; }
 .sbF [data-x][hidden] { display:none !important; }
 .sbF .cnb .fr .tm i { font-style:normal; font-size:10.5px; margin-left:3px; opacity:.8; }   /* 티오프 뒤 코스(12/19 사용자 — 본배치 표처럼) */   /* 키 맞추기 덧줄(board-ga.js 가 켠다) */
