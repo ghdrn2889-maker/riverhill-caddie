@@ -216,6 +216,48 @@ window.__BU = function (p) { try { if (typeof lastToday !== 'undefined' && lastT
     var one = t.map(function (s) { return '<span class="an-m ' + (s[2] || '') + '"><u><b>' + s[0] + '</b></u>' + s[1] + '</span><i class="an-sep"></i>'; }).join('');
     return '<span class="an-rl">' + one + one + '</span>';
   }
+  // ── 내 코스 앞뒤 팀(12/19 사용자): 순번 순서가 아니라 그날 내 코스(IN/OUT)에서 내 바로 앞·뒤로 나가는 팀 ──
+  //  배치표 티오프 칸(teeGrid)에서 내 코스만 골라 시각 순으로 — 앞 둘·나·뒤 둘(끝에 걸리면 반대쪽으로 채워 다섯).
+  function crsNb(s, pos) {
+    s = s || {}; pos = Number(pos) || 0;
+    var g = Array.isArray(s.teeGrid) ? s.teeGrid : [], ros = Array.isArray(s.roster3) ? s.roster3 : [];
+    var me = g.filter(function (t) { return Number(t.pos) === pos && t.time; })[0];
+    if (!me || !me.course) return '';
+    var C = String(me.course).toUpperCase(), seen = {};
+    var same = g.filter(function (t) { var k = Number(t.pos); if (!t.time || String(t.course || '').toUpperCase() !== C || seen[k]) return false; seen[k] = 1; return true; })
+      .sort(function (a, b) { return (toMin(a.time) - toMin(b.time)) || (Number(a.pos) - Number(b.pos)); });
+    var i = -1; same.forEach(function (t, k) { if (Number(t.pos) === pos) i = k; });
+    if (i < 0 || same.length < 2) return '';
+    // 넉넉히 앞 넷·뒤 넷까지 그리고, 판 키(스페어 판 키)에 넘치는 줄은 __fitCnb 가 먼 쪽부터 접는다
+    var a = Math.max(0, i - 4), b = Math.min(same.length, a + 9); a = Math.max(0, b - 9);
+    var nm = function (p) { var c = ros[p - 1]; return c ? (typeof occName === 'function' ? occName(c) : String(c)) : ''; };
+    var rows = '';
+    for (var k = a; k < b; k++) {
+      var t = same[k], p = Number(t.pos), d = k - i;
+      rows += '<div class="fr' + (d === 0 ? ' me' : '') + '" data-d="' + d + '"><span class="no">' + p + '</span><span class="nm">' + esc(nm(p) || '-') + '</span>'
+        + '<span class="tm">' + t.time + '</span><span class="rm">' + (d === 0 ? '내 팀' : d < 0 ? '앞 ' + (-d) + '팀' : '뒤 ' + d + '팀') + '</span></div>';
+    }
+    return '<div class="cnb"><div class="fr h"><span style="text-align:right;padding-right:4px">순번</span><span>내 코스 <b class="cnb-c">' + esc(C) + '</b> 앞뒤</span><span>티오프</span><span style="text-align:right">순서</span></div>' + rows + '</div>';
+  }
+  window.__crsNb = crsNb;
+  // 큰 시각 옆 코스 표시(12/19 사용자: 시간만 말고 어느 코스인지도) — 코스를 모르면 '미정'
+  // 남은 시간이 큰 시각 옆에 붙는 판(본배치)은 자리가 없어 남은 시간 위에 한 줄로
+  function crsLine(x) {
+    var c = x && x.s && x.s.course ? String(x.s.course).toUpperCase() : '';
+    return '<span class="crl led w">' + (c ? c + ' 코스' : '코스 미정') + '</span>';
+  }
+  function crsTag(x) {
+    var c = x && x.s && x.s.course ? String(x.s.course).toUpperCase() : '';
+    return '<div class="crt"><span class="led w">코스</span>' + (c ? '<b class="dot crd">' + c + '</b>' : '<b class="led w un">미정</b>') + '</div>';
+  }
+  // 남는 칸만큼만 보인다 — 넘치면 나에게서 먼 줄부터 숨긴다(앞뒤 고르게). 판을 그린 뒤·창 크기 바뀔 때 부른다.
+  window.__fitCnb = function (root) {
+    var c = root && root.querySelector('.cnb'); if (!c) return;
+    var rs = [].slice.call(c.querySelectorAll('.fr[data-d]'));
+    rs.forEach(function (r) { r.hidden = false; });
+    rs.sort(function (x, y) { var a = Math.abs(+x.dataset.d), b = Math.abs(+y.dataset.d); return b - a || (+x.dataset.d) - (+y.dataset.d); });
+    var k = 0; while (c.scrollHeight > c.clientHeight + 1 && k < rs.length - 1) { if (+rs[k].dataset.d !== 0) rs[k].hidden = true; k++; }
+  };
   // 판은 '내용이 바뀔 때만' 다시 그린다 — 남은 시간·노선 점은 아래 1초 타이머가 갈아 끼운다(안내 띠가 끊기지 않게)
   window.__VXF = function (x, bd) {
     var lv = live(bd);
@@ -224,8 +266,8 @@ window.__BU = function (p) { try { if (typeof lastToday !== 'undefined' && lastT
     var others = x.steps.filter(function (s, i) { return i !== k; });
     return '<div class="sb sbE sbF"><div class="scr">'
       + '<div class="l1">' + lampOf(x, lv) + '<span class="l1r"><b class="ptg">' + __BU(x.part) + '</b>' + dtH(x.mo, x.dd, x.wd) + '</span></div>'
-      + '<div class="mid"><div class="dot big">' + nx.t + '</div><div class="cd"><small>' + (lv.ph >= 4 ? '' : nx.k + '까지') + '</small><b class="led" data-cd></b></div></div>'
-      + '<div class="route"><div class="dots" data-dots></div><div class="ends">' + endsHTML(x, lv) + '</div></div></div>'
+      + '<div class="mid"><div class="bgr"><div class="dot big">' + nx.t + '</div>' + crsTag(x) + '</div><div class="cd">' + crsLine(x) + '<small>' + (lv.ph >= 4 ? '' : nx.k + '까지') + '</small><b class="led" data-cd></b></div></div>'
+      + '<div class="route"><div class="dots" data-dots></div><div class="ends">' + endsHTML(x, lv) + '</div></div>' + crsNb(bd.state, x.pos) + '</div>'
       + '<div class="rows">' + others.map(function (s) { return '<div><span>' + s.k + '</span><b class="led' + (s.st === 'done' ? ' w' : '') + '">' + s.t + '</b></div>'; }).join('') + '</div>'
       + (window.__rdStrip ? window.__rdStrip(x.part) : '')
       + fpFoot(bd.state, x.part, x.pos)
@@ -237,6 +279,8 @@ window.__BU = function (p) { try { if (typeof lastToday !== 'undefined' && lastT
   function tick() {
     if (window.__VX !== 'F' || !window.__lastBd) return;
     var slot = $('boardSlot'), b = slot && slot.querySelector('.sbF'); if (!b) return;
+    var cnb = b.querySelector('.cnb'), cw = b.clientHeight + 'x' + b.clientWidth + 'x' + (cnb ? cnb.clientHeight : 0);
+    if (b._cnbW !== cw) { window.__fitCnb(b); b._cnbW = b.clientHeight + 'x' + b.clientWidth + 'x' + (cnb ? cnb.clientHeight : 0); }
     var lv = live(window.__lastBd);
     var cd = b.querySelector('[data-cd]'); if (cd) cd.textContent = cdText(lv);
     var ds = b.querySelector('[data-dots]'); if (ds) { var h = dotsHTML(lv); if (ds._h !== h) { ds.innerHTML = h; ds._h = h; } }

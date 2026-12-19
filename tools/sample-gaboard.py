@@ -102,7 +102,7 @@ if MAIN and os.path.exists(MAIN):
     ros = mb['roster3']; grid = mb['teeGrid']
     mp = next((i + 1 for i, c in enumerate(ros) if re.sub(r'\(.*?\)', '', c).strip() == ME), 0)
     g = next((x for x in grid if x['pos'] == mp), {})
-    st = {'part': '2부', 'status': 'assigned', 'myPosition': mp, 'cutLine': len(grid), 'roster3': ros, 'teeGrid': grid,
+    st = {'part': '2부', 'status': 'spare' if mp > len(grid) else 'assigned', 'myPosition': mp, 'cutLine': len(grid), 'roster3': ros, 'teeGrid': grid,
           'teeTime': g.get('time', ''), 'course': g.get('course', ''), 'date': mb.get('dateLabel', '')}
     TODAY = {'ok': True, 'date': mb.get('dateLabel', ''), 'dayOffset': 0, 'primaryPart': '2', 'danbu': True, 'state': st,
              'rounds': [dict(st, part='2', danbu=True)], 'swaps': {}}

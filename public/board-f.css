@@ -713,3 +713,37 @@ body.vxFsp #heroSub { display:none !important; }
    판 아래 여백을 좌우 여백과 같게. 응원글은 불러오지도 않는다(board-f.js). ══ */
 #heroCheer { display:none !important; }
 .hero:has(#boardSlot > .sbF) { padding-bottom:6px; }
+
+/* ── 내 코스 앞뒤 팀(12/19 사용자) — 스페어 판 표와 같은 줄 모양 ── */
+.sbF .cnb { margin-top:12px; padding-top:8px; border-top:2px dotted rgba(155,182,204,.3); font-variant-numeric:tabular-nums; }
+.sbF .cnb .fr { display:grid; grid-template-columns:30px minmax(0,1fr) 62px 56px; align-items:center; gap:6px; height:27px; padding:0 6px; border-bottom:1px solid rgba(255,255,255,.05); position:relative; }
+.sbF .cnb .fr:last-child { border-bottom:0; }
+.sbF .cnb .fr.h { height:24px; border-bottom-color:rgba(255,255,255,.1); }
+.sbF .cnb .fr.h span { font-size:9.5px; font-weight:800; letter-spacing:.02em; color:#9bb6cc; white-space:nowrap; }
+.sbF .cnb .cnb-c { color:#f3efe4; font-weight:900; }
+.sbF .cnb .fr .no { font-family:var(--mono); font-size:12.5px; font-weight:800; color:#9bb6cc; text-align:right; padding-right:4px; }
+.sbF .cnb .fr .nm { font-size:13.5px; font-weight:800; color:#f3efe4; text-shadow:0 0 6px rgba(255,255,255,.18); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.sbF .cnb .fr .tm { font-family:var(--mono); font-size:13px; font-weight:800; color:#ffb12e; text-shadow:0 0 6px rgba(255,170,40,.45); white-space:nowrap; }
+.sbF .cnb .fr .rm { font-size:11.5px; font-weight:900; text-align:right; white-space:nowrap; color:rgba(243,239,228,.62); }
+.sbF .cnb .fr.me .nm, .sbF .cnb .fr.me .rm { color:#ffcf73; text-shadow:0 0 6px rgba(255,170,40,.5); }
+.sbF .cnb .fr.me::before { content:''; position:absolute; left:-1px; top:50%; margin-top:-5px; border:5px solid transparent; border-left:6px solid #ffb12e; border-right:0; filter:drop-shadow(0 0 4px rgba(255,170,40,.7)); animation:mepl 1.6s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .sbF .cnb .fr.me::before { animation:none; } }
+/* ── 판 키 = 스페어 판 키(12/19 사용자): 근무·휴무·안내 판도 같은 키, 남는 자리는 화면(검은 칸) 안으로 ── */
+#boardSlot > .sbF, #gaBoardF > .sbF { min-height:var(--sbH, 553px); display:flex; flex-direction:column; }
+#boardSlot > .sbF > .scr, #gaBoardF > .sbF > .scr { flex:1 1 auto; }
+#boardSlot > .sbF > .scr:has(.cnb), #gaBoardF > .sbF > .scr:has(.cnb) { display:flex; flex-direction:column; }
+#boardSlot .scr > .cnb, #gaBoardF .scr > .cnb { flex:1 1 0; min-height:0; overflow:hidden; }
+.sbF .cnb .fr[hidden] { display:none; }
+/* 휴무 엽서도 같은 키 — 늘어난 만큼 그림(풍경) 칸이 커진다 */
+#boardSlot > .ofc { min-height:var(--sbH, 553px); display:flex; flex-direction:column; }
+#boardSlot > .ofc > .ofc-scn { flex:1 1 auto; }
+
+/* 큰 시각 옆 코스(12/19 사용자: 시간만 말고 어느 코스인지도) — 위에 '코스' 불빛 글자, 아래 점 글자 IN/OUT */
+.sbF .bgr { display:flex; align-items:flex-end; gap:12px; min-width:0; }
+.sbF .crt { display:flex; flex-direction:column; align-items:flex-start; gap:4px; padding-bottom:6px; }
+.sbF .crt > span { font-size:11px; font-weight:800; letter-spacing:.04em; }
+.sbF .crt .crd { font-size:30px; line-height:1; }
+.sbF .crt .un { font-size:15px; opacity:.6; }
+.sbF .cd .crl { display:block; font-size:15px; margin-bottom:5px; white-space:nowrap; }
+#boardSlot .sbF .bgr .crt { display:none; }
+#gaBoardF .sbF .cd .crl { display:none; }

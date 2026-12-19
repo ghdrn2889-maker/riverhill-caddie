@@ -253,7 +253,8 @@
     if (!html) return '';
     html = html.replace(/<div class="fp-ft">[\s\S]*?<\/button><\/div>/, '')
       .replace(/(<div class="asof">[\s\S]*?) 배치표 /, '$1 가배치 ');
-    html = html.replace('<b class="led" data-cd></b>', '<span class="dot cdn" data-cd></span>');   // 남은 시간도 점 글자로
+    html = html.replace('<b class="led" data-cd></b>', '<span class="dot cdn" data-cd></span>')   // 남은 시간도 점 글자로
+      .replace(/<div class="cd"><small>([^<]*)<\/small>/, '<div class="cd"><span class="led w cdl">$1</span>');   // '출발까지' = 판 날짜와 같은 불빛 글자(12/19 — 점 글자는 스티커처럼 따로 놀았다)
     var k = html.indexOf('<div class="annc">');
     if (k > 0) html = html.slice(0, k) + window.__fTicker(items) + '</div>';
     CD = spare ? null : { leave: mn(x.c.leave), off: off, ph: x.ph, nx: [mn(x.c.leave), mn(x.c.arrive), mn(x.c.standby), mn(x.c.tee)] };
@@ -262,6 +263,8 @@
   // 남은 시간·노선 점 — 본배치는 1초 타이머가 #boardSlot 만 채우므로 이 장은 여기서 채운다(분 단위면 충분)
   function fill(slot) {
     var b = slot && slot.querySelector('.sbF'); if (!b) return;
+    var cnb = b.querySelector('.cnb'), cw = b.clientHeight + 'x' + b.clientWidth + 'x' + (cnb ? cnb.clientHeight : 0);
+    if (window.__fitCnb && b._cnbW !== cw) { window.__fitCnb(b); b._cnbW = b.clientHeight + 'x' + b.clientWidth + 'x' + (cnb ? cnb.clientHeight : 0); }
     var ds = b.querySelector('[data-dots]'); if (ds && !ds.firstChild) ds.innerHTML = Array(27).join('<i></i>');
     var cd = b.querySelector('[data-cd]'); if (!cd || !CD) return;
     var k = Math.min(CD.ph, 3), t = CD.ph >= 4 ? null : CD.nx[k];
@@ -282,7 +285,18 @@
     h.classList.add('ga-fx');
     if (typeof gaFit === 'function') gaFit();
   };
-  setInterval(function () { var s = document.getElementById('gaBoardF'); if (s && s.firstChild) fill(s); }, 1000);
+  setInterval(function () {
+    mainAll();
+    var s = document.getElementById('gaBoardF'); if (s && s.firstChild) fill(s);
+    // 글꼴·날씨 줄이 늦게 들어와 머리말 키가 바뀌면 판 윗줄이 어긋난다 → 어긋났을 때만 다시 맞춤
+    var a = document.querySelector('#boardSlot .sbF'), g = s && s.querySelector('.sbF'), pg = document.getElementById('heroPager');
+    if (a && g && pg && !pg.classList.contains('solo') && typeof gaFit === 'function') {
+      var ha = a.closest('.hero'), hg = g.closest('.hero');
+      var ma = document.getElementById('mainAll'), ga = document.getElementById('gaAll');
+      var rel = function (e, h) { return e.getBoundingClientRect().top - h.getBoundingClientRect().top; };
+      if (ha && hg && (Math.abs(rel(a, ha) - rel(g, hg)) > 1 || (ma && ga && !ma.hidden && !ga.hidden && ma.offsetHeight && ga.offsetHeight && Math.abs(rel(ma, ha) - rel(ga, hg)) > 0.5))) gaFit();
+    }
+  }, 1000);
   // ── 배경 = 그날 내 티오프 시간대 날씨(12/19 사용자). 본배치 대시보드와 같은 하늘(맑음·구름·비·눈·뇌우 × 새벽·낮·노을·밤). ──
   //  근무면 내 티오프, 스페어면 근무선 사람의 티오프(들어가면 그 무렵) — 없으면 그 부 첫 티오프. 예보가 없으면 예전 바탕 그대로.
   var WX = { key: '', v: null, cat: '', mode: '' }, CATS = ['w-clear', 'w-cloud', 'w-rain', 'w-snow', 'w-storm'];
@@ -304,6 +318,7 @@
     var fx = document.getElementById('gaFx'); if (fx) fx.innerHTML = '';
     var r = document.getElementById('gaWxRef'); if (r) r.hidden = true;
     WX.cat = ''; WX.mode = '';
+    if (typeof gaFit === 'function') gaFit();
   }
   function wxPaint(h, c, m) {
     var v = WX.v;
@@ -320,6 +335,7 @@
     var r = document.getElementById('gaWxRef'), top = h.querySelector('.ga-top');
     if (!r && top) { r = document.createElement('div'); r.className = 'wxref ga-wxref'; r.id = 'gaWxRef'; top.parentNode.insertBefore(r, top.nextSibling); }
     if (r) { r.innerHTML = '<small>내 티오프 ' + Math.floor(m / 60) + '시 무렵</small><b>' + v.temp + '°</b><em>' + (typeof wmoDesc === 'function' ? wmoDesc(v.code) : '') + '</em><small>강수 ' + v.pop + '%</small>'; r.hidden = false; }
+    if (typeof gaFit === 'function') gaFit();   // 날씨 줄이 생기면 머리말 키가 바뀐다 → 판 윗줄 다시 맞춤
   }
   function wxFor(h, c) {
     var m = c && /^\d{4}-\d\d-\d\d$/.test(String(c.date || '')) ? teeOf(c) : null;
@@ -334,6 +350,68 @@
       if (hh && cc) wxPaint(hh, cc, m);
     }).catch(function () { /* 못 받으면 예전 바탕 그대로 */ });
     wxClear(h);
+  }
+  // ── 안내 띠: 본배치 판은 board-f.js 가 #boardSlot 띠만 흘린다 → 이 장 띠도 같은 셈(시계 기준 초당 38px)으로 흘린다 ──
+  var RM = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  (function roll() {
+    var r = document.querySelector('#gaBoardF .an-rl');
+    if (r && !RM) { var w = r.scrollWidth / 2; if (w > 0) r.style.transform = 'translateX(' + (-((Date.now() / 1000 * 38) % w)).toFixed(1) + 'px)'; }
+    requestAnimationFrame(roll);
+  })();
+  // ── 두 장 키 맞추기(12/19 사용자): 본배치·가배치 장을 둘 중 큰 키로 같게 — 넘길 때 판 아래가 들쭉날쭉하지 않게 ──
+  //  app.js 의 gaFit(보고 있는 장 키에 칸을 맞춤)을 바꿔 낀다. 남는 자리는 장 아래로(가배치 장은 '전체 보기' 단추가 바닥에 붙는다).
+  // ── 본배치 장에도 '본배치 전체 보기'(12/19 사용자) — 가배치 장의 '가배치 전체 보기'와 같은 모양·같은 자리(장 바닥) ──
+  // 단추 속: 주황 점이 켜진 작은 전광판 + 제목 + 화살표(12/19 사용자 고름)
+  var DOTS = 'bbbbbobbbbobboob'.split('').map(function (c) { return c === 'o' ? '<b class="o"></b>' : '<b></b>'; }).join('');
+  function btnHTML(t) {   // 12/19 사용자: 아래 설명 줄은 뺀다 — 제목만
+    return '<span class="bx-ic" aria-hidden="true"><i>' + DOTS + '</i></span><span class="bx-tx"><span class="bx-t">' + t + '</span></span>'
+      + '<svg class="bx-ch" viewBox="0 0 24 24" aria-hidden="true"><polyline points="9 6 15 12 9 18"/></svg>';
+  }
+  function mainAll() {
+    var h = document.getElementById('todayHero'), slot = document.getElementById('boardSlot'); if (!h || !slot) return;
+    var b = document.getElementById('mainAll');
+    if (!b) {
+      b = document.createElement('button'); b.type = 'button'; b.id = 'mainAll'; b.className = 'ga-all main-all';
+      b.onclick = function () { if (typeof showView === 'function') showView('board'); };
+      h.appendChild(b);
+    }
+    var mh = btnHTML('본배치 전체 보기');
+    if (b._h !== mh) { b.innerHTML = mh; b._h = mh; }
+    var g = document.getElementById('gaAll'), gh = btnHTML('가배치 전체 보기');
+    if (g && g._h !== gh) { g.innerHTML = gh; g._h = gh; }
+    var on = !!slot.firstElementChild;
+    if (b.hidden === on) b.hidden = !on;
+  }
+  if (typeof gaFit === 'function') {
+    gaFit = function () {
+      mainAll();
+      var pg = document.getElementById('heroPager'); if (!pg) return;
+      var hs = [].slice.call(pg.children).map(function (c) { return c.querySelector('.hero'); }).filter(Boolean);
+      if (pg.classList.contains('solo')) { pg.style.height = ''; hs.forEach(function (h) { h.style.minHeight = ''; var b = h.querySelector('#boardSlot, #gaBoardF'); if (b) b.style.marginTop = ''; var x = h.querySelector('#mainAll, #gaAll'); if (x) x.style.marginTop = ''; }); return; }
+      hs.forEach(function (h) { h.style.minHeight = ''; });
+      // 판 윗줄 맞추기(12/19 사용자: 전광판 위치도 같아야) — 머리말이 짧은 장의 판을 그만큼 내린다
+      var bs = hs.map(function (h) { var b = h.querySelector('#boardSlot, #gaBoardF'); if (b) b.style.marginTop = ''; return b; });
+      if (bs.every(function (b) { return b && b.offsetHeight > 0; })) {
+        var topOf = function () { return bs.map(function (b, i) { var f = b.querySelector('.sbF') || b; return f.getBoundingClientRect().top - hs[i].getBoundingClientRect().top; }); };
+        // 장 안 배치(가운데 맞춤 등)가 밀어 준 만큼을 덜 반영할 수 있어 — 재 보고 남은 만큼 더 민다(최대 4번)
+        for (var it = 0; it < 4; it++) {
+          var tp = topOf(), T = Math.max.apply(null, tp), moved = false;
+          bs.forEach(function (b, i) { var d = Math.round(T - tp[i]); if (d > 0) { b.style.marginTop = (parseFloat(getComputedStyle(b).marginTop) + d) + 'px'; moved = true; } });
+          if (!moved) break;
+        }
+        // 단추도 같은 높이로(12/19 사용자: 본배치 단추가 1px 낮아 보였다 — 판 키가 1px 달라서) — 낮은 쪽에 맞춰 높은 쪽 단추를 내린다
+        var ab = [document.getElementById('mainAll'), document.getElementById('gaAll')];
+        ab.forEach(function (x) { if (x) x.style.marginTop = ''; });
+        if (ab[0] && ab[1] && !ab[0].hidden && !ab[1].hidden && ab[0].offsetHeight && ab[1].offsetHeight) {
+          var at = ab.map(function (x, i) { return x.getBoundingClientRect().top - hs[i].getBoundingClientRect().top; });
+          var AT = Math.max(at[0], at[1]);
+          ab.forEach(function (x, i) { var d = AT - at[i]; if (d > 0.5) x.style.marginTop = (parseFloat(getComputedStyle(x).marginTop) + d) + 'px'; });
+        }
+      }
+      var H = Math.max.apply(null, hs.map(function (h) { return h.offsetHeight; }).concat([0]));
+      hs.forEach(function (h) { h.style.minHeight = H + 'px'; });
+      pg.style.height = (H + 20) + 'px';
+    };
   }
   var _rg = window.renderGa;
   window.renderGa = function () {
