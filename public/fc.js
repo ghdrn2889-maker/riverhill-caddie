@@ -37,8 +37,11 @@
     if (!J) return null;
     if (d.isBoard) return J.mine;
     if (!d.line) return null;
-    var i = -1; d.line.rows.forEach(function (r, k) { if (i < 0 && r.name === J.me) i = k; });
-    return i < 0 ? null : { pos: i + 1, prob: d.line.rows[i].prob };
+    // 휴가·병가·휴무로 빠진 칸은 차례를 세지 않는다(12/19 사용자)
+    var i = -1, n = 0; d.line.rows.forEach(function (r, k) { if (i >= 0) return; if (r.name === J.me) i = k; else if (!r.gaOff) n++; });
+    if (i < 0) return null;
+    var r0 = d.line.rows[i];
+    return r0.gaOff ? { off: r0.gaOff, prob: null } : { pos: n + 1, prob: r0.prob };
   }
 
   // ── 날짜 띠 ─────────────────────────────────────────
@@ -46,6 +49,7 @@
     return '<div class="fc-days" role="tablist">' + J.days.map(function (d) {
       var m = myOf(d), sub;
       if (d.isBoard) sub = '<em class="r">본배치</em>';
+      else if (m && m.off) sub = '<em class="n">' + e(m.off) + '</em>';
       else if (m && m.prob != null) sub = '<em class="' + band(m.prob) + '">' + (m.prob >= 70 ? '근무' : m.prob >= 30 ? '반반' : '스페어') + '</em>';
       else sub = '<em class="n">' + (d.stop ? '못 셈' : '내 이름 없음') + '</em>';
       return '<button type="button" role="tab" class="fc-day' + (d.iso === SEL ? ' on' : '') + '" data-iso="' + d.iso + '" aria-selected="' + (d.iso === SEL) + '">'
@@ -84,6 +88,7 @@
     var m = myOf(d), me = '';
     if (d.isBoard && m) me = '내 자리 <b>' + m.no + '번</b>' + (m.work ? (m.tee ? ' · ' + e(m.tee) + ' 근무' : ' · 근무') : ' · 스페어 ' + Math.max(1, m.no - m.cut) + '번');
     else if (d.isBoard) me = '본배치에 내 이름이 없어요';
+    else if (m && m.off) me = '가배치 근무표에 내가 <b>' + e(m.off) + '</b> — 줄에서 빠져요';
     else if (m) me = '내 차례 <b>' + m.pos + '번째</b> · 근무 가능성 <b>' + m.prob + '%</b> · ' + word(m.prob);
     else if (d.stop) me = e(d.stop);
     return '<div class="fc-sum">'
@@ -134,17 +139,19 @@
     return '<div class="fc-lh"><b>' + e(partName(d, main)) + ' 줄 ' + b.rows.length + '명</b><span>본배치 그대로</span></div><ol class="fc-grid">' + h + '</ol>';
   }
   function lineGrid(d) {
-    var L = d.line, h = '';
+    var L = d.line, h = '', n = 0;
+    // 빠진 칸(가배치 휴가·병가·휴무)은 자리만 보이고 차례 번호는 안 센다 — 마감선 숫자도 빠진 사람 빼고
+    var vis = function (c) { var x = 0; L.rows.slice(0, c).forEach(function (r) { if (!r.gaOff) x++; }); return x; };
     L.rows.forEach(function (r, k) {
-      var pos = k + 1, mine = r.name === J.me;
+      var pos = r.gaOff ? 0 : ++n, mine = r.name === J.me;
       var bot = r.gaOff ? '<em class="tg">' + e(r.gaOff) + '</em>' : '<em>' + r.prob + '%' + (r.back ? ' <span class="bk">복귀</span>' : '') + '</em>';
       var ap = (r.apply || []).map(function (a) {
         return '<u class="ap' + (a.cancelled || a.cancelOnly ? ' x' : '') + '">' + (a.cancelled || a.cancelOnly ? e(a.kind) + ' 취소' : e(a.kind) + ' 신청') + '</u>';
       }).join('');
       var apTxt = (r.apply || []).map(function (a) { return a.cancelled || a.cancelOnly ? a.kind + ' 취소' : '그날 ' + a.order + '번째로 ' + a.kind + ' 신청'; }).join(', ');
-      h += tile(r.name, '<s>' + pos + (r.jo ? ' <span>' + r.jo + '조</span>' : '') + '</s><b>' + e(r.name) + '</b>' + bot + ap + '<i style="width:' + r.prob + '%"></i>', (r.gaOff ? 'x' : band(r.prob)) + (mine ? ' me' : '') + (ap ? ' hasap' : ''),
-        pos + '번째 ' + r.name + (r.gaOff ? ' 가배치 근무표에 ' + r.gaOff : ' 근무 가능성 ' + r.prob + '%') + (apTxt ? ', ' + apTxt : ''));
-      if (pos === L.cut) h += cutRow('어림 마감선 · ' + L.cut + '번째까지 <small>(' + L.lo + '~' + L.hi + ')</small>');
+      h += tile(r.name, '<s>' + (pos || '빠짐') + (r.jo ? ' <span>' + r.jo + '조</span>' : '') + '</s><b>' + e(r.name) + '</b>' + bot + ap + '<i style="width:' + r.prob + '%"></i>', (r.gaOff ? 'x' : band(r.prob)) + (mine ? ' me' : '') + (ap ? ' hasap' : ''),
+        (pos ? pos + '번째 ' : '') + r.name + (r.gaOff ? ' 가배치 근무표에 ' + r.gaOff : ' 근무 가능성 ' + r.prob + '%') + (apTxt ? ', ' + apTxt : ''));
+      if (k + 1 === L.cut) h += cutRow('어림 마감선 · ' + vis(L.cut) + '번째까지 <small>(' + vis(L.lo) + '~' + vis(L.hi) + ')</small>');
     });
     return '<div class="fc-lh"><b>' + e(partName(d, L.part)) + ' 줄 ' + L.rows.length + '명</b>'
       + '<span class="fc-key"><i class="w"></i>근무 유력<i class="h"></i>반반<i class="s"></i>스페어</span></div>'
