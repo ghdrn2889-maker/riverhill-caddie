@@ -67,7 +67,13 @@
     var main = J.part || '2', keys = Object.keys(d.teams || {});
     keys.sort(function (a, b) { return (a === main ? -1 : 0) - (b === main ? -1 : 0) || a - b; });
     var p = keys[0], x = p ? d.teams[p] : null, big, sub = '', g = '';
-    if (!x) big = '<div class="fc-big"><span class="fc-none">어림 없음</span></div>';
+    var pa = d.past && d.past.avg, pastCap = '';
+    if ((!x || (x.board == null && x.pred == null)) && pa && !d.isBoard) {   // 예약으로 못 세는 날 — 지난 두 해 이 무렵을 출발점으로
+      big = '<div class="fc-big">' + digits(pa.mean) + '<small>팀</small></div>';
+      sub = '하루 전체 · 보통 ' + pa.lo + '~' + pa.hi + '팀'; pastCap = '지난 해 이맘때로 본 하루 팀 수';
+      if (x && x.why) sub += ' (예약으로는 ' + x.why + ')';
+    }
+    else if (!x) big = '<div class="fc-big"><span class="fc-none">어림 없음</span></div>';
     else if (x.board != null) { big = '<div class="fc-big">' + digits(x.board) + '<small>팀</small></div>'; sub = '본배치 확정'; }
     else if (x.pred != null) { big = '<div class="fc-big">' + digits(x.pred) + '<small>팀</small></div>'; sub = x.lo + '~' + x.hi + '팀 사이로 어림'; g = gauge(x); }
     else { big = '<div class="fc-big"><span class="fc-none">못 셈</span></div>'; sub = x.why || ''; }
@@ -81,11 +87,22 @@
     else if (m) me = '내 차례 <b>' + m.pos + '번째</b> · 근무 가능성 <b>' + m.prob + '%</b> · ' + word(m.prob);
     else if (d.stop) me = e(d.stop);
     return '<div class="fc-sum">'
-      + '<div class="fc-sumL"><div class="fc-cap">' + e(p ? partName(d, p) : '') + (d.isBoard ? ' 본배치' : ' 어림 팀 수') + '</div>' + big
+      + '<div class="fc-sumL"><div class="fc-cap">' + (pastCap ? e(pastCap) : e(p ? partName(d, p) : '') + (d.isBoard ? ' 본배치' : ' 어림 팀 수')) + '</div>' + big
       + (sub ? '<div class="fc-sub">' + e(sub) + '</div>' : '') + '</div>'
       + '<div class="fc-sumR">' + g + (others ? '<div class="fc-oth">' + others + '</div>' : '') + '</div>'
       + (me ? '<div class="fc-me' + (m && m.prob != null ? ' ' + band(m.prob) : d.isBoard && m ? ' r' : '') + '">' + me + '</div>' : '')
+      + pastLine(d)
       + '</div>';
+  }
+  // 작년 이맘때 — 하루 전체 팀 수(참고만, 부별 줄 어림엔 안 씀)
+  function pastLine(d) {
+    var P = d.past; if (!P) return '';
+    var ago = ['', '작년', '재작년'];
+    var same = (P.same || []).map(function (s) {
+      return '<span>' + ago[s.ago] + ' ' + e(s.label) + ' <b>' + (s.teams != null ? s.teams + '팀' : '기록 없음') + '</b></span>';
+    }).join('');
+    var avg = P.avg ? '<span class="a">' + e(P.avg.years.join('·')) + '년 이 무렵 ' + e(P.avg.kind) + ' 평균 <b>' + P.avg.mean + '팀</b> · 보통 ' + P.avg.lo + '~' + P.avg.hi + '팀</span>' : '';
+    return '<div class="fc-past"><div class="fc-past-h">작년 이맘때 <i>하루 전체 · 참고</i></div><div class="fc-past-c">' + same + avg + '</div></div>';
   }
 
   // ── 줄 전체 ─────────────────────────────────────────

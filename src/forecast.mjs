@@ -17,6 +17,7 @@ import { loadSnapshot, fixedSlots, holdSlots, flexSlots } from './kakaogolf.mjs'
 import { teeHealth } from './teescanner.mjs';
 import { offRateSamples, badgeSamples } from './daystaff.mjs';
 import { appliesFor, monthTally, kindGroup } from './applyposts.mjs';
+import { pastYears } from './teamhist.mjs';
 
 const KST = 9 * 3600e3;
 const isoOfMs = (ms) => new Date(ms + KST).toISOString().slice(0, 10);
@@ -600,6 +601,7 @@ export function forecastFor(me, { labelToISO = () => '', now = Date.now() } = {}
       else if (x.thin) teams[p] = { booked: x.booked, why: '견줄 지난 날이 모자람' };
     }
     const day = { iso: d.iso, label: d.label, danbu, frame: d.frame || '', isBoard: d.iso === f.boardISO, seenAt: d.seenAt || 0, teams };
+    try { const py = pastYears(d.ymd); if (py) day.past = py; } catch { /* 참고 줄일 뿐 */ }   // 작년 이맘때(하루 전체, 참고만)
     {   // 본배치가 나온 날도 맨 위 신청자 수는 보여 준다
       try { day.applies = appliesFor(d.iso); } catch { day.applies = []; }
       // 신청한 사람마다 그달 휴무·조출이 몇 번 나갔고 몇 번 반려됐나 + 그달 한도(관리자 기재)
