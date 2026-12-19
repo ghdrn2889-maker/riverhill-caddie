@@ -16,7 +16,7 @@
   var at = MENU_ITEMS.findIndex(function (x) { return x.k === 'ask'; });
   MENU_ITEMS.splice(at >= 0 ? at + 1 : MENU_ITEMS.length - 1, 0, { k: 'calc', t: '순번 계산기', go: open });
 
-  var J = null, SEL = '', PREV = {}, timer = 0, OPEN = {};
+  var J = null, SEL = '', PREV = {}, timer = 0, OPEN = {}, REST = false;
   function open() { openMenuPage('fc'); J = null; SEL = ''; PREV = {}; load(); clearInterval(timer); timer = setInterval(tick, 60000); }
   function alive() { var r = $('fcRoot'), ov = $('mpgOv'); return !!(r && ov && !ov.hidden); }
   function tick() { if (!alive()) { clearInterval(timer); return; } if (document.visibilityState === 'visible') load(); }
@@ -296,8 +296,10 @@
     var parts = h.split(/(?=<li class="fc-)/), out = '', rest = '', k = 0, more = 0;
     parts.forEach(function (p) { if (!p) return; var isTile = p.indexOf('<li class="fc-tl') === 0;
       if (isTile) k++; if (k > lim && isTile) { rest += p; more++; } else if (k > lim) rest += p; else out += p; });
-    if (!more) return out;
-    return out + '<li class="fc-restw"><details class="fc-rest"><summary>나머지 ' + more + '명 더 보기</summary><ol class="fc-grid">' + rest + '</ol></details></li>';
+    if (!more || REST) return out + rest;
+    // 접힌 칸은 같은 줄 안에 숨겨 두고, 단추를 누르면 단추는 사라지고 그 자리에 바로 이어 붙는다
+    return out + '<li class="fc-restw"><button type="button" class="fc-rest" data-rest>나머지 ' + more + '명 더 보기</button></li>'
+      + rest.replace(/<li class="fc-/g, '<li hidden class="fc-rh fc-');
   }
   function cutRow(txt) { return '<li class="fc-cut"><span>' + txt + '</span></li>'; }
   function boardGrid(d) {
@@ -591,11 +593,15 @@
         .catch(function () { bt.disabled = false; bt.textContent = '다시 저장'; });
     });
     planBind(root);
+    root.querySelectorAll('[data-rest]').forEach(function (b) {
+      b.addEventListener('click', function () { REST = true; var w = b.parentNode, ol = w.parentNode;
+        ol.querySelectorAll('.fc-rh').forEach(function (x) { x.hidden = false; x.classList.add('fc-in'); }); w.remove(); });
+    });
     root.querySelectorAll('[data-apk]').forEach(function (b) {
       b.addEventListener('click', function () { var g = b.getAttribute('data-apk'); APK = APK === g ? '' : g; render(true); });
     });
     root.querySelectorAll('.fc-day').forEach(function (b) {
-      b.addEventListener('click', function () { SEL = b.getAttribute('data-iso'); PREV = {}; OPEN = {}; render(false);
+      b.addEventListener('click', function () { SEL = b.getAttribute('data-iso'); PREV = {}; OPEN = {}; REST = false; render(false);
       });
     });
   }

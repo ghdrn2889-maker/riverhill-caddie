@@ -303,11 +303,12 @@
 .fc-ph b::before { display:none; }
 .fc-ph.p1 b, .fc-ph.p2 b, .fc-ph.pd b { color:var(--txt); }
 .fc-restw { grid-column:1 / -1; list-style:none; padding-top:8px; }
-.fc-rest > summary { cursor:pointer; list-style:none; text-align:center; padding:12px 0; border-radius:10px; background:var(--cell2); font-size:14px; font-weight:600; color:var(--txt); }
-.fc-rest > summary::-webkit-details-marker { display:none; }
-.fc-rest > summary:focus-visible { outline:2px solid var(--amb); outline-offset:2px; }
-.fc-rest[open] > summary { margin-bottom:4px; }
-.fc-rest .fc-grid { padding:0; }
+.fc-rest { display:block; width:100%; border:0; cursor:pointer; font:inherit; text-align:center; padding:12px 0; border-radius:10px; background:var(--cell2); font-size:14px; font-weight:600; color:var(--txt); }
+.fc-rest:focus-visible { outline:2px solid var(--amb); outline-offset:2px; }
+.fc-rh[hidden] { display:none !important; }
+.fc-in { animation:fcIn .28s ease-out both; }
+@keyframes fcIn { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:none; } }
+@media (prefers-reduced-motion: reduce) { .fc-in { animation:none; } }
 .fc-empty { color:var(--mut); }
 
 /* 접는 칸 — 목록 한 덩어리 */
@@ -413,7 +414,7 @@
 .fc-cut { margin:10px 0 8px; }
 .fc-cut::before, .fc-cut::after { border-top:1px solid #e5e8eb; }
 .fc-cut span { background:var(--soft); padding:6px 12px; border-radius:999px; font-size:13px; font-weight:600; color:var(--txt); }
-.fc-rest > summary { border-radius:14px; background:var(--soft); padding:14px 0; font-size:15px; }
+.fc-rest { border-radius:14px; background:var(--soft); padding:14px 0; font-size:15px; }
 .fc-tagnote { font-size:14px; line-height:1.6; }
 /* 접는 칸 — 선 없는 줄 */
 .fc-more + .fc-more { border-top:0; }
