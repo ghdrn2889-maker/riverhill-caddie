@@ -26,6 +26,7 @@ import * as outbox from './outbox.mjs';
 import { KINDS as NOTIFY_KINDS, compose as composeNotify, contextOf as notifyContext, partLabel as NOTIFY_PART, danbuMsg } from './notifytext.mjs';
 import * as dutyMod from './duty.mjs';
 import { summarize as dayboardSummary, listDayboardDates, loadDayboard } from './dayboard.mjs';
+import { chalkCompare, chalkReplay, listChalk } from './chalk.mjs';
 import { buildDaejoData } from './daejodata.mjs';
 import { saveSandbox, clearSandbox } from './daejosandbox.mjs';
 import { setPartRange, setPartOneway, setPartSlot, clearPart, dayFrameParts } from './dayframe.mjs';
@@ -1356,6 +1357,13 @@ app.post('/api/admin/intern-tees', gate, (req, res) => {
 // ── 순번 계산기 ── 스페어 칸마다 일 될 가능성 + 앞으로 며칠 예상 팀 수 + 그날 신청 현황.
 //  ★관리자 화면 전용. 예약 수집은 이 화면에만 쓰인다(회원 앱·알림과 끊어 둠, 2026-11-23).
 app.get('/forecast', gate, (req, res) => { res.set('Cache-Control', 'no-cache'); res.sendFile(path.join(ROOT_DIR, 'monitor', 'forecast.html')); });
+// 칠판 v2 대조(12/19) — 기존 저장소와 칠판이 같은지 + 칠판 한 장이 스스로 다시 쌓여도 같은지. 읽기만.
+app.get('/api/chalk', gate, (req, res) => {
+  try {
+    const days = listChalk();
+    res.json({ ok: true, now: chalkCompare(), days: days.slice(-14).map((d) => chalkReplay(d)) });
+  } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
+});
 app.get('/api/forecast', gate, (req, res) => {
   try {
     let me = String(req.query.name || '').trim().slice(0, 20);
