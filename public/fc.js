@@ -12,11 +12,11 @@
   MENU_ICONS.calc = '<rect x="5" y="2.8" width="14" height="18.4" rx="2.4"/><rect x="8" y="6" width="8" height="3.6" rx=".8"/>'
     + '<circle cx="9.2" cy="13.4" r="1" fill="currentColor" stroke="none"/><circle cx="14.8" cy="13.4" r="1" fill="currentColor" stroke="none"/>'
     + '<circle cx="9.2" cy="17.4" r="1" fill="currentColor" stroke="none"/><circle cx="14.8" cy="17.4" r="1" fill="currentColor" stroke="none"/>';
-  MENU_PAGES.fc = { t: '순번 계산기', html: '<div class="fc" id="fcRoot"><div class="fc-load">줄을 세는 중…</div></div>' };
+  MENU_PAGES.fc = { t: '순번 계산기', html: '<div class="fc" id="fcRoot" data-theme="fc"><div class="fc-load">줄을 세는 중…</div></div>' };
   var at = MENU_ITEMS.findIndex(function (x) { return x.k === 'ask'; });
   MENU_ITEMS.splice(at >= 0 ? at + 1 : MENU_ITEMS.length - 1, 0, { k: 'calc', t: '순번 계산기', go: open });
 
-  var J = null, SEL = '', PREV = {}, timer = 0;
+  var J = null, SEL = '', PREV = {}, timer = 0, OPEN = {};
   function open() { openMenuPage('fc'); J = null; SEL = ''; PREV = {}; load(); clearInterval(timer); timer = setInterval(tick, 60000); }
   function alive() { var r = $('fcRoot'), ov = $('mpgOv'); return !!(r && ov && !ov.hidden); }
   function tick() { if (!alive()) { clearInterval(timer); return; } if (document.visibilityState === 'visible') load(); }
@@ -29,8 +29,106 @@
 
   function hm(ms) { if (!ms) return ''; var d = new Date(ms + 9 * 3600e3); return ('0' + d.getUTCHours()).slice(-2) + ':' + ('0' + d.getUTCMinutes()).slice(-2); }
   function partName(d, p) { return d && d.danbu ? '단부제' : String(p).split('+').join('·') + '부'; }
+  // 그날 모양 — 단부제 / 1·2부 / 한 부만(12/19 사용자 "그날이 단부제인지 1부 2부인지 명확하게")
+  function kindOf(d) {
+    var ks = Object.keys(d.teams || {}).filter(function (q) { return q === '1' || q === '2'; }).sort();
+    if (d.danbu) return { k: 'danbu', t: '단부제', s: '하루에 한 부만 열고, 줄 하나로 나가요' };
+    if (ks.length === 2) return { k: 'two', t: '1·2부', s: '1부와 2부로 나뉘고, 줄은 1부에서 2부로 이어져요' };
+    if (ks.length === 1) return { k: 'one', t: ks[0] + '부만', s: ks[0] + '부 하나만 열어요' };
+    return { k: 'none', t: '모름', s: '이날 열리는 부를 아직 몰라요' };
+  }
+  function kindBand(d) {
+    var K = kindOf(d), t = d.teams || {};
+    var nOf = function (x) { return !x ? null : x.board != null ? x.board : x.pred != null ? x.pred : null; };
+    var txt = function (x) { return !x ? '못 셈' : x.board != null ? x.board + '팀 확정' : x.pred != null ? '약 ' + x.pred + '팀' : '못 셈'; };
+    var parts = K.k === 'danbu' ? [{ p: '단부제', x: t['2'] || t['1'] }]
+      : ['1', '2'].filter(function (q) { return t[q]; }).map(function (q) { return { p: q + '부', x: t[q] }; });
+    var cells = parts.map(function (q, i) { var n = nOf(q.x);
+      return '<li class="fc-kp p' + (K.k === 'danbu' ? 'd' : q.p.charAt(0)) + '" style="flex-grow:' + Math.max(4, n || 0) + '"><b>' + e(q.p) + '</b><span>' + e(txt(q.x)) + '</span></li>'; }).join('');
+    return '<section class="fc-kind k-' + K.k + '" aria-label="' + e(d.label + ' ' + K.t + ' 날') + '">'
+      + '<div class="fc-kind-h"><b>' + e(K.t) + '</b><span>' + e(K.s) + '</span></div>'
+      + (cells ? '<ol class="fc-kind-bar">' + cells + '</ol>' : '') + '</section>';
+  }
+  function sumTeams(d, key) { var t = d.teams || {}, n = 0, has = false;
+    ['1', '2'].forEach(function (q) { var x = t[q]; if (x && x[key] != null) { n += x[key]; has = true; } }); return has ? n : null; }
+  function cutPos(L) { var x = 0; L.rows.slice(0, L.cut).forEach(function (r) { if (!r.gaOff) x++; }); return x; }
+  function hero(d) {
+    var K = kindOf(d), m = myOf(d), t = d.teams || {}, pre = '', num = '', unit = '', pill = '', said = '';
+    var tot = d.isBoard ? sumTeams(d, 'board') : (d.line && d.line.all ? d.line.all.pred : sumTeams(d, 'pred'));
+    var kname = K.k === 'two' ? '1·2부 합쳐' : K.t;
+    if (d.isBoard) {
+      if (m) { pre = K.k === 'two' && m.part ? m.part + '부' : ''; num = m.no; unit = '번';
+        pill = m.work ? '<span class="fc-pill w">근무 확정</span>' : '<span class="fc-pill s">스페어 ' + Math.max(1, m.no - m.cut) + '번</span>';
+        var bp = J.board && J.board[m.part];
+        said = m.work ? (m.tee ? m.tee + ' 티오프예요.' : '근무예요.') : (pre ? pre + '는 ' : '') + (bp ? bp.cut + '팀' : '') + '까지 근무라 스페어예요.'; }
+      else { num = '없음'; said = '본배치에 내 이름이 없어요.'; }
+    } else if (m && m.off) { num = m.off; said = '가배치 근무표에 ' + m.off + '(으)로 올라 있어 줄에서 빠져요.'; }
+    else if (m) { num = m.prob; unit = '%'; var bd = band(m.prob);
+      pill = '<span class="fc-pill ' + bd + '">' + word(m.prob) + '</span>';
+      said = ''; }
+    else { num = '못 셈'; said = d.stop || '줄에서 내 이름을 못 찾았어요.'; }
+    var big = (pre ? '<span class="pre">' + e(pre) + '</span>' : '') + '<b class="num' + (typeof num === 'number' ? '' : ' word') + '">' + e(num) + '</b>' + (unit ? '<span class="u">' + unit + '</span>' : '');
+    return '<section class="fc-hero">'
+      + '<div class="fc-hl"><span class="lb">' + e(d.label) + (d.isBoard ? ' 본배치 내 자리' : ' 내 근무 가능성') + '</span><span class="fc-kt k-' + K.k + '">' + e(K.t) + '</span></div>'
+      + '<div class="fc-hn">' + big + pill + '</div>'
+      + (said ? '<p class="fc-hs">' + e(said) + '</p>' : '')
+      + (wxOf(d) ? '<p class="fc-hw">' + wxLine(d, true) + '<i>골프장 예보</i></p>' : '')
+      + '</section>'
+      + kindTiles(d, K);
+  }
+  // 그날 모양 — 홈 위젯처럼 옅은 색면 칸. 1·2부 = 두 칸, 단부제 = 한 칸
+  function kindTiles(d, K) {
+    var t = d.teams || {}, qs = K.k === 'danbu' ? [t['2'] ? '2' : '1'] : ['1', '2'].filter(function (q) { return t[q]; });
+    if (!qs.length) return '';
+    var nm = function (q) { return K.k === 'danbu' ? '단부제' : q + '부'; };
+    if (d.isBoard) {
+      return '<div class="fc-kw"><ul class="fc-tc bd">' + qs.map(function (q) { var x = t[q];
+        return '<li><p class="tc-h"><b>' + e(nm(q)) + '</b><span>본배치 확정</span></p><p class="tc-n"><span class="now"><b>' + (x.board != null ? x.board : '—') + '</b><u>팀</u></span></p></li>'; }).join('') + '</ul></div>';
+    }
+    var cards = qs.map(function (q) {
+      var x = t[q], bk = x.booked, pr = x.pred, lo = x.lo, hi = x.hi, over = bk != null && pr != null && bk > pr;
+      // 막대 끝 = 그 부가 받을 수 있는 최대 팀 수. 지금 예약(진하게) → 예상까지 찰 자리(옅게, 같은 굵기), 그 뒤는 비움
+      var top = Math.max(x.cap || 0, bk || 0, pr || 0, 1), pc = function (v) { return Math.max(0, Math.min(100, v / top * 100)).toFixed(1) + '%'; };
+      var bar = '<span class="tc-bar" aria-hidden="true">'
+        + (!over && pr != null && bk != null && pr > bk ? '<i class="can" style="width:' + pc(pr) + '"></i>' : '')
+        + (bk != null ? '<i class="bk" style="width:' + pc(bk) + '"></i>' : '')
+        + (!over && pr != null ? '<i class="pr" style="left:' + pc(pr) + '"></i>' : '') + '</span>';
+      var right = over
+        ? '<span class="pre tc-over"><small>예상보다</small><b>' + (bk - pr) + '</b><u>팀 많아요</u></span>'
+        : '<span class="pre"><small>그날 예상</small><b>' + (pr != null ? '약 ' + pr : '—') + '</b><u>팀</u></span>';
+      var note = pr == null ? '예상을 못 셌어요' : over ? '벌써 예상을 넘었어요. 그날 팀이 더 많을 수 있어요' : bk != null && pr > bk ? '그날까지 ' + (pr - bk) + '팀쯤 더 들어올 걸로 봐요' : '지금 예약 그대로 갈 걸로 봐요';
+      return '<li><p class="tc-h"><b>' + e(nm(q)) + '</b>' + (!over && lo != null && hi != null ? '<span>예상 ' + lo + '~' + hi + '팀 사이</span>' : '') + '</p>'
+        + '<p class="tc-n"><span class="now"><small>지금 예약</small><b>' + (bk != null ? bk : '—') + '</b><u>팀</u></span>'
+        + '<svg class="tc-ar" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"/></svg>'
+        + right + '</p>'
+        + bar + '</li>';
+    }).join('');
+    return '<div class="fc-kw"><ul class="fc-tc">' + cards + '</ul></div>';
+  }
+  // 펼쳐 보는 칸들 — 신청 글·작년 이맘때·예약 변동·읽는 법
+  function fold(title, note, body, open) {
+    return '<details class="fc-more"' + (open ? ' open' : '') + '><summary><b>' + title + '</b><span>' + note + '</span></summary><div class="fc-mb">' + body + '</div></details>';
+  }
+  function more(d) {
+    var A = (d.applies || []).filter(function (a) { return !a.cancelled && !a.cancelOnly; });
+    var nm = {}; A.forEach(function (a) { nm[a.name] = 1; });
+    var h = fold('신청 글', Object.keys(nm).length ? Object.keys(nm).length + '명' : '없음', apTop(d) + monthLine(d), false);
+    if (d.past) h += fold('작년 이맘때', '하루 전체 팀 수', pastLine(d), false);
+    h += fold('예약 변동', '최근 이틀', feed(), false);
+    var L = d.line, help = '';
+    if (L && !d.isBoard) {
+      help += '<p>줄은 조편성표 차례(1조 1번부터 4조 끝까지, 다시 1조)대로 돌아요. 앞날은 그 차례를 여러 번 굴려 본 뒤 근무 가능성이 높은 사람부터 세웠어요. 그래서 몇 번째와 가능성이 늘 같이 움직여요.</p>';
+      if (L.tagged) help += '<p>조출·프조 같은 배지 칸 약 ' + L.tagged + '팀이 먼저 나가고, 줄은 그다음부터 차례로 나가요.</p>';
+      if (L.offPct) help += '<p>그날 휴무로 빠질 사람도 셌어요. 지난 ' + (L.offN ? L.offN + '일 ' + e(L.offBy === '전체' ? '' : L.offBy + ' ') + '기록' : '기본 어림') + '으로 하루 약 ' + L.offPct + '%가 쉬어서, 마감선이 그만큼 뒤로 가요. 칸마다 가능성은 그 사람이 그날 나온다고 볼 때예요.</p>';
+      help += '<p>칸 아래 노란 글씨는 그날 휴무·조출 같은 신청 글을 올린 사람이에요. 받아 줬는지는 몰라서 줄은 원래 차례 그대로 두었어요.</p>';
+    }
+    help += '<p>예약이 들어오는 걸 보고 줄이 어디까지 나갈지 어림한 거예요. 참고용이고, 본배치가 나오면 그게 정답이에요. 뒤 날짜로 갈수록 앞날의 어림이 겹쳐서 덜 맞아요. 대바·경기과 조정은 미리 알 수 없어요.</p>';
+    h += fold('이 화면 읽는 법', '', help, false);
+    return '<div class="fc-folds">' + h + '</div>';
+  }
   function band(p) { return p >= 70 ? 'w' : p >= 30 ? 'h' : 's'; }
-  function word(p) { return p >= 70 ? '근무 유력' : p >= 30 ? '반반' : '스페어 유력'; }
+  // 개표 방송처럼 근무 가능성을 말 하나로(12/19 사용자 확정): 90↑ 근무 확실 · 70↑ 근무 유력 · 45↑ 유동적 · 30↑ 미지수 · 10↑ 불투명 · 그 밑 희박
+  function word(p) { return p >= 90 ? '근무 확실' : p >= 70 ? '근무 유력' : p >= 45 ? '유동적' : p >= 30 ? '미지수' : p >= 10 ? '불투명' : '희박'; }
   function digits(n) { return String(n).split('').map(function (c) { return '<span class="fc-fl">' + c + '</span>'; }).join(''); }
 
   function myOf(d) {
@@ -44,17 +142,84 @@
     return r0.gaOff ? { off: r0.gaOff, prob: null } : { pos: n + 1, prob: r0.prob };
   }
 
-  // ── 날짜 띠 ─────────────────────────────────────────
+  // ── 관제판: 날마다 한 줄 ─────────────────────────
+  //  막대 = 그날 줄. 초록 칠 = 근무로 나가는 자리(마감선까지), 점 = 나. 길이는 일주일 같은 눈금.
+  function rowInfo(d) {
+    var K = kindOf(d), m = myOf(d), t = d.teams || {}, r = { K: K, cut: null, me: null, big: '', small: '', cls: 'n', teams: '' };
+    var tv = function (x) { return !x ? '?' : x.board != null ? x.board : x.pred != null ? '약 ' + x.pred : '?'; };
+    var tn = function (x) { return !x ? '?' : x.board != null ? x.board : x.pred != null ? x.pred : '?'; };
+    r.teams = K.k === 'two' ? '1부 ' + tn(t['1']) + ' · 2부 ' + tn(t['2']) + '팀' : K.k === 'danbu' ? tv(t['2'] || t['1']) + '팀' : K.k === 'one' ? tv(t['1'] || t['2']) + '팀' : '';
+    if (d.isBoard) {
+      var bp = m && J.board && J.board[m.part];
+      if (m) { r.cut = bp ? bp.cut : m.cut; r.me = m.no; r.big = (K.k === 'two' ? m.part + '부 ' : '') + m.no + '번';
+        r.small = m.work ? (m.tee ? m.tee + ' 근무' : '근무') : '스페어 ' + Math.max(1, m.no - m.cut) + '번'; r.cls = m.work ? 'w' : 's'; }
+      else { r.big = '이름 없음'; }
+      r.tag = '본배치';
+    } else if (d.line) {
+      r.cut = cutPos(d.line);
+      if (m && m.off) { r.big = m.off; r.small = '줄에서 빠짐'; }
+      else if (m) { r.me = m.pos; r.big = m.pos + '번째'; r.cls = band(m.prob); r.small = word(m.prob) + ' ' + m.prob + '%'; }
+      else r.big = '—';
+      r.tag = '어림';
+    } else { r.big = '못 셈'; r.small = d.stop ? '팀 수 모름' : ''; r.tag = ''; }
+    return r;
+  }
+  // 그날 줄 전체의 근무 가능성 곡선(높은 사람부터) — 종목 옆 작은 꺾은선 자리. 가파르면 또렷한 날, 납작하면 흐린 날.
+  function curve(d) {
+    if (d.isBoard) { var m = J.mine, bp = m && J.board && J.board[m.part]; if (!bp) return null;
+      return { v: bp.rows.map(function (r) { return r.work ? 100 : 0; }), me: m.no - 1 }; }
+    if (!d.line) return null;
+    var v = [], me = -1; d.line.rows.forEach(function (r) { if (r.gaOff) return; if (r.name === J.me) me = v.length; v.push(r.prob); });
+    return { v: v, me: me };
+  }
+  function spark(c, cls) {
+    var W = 72, H = 30, P = 3;
+    if (!c || !c.v.length) return '<svg class="r-sp" viewBox="0 0 ' + W + ' ' + H + '" aria-hidden="true"><line x1="0" y1="' + (H - P) + '" x2="' + W + '" y2="' + (H - P) + '" class="nil"/></svg>';
+    var n = c.v.length, x = function (i) { return n < 2 ? W / 2 : i / (n - 1) * W; }, y = function (p) { return P + (100 - p) / 100 * (H - 2 * P); };
+    var pts = c.v.map(function (p, i) { return x(i).toFixed(1) + ',' + y(p).toFixed(1); }).join(' ');
+    var dot = c.me >= 0 ? '<circle cx="' + x(c.me).toFixed(1) + '" cy="' + y(c.v[c.me]).toFixed(1) + '" r="3.6" class="me"/>' : '';
+    return '<svg class="r-sp ' + cls + '" viewBox="0 0 ' + W + ' ' + H + '" aria-hidden="true"><line x1="0" y1="' + y(50).toFixed(1) + '" x2="' + W + '" y2="' + y(50).toFixed(1) + '" class="mid"/>'
+      + '<polygon points="0,' + (H - P) + ' ' + pts + ' ' + W + ',' + (H - P) + '" class="ar"/><polyline points="' + pts + '" class="ln"/>' + dot + '</svg>';
+  }
+  // 그날 팀 수가 최근 이틀 예약으로 얼마나 늘고 줄었나(예약 변동 목록에서 그 날짜만 더함)
+  function teamMove(d) { var n = 0, has = false; (J.feed || []).forEach(function (f) { if (f.label === d.label) { n += f.delta; has = true; } }); return has ? n : null; }
+  // 그날 골프장 예보(WMO 코드) — 선 그림 + 말. 못 받으면 빈 칸.
+  function wxOf(d) { return J && J.wx && J.wx[d.iso] || null; }
+  function wxKind(c) { return c <= 1 ? 'sun' : c === 2 ? 'part' : c === 3 ? 'cloud' : c === 45 || c === 48 ? 'fog' : (c >= 71 && c <= 77) || c === 85 || c === 86 ? 'snow' : c >= 95 ? 'storm' : (c >= 51 && c <= 67) || (c >= 80 && c <= 82) ? 'rain' : 'cloud'; }
+  var WXW = { sun: '맑음', part: '구름 조금', cloud: '흐림', fog: '안개', rain: '비', snow: '눈', storm: '뇌우' };
+  function wxIcon(k) {
+    var cl = '<path d="M7 18h10a4 4 0 0 0 .6-7.95A5.5 5.5 0 0 0 7 11a3.5 3.5 0 0 0 0 7z"/>';
+    var p = { sun: '<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4"/>',
+      part: '<circle cx="8.5" cy="8.5" r="3"/><path d="M8.5 2.5v1.3M2.5 8.5h1.3M4.3 4.3l.9.9M12.7 4.3l-.9.9"/><path d="M9 20h8a3.5 3.5 0 0 0 .5-6.96A4.8 4.8 0 0 0 9 14a3 3 0 0 0 0 6z"/>',
+      cloud: cl, fog: '<path d="M4 9h16M3 13h18M5 17h14"/>',
+      rain: '<path d="M7 15h10a4 4 0 0 0 .6-7.95A5.5 5.5 0 0 0 7 8a3.5 3.5 0 0 0 0 7z"/><path d="M8.5 18l-1 2.5M12.5 18l-1 2.5M16.5 18l-1 2.5"/>',
+      snow: '<path d="M7 15h10a4 4 0 0 0 .6-7.95A5.5 5.5 0 0 0 7 8a3.5 3.5 0 0 0 0 7z"/><path d="M8 19h.01M12 20.5h.01M16 19h.01"/>',
+      storm: '<path d="M7 15h10a4 4 0 0 0 .6-7.95A5.5 5.5 0 0 0 7 8a3.5 3.5 0 0 0 0 7z"/><path d="M12.5 15.5l-2 3h3l-2 3"/>' }[k];
+    return '<svg class="wx-i ' + k + '" viewBox="0 0 24 24" aria-hidden="true">' + p + '</svg>';
+  }
+  function wxLine(d, long) {
+    var w = wxOf(d); if (!w) return '';
+    var k = wxKind(w.code), rain = w.pop >= 30;
+    return '<span class="wx' + (rain ? ' wet' : '') + '">' + wxIcon(k) + (long ? '<em>' + WXW[k] + '</em>' : '') + '<span class="t">' + w.lo + '° / ' + w.hi + '°</span>' + (rain ? '<span class="p">' + (k === 'snow' ? '눈' : '비') + ' ' + w.pop + '%</span>' : '') + '</span>';
+  }
+  // 맨 위 날짜 띠 — 날마다 '내 근무 가능성' 하나만 크게
   function strip() {
-    return '<div class="fc-days" role="tablist">' + J.days.map(function (d) {
-      var m = myOf(d), sub;
-      if (d.isBoard) sub = '<em class="r">본배치</em>';
-      else if (m && m.off) sub = '<em class="n">' + e(m.off) + '</em>';
-      else if (m && m.prob != null) sub = '<em class="' + band(m.prob) + '">' + (m.prob >= 70 ? '근무' : m.prob >= 30 ? '반반' : '스페어') + '</em>';
-      else sub = '<em class="n">' + (d.stop ? '못 셈' : '내 이름 없음') + '</em>';
-      return '<button type="button" role="tab" class="fc-day' + (d.iso === SEL ? ' on' : '') + '" data-iso="' + d.iso + '" aria-selected="' + (d.iso === SEL) + '">'
-        + '<b>' + e(d.label.replace(/\((.)\)/, ' $1')) + '</b>' + sub + '</button>';
-    }).join('') + '</div>';
+    var chips = J.days.map(function (d) {
+      var r = rowInfo(d), K = r.K, wd = (d.label.match(/\((.)\)/) || [])[1] || '', md0 = d.label.replace(/\(.\)/, '');
+      var m = myOf(d), val, wl;
+      if (d.isBoard) { val = r.cls === 'w' ? '근무' : r.cls === 's' ? '스페어' : '—'; wl = '본배치'; }
+      else if (m && m.off) { val = m.off; wl = '줄에서 빠짐'; }
+      else if (m && m.prob != null) { val = m.prob + '%'; wl = word(m.prob); }
+      else { val = '—'; wl = '못 셈'; }
+      var w = wxOf(d);
+      var lab = d.label + ', ' + (d.isBoard ? '본배치 ' + val : '내 근무 가능성 ' + val + ' ' + wl) + (w ? ', 예보 ' + WXW[wxKind(w.code)] + ' 최저 ' + w.lo + '도 최고 ' + w.hi + '도' + (w.pop >= 30 ? ' 비나 눈 ' + w.pop + '%' : '') : '');
+      return '<button type="button" role="tab" class="fc-day fc-chip k-' + K.k + (d.iso === SEL ? ' on' : '') + '" data-iso="' + d.iso + '" aria-selected="' + (d.iso === SEL) + '" aria-label="' + e(lab) + '">'
+        + '<span class="c-d">' + e(md0) + ' <i>' + e(wd) + '</i></span>'
+        + '<b class="c-v ' + r.cls + '">' + e(val) + '</b>'
+        + '<span class="c-x">' + (w ? '<span class="c-x1">' + wxIcon(wxKind(w.code)) + (w.pop >= 30 ? '<em>' + w.pop + '%</em>' : '') + '</span><span class="c-x2">' + w.lo + '° / ' + w.hi + '°</span>' : '<span class="c-x1"></span><span class="c-x2">예보 없음</span>') + '</span>'
+        + '</button>';
+    }).join('');
+    return '<section class="fc-top"><div class="fc-days" role="tablist">' + chips + '</div></section>';
   }
 
   // ── 그날 요약: 큰 숫자 + 예약 눈금 ─────────────────
@@ -126,41 +291,70 @@
     PREV[key] = sig;
     return '<li class="fc-tl ' + cls + (ch ? ' chg' : '') + '" aria-label="' + e(label) + '">' + html + '</li>';
   }
+  // 긴 줄은 lim 번째 칸까지만 펼치고 나머지는 '더 보기'로 접는다(칸 순서·번쩍임은 그대로)
+  function splitList(h, lim) {
+    var parts = h.split(/(?=<li class="fc-)/), out = '', rest = '', k = 0, more = 0;
+    parts.forEach(function (p) { if (!p) return; var isTile = p.indexOf('<li class="fc-tl') === 0;
+      if (isTile) k++; if (k > lim && isTile) { rest += p; more++; } else if (k > lim) rest += p; else out += p; });
+    if (!more) return out;
+    return out + '<li class="fc-restw"><details class="fc-rest"><summary>나머지 ' + more + '명 더 보기</summary><ol class="fc-grid">' + rest + '</ol></details></li>';
+  }
   function cutRow(txt) { return '<li class="fc-cut"><span>' + txt + '</span></li>'; }
   function boardGrid(d) {
-    var main = J.part || Object.keys(J.board || {})[0], b = J.board && J.board[main];
-    if (!b) return '<p class="fc-empty">본배치 줄이 없어요.</p>';
-    var h = '';
+    var ks = Object.keys(J.board || {}).sort();
+    if (!ks.length) return '<p class="fc-empty">본배치 줄이 없어요.</p>';
+    return ks.map(function (k) { return boardPart(d, k); }).join('');
+  }
+  function boardPart(d, main) {
+    var b = J.board[main], h = '';
     b.rows.forEach(function (r) {
       var mine = r.name === J.me || (r.holder && r.holder === J.me);
       var cls = (r.work ? 'w' : 's') + (mine ? ' me' : '');
       var bot = r.tag ? '<em class="tg">' + e(r.tag) + '</em>' : r.work && r.tee ? '<em>' + e(r.tee.split(' ')[0]) + '</em>' : r.work ? '' : '<em>스페어</em>';
-      h += tile(r.no, '<s>' + r.no + '</s><b>' + e(r.name) + '</b>' + bot, cls,
+      h += tile(main + ':' + r.no, '<s>' + r.no + '</s><b>' + e(r.name) + '</b>' + bot, cls,
         r.no + '번 ' + r.name + (r.work ? ' 근무' : ' 스페어'));
       if (r.no === b.cut) h += cutRow('본배치 마감 · ' + b.cut + '팀');
     });
-    return '<div class="fc-lh"><b>' + e(partName(d, main)) + ' 줄 ' + b.rows.length + '명</b><span>본배치 그대로</span></div><ol class="fc-grid">' + h + '</ol>';
+    var mineNo = 0; b.rows.forEach(function (r) { if (r.name === J.me || r.holder === J.me) mineNo = Math.max(mineNo, r.no); });
+    h = splitList(h, Math.max(b.cut, mineNo) + 4);
+    return '<div class="fc-lh fc-ph p' + main + '"><b>' + e(partName(d, main)) + ' 줄 ' + b.rows.length + '명</b><span>본배치 그대로</span></div><ol class="fc-grid">' + h + '</ol>';
   }
+  var LM = 'pred';   // 캐디 근무 예측: pred = 예상 팀 수로, book = 지금 예약으로
   function lineGrid(d) {
-    var L = d.line, h = '', n = 0;
+    var L0 = d.line, h = '', n = 0, hasB = L0.cutB != null && L0.rows.some(function (r) { return r.probB != null; });
+    var bk = hasB && LM === 'book';
+    // 고른 셈으로 칸을 다시 세운다(가능성 높은 사람부터) — 줄 자체는 같고 '몇 팀으로 치느냐'만 다르다
+    var L = bk ? { rows: L0.rows.map(function (r) { var c = {}; for (var k in r) c[k] = r[k]; c.prob = r.probB || 0; return c; }).sort(function (p, q) { return q.prob - p.prob; }),
+      cut: L0.cutB, gaOff: L0.gaOff, gaCarry: L0.gaCarry } : L0;
     // 가배치 휴가·병가·휴무로 빠진 사람은 차례 줄에 아예 안 그린다(12/19 사용자) — 이름은 아래 설명 한 줄에만
     var vis = function (c) { var x = 0; L.rows.slice(0, c).forEach(function (r) { if (!r.gaOff) x++; }); return x; };
     var cutAt = vis(L.cut), outN = L.rows.filter(function (r) { return r.gaOff; }).map(function (r) { return r.name; });
     L.rows.forEach(function (r) {
       if (r.gaOff) return;
       var pos = ++n, mine = r.name === J.me;
-      var bot = '<em>' + r.prob + '%' + (r.back ? ' <span class="bk">복귀</span>' : '') + '</em>';
+      var bot = '<em>' + r.prob + '%</em>';
       var ap = (r.apply || []).map(function (a) {
-        return '<u class="ap' + (a.cancelled || a.cancelOnly ? ' x' : '') + '">' + (a.cancelled || a.cancelOnly ? e(a.kind) + ' 취소' : e(a.kind) + ' 신청') + '</u>';
+        var kc = a.kind === '휴무' ? 'k-off' : a.kind === '조출' ? 'k-jo' : 'k-etc';
+        return '<u class="ap ' + kc + (a.cancelled || a.cancelOnly ? ' x' : '') + '">' + e(a.kind) + (a.cancelled || a.cancelOnly ? ' 취소' : ' 신청') + '</u>';
       }).join('');
       var apTxt = (r.apply || []).map(function (a) { return a.cancelled || a.cancelOnly ? a.kind + ' 취소' : '그날 ' + a.order + '번째로 ' + a.kind + ' 신청'; }).join(', ');
-      h += tile(r.name, '<s>' + pos + (r.jo ? ' <span>' + r.jo + '조</span>' : '') + '</s><b>' + e(r.name) + '</b>' + bot + ap + '<i style="width:' + r.prob + '%"></i>', band(r.prob) + (mine ? ' me' : '') + (ap ? ' hasap' : ''),
+      h += tile(r.name, '<s>' + pos + (r.jo ? ' <span>' + r.jo + '조</span>' : '') + '</s><b>' + e(r.name) + ap + '</b>' + bot + '<i style="width:' + r.prob + '%"></i>', band(r.prob) + (mine ? ' me' : '') + (ap ? ' hasap' : ''),
         pos + '번째 ' + r.name + ' 근무 가능성 ' + r.prob + '%' + (apTxt ? ', ' + apTxt : ''));
-      if (pos === cutAt) h += cutRow('어림 마감선 · ' + cutAt + '번째까지 <small>(' + vis(L.lo) + '~' + vis(L.hi) + ')</small>');
+      if (pos === cutAt) h += cutRow(bk ? '지금 예약 ' + L0.all.booked + '팀이면 · ' + cutAt + '번째까지' : '예상 약 ' + L0.all.pred + '팀이면 · ' + cutAt + '번째까지 <small>(' + vis(L.lo) + '~' + vis(L.hi) + ')</small>');
     });
-    return '<div class="fc-lh"><b>' + e(partName(d, L.part)) + ' 줄 ' + n + '명</b>'
-      + '<span class="fc-key"><i class="w"></i>근무 유력<i class="h"></i>반반<i class="s"></i>스페어</span></div>'
-      + (L.tagged ? '<p class="fc-tagnote">조출·프조 같은 배지 칸 약 ' + L.tagged + '팀이 먼저 나가고, 줄은 그다음부터 차례로 나가요. 복귀는 오늘 쉬거나 배지로 빠졌다가 제자리로 돌아오는 사람이에요.</p>' : '')
+    var cutPos = cutAt, mp = 0, nn = 0; L.rows.forEach(function (r) { if (r.gaOff) return; nn++; if (r.name === J.me) mp = nn; });
+    var lim = Math.max(cutPos, mp) + 4;
+    h = splitList(h, lim);
+    return '<div class="fc-lh"><b>캐디 근무 예측</b>'
+      + '<span class="fc-key"><i class="w"></i>근무 유력 이상<i class="h"></i>유동적·미지수<i class="s"></i>불투명·희박</span></div>'
+      + (hasB ? '<div class="fc-lm" role="tablist">'
+        + '<button type="button" role="tab" data-lm="pred" aria-selected="' + !bk + '" class="' + (bk ? '' : 'on') + '"><b>예상 팀 수로</b><span>약 ' + L0.all.pred + '팀</span></button>'
+        + '<button type="button" role="tab" data-lm="book" aria-selected="' + bk + '" class="' + (bk ? 'on' : '') + '"><b>지금 예약으로</b><span>' + L0.all.booked + '팀</span></button></div>'
+        + (bk && cutAt === 0 ? '<p class="fc-lmn">지금 예약은 조출·찾근 같은 배지 칸만으로 다 차요. 줄에서는 아직 아무도 안 나가요.</p>' : '') : '')
+      + (L.gaOff ? '<p class="fc-tagnote">' + (L.gaCarry ? '가배치에서 휴가·병가였던 ' + L.gaOff + '명(' + outN.map(e).join(', ') + ')은 풀릴 때까지 줄에서 뺐어요.' : '가배치 근무표에서 휴무·휴가·병가인 ' + L.gaOff + '명(' + outN.map(e).join(', ') + ')을 줄에서 뺐어요.') + '</p>' : '')
+      + '<ol class="fc-grid">' + h + '</ol>';
+    // 아래는 예전 설명(읽는 법으로 옮김) — 쓰지 않는다
+    return '' + (L.tagged ? '<p class="fc-tagnote">조출·프조 같은 배지 칸 약 ' + L.tagged + '팀이 먼저 나가고, 줄은 그다음부터 차례로 나가요.</p>' : '')
       + '<p class="fc-tagnote">줄은 조편성표 차례(1조 1번부터 4조 끝까지, 다시 1조)대로 돌아요. 칸 아래 노란 글씨는 그날 휴무·조출 같은 신청 글을 올린 사람이고, 누가 먼저 올렸는지는 아래 신청 글 목록에 순서대로 있어요. 받아 줬는지는 몰라서 줄은 원래 차례 그대로 두었어요.</p>'
       + (L.gaOff && L.gaCarry ? '<p class="fc-tagnote">가배치에서 휴가·병가였던 ' + L.gaOff + '명(' + outN.map(e).join(', ') + ')은 언제 끝나는지 몰라, 새 가배치가 와서 풀릴 때까지 줄에서 뺐어요. 휴무는 지난 기록으로 어림했어요.</p>' : '')
       + (L.gaOff && !L.gaCarry ? '<p class="fc-tagnote">가배치가 나온 날이라 가배치 근무표에서 휴무·휴가·병가인 ' + L.gaOff + '명(' + outN.map(e).join(', ') + ')을 줄에서 뺐어요. 카페 글 없이 경기과에 바로 낸 휴무도 들어 있어요. 나머지는 다 나온다고 봤어요.</p>' : '')
@@ -302,11 +496,11 @@
   }
   function viewTabs(d) {
     if (d.isBoard) return '';
-    return '<div class="fc-vt" role="tablist"><button type="button" role="tab" data-view="line" aria-selected="' + (VIEW === 'line') + '" class="' + (VIEW === 'line' ? 'on' : '') + '">차례 줄</button>'
-      + '<button type="button" role="tab" data-view="plan" aria-selected="' + (VIEW === 'plan') + '" class="' + (VIEW === 'plan' ? 'on' : '') + '">예상 배치표</button></div>';
+    return '<div class="fc-vt" role="tablist"><button type="button" role="tab" data-view="line" aria-selected="' + (VIEW === 'line') + '" class="' + (VIEW === 'line' ? 'on' : '') + '">예측</button>'
+      + '<button type="button" role="tab" data-view="plan" aria-selected="' + (VIEW === 'plan') + '" class="' + (VIEW === 'plan' ? 'on' : '') + '">배치표 계산</button></div>';
   }
   function planView(d) {
-    if (!/겨울/.test(d.frame || '')) return '<p class="fc-empty">예상 배치표는 지금 겨울 모양(1·2부, 단부제)만 그려요.</p>';
+    if (!/겨울/.test(d.frame || '')) return '<p class="fc-empty">배치표 계산은 지금 겨울 모양(1·2부, 단부제)만 그려요.</p>';
     var P = planChain(d.iso);
     if (P.stop) return '<p class="fc-empty">' + e(P.stop) + '</p>';
     var S = plGet(d.iso), touched = !!(S.k || S.o);
@@ -323,7 +517,7 @@
     var bd = P.parts.map(function (pt) {
       var h = pt.rows.map(function (r, i) { var mine = r.name === J.me;
         return '<li class="fc-tl w' + (mine ? ' me' : '') + '"><s>' + (i + 1) + (r.jo ? ' <span>' + r.jo + '조</span>' : '') + '</s><b>' + e(r.name) + '</b>' + (r.tag ? '<em class="tg">' + e(r.tag) + '</em>' : r.again ? '<em class="tg">한 번 더</em>' : '<em>줄</em>') + '</li>'; }).join('');
-      return '<div class="fc-lh"><b>' + e(pt.p) + ' ' + pt.n + '팀</b><span>' + (pt.rows.length < pt.n ? '사람이 ' + (pt.n - pt.rows.length) + '명 모자라요' : '어림 팀 수 그대로') + '</span></div><ol class="fc-grid">' + h + '</ol>';
+      return '<div class="fc-lh fc-ph p' + (pt.p === '단부제' ? 'd' : pt.p.charAt(0)) + '"><b>' + e(pt.p) + ' ' + pt.n + '팀</b><span>' + (pt.rows.length < pt.n ? '사람이 ' + (pt.n - pt.rows.length) + '명 모자라요' : '어림 팀 수 그대로') + '</span></div><ol class="fc-grid">' + h + '</ol>';
     }).join('');
     var tw = P.twice ? '<p class="fc-tagnote">가용 인원을 한 바퀴 다 돌고도 자리가 ' + P.twice + '개 남아, 그날 첫 주자부터 다시 채웠어요(\'한 번 더\' 칸).</p>' : '';
     var sp = P.spare.length ? '<div class="fc-lh"><b>스페어</b><span>다음 차례</span></div><ol class="fc-grid">' + P.spare.map(function (r, i) {
@@ -333,6 +527,7 @@
       + '<p class="fc-tagnote">' + (d.danbu ? '단부제는 받아 준 조출이 1번부터 먼저 서고(그다음 찾근)' : '1부는 받아 준 찾근이 앞에, 조출은 1부 맨 끝에 서고, 그 사이 남는 1부 자리는 2부 차례 줄 앞사람을 당겨 채우고') + ', 나머지는 조편성표 차례 줄대로 채웠어요. 받아 준 휴무는 차례를 건너뛰고, 찾근·조출·후출은 다음 날 제자리로 돌아와요. 앞날에 정한 값이 다음 날 줄 시작을 바꿔요. 당번·대바·경기과 조정은 넣지 못했어요.</p></div>';
   }
   function planBind(root) {
+    root.querySelectorAll('[data-lm]').forEach(function (b) { b.addEventListener('click', function () { LM = b.getAttribute('data-lm'); PREV = {}; render(true); }); });
     root.querySelectorAll('[data-view]').forEach(function (b) { b.addEventListener('click', function () { VIEW = b.getAttribute('data-view'); render(true); }); });
     var d = J.days.filter(function (x) { return x.iso === SEL; })[0]; if (!d) return;
     root.querySelectorAll('[data-pk]').forEach(function (b) { b.addEventListener('click', function () {
@@ -370,19 +565,17 @@
     var sc = root.closest('.mpg-sc'), keep = sc ? sc.scrollTop : 0;
     var s1 = root.querySelector('.fc-days'), sx = s1 ? s1.scrollLeft : 0;
     root.innerHTML =
-      '<div class="fc-board">'
-      + '<div class="fc-hd"><span class="fc-ttl">순번 관제</span><span class="fc-at">' + hm(J.at) + ' 기준 · 1분마다 새로</span></div>'
-      + strip() + summary(d) + apTop(d)
-      + viewTabs(d)
+      strip()
+      + '<div class="fc-det">' + hero(d) + '</div>'
+      + '<div class="fc-body">' + viewTabs(d)
       + (d.isBoard ? boardGrid(d) : VIEW === 'plan' ? planView(d) : d.line ? lineGrid(d) : '<p class="fc-empty">' + e(d.stop || '이날은 줄을 셀 수 없어요.') + '</p>')
-      + (d.isBoard || VIEW === 'plan' ? '' : applies(d))
-      + feed()
       + '</div>'
-      + '<p class="mpg-note">예약이 들어오는 걸 보고 줄이 어디까지 나갈지 어림한 거예요. 참고용이고, 본배치가 나오면 그게 정답이에요. '
-      + '뒤 날짜로 갈수록 앞날의 어림이 겹쳐서 덜 맞아요. 휴무·조출 신청 글은 보이는 대로 적었지만 받아 줬는지는 모르고, 대바·경기과 조정은 미리 알 수 없어요.</p>';
+      + more(d);
     var s2 = root.querySelector('.fc-days');
     if (s2) { if (s1) s2.scrollLeft = sx; else { var on = s2.querySelector('.on'); if (on) s2.scrollLeft = Math.max(0, s2.scrollLeft + on.getBoundingClientRect().left - s2.getBoundingClientRect().left - 15); } }
     if (sc && again) sc.scrollTop = keep;
+    // 펼친 칸은 1분마다 새로 그려도 펼친 채로
+    root.querySelectorAll('details').forEach(function (x, i) { x.addEventListener('toggle', function () { OPEN[i] = x.open; }); if (OPEN[i]) x.open = true; });
     var qf = root.querySelector('.fc-q');
     if (qf) qf.addEventListener('submit', function (ev) {
       ev.preventDefault();
@@ -397,7 +590,8 @@
       b.addEventListener('click', function () { var g = b.getAttribute('data-apk'); APK = APK === g ? '' : g; render(true); });
     });
     root.querySelectorAll('.fc-day').forEach(function (b) {
-      b.addEventListener('click', function () { SEL = b.getAttribute('data-iso'); PREV = {}; render(false); });
+      b.addEventListener('click', function () { SEL = b.getAttribute('data-iso'); PREV = {}; OPEN = {}; render(false);
+      });
     });
   }
 })();

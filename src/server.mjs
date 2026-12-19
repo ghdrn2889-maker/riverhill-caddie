@@ -1139,11 +1139,13 @@ app.get('/api/provisional', (req, res) => {
 });
 
 // 순번 계산기(회원 메뉴) — 예약 수로 앞으로 며칠 내 차례를 어림한다. 참고용, 근무 기록·알림과 무관.
-app.get('/api/forecast/me', (req, res) => {
+app.get('/api/forecast/me', async (req, res) => {
   try {
     const prof = getProfile(req.user.id) || {};
     const out = forecastFor(String(prof.board_name || ''), { labelToISO: worklog.labelToISO });
     if (out && req.user.role === 'admin') out.admin = true;   // 그달 휴무·조출 한도 적는 칸
+    // 날마다 골프장 예보(12/19 사용자) — 못 받으면 날씨 칸만 비운다
+    if (out) out.wx = await weather.getDaily().catch((e) => { console.error('[순번 계산기] 날씨:', e.message); return null; });
     res.set('Cache-Control', 'no-store').json(out);
   } catch (e) { console.error('[순번 계산기] 회원 화면 오류:', e.message); res.json({ ok: false }); }
 });

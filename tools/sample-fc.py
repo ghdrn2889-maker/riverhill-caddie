@@ -12,6 +12,9 @@ def head_file(rel):   # 올라가 있는 판(깃 HEAD) — 작업 사본의 승�
     return subprocess.run(['git', 'show', 'HEAD:' + rel], cwd=ROOT, capture_output=True).stdout.decode('utf-8')
 def pub(name):
     p = os.path.join(PUB, name)
+    # 디자인 시안 — FC_JS / FC_CSS 로 다른 판을 끼워 볼 수 있다(없으면 작업 사본)
+    if name == 'fc.js' and os.environ.get('FC_JS'): p = os.environ['FC_JS']
+    if name == 'fc.css' and os.environ.get('FC_CSS'): p = os.environ['FC_CSS']
     if name in ('fc.js', 'fc.css'): return io.open(p, encoding='utf-8').read()
     return head_file('public/' + name)
 

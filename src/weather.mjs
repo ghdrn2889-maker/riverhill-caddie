@@ -35,6 +35,26 @@ export async function getHourly() {
   return cache.data;
 }
 
+// 날마다 한 줄 예보(앞으로 7일) — 순번 계산기 날짜 칸에 붙인다(12/19). 시간별과 따로 캐시.
+//  반환: { 'YYYY-MM-DD': { code, hi, lo, pop } } — 실패하면 던진다(부르는 쪽이 빈 칸으로 둔다).
+let dcache = { at: 0, data: null };
+export async function getDaily() {
+  if (dcache.data && Date.now() - dcache.at < TTL) return dcache.data;
+  const url = `https://api.open-meteo.com/v1/forecast?latitude=${LAT}&longitude=${LON}`
+    + `&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max`
+    + `&timezone=${encodeURIComponent(TZ)}&forecast_days=8`;
+  const r = await fetch(url, { signal: AbortSignal.timeout(8000) });
+  if (!r.ok) throw new Error('weather daily ' + r.status);
+  const D = (await r.json()).daily || {};
+  const out = {};
+  (D.time || []).forEach((t, i) => {
+    out[t] = { code: Number(D.weather_code?.[i] ?? 0), hi: Math.round(D.temperature_2m_max?.[i] ?? 0),
+      lo: Math.round(D.temperature_2m_min?.[i] ?? 0), pop: Math.round(D.precipitation_probability_max?.[i] ?? 0) };
+  });
+  dcache = { at: Date.now(), data: out };
+  return out;
+}
+
 // 특정 날짜의 [startH, endH] 구간 시간별 예보. 너무 길면 균등 샘플(최대 max개).
 export function windowFor(wx, date, startH, endH, max = 8) {
   const rows = (wx.hours || []).filter((h) => h.date === date && h.hour >= startH && h.hour <= endH);

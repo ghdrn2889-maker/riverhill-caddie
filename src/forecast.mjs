@@ -245,7 +245,8 @@ export function buildForecast({ labelToISO = () => '', me = '', now = Date.now()
       const o = offs.map((x) => x.off);
       const z = (v) => Math.max(0, v);   // 팀 수는 0 밑으로 안 간다
       d.parts[p] = { booked: cur.c[p], pred: z(cur.c[p] + quant(o, 0.5)), lo: z(cur.c[p] + quant(o, 0.25)), hi: z(cur.c[p] + quant(o, 0.75)), n: offs.length };
-      Object.defineProperty(d.parts[p], 'raw', { value: o.map((x) => cur.c[p] + x), enumerable: false });
+      Object.defineProperty(d.parts[p], 'raw', { value: o.map((x) => z(cur.c[p] + x)), enumerable: false });   // 팀 수는 0 밑으로 안 간다(12/19 — 음수 팀이 섞여 합이 깎였다)
+      Object.defineProperty(d.parts[p], 'rawYmd', { value: offs.map((x) => x.ymd), enumerable: false });
     }
     if (ymd < todayYmd) continue;
     days.push(d);
@@ -489,7 +490,17 @@ function lineDay(d) {
   if (bad) return { why: bad[1].skip ? 'skip' : bad[1].thin ? 'thin' : 'none' };
   const sum = (k) => ps.reduce((a, [, x]) => a + (Number(x[k]) || 0), 0);
   return { parts: ps.map((a) => a[0]), pred: sum('pred'), lo: sum('lo'), hi: sum('hi'), booked: sum('booked'),
-    draw: (rnd) => ps.reduce((a, [, x]) => a + x.raw[Math.floor(rnd() * x.raw.length)], 0) };
+    draw: jointDraw(ps.map((a) => a[1])) };
+}
+// ★1·2부를 같은 지난 날 하나에서 함께 뽑는다(12/19 — 예상이 지금 예약보다 적게 나오던 원인).
+//  두 부의 경계는 날마다 움직여(1부가 줄면 2부가 는다) 따로 뽑으면 둘 다 적은 날·둘 다 많은 날이 섞여 합이 크게 흔들렸다.
+//  같은 날짜가 모든 부에 있으면 그 날짜로, 없으면 예전처럼 부마다 따로.
+function jointDraw(xs) {
+  if (xs.length < 2) return (rnd) => xs.reduce((a, x) => a + x.raw[Math.floor(rnd() * x.raw.length)], 0);
+  const idx = xs.map((x) => new Map((x.rawYmd || []).map((y, i) => [y, i])));
+  const common = (xs[0].rawYmd || []).filter((y) => idx.every((m) => m.has(y)));
+  if (common.length < 4) return (rnd) => xs.reduce((a, x) => a + x.raw[Math.floor(rnd() * x.raw.length)], 0);
+  return (rnd) => { const y = common[Math.floor(rnd() * common.length)]; return xs.reduce((a, x, k) => a + x.raw[idx[k].get(y)], 0); };
 }
 // 배지 칸 수도 부마다 지난 기록에서 뽑아 더한다 — 한 부라도 기록이 모자라면 null(오늘 숫자 ±1로 흔든다)
 function badgeDraw(parts, ymd) {
@@ -605,14 +616,22 @@ export function forecastFor(me, { labelToISO = () => '', now = Date.now() } = {}
         const known = fixed && !day.ga.carry ? fixed : null;   // 가배치 당일 = 쉬는 사람 다 앎 / 다음 날들 = 휴가·병가만 알고 휴무는 어림
         const tgOf = () => (bS ? bS(rnd) : Math.max(0, st.tagged + Math.floor(rnd() * 3) - 1));
         const work = new Array(L).fill(0), here = new Array(L).fill(0);
+        // ★지금 예약만으로 본 근무(12/19 사용자 — 예상 팀 수로 볼지, 잡힌 예약으로만 볼지 둘 다). 같은 굴림에서 팀 수만 지금 예약으로.
+        const hasB = x.booked != null, workB = new Array(L).fill(0);
         const off = new Uint8Array(L);
         for (let i = 0; i < N; i++) {
-          const u = Math.min(L, Math.max(0, x.draw(rnd) - tgOf()));
+          const dr = x.draw(rnd), tg = tgOf(), u = Math.min(L, Math.max(0, dr - tg)), uB = hasB ? Math.min(L, Math.max(0, x.booked - tg)) : 0;
           const q = known ? 0 : offS.rates[Math.floor(rnd() * offS.rates.length)];
           for (let j = 0; j < L; j++) { off[j] = known ? known[j] : fixed && fixed[j] ? 1 : (rnd() < q ? 1 : 0); if (!off[j]) here[j]++; }
-          let got = 0, k = 0;
-          while (got < u && k < L) { const j = (ptr[i] + k) % L; if (!off[j]) { work[j]++; got++; } k++; }
-          ptr[i] = (ptr[i] + k) % L;
+          // 한 번 훑으며 두 셈을 같이 — 다음 날 출발점은 예전처럼 예상 팀 수(u)만큼만 민다
+          let got = 0, gotB = 0, k = 0, kU = u <= 0 ? 0 : -1;
+          while (k < L && (got < u || gotB < uB)) {
+            const j = (ptr[i] + k) % L;
+            if (!off[j]) { if (got < u) { work[j]++; got++; } if (gotB < uB) { workB[j]++; gotB++; } }
+            k++; if (kU < 0 && got >= u) kU = k;
+          }
+          if (kU < 0) kU = k;
+          ptr[i] = (ptr[i] + kU) % L;
         }
         const qMed = known ? 0 : quant(offS.rates, 0.5);
         // 쉰 사람을 지나치니 마감선은 그만큼 뒤로 — 가배치 날은 실제로 쉬는 사람을 세며 지나간다
@@ -627,11 +646,16 @@ export function forecastFor(me, { labelToISO = () => '', now = Date.now() } = {}
         const rows = [];
         for (let k = 0; k < L; k++) { const j = (mp + k) % L, n = st.order[j];
           const row = { name: n, prob: here[j] ? Math.round(work[j] / here[j] * 100) : 0, back: d.iso === nextIso(f.boardISO) && st.back.includes(n) };
+          if (hasB) row.probB = here[j] ? Math.round(workB[j] / here[j] * 100) : 0;
           if (st.joOf) row.jo = st.joOf[n] || 0;
           if (gaOff && gaOff.has(n)) row.gaOff = gaOff.get(n);
           if (byName[n]) row.apply = byName[n].map((a) => ({ kind: a.kind, at: a.at, order: a.order || 0, full: a.full ? 1 : 0, cancelled: a.cancelled ? 1 : 0, cancelOnly: a.cancelOnly ? 1 : 0 }));
           rows.push(row); }
-        day.line = { part: x.parts.join('+'), parts: x.parts, all: { pred: x.pred, lo: x.lo, hi: x.hi, booked: x.booked }, tagged: st.tagged, badgeHist: !!bS, cut: reach(x.pred), lo: reach(x.lo), hi: reach(x.hi), teams: usedOf(x.pred),
+        // ★줄을 근무 가능성 순으로 세운다(12/19 사용자 "71번째인데 반반 46%" — 어긋남).
+        //  앞날은 출발점이 시뮬마다 달라 고정 차례로 센 '몇 번째'와 섞어 센 '%'가 따로 놀았다(줄 끝 사람이 사실은 맨 앞이 되는 경우가 섞임).
+        //  가능성 순으로 세우면 '몇 번째'와 '%'가 같은 셈에서 나와 앞일수록 가능성이 높다. 내일(출발점 하나)은 원래 차례와 거의 같다.
+        rows.sort((p, q) => q.prob - p.prob);
+        day.line = { part: x.parts.join('+'), parts: x.parts, all: { pred: x.pred, lo: x.lo, hi: x.hi, booked: x.booked }, tagged: st.tagged, badgeHist: !!bS, cut: reach(x.pred), lo: reach(x.lo), hi: reach(x.hi), teams: usedOf(x.pred), cutB: hasB ? reach(x.booked) : null,
           offPct: Math.round(qMed * 100), offBy: offS.by, offN: offS.n, gaOff: rows.filter((r) => r.gaOff).length, gaCarry: day.ga && day.ga.carry ? 1 : 0, rows };
         mp = (mp + reach(x.pred)) % L;
       }
