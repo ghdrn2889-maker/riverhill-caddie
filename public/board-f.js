@@ -230,13 +230,15 @@ window.__BU = function (p) { try { if (typeof lastToday !== 'undefined' && lastT
     var i = -1; same.forEach(function (t, k) { if (Number(t.pos) === pos) i = k; });
     if (i < 0 || same.length < 2) return '';
     // 12/19 사용자: 내 앞 한 팀·내 뒤 두 팀만(그 이상은 판이 길어져 아래 '전체 보기'가 첫 화면에서 안 보였다)
-    var a = Math.max(0, i - 1), b = Math.min(same.length, i + 3);
+    // 12/19 사용자(다시): 나를 가운데 — 앞 한 팀·나·뒤 한 팀. 내가 첫 팀이면 뒤 두 팀으로 세 줄을 채운다
+    var a = Math.max(0, i - 1), b = Math.min(same.length, i + 2);
+    if (i === 0) b = Math.min(same.length, 3);
     var nm = function (p) { var c = ros[p - 1]; return c ? (typeof occName === 'function' ? occName(c) : String(c)) : ''; };
     var rows = '';
     for (var k = Math.max(0, a - XN); k < b; k++) {   // a 앞쪽은 키 맞출 때 켜는 줄(data-x, 처음엔 숨김)
       var t = same[k], p = Number(t.pos), d = k - i;
       rows += '<div class="fr' + (d === 0 ? ' me' : '') + '"' + (k < a ? ' data-x="' + (a - k) + '" hidden' : ' data-d="' + d + '"') + '><span class="no">' + p + '</span><span class="nm">' + esc(nm(p) || '-') + '</span>'
-        + '<span class="tm">' + t.time + '</span><span class="rm">' + (d === 0 ? '내 팀' : d < 0 ? '앞 ' + (-d) + '팀' : '뒤 ' + d + '팀') + '</span></div>';
+        + '<span class="tm">' + t.time + '<i>' + esc(C) + '</i></span><span class="rm">' + (d === 0 ? '내 팀' : d === -1 ? '앞 팀' : d === 1 ? '뒷 팀' : d < 0 ? '앞 ' + (-d) + '번째' : '뒤 ' + d + '번째') + '</span></div>';
     }
     return '<div class="cnb"><div class="fr h"><span style="text-align:right;padding-right:4px">순번</span><span>내 코스 <b class="cnb-c">' + esc(C) + '</b> 앞뒤</span><span>티오프</span><span style="text-align:right">순서</span></div>' + rows + '</div>';
   }

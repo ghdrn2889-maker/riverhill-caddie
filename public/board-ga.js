@@ -294,6 +294,8 @@
     orig.apply(this, arguments);
     var c = (typeof gaCard !== 'undefined') ? gaCard : null, h = document.getElementById('gaHero');
     if (!h) return;
+    // 12/19 사용자: '근무 예상·대기 예상' 대신 '내일 가배치'(가배치 배지는 뺀다 — board-ga.css)
+    var gt = document.getElementById('gaTitle'); if (gt && c) gt.textContent = /내일/.test(c.dateLabel || '') ? '내일 가배치' : '가배치';
     var slot = document.getElementById('gaBoardF'), html = c ? build(c) : '';
     if (!html) { h.classList.remove('ga-fx'); if (slot) { slot.innerHTML = ''; slot._h = ''; } return; }
     if (!slot) { slot = document.createElement('div'); slot.id = 'gaBoardF'; var t = document.getElementById('gaTiles'); if (t) t.parentNode.insertBefore(slot, t); else h.appendChild(slot); }

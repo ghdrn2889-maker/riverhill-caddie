@@ -735,7 +735,8 @@ body.vxFsp #heroSub { display:none !important; }
 #boardSlot > .sbF > .scr:has(.cnb), #gaBoardF > .sbF > .scr:has(.cnb) { display:flex; flex-direction:column; }
 #boardSlot .scr > .cnb, #gaBoardF .scr > .cnb { flex:1 1 auto; }
 .sbF .cnb .fr[hidden] { display:none; }
-.sbF [data-x][hidden] { display:none !important; }   /* 키 맞추기 덧줄(board-ga.js 가 켠다) */
+.sbF [data-x][hidden] { display:none !important; }
+.sbF .cnb .fr .tm i { font-style:normal; font-size:10.5px; margin-left:3px; opacity:.8; }   /* 티오프 뒤 코스(12/19 사용자 — 본배치 표처럼) */   /* 키 맞추기 덧줄(board-ga.js 가 켠다) */
 /* 휴무 엽서도 두 장 맞출 때 같은 키 — 늘어난 만큼 그림(풍경) 칸이 커진다 */
 #boardSlot > .ofc { min-height:var(--sbH, 0px); display:flex; flex-direction:column; }
 #boardSlot > .ofc > .ofc-scn { flex:1 1 auto; }
