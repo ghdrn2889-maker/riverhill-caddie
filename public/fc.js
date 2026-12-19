@@ -322,18 +322,36 @@
     return '<div class="fc-lh fc-ph p' + main + '"><b>' + e(partName(d, main)) + ' 줄 ' + b.rows.length + '명</b><span>본배치 그대로</span></div><ol class="fc-grid">' + h + '</ol>';
   }
   var LM = 'pred';   // 캐디 근무 예측: pred = 예상 팀 수로, book = 지금 예약으로
+  // 줄 세우는 법(12/20 사용자): seq = 조 순서(기본) / hi = 가능성 높은 순 / lo = 낮은 순
+  var SORT = 'seq', SORTOPEN = false, SORTS = [['seq', '조 순서'], ['hi', '높은 순'], ['lo', '낮은 순']];
+  function sortLabel() { var x = SORTS.filter(function (s) { return s[0] === SORT; })[0]; return x ? x[1] : '조 순서'; }
+  var SORT_ICON = '<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M3 5h14M5.5 10h9M8 15h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+  function sortBar() {
+    return '<div class="fc-sort"><button type="button" class="fc-sortb' + (SORT !== 'seq' ? ' on' : '') + '" data-sortopen aria-expanded="' + SORTOPEN + '" aria-label="줄 세우는 법 고르기, 지금 ' + sortLabel() + '">' + SORT_ICON + '<span>' + sortLabel() + '</span></button>'
+      + (SORTOPEN ? '<div class="fc-sortm" role="menu">' + SORTS.map(function (s) { return '<button type="button" role="menuitemradio" aria-checked="' + (SORT === s[0]) + '" data-sort="' + s[0] + '" class="' + (SORT === s[0] ? 'on' : '') + '">' + s[1] + '</button>'; }).join('') + '</div>' : '')
+      + '</div>';
+  }
   function lineGrid(d) {
     var L0 = d.line, h = '', n = 0, hasB = L0.cutB != null && L0.rows.some(function (r) { return r.probB != null; });
     var bk = hasB && LM === 'book';
-    // 고른 셈으로 칸을 다시 세운다(가능성 높은 사람부터) — 줄 자체는 같고 '몇 팀으로 치느냐'만 다르다
-    var L = bk ? { rows: L0.rows.map(function (r) { var c = {}; for (var k in r) c[k] = r[k]; c.prob = r.probB || 0; return c; }).sort(function (p, q) { return q.prob - p.prob; }),
-      cut: L0.cutB, gaOff: L0.gaOff, gaCarry: L0.gaCarry } : L0;
+    // 고른 셈(예상 팀 수 / 지금 예약)의 가능성을 칸에 얹는다 — 줄 자체는 같고 '몇 팀으로 치느냐'만 다르다
+    var seqOf = function (r) { return r.seq || 0; };
+    var hasSeq = L0.rows.every(function (r) { return r.seq; });
+    var rows0 = L0.rows.map(function (r) { var c = {}; for (var k in r) c[k] = r[k]; if (bk) c.prob = r.probB || 0; return c; });
+    // 조 순서 = 그날 줄이 가장 그럴듯하게 시작하는 자리부터 원래 차례대로. 마감선도 이 차례로 센 자리다.
+    var bySeq = hasSeq ? rows0.slice().sort(function (p, q) { return seqOf(p) - seqOf(q); }) : rows0.slice().sort(function (p, q) { return q.prob - p.prob; });
+    var mode = hasSeq ? SORT : 'hi';
+    var rows = mode === 'seq' ? bySeq : rows0.slice().sort(function (p, q) { return mode === 'lo' ? (p.prob - q.prob || seqOf(q) - seqOf(p)) : (q.prob - p.prob || seqOf(p) - seqOf(q)); });
+    var L = { rows: rows, cut: bk ? L0.cutB : L0.cut, lo: L0.lo, hi: L0.hi, gaOff: L0.gaOff, gaCarry: L0.gaCarry };
     // 가배치 휴가·병가·휴무로 빠진 사람은 차례 줄에 아예 안 그린다(12/19 사용자) — 이름은 아래 설명 한 줄에만
-    var vis = function (c) { var x = 0; L.rows.slice(0, c).forEach(function (r) { if (!r.gaOff) x++; }); return x; };
+    var vis = function (c) { var x = 0; bySeq.slice(0, c).forEach(function (r) { if (!r.gaOff) x++; }); return x; };
     var cutAt = vis(L.cut), outN = L.rows.filter(function (r) { return r.gaOff; }).map(function (r) { return r.name; });
+    // 칸 번호는 어떤 순으로 세워도 그 사람의 조 순서 자리(빠진 사람 뺀 번호)
+    var noOf = {}, nq = 0; bySeq.forEach(function (r) { if (!r.gaOff) noOf[r.name] = ++nq; });
+    var cutDrawn = mode === 'lo';   // 낮은 순은 마감선을 안 긋는다
     L.rows.forEach(function (r) {
       if (r.gaOff) return;
-      var pos = ++n, mine = r.name === J.me;
+      ++n; var pos = noOf[r.name] || n, mine = r.name === J.me;
       var bot = '<em>' + r.prob + '%</em>';
       // 취소한 신청은 배지로 안 붙인다 — 다른 신청이 없으면 일반 상태(단계 말)로 돌아간다(12/19 사용자)
       var live = (r.apply || []).filter(function (a) { return !a.cancelled && !a.cancelOnly; });
@@ -345,13 +363,16 @@
       var apTxt = live.map(function (a) { return '그날 ' + a.order + '번째로 ' + a.kind + ' 신청'; }).join(', ');
       h += tile(r.name, '<s>' + pos + (r.jo ? ' <span>' + r.jo + '조</span>' : '') + '</s><b>' + e(r.name) + ap + '</b>' + bot + '<i style="width:' + r.prob + '%"></i>', band(r.prob) + (mine ? ' me' : '') + (live.length ? ' hasap' : ''),
         pos + '번째 ' + r.name + ' 근무 가능성 ' + r.prob + '%' + (apTxt ? ', ' + apTxt : ''));
-      if (pos === cutAt) h += cutRow(bk ? '지금 예약 ' + L0.all.booked + '팀이면 · ' + cutAt + '번째까지' : '예상 약 ' + L0.all.pred + '팀이면 · ' + cutAt + '번째까지 <small>(' + vis(L.lo) + '~' + vis(L.hi) + ')</small>');
+      if (!cutDrawn && n === cutAt) { cutDrawn = true;
+        h += cutRow(mode === 'seq'
+          ? (bk ? '지금 예약 ' + L0.all.booked + '팀이면 · ' + cutAt + '번째까지' : '예상 약 ' + L0.all.pred + '팀이면 · ' + cutAt + '번째까지 <small>(' + vis(L.lo) + '~' + vis(L.hi) + ')</small>')
+          : (bk ? '지금 예약 ' + L0.all.booked + '팀이면 · ' + cutAt + '명' : '예상 약 ' + L0.all.pred + '팀이면 · ' + cutAt + '명')); }
     });
-    var cutPos = cutAt, mp = 0, nn = 0; L.rows.forEach(function (r) { if (r.gaOff) return; nn++; if (r.name === J.me) mp = nn; });
+    var cutPos = mode === 'lo' ? 0 : cutAt, mp = 0, nn = 0; L.rows.forEach(function (r) { if (r.gaOff) return; nn++; if (r.name === J.me) mp = nn; });
     var lim = Math.max(cutPos, mp) + 4;
     h = splitList(h, lim);
     // 색 안내는 뺐다 — 사람마다 단계 말 배지가 붙어서 따로 풀 필요가 없다(12/19)
-    return '<div class="fc-lh"><b>캐디 근무 예측</b></div>'
+    return '<div class="fc-lh"><b>캐디 근무 예측</b>' + (hasSeq ? sortBar() : '') + '</div>'
       + (hasB ? '<div class="fc-lm" role="tablist">'
         + '<button type="button" role="tab" data-lm="pred" aria-selected="' + !bk + '" class="' + (bk ? '' : 'on') + '"><b>예상 팀 수로</b><span>약 ' + L0.all.pred + '팀</span></button>'
         + '<button type="button" role="tab" data-lm="book" aria-selected="' + bk + '" class="' + (bk ? 'on' : '') + '"><b>지금 예약으로</b><span>' + L0.all.booked + '팀</span></button></div>'
@@ -593,6 +614,9 @@
         .catch(function () { bt.disabled = false; bt.textContent = '다시 저장'; });
     });
     planBind(root);
+    var so = root.querySelector('[data-sortopen]');
+    if (so) so.addEventListener('click', function () { SORTOPEN = !SORTOPEN; render(true); });
+    root.querySelectorAll('[data-sort]').forEach(function (b) { b.addEventListener('click', function () { SORT = b.getAttribute('data-sort'); SORTOPEN = false; REST = false; PREV = {}; render(true); }); });
     root.querySelectorAll('[data-rest]').forEach(function (b) {
       b.addEventListener('click', function () { REST = true; var w = b.parentNode, ol = w.parentNode;
         ol.querySelectorAll('.fc-rh').forEach(function (x) { x.hidden = false; x.classList.add('fc-in'); }); w.remove(); });

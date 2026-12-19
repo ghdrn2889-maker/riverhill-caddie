@@ -666,3 +666,12 @@
 .fc-tl b u.ap.lv.w { background:#e6f8f1; color:#0c8a63; }
 .fc-tl b u.ap.lv.h { background:#eef0f4; color:var(--txt); }
 .fc-tl b u.ap.lv.s { background:#f4f5f7; color:#8b95a1; }
+
+/* 줄 세우는 법(12/20) — 제목 오른쪽 작은 단추, 누르면 세 가지가 아래로 */
+.fc-sort { position:relative; }
+.fc-sortb { display:inline-flex; align-items:center; gap:5px; padding:7px 11px; border:0; border-radius:999px; background:var(--soft); color:var(--mut); font:inherit; font-size:13px; font-weight:600; cursor:pointer; }
+.fc-sortb.on { background:#ecf3fe; color:#3d6fd8; }
+.fc-sortb:focus-visible, .fc-sortm button:focus-visible { outline:2px solid var(--go); outline-offset:2px; }
+.fc-sortm { position:absolute; right:0; top:calc(100% + 6px); z-index:5; min-width:120px; padding:6px; border-radius:14px; background:#fff; box-shadow:0 6px 24px rgba(30,42,68,.14); display:flex; flex-direction:column; gap:2px; }
+.fc-sortm button { padding:10px 12px; border:0; border-radius:10px; background:none; color:var(--txt); font:inherit; font-size:14px; font-weight:500; text-align:left; cursor:pointer; }
+.fc-sortm button.on { background:var(--soft); font-weight:700; color:var(--txt); }

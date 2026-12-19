@@ -661,7 +661,7 @@ export function forecastFor(me, { labelToISO = () => '', now = Date.now() } = {}
         for (const a of day.applies || []) (byName[a.name] || (byName[a.name] = [])).push(a);
         const rows = [];
         for (let k = 0; k < L; k++) { const j = (mp + k) % L, n = st.order[j];
-          const row = { name: n, prob: here[j] ? Math.round(work[j] / here[j] * 100) : 0, back: d.iso === nextIso(f.boardISO) && st.back.includes(n) };
+          const row = { name: n, seq: k + 1, prob: here[j] ? Math.round(work[j] / here[j] * 100) : 0, back: d.iso === nextIso(f.boardISO) && st.back.includes(n) };
           if (hasB) row.probB = here[j] ? Math.round(workB[j] / here[j] * 100) : 0;
           if (st.joOf) row.jo = st.joOf[n] || 0;
           if (gaOff && gaOff.has(n)) row.gaOff = gaOff.get(n);
