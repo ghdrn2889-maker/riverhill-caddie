@@ -348,7 +348,9 @@
     var cutAt = vis(L.cut), outN = L.rows.filter(function (r) { return r.gaOff; }).map(function (r) { return r.name; });
     // 칸 번호는 어떤 순으로 세워도 그 사람의 조 순서 자리(빠진 사람 뺀 번호)
     var noOf = {}, nq = 0; bySeq.forEach(function (r) { if (!r.gaOff) noOf[r.name] = ++nq; });
-    var cutDrawn = mode === 'lo';   // 낮은 순은 마감선을 안 긋는다
+    // 전날 근무 가능성(12/20) — 앞 순번인데 %가 낮은 까닭: 전날 팀이 많으면 그 사람은 전날 근무가 되고 이날 줄은 그 뒤부터 선다
+    var prevP = {}, ds = J.days || [], di = ds.indexOf(d), pd = di > 0 ? ds[di - 1] : null;
+    if (pd && pd.line && !pd.isBoard) pd.line.rows.forEach(function (r) { if (!r.gaOff) prevP[r.name] = r.prob; });
     L.rows.forEach(function (r) {
       if (r.gaOff) return;
       ++n; var pos = noOf[r.name] || n, mine = r.name === J.me;
@@ -360,13 +362,12 @@
         return '<u class="ap ' + kc + (a.cancelled || a.cancelOnly ? ' x' : '') + '">' + e(a.kind) + (a.cancelled || a.cancelOnly ? ' 취소' : ' 신청') + '</u>';
       }).join('');
       if (!ap) ap = '<u class="ap lv ' + band(r.prob) + '">' + word(r.prob) + '</u>';   // 신청 없는 사람 = 그날 단계 말(12/19 사용자)
+      var pv = prevP[r.name], pvOn = pv != null && pv >= 30;
+      if (pvOn) bot = '<em>' + r.prob + '%<small class="pv">전날 ' + pv + '%</small></em>';
       var apTxt = live.map(function (a) { return '그날 ' + a.order + '번째로 ' + a.kind + ' 신청'; }).join(', ');
       h += tile(r.name, '<s>' + pos + (r.jo ? ' <span>' + r.jo + '조</span>' : '') + '</s><b>' + e(r.name) + ap + '</b>' + bot + '<i style="width:' + r.prob + '%"></i>', band(r.prob) + (mine ? ' me' : '') + (live.length ? ' hasap' : ''),
-        pos + '번째 ' + r.name + ' 근무 가능성 ' + r.prob + '%' + (apTxt ? ', ' + apTxt : ''));
-      if (!cutDrawn && n === cutAt) { cutDrawn = true;
-        h += cutRow(mode === 'seq'
-          ? (bk ? '지금 예약 ' + L0.all.booked + '팀이면 · ' + cutAt + '번째까지' : '예상 약 ' + L0.all.pred + '팀이면 · ' + cutAt + '번째까지 <small>(' + vis(L.lo) + '~' + vis(L.hi) + ')</small>')
-          : (bk ? '지금 예약 ' + L0.all.booked + '팀이면 · ' + cutAt + '명' : '예상 약 ' + L0.all.pred + '팀이면 · ' + cutAt + '명')); }
+        pos + '번째 ' + r.name + ' 근무 가능성 ' + r.prob + '%' + (apTxt ? ', ' + apTxt : '') + (pvOn ? ', 전날 근무 가능성 ' + pv + '%' : ''));
+      // 마감선 줄('예상 약 N팀이면 · n번째까지')은 뺐다(12/20 사용자) — 사람마다 %·단계 말·전날 %로 충분
     });
     var cutPos = mode === 'lo' ? 0 : cutAt, mp = 0, nn = 0; L.rows.forEach(function (r) { if (r.gaOff) return; nn++; if (r.name === J.me) mp = nn; });
     var lim = Math.max(cutPos, mp) + 4;

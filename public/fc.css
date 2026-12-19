@@ -675,3 +675,6 @@
 .fc-sortm { position:absolute; right:0; top:calc(100% + 6px); z-index:5; min-width:120px; padding:6px; border-radius:14px; background:#fff; box-shadow:0 6px 24px rgba(30,42,68,.14); display:flex; flex-direction:column; gap:2px; }
 .fc-sortm button { padding:10px 12px; border:0; border-radius:10px; background:none; color:var(--txt); font:inherit; font-size:14px; font-weight:500; text-align:left; cursor:pointer; }
 .fc-sortm button.on { background:var(--soft); font-weight:700; color:var(--txt); }
+
+/* 전날 근무 가능성(12/20) — % 밑에 작게 */
+.fc-tl em small.pv { display:block; margin-top:1px; font-size:11.5px; font-weight:500; color:#8b95a1; font-variant-numeric:tabular-nums; }
