@@ -206,7 +206,6 @@
   function mn(t) { var m = String(t || '').match(/(\d{1,2}):(\d{2})/); return m ? +m[1] * 60 + +m[2] : null; }
   function kstISO() { return new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10); }
   function nowMin() { var d = new Date(); return d.getHours() * 60 + d.getMinutes(); }
-  function rem(m) { if (m <= 0) return '지금'; var h = Math.floor(m / 60), r = m % 60; return h ? (h + '시간' + (r ? ' ' + r + '분' : '')) : r + '분'; }
   function commute(tee) {
     var T = mn(tee); if (T == null) return null;
     var cm = 60; try { var v = Number(meState && meState.profile && meState.profile.commuteMin); if (isFinite(v) && v > 0) cm = v; } catch (x) { /* 기본 60분 */ }
@@ -254,6 +253,7 @@
     if (!html) return '';
     html = html.replace(/<div class="fp-ft">[\s\S]*?<\/button><\/div>/, '')
       .replace(/(<div class="asof">[\s\S]*?) 배치표 /, '$1 가배치 ');
+    html = html.replace('<b class="led" data-cd></b>', '<span class="dot cdn" data-cd></span>');   // 남은 시간도 점 글자로
     var k = html.indexOf('<div class="annc">');
     if (k > 0) html = html.slice(0, k) + window.__fTicker(items) + '</div>';
     CD = spare ? null : { leave: mn(x.c.leave), off: off, ph: x.ph, nx: [mn(x.c.leave), mn(x.c.arrive), mn(x.c.standby), mn(x.c.tee)] };
@@ -265,7 +265,10 @@
     var ds = b.querySelector('[data-dots]'); if (ds && !ds.firstChild) ds.innerHTML = Array(27).join('<i></i>');
     var cd = b.querySelector('[data-cd]'); if (!cd || !CD) return;
     var k = Math.min(CD.ph, 3), t = CD.ph >= 4 ? null : CD.nx[k];
-    cd.textContent = t == null ? '' : rem(t + CD.off * 1440 - nowMin());
+    if (t == null) { cd.textContent = ''; return; }
+    var d = new Date(), sec = Math.max(0, (t + CD.off * 1440) * 60 - (d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds()));
+    var p2 = function (n) { return String(n).padStart(2, '0'); };
+    cd.textContent = p2(Math.floor(sec / 3600)) + ':' + p2(Math.floor(sec % 3600 / 60)) + ':' + p2(sec % 60);
   }
   window.renderGa = function () {
     orig.apply(this, arguments);
@@ -279,7 +282,7 @@
     h.classList.add('ga-fx');
     if (typeof gaFit === 'function') gaFit();
   };
-  setInterval(function () { var s = document.getElementById('gaBoardF'); if (s && s.firstChild) fill(s); }, 30000);
+  setInterval(function () { var s = document.getElementById('gaBoardF'); if (s && s.firstChild) fill(s); }, 1000);
   // ── 배경 = 그날 내 티오프 시간대 날씨(12/19 사용자). 본배치 대시보드와 같은 하늘(맑음·구름·비·눈·뇌우 × 새벽·낮·노을·밤). ──
   //  근무면 내 티오프, 스페어면 근무선 사람의 티오프(들어가면 그 무렵) — 없으면 그 부 첫 티오프. 예보가 없으면 예전 바탕 그대로.
   var WX = { key: '', v: null, cat: '', mode: '' }, CATS = ['w-clear', 'w-cloud', 'w-rain', 'w-snow', 'w-storm'];
