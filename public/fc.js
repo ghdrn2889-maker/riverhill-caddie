@@ -28,7 +28,7 @@
   window.fcOpen = open;
 
   function hm(ms) { if (!ms) return ''; var d = new Date(ms + 9 * 3600e3); return ('0' + d.getUTCHours()).slice(-2) + ':' + ('0' + d.getUTCMinutes()).slice(-2); }
-  function partName(d, p) { return d && d.danbu ? '단부제' : p + '부'; }
+  function partName(d, p) { return d && d.danbu ? '단부제' : String(p).split('+').join('·') + '부'; }
   function band(p) { return p >= 70 ? 'w' : p >= 30 ? 'h' : 's'; }
   function word(p) { return p >= 70 ? '근무 유력' : p >= 30 ? '반반' : '스페어 유력'; }
   function digits(n) { return String(n).split('').map(function (c) { return '<span class="fc-fl">' + c + '</span>'; }).join(''); }
@@ -71,6 +71,9 @@
     var main = J.part || '2', keys = Object.keys(d.teams || {});
     keys.sort(function (a, b) { return (a === main ? -1 : 0) - (b === main ? -1 : 0) || a - b; });
     var p = keys[0], x = p ? d.teams[p] : null, big, sub = '', g = '';
+    // 1·2부가 한 줄인 날 — 큰 숫자는 두 부를 더한 어림, 부마다 숫자는 옆에(12/19)
+    var LA = !d.isBoard && d.line && d.line.parts && d.line.parts.length > 1 ? d.line.all : null;
+    if (LA) { p = d.line.part; x = { pred: LA.pred, lo: LA.lo, hi: LA.hi, booked: LA.booked, cap: d.line.parts.reduce(function (a, q) { return a + ((d.teams[q] || {}).cap || 0); }, 0) }; }
     var pa = d.past && d.past.avg, pastCap = '';
     if ((!x || (x.board == null && x.pred == null)) && pa && !d.isBoard) {   // 예약으로 못 세는 날 — 지난 두 해 이 무렵을 출발점으로
       big = '<div class="fc-big">' + digits(pa.mean) + '<small>팀</small></div>';
@@ -81,7 +84,7 @@
     else if (x.board != null) { big = '<div class="fc-big">' + digits(x.board) + '<small>팀</small></div>'; sub = '본배치 확정'; }
     else if (x.pred != null) { big = '<div class="fc-big">' + digits(x.pred) + '<small>팀</small></div>'; sub = x.lo + '~' + x.hi + '팀 사이로 어림'; g = gauge(x); }
     else { big = '<div class="fc-big"><span class="fc-none">못 셈</span></div>'; sub = x.why || ''; }
-    var others = keys.slice(1).map(function (q) {
+    var others = (LA ? keys : keys.slice(1)).map(function (q) {
       var y = d.teams[q];
       return '<span>' + e(partName(d, q)) + ' ' + (y.board != null ? y.board + '팀 확정' : y.pred != null ? '약 ' + y.pred + '팀' : '못 셈') + '</span>';
     }).join('');

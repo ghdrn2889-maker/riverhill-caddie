@@ -294,6 +294,7 @@ function myDaysAhead({ parts, days, me, apps, boardISO }) {
     if (cand) { pt = cand; offToday = true; break; }
   }
   if (!pt) return { why: '오늘 배치표 줄에 이름이 없어 셀 수 없습니다' };
+  if (pt.part === '3') return { part: '3', why: '3부 팀 수는 계산 안 함' };
   const rows = pt.rows;
   // ★조출·프조·당조는 그날만 앞으로 불려 나온 것 — 다음 날은 원래 자기 조 자리로 돌아간다(12/17 사용자 확인).
   //  그래서 '일한 사람(줄 끝으로)'이 아니라 휴무처럼 예전 줄의 제자리에 끼워 넣는다. 다른 배지는 여전히 셈 밖.
@@ -304,29 +305,17 @@ function myDaysAhead({ parts, days, me, apps, boardISO }) {
   if (!offToday && rows[idx].tag && !isBack(rows[idx].tag)) return { part: pt.part, why: `오늘 '${rows[idx].tag}' 배지라 차례 셈 밖입니다(경기과가 그날 정함)` };
   const ringRows = rows.filter((r) => !r.tag);             // 차례대로 도는 사람들(오늘 줄)
   const nm = (r) => r.holder || r.occ;
-  const cutR = ringRows.filter((r) => r.no <= pt.cut).length;   // 오늘 일한 사람 수(차례 줄 기준)
-  const startRow = ringRows[cutR] || ringRows[0];
-  // ★오늘 쉰 사람(휴무)은 내일 제 자리로 돌아온다 — 줄 끝이 아니라 조 차례 속 자기 자리다.
-  //  그 자리는 예전 배치표 줄에서 '바로 앞에 섰던 사람'으로 찾는다. 휴가·병가는 며칠 이어지기 쉬워 내일 셈에 안 넣는다.
-  const today = ringRows.map(nm);
-  rememberRing(boardISO, pt.part, today);
-  const back = [];
-  for (const g of apps.list || []) if (g.kind === '휴무' || g.kind === '당번') for (const x of g.names) if (!today.includes(x.name)) back.push(x.name);
-  for (const r of rows) if (r.tag && isBack(r.tag)) { const n = nm(r); if (!today.includes(n) && !back.includes(n)) back.push(n); }
-  const ring = placeReturning(today, back, pt.part, boardISO);
+  // ★줄 셈은 하나 — 앱 계산기와 같은 ringFor(조편성표 차례). 조편성표를 못 읽은 날은 셀 수 없다고 말한다(12/19 정리).
+  const linePs = parts.filter((x) => x.open && x.part !== '3');
+  const st = ringFor(linePs, apps, boardISO);
+  if (!st) return { part: pt.part, why: '오늘 조편성표를 못 읽어 내일 줄을 셀 수 없습니다' };
+  const order = st.order, L = order.length, back = st.back, tagged = st.tagged, worked = st.worked;
   const meName = offToday ? me : nm(rows[idx]);
-  const meR = ring.indexOf(meName);
-  const startR = ring.indexOf(nm(startRow));
-  const worked = new Set(ringRows.filter((r) => r.no <= pt.cut).map(nm));
-  const L = ring.length;
-  // 내일 줄에서 나까지 몇 번째인가 — 시작점부터 둥글게 센다(오늘 일한 사람은 이미 줄 끝으로 갔다).
-  const order = [];
-  for (let k = 0; k < L; k++) { const n = ring[(startR + k) % L]; if (!worked.has(n)) order.push(n); }
-  for (const n of ringRows.map(nm)) if (worked.has(n)) order.push(n);
   const rank0 = order.indexOf(meName) + 1;
-  const tagged = rows.filter((r) => r.tag && r.tag !== '당번').length;   // 배지 칸은 팀을 먹되 차례는 안 쓴다(당번은 근무 안 해 팀도 안 먹는다)
   const ahead = order.slice(0, Math.max(0, rank0 - 1));
-  const out = { part: pt.part, start: nm(startRow), startNo: startRow ? startRow.no : 0,
+  const startRow = linePs.slice().reverse().map((x) => x.rows.find((r) => nm(r) === order[0])).find(Boolean);
+  const startNo = (startRow || {}).no || 0;
+  const out = { part: pt.part, line: st.key, start: order[0] || '', startNo,
     workedToday: worked.has(meName), tagged, ringLen: L, rank: rank0, returning: back.filter((n) => ahead.includes(n)), list: [] };
   // ★날마다 팀 수가 흔들리는 걸 다음 날로 끌고 간다 — 지난 날들의 팀 수 중 하나를 날마다 뽑아 1000번 돌린다.
   //  (하루 앞만 보고 0%/100%로 못 박으면, 이틀 뒤부터는 그 흔들림이 다 사라진 거짓 확신이 된다.)
@@ -336,12 +325,11 @@ function myDaysAhead({ parts, days, me, apps, boardISO }) {
   const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
   let ranks = new Array(N).fill(rank0);
   for (const d of fut) {
-    const x = d.parts && d.parts[pt.part];
+    const x = lineDay(d);
     const row = { label: d.label, iso: d.iso, tagged0: tagged };
-    if (pt.part === '3') row.why = '3부 팀 수는 계산 안 함';
-    else if (d.none) row.why = '예약 관측 없음';
+    if (d.none) row.why = '예약 관측 없음';
     else if (d.shifted) row.why = '시간표 바뀐 날';
-    else if (!x || x.pred == null) row.why = x && x.thin ? '비교할 날 부족' : '예상 팀 수 없음';
+    else if (x.why) row.why = x.why === 'thin' ? '비교할 날 부족' : '예상 팀 수 없음';
     const sorted = ranks.slice().sort((a, b) => a - b);
     row.rank = sorted[Math.floor(N / 2)]; row.rankLo = sorted[Math.floor(N * 0.25)]; row.rankHi = sorted[Math.floor(N * 0.75)];
     if (!row.why) {
@@ -351,11 +339,11 @@ function myDaysAhead({ parts, days, me, apps, boardISO }) {
       // ★앞날의 휴무·배지는 모른다 — 지난 날들 기록으로 어림해 섞는다(12/18 사용자 "정답이 아니라 근접한 예상치").
       //  하루 휴무 비율은 그날 하나를 뽑아 줄 전원에 같이 쓴다(바쁜 날은 다 같이 덜 빼 준다). 나는 나온다고 본다.
       //  쉰 사람은 차례를 날리고 제자리에 남는다 — 줄은 그 사람을 지나쳐 다음 사람으로 간다.
-      const offS = offRateSamples(d.ymd), bS = badgeSamples(pt.part, d.ymd);
+      const offS = offRateSamples(d.ymd), bS = badgeDraw(x.parts, d.ymd);
       row.offPct = Math.round(quant(offS.rates, 0.5) * 100); row.offBy = offS.by; row.offN = offS.n;
       for (let i = 0; i < N; i++) {
-        const teams = x.raw[Math.floor(rnd() * x.raw.length)];
-        const tg = bS ? bS[Math.floor(rnd() * bS.length)] : Math.max(0, tagged + Math.floor(rnd() * 3) - 1);
+        const teams = x.draw(rnd);
+        const tg = bS ? bS(rnd) : Math.max(0, tagged + Math.floor(rnd() * 3) - 1);
         const used = Math.max(0, teams - tg);              // 배지 칸이 먼저 팀을 먹는다
         const q = offS.rates[Math.floor(rnd() * offS.rates.length)];
         let got = 0, pos = 0, me = false;
@@ -369,41 +357,11 @@ function myDaysAhead({ parts, days, me, apps, boardISO }) {
     out.list.push(row);
     if (row.why) break;   // 팀 수를 모르는 날을 지나면 그 뒤 순번은 지어낸 것이 된다 — 거기서 멈춘다
   }
-  out.check = selfCheck(boardISO, pt, ringRows, out);
+  // 맞았나: 다음 배치표 첫 부의 첫 사람과 견준다(줄이 1·2부 한 줄이라 '1+2' 이름으로 적는다)
+  out.check = selfCheck(boardISO, { part: st.key }, linePs[0].rows.filter((r) => !r.tag), out);
   return out;
 }
 
-// 날마다의 차례 줄을 기억한다 — 쉬어서 오늘 줄에 없는 사람이 어디로 돌아올지 찾는 데 쓴다.
-const RING_FILE = 'forecast-rings.json';
-function rememberRing(iso, part, names) {
-  if (!iso || !names.length) return;
-  let st = {};
-  try { st = loadJSON(RING_FILE, {}) || {}; } catch { st = {}; }
-  const k = `${iso}|${part}`;
-  if (JSON.stringify(st[k]) === JSON.stringify(names)) return;
-  st[k] = names;
-  const keys = Object.keys(st).sort();
-  while (keys.length > 40) delete st[keys.shift()];
-  try { saveJSON(RING_FILE, st); } catch { /* 기억 실패는 화면을 막지 않는다 */ }
-}
-function placeReturning(today, back, part, iso) {
-  const ring = today.slice();
-  if (!back.length) return ring;
-  let st = {};
-  try { st = loadJSON(RING_FILE, {}) || {}; } catch { st = {}; }
-  const past = Object.keys(st).filter((k) => k.endsWith(`|${part}`) && k < `${iso}|`).sort().reverse().map((k) => st[k]);
-  for (const n of back) {
-    let at = -1;
-    for (const pl of past) {
-      const i = pl.indexOf(n); if (i < 0) continue;
-      // 그 줄에서 n 바로 앞에 섰던 사람 중 오늘 줄에 있는 사람 뒤에 끼운다
-      for (let j = i - 1; j >= 0 && at < 0; j--) { const q = ring.indexOf(pl[j]); if (q >= 0) at = q + 1; }
-      if (at >= 0) break;
-    }
-    if (at >= 0) ring.splice(at, 0, n); else ring.push(n);   // 어디였는지 모르면 줄 끝에 둔다(화면에 "돌아오는 사람" 수로 드러난다)
-  }
-  return ring;
-}
 
 // 어제 이 화면이 '내일 줄은 누구부터'라고 했는지 적어 두고, 새 배치표가 오면 맞았는지 본다.
 function selfCheck(boardISO, pt, ring, out) {
@@ -455,10 +413,10 @@ export function recordForecast({ labelToISO = () => '', now = Date.now() } = {})
       n++;
     }
   }
-  for (const pt of f.parts) {
-    if (!pt.open || pt.part === '3') continue;
-    const r0 = pt.rows.find((r) => !r.tag);
-    if (r0) { try { myDaysAhead({ parts: [pt], days: f.days, me: r0.holder || r0.occ, apps: f.apps, boardISO: f.boardISO }); } catch { /* 기록 실패는 무해 */ } }
+  {   // 1·2부는 한 줄 — '내일 줄은 누구부터'를 한 번만 적는다
+    const pt = f.parts.find((x) => x.open && x.part !== '3');
+    const r0 = pt && pt.rows.find((r) => !r.tag);
+    if (r0) { try { myDaysAhead({ parts: f.parts, days: f.days, me: r0.holder || r0.occ, apps: f.apps, boardISO: f.boardISO }); } catch { /* 기록 실패는 무해 */ } }
   }
   st.last = slot; saveJSON(PRED_STATE, st);
   return n;
@@ -492,31 +450,52 @@ const FEED_FROM = Date.parse('2026-12-17T22:00:00+09:00');   // 겨울 틀로 �
 //  예전엔 오늘 배치표 줄로 고리를 만들어, 단부제 날 줄 밖으로 빠진 4조 끝·1조 앞이 엉뚱한 자리에 끼워졌다.
 const LONG_OFF = /휴가|병가|동반|격리|접종|연차/;
 const LONG_KEEP = /휴가|병가/;   // 가배치에서 본 휴가·병가 — 새 가배치가 올 때까지 이어진다고 본다
-function ringFor(pt, apps, boardISO) {
+// ★1·2부는 한 줄이다(12/19 확인 — 12/20 본배치: 1부 김홍구~강성일(1조 1~7번) 다음 2부가 이은지(1조 9번)부터 이어짐).
+//  그래서 고리는 그날 열린 1·2부를 차례로 이어 본다: 일한 사람 = 각 부 마감선 안, 다음 날 시작 = 마지막 부 마감선 다음 첫 사람.
+//  (예전엔 한 부만 봐서 1부 1번인 날은 내일 시작을 엉뚱하게 잡았다.) 되돌리기: baseline-2026-12-19
+function ringFor(ps, apps, boardISO) {
+  ps = (Array.isArray(ps) ? ps : [ps]).filter(Boolean);
   const crew = apps && apps.crew;
-  if (crew && Object.keys(crew).length >= 40) {
-    const rows = pt.rows, nm = (r) => r.holder || r.occ;
-    const all = Object.keys(crew);
-    const ring = all.filter((n) => !LONG_OFF.test(String(crew[n] || '')));
-    const ringRows = rows.filter((r) => !r.tag);
-    const worked = new Set(ringRows.filter((r) => r.no <= pt.cut).map(nm));
-    // 시작점: 오늘 줄에서 일 못 한 첫 사람 중 고리에 있는 사람. 없으면 고리에서 일한 마지막 사람 다음.
-    let start = -1;
-    for (const r of ringRows) { if (r.no <= pt.cut) continue; const i = ring.indexOf(nm(r)); if (i >= 0) { start = i; break; } }
-    if (start < 0) { let last = -1; for (const r of ringRows) { if (r.no > pt.cut) continue; const i = ring.indexOf(nm(r)); if (i >= 0) last = i; } start = last >= 0 ? (last + 1) % ring.length : 0; }
-    const order = [];
-    for (let k = 0; k < ring.length; k++) order.push(ring[(start + k) % ring.length]);
-    const tagged = rows.filter((r) => r.tag && r.tag !== '당번').length;
-    const badges = rows.filter((r) => r.tag && r.tag !== '당번').map((r) => ({ name: nm(r), tag: r.tag }));
-    // 복귀 표시 = 오늘 휴무·배지로 차례를 안 쓴 사람(고리 속 제자리로 그대로 돈다)
-    const back = order.filter((n) => crew[n] && !worked.has(n) && !/선발/.test(crew[n]));
-    // 조 번호: 고정 조편성표(JOFIX)에 있는 사람은 그 조, 새로 온 사람은 바로 뒤에 선 아는 사람의 조
-    const joOf = {};
-    let nextJo = 0;
-    for (let i = all.length - 1; i >= 0; i--) { const n = all[i]; if (JO_OF[n]) nextJo = JO_OF[n]; joOf[n] = JO_OF[n] || nextJo || 4; }
-    return { order, back, tagged, badges, crewStatus: crew, joOf, worked };
-  }
-  return ringForBoard(pt, apps, boardISO);
+  if (!ps.length || !crew || Object.keys(crew).length < 40) return null;   // 조편성표를 못 읽은 날 — 오늘 줄로 어림하던 옛 길은 엉뚱한 줄을 만들어 뺐다(12/19)
+  const nm = (r) => r.holder || r.occ;
+  const all = Object.keys(crew);
+  const ring = all.filter((n) => !LONG_OFF.test(String(crew[n] || '')));
+  const worked = new Set();
+  for (const pt of ps) for (const r of pt.rows) if (!r.tag && r.no <= pt.cut) worked.add(nm(r));
+  // 시작점: 마지막 부 줄에서 마감선 밖 첫 사람(앞 부에서 이미 일한 사람은 건너뜀 — 겨울 2부 줄 끝엔 1부 근무자가 다시 적힌다)
+  const lastP = ps[ps.length - 1];
+  let start = -1;
+  for (const r of lastP.rows) { if (r.tag || r.no <= lastP.cut || worked.has(nm(r))) continue; const i = ring.indexOf(nm(r)); if (i >= 0) { start = i; break; } }
+  if (start < 0) { let last = -1; for (const pt of ps) for (const r of pt.rows) { if (r.tag || r.no > pt.cut) continue; const i = ring.indexOf(nm(r)); if (i >= 0) last = i; } start = last >= 0 ? (last + 1) % ring.length : 0; }
+  const order = [];
+  for (let k = 0; k < ring.length; k++) order.push(ring[(start + k) % ring.length]);
+  const tagRows = ps.flatMap((pt) => pt.rows.filter((r) => r.tag && r.tag !== '당번'));
+  const tagged = tagRows.length;
+  const badges = tagRows.map((r) => ({ name: nm(r), tag: r.tag }));
+  // 복귀 표시 = 오늘 휴무·배지로 차례를 안 쓴 사람(고리 속 제자리로 그대로 돈다)
+  const back = order.filter((n) => crew[n] && !worked.has(n) && !/선발/.test(crew[n]));
+  // 조 번호: 고정 조편성표(JOFIX)에 있는 사람은 그 조, 새로 온 사람은 바로 뒤에 선 아는 사람의 조
+  const joOf = {};
+  let nextJo = 0;
+  for (let i = all.length - 1; i >= 0; i--) { const n = all[i]; if (JO_OF[n]) nextJo = JO_OF[n]; joOf[n] = JO_OF[n] || nextJo || 4; }
+  return { order, back, tagged, badges, crewStatus: crew, joOf, worked, key: ps.map((x) => x.part).join('+') };
+}
+// 앞날 하루의 줄 팀 수 = 그날 열린 1·2부 어림을 더한 것(단부제 날은 부 하나). 한 부라도 못 세면 그날은 못 센다.
+function lineDay(d) {
+  const ps = [];
+  for (const p of ['1', '2']) { const x = d.parts && d.parts[p]; if (!x || x.closed) continue; ps.push([p, x]); }
+  if (!ps.length) return { why: d.none ? 'none' : 'nopart' };
+  const bad = ps.find(([, x]) => x.pred == null || !x.raw);
+  if (bad) return { why: bad[1].skip ? 'skip' : bad[1].thin ? 'thin' : 'none' };
+  const sum = (k) => ps.reduce((a, [, x]) => a + (Number(x[k]) || 0), 0);
+  return { parts: ps.map((a) => a[0]), pred: sum('pred'), lo: sum('lo'), hi: sum('hi'), booked: sum('booked'),
+    draw: (rnd) => ps.reduce((a, [, x]) => a + x.raw[Math.floor(rnd() * x.raw.length)], 0) };
+}
+// 배지 칸 수도 부마다 지난 기록에서 뽑아 더한다 — 한 부라도 기록이 모자라면 null(오늘 숫자 ±1로 흔든다)
+function badgeDraw(parts, ymd) {
+  const ss = parts.map((p) => badgeSamples(p, ymd));
+  if (ss.some((x) => !x)) return null;
+  return (rnd) => ss.reduce((a, x) => a + x[Math.floor(rnd() * x.length)], 0);
 }
 // 고정 조편성표(경기과 프로그램 board/core6.js JOFIX — 지금은 archive/ops-board-2026-12-19 가지에 보관, 2026-08-30 배치표 실물) — 조 번호만 여기서 얻는다. 차례는 그날 조편성표를 따른다.
 const JOFIX = [
@@ -530,31 +509,6 @@ const JOFIX = [
    '강혜영','차은경','김기선','김예원','정민철','우정민','박수현','오동현']
 ];
 const JO_OF = {}; JOFIX.forEach((l, i) => l.forEach((n) => { JO_OF[n] = i + 1; }));
-function ringForBoard(pt, apps, boardISO) {
-  const rows = pt.rows, nm = (r) => r.holder || r.occ;
-  const BACK_TAGS = new Set(['조출', '프조', '당조', '포찾', '당번']);
-  const isBack = (t) => BACK_TAGS.has(t) || /^54$/.test(String(t)) || /^\d\s*,\s*\d$/.test(String(t));
-  const ringRows = rows.filter((r) => !r.tag);
-  const cutR = ringRows.filter((r) => r.no <= pt.cut).length;
-  const startRow = ringRows[cutR] || ringRows[0];
-  const today = ringRows.map(nm);
-  const back = [];
-  for (const g of apps.list || []) if (g.kind === '휴무' || g.kind === '당번') for (const x of g.names) {
-    const pp = String(x.note || '').match(/([123])\s*부/);
-    if (pp && pp[1] !== pt.part) continue;                        // 다른 부 사람은 이 줄로 안 돌아온다
-    if (!today.includes(x.name) && !back.includes(x.name)) back.push(x.name);
-  }
-  for (const r of rows) if (r.tag && isBack(r.tag)) { const n = nm(r); if (!today.includes(n) && !back.includes(n)) back.push(n); }
-  const ring = placeReturning(today, back, pt.part, boardISO);
-  const startR = Math.max(0, ring.indexOf(nm(startRow)));
-  const worked = new Set(ringRows.filter((r) => r.no <= pt.cut).map(nm));
-  const order = [];
-  for (let k = 0; k < ring.length; k++) { const n = ring[(startR + k) % ring.length]; if (!worked.has(n)) order.push(n); }
-  for (const n of today) if (worked.has(n)) order.push(n);
-  const tagged = rows.filter((r) => r.tag && r.tag !== '당번').length;
-  const badges = rows.filter((r) => r.tag && r.tag !== '당번').map((r) => ({ name: nm(r), tag: r.tag }));
-  return { order, back, tagged, badges };
-}
 function capacityOf(ymd, p) { try { return fixedSlots(ymd).filter((f) => String(f.part) === p).length; } catch { return 0; } }
 function feedOf(H, days, now) {
   const out = [];
@@ -579,8 +533,9 @@ export function forecastFor(me, { labelToISO = () => '', now = Date.now() } = {}
   // 어느 줄을 볼까 — 내 이름이 있는(또는 오늘 휴무·당번으로 근무표에 있는) 부, 없으면 3부 아닌 첫 부
   const a = f.ahead || {};
   const openParts = f.parts.filter((x) => x.open);
-  const pt = openParts.find((x) => x.part === a.part) || openParts.find((x) => x.part !== '3') || null;
-  const st = pt ? ringFor(pt, f.apps, f.boardISO) : null;
+  const linePs = openParts.filter((x) => x.part !== '3');   // ★1·2부는 한 줄(ringFor 위 설명)
+  const myPart = (openParts.find((x) => x.part === a.part) || linePs[0] || openParts[0] || {}).part || '';
+  const st = linePs.length ? ringFor(linePs, f.apps, f.boardISO) : null;
   const L = st ? st.order.length : 0;
   const usedOf = (t) => Math.min(L, Math.max(0, t - (st ? st.tagged : 0)));
 
@@ -594,7 +549,7 @@ export function forecastFor(me, { labelToISO = () => '', now = Date.now() } = {}
   let seed = 12345;
   const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
   const ptr = new Int32Array(N);
-  let mp = 0, stopped = '';
+  let mp = 0, stopped = linePs.length && !st ? '오늘 조편성표를 못 읽어 앞날 줄을 셀 수 없어요' : !linePs.length && openParts.length ? '3부 팀 수는 아직 셀 수 없어요' : '';
   const days = [];
   const tallies = {};
   let carryOff = [];
@@ -637,23 +592,22 @@ export function forecastFor(me, { labelToISO = () => '', now = Date.now() } = {}
       }
     }
     if (!day.isBoard && st && !stopped) {
-      const x = d.parts && d.parts[pt.part];
-      if (pt.part === '3') stopped = '3부 팀 수는 아직 셀 수 없어요';
-      else if (!x || x.pred == null || !x.raw) stopped = d.none ? '예약을 아직 못 본 날이에요' : (x && x.skip) ? '시간표가 바뀐 날이라 줄을 셀 수 없어요' : '팀 수를 어림할 수 없는 날이에요';
+      const x = lineDay(d);
+      if (x.why) stopped = d.none ? '예약을 아직 못 본 날이에요' : x.why === 'skip' ? '시간표가 바뀐 날이라 줄을 셀 수 없어요' : '팀 수를 어림할 수 없는 날이에요';
       if (stopped) day.stop = stopped;
       else {
         // ★앞날의 휴무·배지 어림(myDaysAhead 와 같은 셈) — 사람마다 그날 쉴지 뽑고, 줄은 쉰 사람을 지나쳐 간다.
         //  화면의 가능성은 '그 사람이 그날 나온다면' 일이 될 가능성이다(자기가 쉬는 경우는 빼고 센다).
-        const offS = offRateSamples(d.ymd), bS = badgeSamples(pt.part, d.ymd);
+        const offS = offRateSamples(d.ymd), bS = badgeDraw(x.parts, d.ymd);
         // 가배치 근무표가 있는 날은 쉬는 사람을 안다 — 어림 대신 그 사람들만 빼고, 나머지는 다 나온다고 센다
         const gaOff = day.ga ? new Map(day.ga.off.map((x) => [x.name, x.reason])) : null;
         const fixed = gaOff ? Uint8Array.from(st.order, (n) => (gaOff.has(n) ? 1 : 0)) : null;
         const known = fixed && !day.ga.carry ? fixed : null;   // 가배치 당일 = 쉬는 사람 다 앎 / 다음 날들 = 휴가·병가만 알고 휴무는 어림
-        const tgOf = () => (bS ? bS[Math.floor(rnd() * bS.length)] : Math.max(0, st.tagged + Math.floor(rnd() * 3) - 1));
+        const tgOf = () => (bS ? bS(rnd) : Math.max(0, st.tagged + Math.floor(rnd() * 3) - 1));
         const work = new Array(L).fill(0), here = new Array(L).fill(0);
         const off = new Uint8Array(L);
         for (let i = 0; i < N; i++) {
-          const u = Math.min(L, Math.max(0, x.raw[Math.floor(rnd() * x.raw.length)] - tgOf()));
+          const u = Math.min(L, Math.max(0, x.draw(rnd) - tgOf()));
           const q = known ? 0 : offS.rates[Math.floor(rnd() * offS.rates.length)];
           for (let j = 0; j < L; j++) { off[j] = known ? known[j] : fixed && fixed[j] ? 1 : (rnd() < q ? 1 : 0); if (!off[j]) here[j]++; }
           let got = 0, k = 0;
@@ -677,7 +631,7 @@ export function forecastFor(me, { labelToISO = () => '', now = Date.now() } = {}
           if (gaOff && gaOff.has(n)) row.gaOff = gaOff.get(n);
           if (byName[n]) row.apply = byName[n].map((a) => ({ kind: a.kind, at: a.at, order: a.order || 0, full: a.full ? 1 : 0, cancelled: a.cancelled ? 1 : 0, cancelOnly: a.cancelOnly ? 1 : 0 }));
           rows.push(row); }
-        day.line = { part: pt.part, tagged: st.tagged, badgeHist: !!bS, cut: reach(x.pred), lo: reach(x.lo), hi: reach(x.hi), teams: usedOf(x.pred),
+        day.line = { part: x.parts.join('+'), parts: x.parts, all: { pred: x.pred, lo: x.lo, hi: x.hi, booked: x.booked }, tagged: st.tagged, badgeHist: !!bS, cut: reach(x.pred), lo: reach(x.lo), hi: reach(x.hi), teams: usedOf(x.pred),
           offPct: Math.round(qMed * 100), offBy: offS.by, offN: offS.n, gaOff: rows.filter((r) => r.gaOff).length, gaCarry: day.ga && day.ga.carry ? 1 : 0, rows };
         mp = (mp + reach(x.pred)) % L;
       }
@@ -685,10 +639,10 @@ export function forecastFor(me, { labelToISO = () => '', now = Date.now() } = {}
     days.push(day);
   }
   const mine = f.mine ? { part: f.mine.part, no: f.mine.no, work: !!f.mine.work, tee: f.mine.tee || '', tag: f.mine.tag || '', cut: f.mine.cut || 0 } : null;
-  return { ok: true, at: f.at, me, boardISO: f.boardISO, mine, why: a.why || '', part: pt ? pt.part : '',
+  return { ok: true, at: f.at, me, boardISO: f.boardISO, mine, why: a.why || '', part: myPart,
     badges: st ? st.badges : [], board, days, feed: feedOf(H, days0, now),
     // 예상 배치표용 — 본배치 다음 날 아침의 조편성표 차례 줄(화면이 사람마다 정한 휴무·조출 값으로 날마다 이어 짓는다)
-    ring: st ? { from: nextIso(f.boardISO), part: pt.part, names: st.order, jo: st.joOf || null } : null,
+    ring: st ? { from: nextIso(f.boardISO), part: st.key, names: st.order, jo: st.joOf || null } : null,
     source: { lastOk: (f.source && f.source.lastOk) || 0 } };
 }
 // 가배치 근무표(data/provisional-board.json, 카톡 가배치 판독) — 그날 쉬는 사람만 꺼낸다
