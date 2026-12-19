@@ -541,8 +541,7 @@
         + '<div class="fc-chips">' + L.map(function (x, i) { return '<button type="button" class="' + (x.on ? 'on' : '') + '" data-pn="' + e(x.name) + '" data-pg="' + e(g) + '" aria-pressed="' + x.on + '"><i>' + (i + 1) + '</i>' + e(x.name) + (x.kind !== g ? '<small>' + e(x.kind) + '</small>' : '') + '</button>'; }).join('') + '</div></div>';
     }).join('');
     var ctlBox = '<div class="fc-plc"><div class="fc-lh"><b>받아 줄 사람 정하기</b>' + (touched ? '<button type="button" class="fc-rst" data-preset="1">처음대로</button>' : '<span>내 폰에만 저장</span>') + '</div>'
-      + (ctl || '<p class="fc-empty">이날 휴무·조출 신청 글이 아직 없어요.</p>')
-      + '<p class="fc-tagnote">숫자를 바꾸면 먼저 올린 순서대로 앞에서부터 받아요. 이름을 누르면 그 사람만 받음·안 받음이 바뀌어요. 정한 값은 이 폰에만 남고 다른 사람 화면과 섞이지 않아요.</p></div>';
+      + (ctl || '<p class="fc-empty">이날 휴무·조출 신청 글이 아직 없어요.</p>') + '</div>';
     var bd = P.parts.map(function (pt) {
       var h = pt.rows.map(function (r, i) { var mine = r.name === J.me;
         return '<li class="fc-tl w' + (mine ? ' me' : '') + '"><s>' + (i + 1) + (r.jo ? ' <span>' + r.jo + '조</span>' : '') + '</s><b>' + e(r.name) + '</b>' + (r.tag ? '<em class="tg">' + e(r.tag) + '</em>' : r.again ? '<em class="tg">한 번 더</em>' : '<em>줄</em>') + '</li>'; }).join('');
