@@ -785,3 +785,5 @@ body.vxFsp #heroSub { display:none !important; }
   .sbS .asof { margin-top:5px; }
   .sbF .fp-ft { margin-top:5px; }
 }
+
+.sbF .cnb .fr.none .nm { color:rgba(243,239,228,.4); text-shadow:none; font-weight:700; }   /* 내가 첫·끝 팀일 때 빈 앞뒤 자리 */
