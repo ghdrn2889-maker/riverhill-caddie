@@ -1445,8 +1445,12 @@ app.get('/api/weather', async (req, res) => {
       || wx.hours.find((h) => h.date === todayI && h.hour >= nowH)
       || wx.hours.find((h) => h.date === todayI);
     const current = cur ? { code: cur.code, temp: cur.temp, feels: cur.feels, pop: cur.pop, day: cur.day } : null;
+    // ?date=YYYY-MM-DD&hour=H — 그 날 그 시각 한 칸(홈 가배치 장 배경: 내일 내 티오프 시간대 날씨, 12/19). 예보는 오늘·내일만.
+    const qd = String(req.query.date || ''), qh = Number(req.query.hour);
+    const atRow = /^\d{4}-\d\d-\d\d$/.test(qd) && Number.isInteger(qh) ? wx.hours.find((h) => h.date === qd && h.hour === qh) : null;
+    const at = atRow ? { date: atRow.date, hour: atRow.hour, code: atRow.code, temp: atRow.temp, feels: atRow.feels, pop: atRow.pop, day: atRow.day } : null;
     res.json({ ok: true, updatedAt: wx.updatedAt, course: '리버힐 · 안동', date: target, label,
-      confirmed, current, hours, summary: weather.summarize(full) });
+      confirmed, current, hours, summary: weather.summarize(full), at });
   } catch (e) {
     console.error('날씨 조회 오류:', e.message);
     res.json({ ok: false, error: e.message });

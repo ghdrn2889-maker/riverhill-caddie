@@ -193,3 +193,150 @@
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();
+
+// ══ 홈 '내일 가배치' 장 = 본배치 전광판 그대로(12/19 사용자 "우리가 만들어 놓은 전광판 그대로 대입하면 되잖아") ══
+//  따로 그리지 않는다. board-f.js 의 본배치 판(__VXF 근무 · __VXFS 스페어)에 가배치 카드를 넣어 그대로 뽑는다.
+//  그 판을 뽑는 잠깐 동안만 lastToday 를 가배치 날로 바꿔 끼운다(날짜·단부제·다른 부 띠가 오늘 것으로 섞이지 않게) — 뽑고 바로 되돌린다.
+//  가배치에 맞지 않는 두 곳만 바꾼다: '순번 고치기' 단추(오늘 본배치를 고치는 단추라 뺀다) · 안내 띠(알림 예정 같은 말이 틀리므로 가배치 말로).
+//  출발·도착·백대기는 본배치와 같은 셈(티오프 − 백대기 50분 − 도착 10분 − 내 출퇴근 시간). 참고용 — 알림·기록과 무관.
+(function () {
+  if (typeof window.renderGa !== 'function') return;
+  var orig = window.renderGa, WK = '일월화수목금토', CD = null;
+  function hm(m) { m = ((m % 1440) + 1440) % 1440; return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); }
+  function mn(t) { var m = String(t || '').match(/(\d{1,2}):(\d{2})/); return m ? +m[1] * 60 + +m[2] : null; }
+  function kstISO() { return new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10); }
+  function nowMin() { var d = new Date(); return d.getHours() * 60 + d.getMinutes(); }
+  function rem(m) { if (m <= 0) return '지금'; var h = Math.floor(m / 60), r = m % 60; return h ? (h + '시간' + (r ? ' ' + r + '분' : '')) : r + '분'; }
+  function commute(tee) {
+    var T = mn(tee); if (T == null) return null;
+    var cm = 60; try { var v = Number(meState && meState.profile && meState.profile.commuteMin); if (isFinite(v) && v > 0) cm = v; } catch (x) { /* 기본 60분 */ }
+    var B = T - 50, A = B - 10;
+    return { leave: hm(A - cm), arrive: hm(A), standby: hm(B), tee: hm(T), backWaitMin: 50 };
+  }
+  function build(c) {
+    if (!window.__VXF || !window.__VXFS || !window.__fTicker) return '';
+    var iso = String(c.date || ''); if (!/^\d{4}-\d\d-\d\d$/.test(iso)) return '';
+    var y = +iso.slice(0, 4), mo = +iso.slice(5, 7), dd = +iso.slice(8, 10), wd = WK[new Date(Date.UTC(y, mo - 1, dd)).getUTCDay()];
+    var off = Math.max(0, Math.round((Date.parse(iso + 'T00:00:00Z') - Date.parse(kstISO() + 'T00:00:00Z')) / 864e5));
+    var rel = off <= 0 ? '오늘' : off === 1 ? '내일' : off === 2 ? '모레' : off + '일 뒤';
+    var part = String(c.part || '').replace(/\D/g, '') || '1', spare = c.status === 'spare', cut = Number(c.cut) || 0, pos = Number(c.pos) || 0;
+    var names = Array.isArray(c.names) ? c.names.slice() : [];
+    if (!names.length) (c.near || []).forEach(function (x) { names[x.n - 1] = x.name || ''; });
+    var roster = []; for (var i = 0; i < Math.max(names.length, pos); i++) roster.push(names[i] || '');
+    var st = { status: spare ? 'spare' : 'assigned', myPosition: pos, myBoardNo: pos, cutLine: cut, roster3: roster,
+      teeGrid: Array.isArray(c.grid) ? c.grid : [], course: c.course || '', teeTime: c.tee || '', rosterAt: Number(c.at) || 0 };
+    var bd = { part: part, dayOffset: off, state: st, holes: 18 }, x = null, items;
+    if (spare) {
+      var ahead = Math.max(0, (Number(c.spareRank) || 1) - 1);
+      items = [['대기', (ahead ? '앞에 ' + ahead + '명 · ' : '바로 다음 차례 · ') + '가배치대로면 팀이 ' + (c.spareRank || 1) + '개 더 들어오면 근무예요'],
+        ['가배치', '카톡에 올라온 가배치 기준이에요 · 본배치에서 바뀔 수 있어요', 'w']];
+    } else {
+      var cm = commute(c.tee); if (!cm) return '';
+      bd.commute = cm;
+      var L = mn(cm.leave), A = mn(cm.arrive), B = mn(cm.standby), T = mn(cm.tee), n = nowMin();
+      var ph = off >= 1 ? 0 : n < L ? 0 : n < A ? 1 : n < B ? 2 : n < T ? 3 : 4;
+      var crs = c.course || '코스 미정';
+      var steps = [{ k: '출발', sub: '집', t: cm.leave }, { k: '도착', sub: '리버힐 CC', t: cm.arrive },
+        { k: '백대기', sub: '티오프 50분 전', t: cm.standby }, { k: '티오프', sub: c.course ? crs + ' 코스' : crs, t: cm.tee }];
+      steps.forEach(function (s, i) { s.st = i < ph ? 'done' : i === ph ? 'next' : ''; });
+      x = { mid: '백대기', c: cm, s: st, ph: ph, off: off, rel: rel, mo: mo, dd: dd, wd: wd, remMin: 0, steps: steps, crs: crs,
+        part: part, pos: pos, alarm: hm(L - 10), chk: '' };
+      items = [['가배치', '카톡에 올라온 가배치 기준이에요 · 본배치에서 바뀔 수 있어요'],
+        ['출발', rel + ' ' + mo + '/' + dd + ' (' + wd + ') ' + cm.leave + ' 출발 예정', 'w'],
+        ['배치', (c.part || part + '부') + ' ' + pos + '번 · 티오프 ' + cm.tee + ' ' + crs, 'w']];
+    }
+    var keepT = lastToday, keepS = window.__rdStrip, html = '';
+    try {
+      lastToday = Object.assign({}, keepT || {}, { date: y + '년 ' + mo + '월 ' + dd + '일', dayOffset: off, danbu: c.part === '단부제', rounds: [], swaps: {} });
+      window.__rdStrip = null;
+      html = spare ? (window.__VXFS(bd) || '') : (window.__VXF(x, bd) || '');
+    } catch (e) { html = ''; } finally { lastToday = keepT; window.__rdStrip = keepS; }
+    if (!html) return '';
+    html = html.replace(/<div class="fp-ft">[\s\S]*?<\/button><\/div>/, '')
+      .replace(/(<div class="asof">[\s\S]*?) 배치표 /, '$1 가배치 ');
+    var k = html.indexOf('<div class="annc">');
+    if (k > 0) html = html.slice(0, k) + window.__fTicker(items) + '</div>';
+    CD = spare ? null : { leave: mn(x.c.leave), off: off, ph: x.ph, nx: [mn(x.c.leave), mn(x.c.arrive), mn(x.c.standby), mn(x.c.tee)] };
+    return html;
+  }
+  // 남은 시간·노선 점 — 본배치는 1초 타이머가 #boardSlot 만 채우므로 이 장은 여기서 채운다(분 단위면 충분)
+  function fill(slot) {
+    var b = slot && slot.querySelector('.sbF'); if (!b) return;
+    var ds = b.querySelector('[data-dots]'); if (ds && !ds.firstChild) ds.innerHTML = Array(27).join('<i></i>');
+    var cd = b.querySelector('[data-cd]'); if (!cd || !CD) return;
+    var k = Math.min(CD.ph, 3), t = CD.ph >= 4 ? null : CD.nx[k];
+    cd.textContent = t == null ? '' : rem(t + CD.off * 1440 - nowMin());
+  }
+  window.renderGa = function () {
+    orig.apply(this, arguments);
+    var c = (typeof gaCard !== 'undefined') ? gaCard : null, h = document.getElementById('gaHero');
+    if (!h) return;
+    var slot = document.getElementById('gaBoardF'), html = c ? build(c) : '';
+    if (!html) { h.classList.remove('ga-fx'); if (slot) { slot.innerHTML = ''; slot._h = ''; } return; }
+    if (!slot) { slot = document.createElement('div'); slot.id = 'gaBoardF'; var t = document.getElementById('gaTiles'); if (t) t.parentNode.insertBefore(slot, t); else h.appendChild(slot); }
+    if (slot._h !== html) { slot.innerHTML = html; slot._h = html; if (window.__paintLed) window.__paintLed(slot); }
+    fill(slot);
+    h.classList.add('ga-fx');
+    if (typeof gaFit === 'function') gaFit();
+  };
+  setInterval(function () { var s = document.getElementById('gaBoardF'); if (s && s.firstChild) fill(s); }, 30000);
+  // ── 배경 = 그날 내 티오프 시간대 날씨(12/19 사용자). 본배치 대시보드와 같은 하늘(맑음·구름·비·눈·뇌우 × 새벽·낮·노을·밤). ──
+  //  근무면 내 티오프, 스페어면 근무선 사람의 티오프(들어가면 그 무렵) — 없으면 그 부 첫 티오프. 예보가 없으면 예전 바탕 그대로.
+  var WX = { key: '', v: null, cat: '', mode: '' }, CATS = ['w-clear', 'w-cloud', 'w-rain', 'w-snow', 'w-storm'];
+  function teeOf(c) {
+    var g = Array.isArray(c.grid) ? c.grid : [], pick = function (p) { var r = g.filter(function (x) { return Number(x.pos) === p && x.time; })[0]; return r ? r.time : ''; };
+    var t = c.status === 'spare' ? (pick(Number(c.cut) || 0) || (g.filter(function (x) { return x.time; })[0] || {}).time || '') : c.tee;
+    return mn(t);
+  }
+  function skyAt(iso, m) {
+    if (typeof sunTimesKST !== 'function') return 'day';
+    var s = sunTimesKST(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10));
+    if (m >= s.rise - 45 && m < s.rise + 45) return 'dawn';
+    if (m >= s.set - 45 && m < s.set + 25) return 'dusk';
+    if (m >= s.rise + 45 && m < s.set - 45) return 'day';
+    return 'night';
+  }
+  function wxClear(h) {
+    h.classList.remove('has-wx', 'wx-night', 'wx-dusk', 'wx-dawn'); CATS.forEach(function (k) { h.classList.remove(k); });
+    var fx = document.getElementById('gaFx'); if (fx) fx.innerHTML = '';
+    var r = document.getElementById('gaWxRef'); if (r) r.hidden = true;
+    WX.cat = ''; WX.mode = '';
+  }
+  function wxPaint(h, c, m) {
+    var v = WX.v;
+    if (!v || typeof wmoCategory !== 'function' || typeof wxFxHTML !== 'function') return wxClear(h);
+    var cat = wmoCategory(v.code), mode = skyAt(c.date, m);
+    var fx = document.getElementById('gaFx');
+    if (!fx) { fx = document.createElement('div'); fx.className = 'fx'; fx.id = 'gaFx'; fx.setAttribute('aria-hidden', 'true'); h.insertBefore(fx, h.firstChild); }
+    if (cat !== WX.cat || mode !== WX.mode) {
+      CATS.forEach(function (k) { h.classList.remove(k); });
+      h.classList.add('has-wx', 'w-' + cat);
+      h.classList.toggle('wx-night', mode === 'night'); h.classList.toggle('wx-dusk', mode === 'dusk'); h.classList.toggle('wx-dawn', mode === 'dawn');
+      fx.innerHTML = wxFxHTML(cat, mode); WX.cat = cat; WX.mode = mode;
+    }
+    var r = document.getElementById('gaWxRef'), top = h.querySelector('.ga-top');
+    if (!r && top) { r = document.createElement('div'); r.className = 'wxref ga-wxref'; r.id = 'gaWxRef'; top.parentNode.insertBefore(r, top.nextSibling); }
+    if (r) { r.innerHTML = '<small>내 티오프 ' + Math.floor(m / 60) + '시 무렵</small><b>' + v.temp + '°</b><em>' + (typeof wmoDesc === 'function' ? wmoDesc(v.code) : '') + '</em><small>강수 ' + v.pop + '%</small>'; r.hidden = false; }
+  }
+  function wxFor(h, c) {
+    var m = c && /^\d{4}-\d\d-\d\d$/.test(String(c.date || '')) ? teeOf(c) : null;
+    if (m == null) { WX.key = ''; WX.v = null; return wxClear(h); }
+    var key = c.date + '|' + Math.floor(m / 60);
+    if (WX.key === key) return wxPaint(h, c, m);
+    WX.key = key; WX.v = null;
+    fetch('/api/weather?date=' + c.date + '&hour=' + Math.floor(m / 60)).then(function (r) { return r.json(); }).then(function (w) {
+      if (WX.key !== key) return;
+      WX.v = w && w.ok && w.at ? w.at : null;
+      var hh = document.getElementById('gaHero'), cc = (typeof gaCard !== 'undefined') ? gaCard : null;
+      if (hh && cc) wxPaint(hh, cc, m);
+    }).catch(function () { /* 못 받으면 예전 바탕 그대로 */ });
+    wxClear(h);
+  }
+  var _rg = window.renderGa;
+  window.renderGa = function () {
+    _rg.apply(this, arguments);
+    var h = document.getElementById('gaHero'), c = (typeof gaCard !== 'undefined') ? gaCard : null;
+    if (h) { if (c) wxFor(h, c); else { WX.key = ''; wxClear(h); } }
+  };
+  try { if (typeof gaCard !== 'undefined' && gaCard) window.renderGa(); } catch (x) { /* 처음 불러올 때 다시 그린다 */ }
+})();

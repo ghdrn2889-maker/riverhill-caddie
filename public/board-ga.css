@@ -55,3 +55,14 @@
 .fbp.solo .fbp-tr { width:100%; transform:none !important; }
 .fbp.solo .fbp-pg { width:100%; }
 @media (prefers-reduced-motion: reduce) { .fbp-tr.anim { transition:none; } }
+
+/* ── 홈 '내일 가배치' 장 = 본배치 전광판 그대로(12/19 사용자) — 흰 칸(부·순번·티오프)과 앞뒤 명단만 접는다 ── */
+#gaHero.ga-fx .ga-tiles, #gaHero.ga-fx .ga-near { display:none; }
+/* 가배치 장 날씨 배경(12/19) — 날씨 하늘이 깔리면 흰 바탕·점선 대신 본배치 대시보드와 같은 하늘. 점선은 가배치 표시로 남긴다. */
+#gaHero.has-wx { border:1.5px dashed rgba(255,255,255,.75); }
+#gaHero .ga-wxref { display:flex; align-items:baseline; gap:5px; margin-top:10px; white-space:nowrap; }
+#gaHero .ga-wxref[hidden] { display:none; }
+#gaHero .ga-wxref small:first-child { font-size:11px; opacity:.8; margin-right:3px; }
+#gaHero.has-wx .ga-date, #gaHero.has-wx .ga-foot { color:#2c3d35; }
+#gaHero.has-wx .ga-all { background:rgba(255,255,255,.72); border-color:rgba(255,255,255,.6); backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px); }
+#gaHero.wx-night.has-wx .ga-date, #gaHero.wx-night.has-wx .ga-foot { color:#d6e2f0; text-shadow:0 1px 3px rgba(0,0,0,.5); }

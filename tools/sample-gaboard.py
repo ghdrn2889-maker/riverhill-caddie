@@ -87,6 +87,7 @@ if READ is not None:
             CARD = {'status': st_, 'part': '단부제' if dan else '%s부' % p_, 'pos': pos, 'cut': cut,
                     'spareRank': pos - cut if st_ == 'spare' else 0, 'tee': tee_of.get(pos, '') if st_ == 'work' else '', 'course': crs_of.get(pos, '') if st_ == 'work' else '',
                     'near': [{'n': k + 1, 'name': cells[k][0]} for k in range(a_, b_)],
+                    'names': [c[0] for c in cells], 'grid': [{'pos': q, 'time': tee_of[q], 'course': crs_of.get(q, '')} for q in sorted(tee_of)], 'at': 1797656160000,
                     'date': '2026-12-18', 'dateLabel': '12월 18일 (금) · 내일', 'dateShort': '12/18', 'seenAt': '오늘 20:38'}
     BOARD = {'date': '2026-12-18', 'month': 12, 'day': 18, 'dow': '금', 'dayWord': '내일', 'seenAt': '오늘 20:38', 'parts': _parts}
 
@@ -117,6 +118,8 @@ FAKE = r"""
     '/api/provisional': function () { return { ok: true, card: CARD }; },
     '/api/provisional/board': function () { return { ok: true, board: BOARD }; },
     '/api/today': function () { return TODAY; },
+    // 날씨 — 실제 예보 한 칸(샘플 만들 때 받은 값). 가배치 장 배경이 그 날 티오프 시간대 날씨로 바뀐다.
+    '/api/weather': function () { return { ok: true, current: { code: 1, temp: 3, pop: 10, feels: 0 }, summary: { hi: 7, lo: -3 }, hours: [], at: window.__WXAT || { code: 2, temp: -3, feels: -8, pop: 0, day: true } }; },
   };
   var realFetch = window.fetch;
   window.fetch = function (url, opt) {

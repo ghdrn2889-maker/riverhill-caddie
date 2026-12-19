@@ -151,6 +151,8 @@ export function provisionalCardFor(boardName, now = Date.now()) {
     return {
       status, part: pd.danbu ? '단부제' : `${p}부`, pos, cut,
       spareRank: status === 'spare' ? pos - cut : 0, tee, course, near,
+      // 홈 장이 본배치 전광판을 그대로 쓰도록 — 순번 이름 전부·티오프 칸·읽은 시각(12/19)
+      names: cells.map((c) => c.name || ''), grid: (pd.tee || []).map((t) => ({ pos: t.pos, time: t.time || '', course: t.course || '' })), at: e.at || 0,
       date: iso, dateLabel: `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일 (${dow})${dayW}`,
       dateShort: `${d.getUTCMonth() + 1}/${d.getUTCDate()}`, seenAt: `${seenDay} ${kstHM(e.at)}`,
     };
