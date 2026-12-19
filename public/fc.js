@@ -140,25 +140,27 @@
   }
   function lineGrid(d) {
     var L = d.line, h = '', n = 0;
-    // 빠진 칸(가배치 휴가·병가·휴무)은 자리만 보이고 차례 번호는 안 센다 — 마감선 숫자도 빠진 사람 빼고
+    // 가배치 휴가·병가·휴무로 빠진 사람은 차례 줄에 아예 안 그린다(12/19 사용자) — 이름은 아래 설명 한 줄에만
     var vis = function (c) { var x = 0; L.rows.slice(0, c).forEach(function (r) { if (!r.gaOff) x++; }); return x; };
-    L.rows.forEach(function (r, k) {
-      var pos = r.gaOff ? 0 : ++n, mine = r.name === J.me;
-      var bot = r.gaOff ? '<em class="tg">' + e(r.gaOff) + '</em>' : '<em>' + r.prob + '%' + (r.back ? ' <span class="bk">복귀</span>' : '') + '</em>';
+    var cutAt = vis(L.cut), outN = L.rows.filter(function (r) { return r.gaOff; }).map(function (r) { return r.name; });
+    L.rows.forEach(function (r) {
+      if (r.gaOff) return;
+      var pos = ++n, mine = r.name === J.me;
+      var bot = '<em>' + r.prob + '%' + (r.back ? ' <span class="bk">복귀</span>' : '') + '</em>';
       var ap = (r.apply || []).map(function (a) {
         return '<u class="ap' + (a.cancelled || a.cancelOnly ? ' x' : '') + '">' + (a.cancelled || a.cancelOnly ? e(a.kind) + ' 취소' : e(a.kind) + ' 신청') + '</u>';
       }).join('');
       var apTxt = (r.apply || []).map(function (a) { return a.cancelled || a.cancelOnly ? a.kind + ' 취소' : '그날 ' + a.order + '번째로 ' + a.kind + ' 신청'; }).join(', ');
-      h += tile(r.name, '<s>' + (pos || '빠짐') + (r.jo ? ' <span>' + r.jo + '조</span>' : '') + '</s><b>' + e(r.name) + '</b>' + bot + ap + '<i style="width:' + r.prob + '%"></i>', (r.gaOff ? 'x' : band(r.prob)) + (mine ? ' me' : '') + (ap ? ' hasap' : ''),
-        (pos ? pos + '번째 ' : '') + r.name + (r.gaOff ? ' 가배치 근무표에 ' + r.gaOff : ' 근무 가능성 ' + r.prob + '%') + (apTxt ? ', ' + apTxt : ''));
-      if (k + 1 === L.cut) h += cutRow('어림 마감선 · ' + vis(L.cut) + '번째까지 <small>(' + vis(L.lo) + '~' + vis(L.hi) + ')</small>');
+      h += tile(r.name, '<s>' + pos + (r.jo ? ' <span>' + r.jo + '조</span>' : '') + '</s><b>' + e(r.name) + '</b>' + bot + ap + '<i style="width:' + r.prob + '%"></i>', band(r.prob) + (mine ? ' me' : '') + (ap ? ' hasap' : ''),
+        pos + '번째 ' + r.name + ' 근무 가능성 ' + r.prob + '%' + (apTxt ? ', ' + apTxt : ''));
+      if (pos === cutAt) h += cutRow('어림 마감선 · ' + cutAt + '번째까지 <small>(' + vis(L.lo) + '~' + vis(L.hi) + ')</small>');
     });
-    return '<div class="fc-lh"><b>' + e(partName(d, L.part)) + ' 줄 ' + L.rows.length + '명</b>'
+    return '<div class="fc-lh"><b>' + e(partName(d, L.part)) + ' 줄 ' + n + '명</b>'
       + '<span class="fc-key"><i class="w"></i>근무 유력<i class="h"></i>반반<i class="s"></i>스페어</span></div>'
       + (L.tagged ? '<p class="fc-tagnote">조출·프조 같은 배지 칸 약 ' + L.tagged + '팀이 먼저 나가고, 줄은 그다음부터 차례로 나가요. 복귀는 오늘 쉬거나 배지로 빠졌다가 제자리로 돌아오는 사람이에요.</p>' : '')
       + '<p class="fc-tagnote">줄은 조편성표 차례(1조 1번부터 4조 끝까지, 다시 1조)대로 돌아요. 칸 아래 노란 글씨는 그날 휴무·조출 같은 신청 글을 올린 사람이고, 누가 먼저 올렸는지는 아래 신청 글 목록에 순서대로 있어요. 받아 줬는지는 몰라서 줄은 원래 차례 그대로 두었어요.</p>'
-      + (L.gaOff && L.gaCarry ? '<p class="fc-tagnote">가배치에서 휴가·병가였던 ' + L.gaOff + '명은 언제 끝나는지 몰라, 새 가배치가 와서 풀릴 때까지 계속 빼고 셌어요. 휴무는 지난 기록으로 어림했어요.</p>' : '')
-      + (L.gaOff && !L.gaCarry ? '<p class="fc-tagnote">가배치가 나온 날이라 가배치 근무표에서 휴무·휴가·병가인 ' + L.gaOff + '명을 줄에서 그대로 빼고 셌어요(카페 글 없이 경기과에 바로 낸 휴무도 들어 있어요). 나머지는 다 나온다고 봤어요.</p>' : '')
+      + (L.gaOff && L.gaCarry ? '<p class="fc-tagnote">가배치에서 휴가·병가였던 ' + L.gaOff + '명(' + outN.map(e).join(', ') + ')은 언제 끝나는지 몰라, 새 가배치가 와서 풀릴 때까지 줄에서 뺐어요. 휴무는 지난 기록으로 어림했어요.</p>' : '')
+      + (L.gaOff && !L.gaCarry ? '<p class="fc-tagnote">가배치가 나온 날이라 가배치 근무표에서 휴무·휴가·병가인 ' + L.gaOff + '명(' + outN.map(e).join(', ') + ')을 줄에서 뺐어요. 카페 글 없이 경기과에 바로 낸 휴무도 들어 있어요. 나머지는 다 나온다고 봤어요.</p>' : '')
       + (L.offPct ? '<p class="fc-tagnote">그날 휴무로 빠지는 사람도 셌어요. 지난 ' + (L.offN ? L.offN + '일 ' + e(L.offBy === '전체' ? '' : L.offBy + ' ') + '기록' : '기본 어림') + '으로 하루 약 ' + L.offPct + '%가 쉬어서, 마감선이 그만큼 뒤로 갑니다. 칸마다 가능성은 그 사람이 그날 나온다고 볼 때예요.</p>' : '')
       + '<ol class="fc-grid">' + h + '</ol>';
   }
