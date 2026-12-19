@@ -461,6 +461,7 @@
     var sw = document.getElementById('gaSw'), pg = document.getElementById('heroPager'); if (!sw || !pg) return;
     if (!sw.querySelector('.ga-sw-ind')) { var ind = document.createElement('i'); ind.className = 'ga-sw-ind'; ind.setAttribute('aria-hidden', 'true'); sw.insertBefore(ind, sw.firstChild); }
     sw.classList.add('ga-sl');
+    var b0 = sw.querySelector('button[data-p="0"]'); if (b0) b0.textContent = '오늘 본배치';   // 12/19 사용자
     var raf = 0;
     var put = function () { raf = 0; var w = pg.clientWidth; if (!w) return; var p = Math.max(0, Math.min(1, pg.scrollLeft / w)); sw.style.setProperty('--p', p.toFixed(4)); };
     pg.addEventListener('scroll', function () { if (!raf) raf = requestAnimationFrame(put); }, { passive: true });
