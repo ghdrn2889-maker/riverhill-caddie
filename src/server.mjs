@@ -32,6 +32,7 @@ import { analyzeReceiptLocal } from './ollama.mjs';
 import * as cheer from './cheer.mjs';
 import { loadJSON, saveJSON, loadUserJSON, saveUserJSON, migratePrimaryToUserStore, appendJSONL, DATA_DIR } from './store.mjs';
 import { recordVisit, recordBoardRead, recordPresence } from './analytics.mjs';
+import { scoreCards } from './cardscore.mjs';
 import { seedPrimaryUser, getProfile, setProfile, activeMembers, boardNameTaken, adminUserIds, allUserIds, setUserStatus, listMembersForAdmin, isTestCaddieName, markTestAccount } from './users.mjs';
 import { isKnownCaddie, seedOfficial, retireOfficial, caddieStats } from './roster.mjs';
 import { OFFICIAL_ROSTER, OFFICIAL_RETIRED } from './roster-official.mjs';
@@ -1952,6 +1953,8 @@ app.post('/api/notice/seen', requireAuth, (req, res) => {
 setInterval(() => { sweepTrophies().catch(() => {}); }, 60 * 60 * 1000);
 // ★회원 카드 전원 대조 — 5분마다. 검수 교정·카카오·댓글 등 배치표 글 밖에서 카드가 바뀐 것도 잡는다.
 setInterval(() => { runMemberAudit('정기').catch(() => {}); comparePart3Shadow('정기'); }, 5 * 60 * 1000);
+// 회원 카드 정답률(12/19) — 읽기만, 한 시간에 한 줄 data/card-score.jsonl
+setInterval(() => { try { scoreCards(); } catch (e) { console.error('[카드 점수]', e.message); } }, 60 * 60 * 1000);
 setTimeout(() => { runMemberAudit('시작').catch(() => {}); }, 60 * 1000);
 setTimeout(() => { sweepTrophies({ notify: false }).catch(() => {}); }, 20 * 1000);  // 기동 직후 1회는 조용히(재시작 스팸 방지)
 
