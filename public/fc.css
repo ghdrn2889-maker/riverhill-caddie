@@ -1,6 +1,6 @@
 /* Hallmark · v2.0.0 · redesign: full · scope: app · shape: app screen · theme: brand (사용자 지정: 흰 바탕·남색 #1e2a44·초록 #12b886, Pretendard) · signature: 내 차례 한 장 + 선으로 나눈 그날 모양 */
 /* critique: 색면 없이 선·굵기·여백으로 나눈다 — 초록은 근무 유력과 내 줄에만, 나머지는 남색과 회색 단계 */
-@font-face { font-family:'Pretendard'; font-weight:100 900; font-style:normal; font-display:swap; src:url('/fonts/pretendard-sub.woff2') format('woff2') format('woff2'); }
+@font-face { font-family:'Pretendard'; font-weight:100 900; font-style:normal; font-display:swap; src:url('/fonts/pretendard-sub.woff2?v=2') format('woff2') format('woff2'); }
 /* 순번 계산기(관제판) — 홈 '출근 전광판'(board-f.css)과 같은 판: 늘 어두운 판, 노란 숫자, 초록은 근무.
    날짜 띠 → 그날 요약(큰 숫자·예약 눈금) → 줄 전원 칸 → 예약 변동. */
 [data-theme="fc"] { --board:#111317; --cell:#1a1d23; --cell2:#20242b; --line:#262a31; --amb:#ffc53d; --txt:#ece8dd; --mut:#8c929b; --dim:#5d636c;
@@ -681,3 +681,6 @@
 /* 전날 근무 가능성(12/20) — % 밑에 작게 */
 .fc-tl em.haspv { display:flex; align-items:baseline; justify-content:flex-end; gap:6px; white-space:nowrap; }
 .fc-tl em small.pv { font-size:11.5px; font-weight:500; color:#8b95a1; font-variant-numeric:tabular-nums; }
+
+/* 예보 줄 높이 맞춤(12/20) — 글꼴에 없던 '°'가 폰 기본 글꼴로 대신 그려지며 온도만 높이가 어긋났다. 글꼴에 '°' 넣고, 줄 높이도 못박는다 */
+.wx > span, .wx > em, .c-x1 em, .c-x2 { line-height:18px; }
