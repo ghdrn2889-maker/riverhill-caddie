@@ -687,6 +687,12 @@ function gaOffFor(iso) {
   try { j = loadJSON('provisional-board.json', null); } catch { return null; }
   const v = j && j[iso];
   if (!v || !Array.isArray(v.offList) || !v.offList.length) return null;
+  // ★믿어도 되는 날만(12/19 사용자) — 같은 사진 인원 상자의 휴가·병가·휴무 수와 근태 판독 수가 똑같을 때.
+  //  작고 흐린 가배치는 근태 칸을 자주 틀린다(12/15 조출→휴무). 상자를 못 읽었거나 어긋나면 안 쓰고 예전 어림으로.
+  const bk = v.headcount && v.headcount.breakdown;
+  if (!bk || !Object.keys(bk).length) return null;
+  const cnt = (k) => v.offList.filter((o) => o && o.name && String(o.reason || '') === k).length;
+  if (!['휴가', '병가', '휴무'].every((k) => cnt(k) === (Number(bk[k]) || 0))) return null;
   const off = [], seen = new Set();
   for (const o of v.offList) { const name = String((o && o.name) || '').trim(), reason = String((o && o.reason) || '휴무').trim();
     if (name && !seen.has(name) && /휴무|휴가|병가|연차|격리|동반|월차/.test(reason)) { seen.add(name); off.push({ name, reason }); } }

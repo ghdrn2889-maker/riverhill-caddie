@@ -110,7 +110,9 @@ export async function ingestProvisional(buf, { source = '', at = Date.now(), for
     }
     if (all[iso] && all[iso].img && all[iso].img !== img) { try { fs.unlinkSync(all[iso].img); } catch { /* noop */ } }
     all[iso] = { iso, at, hash, img, source, dateLabel: board.dateLabel || '', parts,
-      offList: (board.offList || []).filter((o) => o && o.name).map((o) => ({ name: o.name, reason: o.reason || '' })) };
+      offList: (board.offList || []).filter((o) => o && o.name).map((o) => ({ name: o.name, reason: o.reason || '' })),
+      // 인원 상자(총원·가용·휴가·휴무…) — 계산기가 근태 판독을 믿어도 되는지 맞대 보는 정답지(12/19)
+      headcount: board.headcount && typeof board.headcount === 'object' ? board.headcount : null };
     saveJSON(FILE, all);
     const sum = Object.entries(parts).map(([p, x]) => `${p}부 ${x.roster.length}명·근무선 ${x.cut}`).join(' / ');
     console.log(`📋 [가배치] ${iso} 읽음 — ${sum} (calls ${board._claudeCalls || '?'})`);
