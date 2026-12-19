@@ -10,6 +10,7 @@ import { OFFICIAL_ROSTER } from './roster-official.mjs';
 
 const FILE = 'apply-posts.json';
 const KEEP = 4000;
+const PV = 2;   // 제목 읽는 법 판 — 올리면 쌓아 둔 글도 한 번 다시 읽는다(12/19: 한 제목 두 날짜)
 const KST = 9 * 3600e3;
 export const APPLY_MENU = () => String(process.env.APPLY_MENU_ID || '1');
 
@@ -80,9 +81,27 @@ export function parseApply(subject, ts = Date.now(), nameList = names(), writer 
   hits.sort((a, b) => a.at - b.at);
   const acts = hits.map((h, i) => {
     const tail = rest.slice(h.end, i + 1 < hits.length ? hits[i + 1].at : undefined);
-    return { kind: h.kind, cancel: /취소/.test(tail) };
+    const act = { kind: h.kind, cancel: /취소/.test(tail) };
+    if (i > 0) {   // 앞 종류와 이 종류 사이에 'N일'이 또 있으면 이 종류는 그 날짜다
+      const seg = rest.slice(hits[i - 1].end, h.at);
+      const ds = [...seg.matchAll(/(\d{1,2})\s*일/g)].map((m) => Number(m[1])).filter((d) => d >= 1 && d <= 31);
+      if (ds.length) act.dates = [...new Set(ds)].map((d) => `${yr}-${String(mon).padStart(2, '0')}-${String(d).padStart(2, '0')}`);
+    }
+    return act;
   });
-  return { name, dates, acts };
+  // "17일 당번찾근 취소하고 18일로 변경신청" — 종류 낱말 없이 날짜만 옮기는 글: 같은 종류를 새 날짜로 신청
+  {
+    const last = hits[hits.length - 1], tail = rest.slice(last.end);
+    const mv = tail.match(/(\d{1,2})\s*일\s*로?\s*(?:변경|옮|바꿔|바꾸)/);
+    if (mv && acts[acts.length - 1].cancel && Number(mv[1]) >= 1 && Number(mv[1]) <= 31) {
+      if (!acts[acts.length - 1].dates) acts[acts.length - 1].dates = dates;
+      acts.push({ kind: last.kind, cancel: false, dates: [`${yr}-${String(mon).padStart(2, '0')}-${String(Number(mv[1])).padStart(2, '0')}`] });
+    }
+  }
+  // 날짜를 따로 받은 종류가 있으면: 그 앞 종류들은 맨 앞 날짜, 그 뒤 날짜 없는 종류는 바로 앞 종류 날짜를 따른다
+  if (acts.some((x) => x.dates)) { let cur = dates; for (const x of acts) { if (x.dates) cur = x.dates; else x.dates = cur; } }
+  const all = [...new Set(acts.flatMap((x) => x.dates || dates))];
+  return { name, dates: all, acts, pv: PV };
 }
 
 // 카페에서 받은 글 목록을 쌓는다(크롤러가 부른다). 새로 적은 글 수를 돌려준다.
@@ -94,7 +113,7 @@ export function recordApplyPosts(articles) {
   const nl = names();
   let n = 0;
   for (const a of mine) {
-    if (st[a.id] && st[a.id].subject === a.subject && st[a.id].p) continue;
+    if (st[a.id] && st[a.id].subject === a.subject && st[a.id].p && st[a.id].p.pv === PV) continue;
     const ts = Number(a.ts) || Date.now();
     st[a.id] = { ts, subject: String(a.subject).slice(0, 120), writer: String(a.writer || '').slice(0, 30), p: parseApply(a.subject, ts, nl, a.writer) };
     n++;
@@ -110,20 +129,40 @@ export function recordApplyPosts(articles) {
 //  order = 종류를 가리지 않고 그날 살아 있는 신청을 모두 합쳐 몇 번째로 올렸나(12/18 사용자: "그날 신청한
 //   사람들을 종합해서 시간순으로 각각 몇 번째로 신청했는지"). 종류별 몇 번째는 한 달 쓸 수 있는 개수가
 //   달마다 바뀌어 뜻이 없다.
+// 쌓아 둔 글을 지금 판 읽는 법으로 한 번 다시 읽는다(제목은 그대로라 결과만 바뀜)
+let _upgraded = false;
+function upgradeParses(st) {
+  if (_upgraded) return st;
+  _upgraded = true;
+  const nl = names(); let n = 0;
+  for (const r of Object.values(st)) {
+    if (!r || (r.p && r.p.pv === PV)) continue;
+    const p = parseApply(r.subject, r.ts, nl, r.writer);
+    if (p || r.p) { r.p = p; n++; }
+  }
+  if (n) { try { saveJSON(FILE, st); } catch { /* 다음에 다시 */ } }
+  return st;
+}
 export function appliesFor(iso) {
   let st = {};
   try { st = loadJSON(FILE, {}) || {}; } catch { return []; }
+  st = upgradeParses(st);
   const evs = [];
   for (const [id, r] of Object.entries(st)) {
     if (!r.p || !r.p.dates.includes(iso)) continue;
-    for (const a of r.p.acts) evs.push({ id, ts: r.ts, name: r.p.name, kind: a.kind, cancel: a.cancel, subject: r.subject });
+    r.p.acts.forEach((a, i) => { if (!(a.dates || r.p.dates).includes(iso)) return;
+      evs.push({ id, ts: r.ts, i, name: r.p.name, kind: a.kind, cancel: a.cancel, subject: r.subject }); });
   }
-  evs.sort((a, b) => a.ts - b.ts || (a.cancel ? 1 : 0) - (b.cancel ? 1 : 0));
+  // 한 글 안에서는 적힌 순서대로("휴무 취소하고 프조 신청") — 시각이 같다고 신청을 취소보다 앞세우지 않는다
+  evs.sort((a, b) => a.ts - b.ts || String(a.id).localeCompare(String(b.id)) || a.i - b.i);
   const out = [];
   for (const e of evs) {
     if (e.cancel) {
-      const prev = [...out].reverse().find((x) => x.name === e.name && x.kind === e.kind && !x.cancelled);
+      // 같은 종류가 먼저, 없으면 같은 갈래(프리휴무 신청 → '휴무 취소', 프조 신청 → '조출 취소')
+      const live = out.filter((x) => x.name === e.name && !x.cancelled && !x.cancelOnly).reverse();
+      const prev = live.find((x) => x.kind === e.kind) || live.find((x) => kindGroup(x.kind) === kindGroup(e.kind));
       if (prev) { prev.cancelled = e.ts; continue; }
+      if (out.some((x) => x.cancelOnly && x.name === e.name && kindGroup(x.kind) === kindGroup(e.kind))) continue;   // 같은 취소 글 두 번
       out.push({ name: e.name, kind: e.kind, at: e.ts, cancelOnly: true });   // 신청 글은 못 봤지만 취소 글은 있다
       continue;
     }

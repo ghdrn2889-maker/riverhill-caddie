@@ -133,7 +133,7 @@
       var pos = k + 1, mine = r.name === J.me;
       var bot = '<em>' + r.prob + '%' + (r.back ? ' <span class="bk">복귀</span>' : '') + '</em>';
       var ap = (r.apply || []).map(function (a) {
-        return '<u class="ap' + (a.cancelled || a.cancelOnly ? ' x' : '') + '">' + (a.cancelled || a.cancelOnly ? e(a.kind) + ' 취소' : a.order + '번째 ' + e(a.kind)) + '</u>';
+        return '<u class="ap' + (a.cancelled || a.cancelOnly ? ' x' : '') + '">' + (a.cancelled || a.cancelOnly ? e(a.kind) + ' 취소' : e(a.kind) + ' 신청') + '</u>';
       }).join('');
       var apTxt = (r.apply || []).map(function (a) { return a.cancelled || a.cancelOnly ? a.kind + ' 취소' : '그날 ' + a.order + '번째로 ' + a.kind + ' 신청'; }).join(', ');
       h += tile(r.name, '<s>' + pos + (r.jo ? ' <span>' + r.jo + '조</span>' : '') + '</s><b>' + e(r.name) + '</b>' + bot + ap + '<i style="width:' + r.prob + '%"></i>', band(r.prob) + (mine ? ' me' : '') + (ap ? ' hasap' : ''),
@@ -143,7 +143,7 @@
     return '<div class="fc-lh"><b>' + e(partName(d, L.part)) + ' 줄 ' + L.rows.length + '명</b>'
       + '<span class="fc-key"><i class="w"></i>근무 유력<i class="h"></i>반반<i class="s"></i>스페어</span></div>'
       + (L.tagged ? '<p class="fc-tagnote">조출·프조 같은 배지 칸 약 ' + L.tagged + '팀이 먼저 나가고, 줄은 그다음부터 차례로 나가요. 복귀는 오늘 쉬거나 배지로 빠졌다가 제자리로 돌아오는 사람이에요.</p>' : '')
-      + '<p class="fc-tagnote">줄은 조편성표 차례(1조 1번부터 4조 끝까지, 다시 1조)대로 돌아요. 칸 아래 노란 글씨는 그날 휴무·조출 같은 신청 글을 올린 사람이고, 숫자는 그날 신청한 사람을 모두 합쳐 몇 번째로 올렸는지예요. 받아 줬는지는 몰라서 줄은 원래 차례 그대로 두었어요.</p>'
+      + '<p class="fc-tagnote">줄은 조편성표 차례(1조 1번부터 4조 끝까지, 다시 1조)대로 돌아요. 칸 아래 노란 글씨는 그날 휴무·조출 같은 신청 글을 올린 사람이고, 누가 먼저 올렸는지는 아래 신청 글 목록에 순서대로 있어요. 받아 줬는지는 몰라서 줄은 원래 차례 그대로 두었어요.</p>'
       + (L.offPct ? '<p class="fc-tagnote">그날 휴무로 빠지는 사람도 셌어요. 지난 ' + (L.offN ? L.offN + '일 ' + e(L.offBy === '전체' ? '' : L.offBy + ' ') + '기록' : '기본 어림') + '으로 하루 약 ' + L.offPct + '%가 쉬어서, 마감선이 그만큼 뒤로 갑니다. 칸마다 가능성은 그 사람이 그날 나온다고 볼 때예요.</p>' : '')
       + '<ol class="fc-grid">' + h + '</ol>';
   }
@@ -183,16 +183,36 @@
   }
   // 맨 위 — 그날 지금까지 신청한 사람 수(종류별, 취소 뺌)
   var AP_ORDER = ['휴무', '조출', '찾근', '후출', '휴가', '병가', '54'];
+  // 선착순 1~10번 — 올린 시각 순(취소한 신청은 빼고 센다). 위 칸을 누르면 그 종류만 따로 1번부터 센다.
+  var APK = '';
+  function first10(A) {
+    var k = APK, L = A.slice().sort(function (x, y) { return (x.order || 0) - (y.order || 0); });
+    if (k) L = L.filter(function (a) { return (a.group || a.kind) === k; });
+    if (!A.length) return '';
+    var tot = L.length; L = L.slice(0, 10);
+    var hd = (k ? e(k) + ' 먼저 올린 순서' : '먼저 올린 순서')
+      + '<span>' + (!tot ? '' : tot > 10 ? '1~10번째' : '전부 ' + tot + '명') + '</span>';
+    var body = tot ? '<ol>' + L.map(function (a, i) { return '<li><b>' + (k ? i + 1 : a.order) + '</b><span class="t">' + md(a.at) + '</span><span class="n">' + e(a.name) + '</span><span class="k">' + e(a.kind) + '</span></li>'; }).join('') + '</ol>'
+      : '<p class="fc-apt-e">이날 ' + e(k) + ' 신청 글은 아직 없어요.</p>';
+    return '<div class="fc-apt-f"><div class="fc-apt-fh">' + hd + '</div>' + body
+      + '<p class="fc-apt-tip">' + (k ? '같은 칸을 한 번 더 누르면 종류 모두로 돌아가요.' : '위 숫자 칸을 누르면 그 종류만 먼저 올린 순서로 봐요.') + '</p></div>';
+  }
   function apTop(d) {
     var A = (d.applies || []).filter(function (a) { return !a.cancelled && !a.cancelOnly; });
     var by = {}, all = {};
     A.forEach(function (a) { var g = a.group || a.kind; (by[g] || (by[g] = {}))[a.name] = 1; all[a.name] = 1; });
     var gs = Object.keys(by).sort(function (x, y) { var i = AP_ORDER.indexOf(x), j = AP_ORDER.indexOf(y); return (i < 0 ? 99 : i) - (j < 0 ? 99 : j); });
     var n = Object.keys(all).length, nx = (d.applies || []).length - A.length;
-    var chips = gs.map(function (g) { return '<span><b>' + Object.keys(by[g]).length + '</b>' + e(g) + '</span>'; }).join('');
+    // 휴무·조출·찾근·후출은 0명이어도 늘 같은 자리에 — 날짜를 넘겨도 눈이 같은 칸을 본다
+    ['휴무', '조출', '찾근', '후출'].forEach(function (g) { if (gs.indexOf(g) < 0) gs.push(g); });
+    gs.sort(function (x, y) { var i = AP_ORDER.indexOf(x), j = AP_ORDER.indexOf(y); return (i < 0 ? 99 : i) - (j < 0 ? 99 : j); });
+    var cells = gs.map(function (g) { var c = by[g] ? Object.keys(by[g]).length : 0;
+      return '<li class="' + (c ? '' : 'z') + (APK === g ? ' on' : '') + '"><button type="button" data-apk="' + e(g) + '" aria-pressed="' + (APK === g) + '"><b>' + c + '</b><span>' + e(g) + '</span></button></li>'; }).join('');
     return '<div class="fc-apt" aria-label="' + e(d.label) + ' 신청자 ' + n + '명">'
-      + '<div class="fc-apt-h"><b>' + e(d.label) + ' 신청</b><span>' + (n ? '지금까지 <b>' + n + '명</b>' : '아직 없음') + (nx ? ' · 취소 ' + nx : '') + '</span></div>'
-      + (chips ? '<div class="fc-apt-c">' + chips + '</div>' : '') + '</div>';
+      + '<div class="fc-apt-h"><b>' + e(d.label) + ' 신청 현황</b><span>' + (n ? '모두 <b>' + n + '명</b>' : '아직 없음') + (nx ? ' · 취소 ' + nx + '건' : '') + '</span></div>'
+      + '<ul class="fc-apt-g' + (gs.length > 4 ? ' m' : '') + '">' + cells + '</ul>'
+      + first10(A)
+      + '<p class="fc-apt-n">카페 신청 글을 사람 수로 셌어요. 받아 줬는지는 본배치가 나와야 알아요.</p></div>';
   }
   function md(ms) { if (!ms) return ''; var t = new Date(ms + 9 * 3600e3); return (t.getUTCMonth() + 1) + '/' + t.getUTCDate() + ' ' + hm(ms); }
   function feed() {
@@ -218,7 +238,7 @@
     root.innerHTML =
       '<div class="fc-board">'
       + '<div class="fc-hd"><span class="fc-ttl">순번 관제</span><span class="fc-at">' + hm(J.at) + ' 기준 · 1분마다 새로</span></div>'
-      + apTop(d) + strip() + summary(d)
+      + strip() + summary(d) + apTop(d)
       + (d.isBoard ? boardGrid(d) : d.line ? lineGrid(d) : '<p class="fc-empty">' + e(d.stop || '이날은 줄을 셀 수 없어요.') + '</p>')
       + (d.isBoard ? '' : applies(d))
       + feed()
@@ -236,6 +256,9 @@
         body: JSON.stringify({ ym: qf.getAttribute('data-ym'), '휴무': qf.q1.value === '' ? null : qf.q1.value, '조출': qf.q2.value === '' ? null : qf.q2.value }) })
         .then(function (r) { return r.json(); }).then(function (j) { if (!j.ok) throw 0; load(); })
         .catch(function () { bt.disabled = false; bt.textContent = '다시 저장'; });
+    });
+    root.querySelectorAll('[data-apk]').forEach(function (b) {
+      b.addEventListener('click', function () { var g = b.getAttribute('data-apk'); APK = APK === g ? '' : g; render(true); });
     });
     root.querySelectorAll('.fc-day').forEach(function (b) {
       b.addEventListener('click', function () { SEL = b.getAttribute('data-iso'); PREV = {}; render(false); });
