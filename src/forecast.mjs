@@ -481,6 +481,16 @@ function ringFor(ps, apps, boardISO) {
   for (let i = all.length - 1; i >= 0; i--) { const n = all[i]; if (JO_OF[n]) nextJo = JO_OF[n]; joOf[n] = JO_OF[n] || nextJo || 4; }
   return { order, back, tagged, badges, crewStatus: crew, joOf, worked, key: ps.map((x) => x.part).join('+') };
 }
+// ★배지 칸(줄보다 먼저 나가는 팀) 어림 — 사용자 12/19: 조출은 그날 4~6개, 찾근은 1~2개쯤 받아 준다(대략).
+//  단 신청자가 그보다 적으면 신청자만큼만(당연히). 그날 신청 글(취소 뺀 사람 수)로 자른다.
+//  지난 기록(badgeDraw)이 있으면 그걸 쓰고, 없으면 이 셈.
+function tagRule(applies) {
+  const nm = (g) => new Set((applies || []).filter((a) => !a.cancelled && !a.cancelOnly && kindGroup(a.kind) === g).map((a) => a.name)).size;
+  const jo = nm('조출'), ch = nm('찾근');
+  const draw = (rnd) => Math.min(jo, 4 + Math.floor(rnd() * 3)) + Math.min(ch, 1 + Math.floor(rnd() * 2));
+  const avg = (n, lo, hi) => { let s = 0; for (let v = lo; v <= hi; v++) s += Math.min(n, v); return s / (hi - lo + 1); };
+  return { draw, mean: avg(jo, 4, 6) + avg(ch, 1, 2), jo, ch };
+}
 // 앞날 하루의 줄 팀 수 = 그날 열린 1·2부 어림을 더한 것(단부제 날은 부 하나). 한 부라도 못 세면 그날은 못 센다.
 function lineDay(d) {
   const ps = [];
@@ -548,7 +558,8 @@ export function forecastFor(me, { labelToISO = () => '', now = Date.now() } = {}
   const myPart = (openParts.find((x) => x.part === a.part) || linePs[0] || openParts[0] || {}).part || '';
   const st = linePs.length ? ringFor(linePs, f.apps, f.boardISO) : null;
   const L = st ? st.order.length : 0;
-  const usedOf = (t) => Math.min(L, Math.max(0, t - (st ? st.tagged : 0)));
+  let tagMean = st ? st.tagged : 0;   // 날마다 그날 신청자로 다시 잡는다(아래)
+  const usedOf = (t) => Math.min(L, Math.max(0, t - tagMean));
 
   // 본배치 날 — 부마다 전원 그대로
   const board = {};
@@ -614,7 +625,9 @@ export function forecastFor(me, { labelToISO = () => '', now = Date.now() } = {}
         const gaOff = day.ga ? new Map(day.ga.off.map((x) => [x.name, x.reason])) : null;
         const fixed = gaOff ? Uint8Array.from(st.order, (n) => (gaOff.has(n) ? 1 : 0)) : null;
         const known = fixed && !day.ga.carry ? fixed : null;   // 가배치 당일 = 쉬는 사람 다 앎 / 다음 날들 = 휴가·병가만 알고 휴무는 어림
-        const tgOf = () => (bS ? bS(rnd) : Math.max(0, st.tagged + Math.floor(rnd() * 3) - 1));
+        const tR = tagRule(day.applies);
+        tagMean = bS ? st.tagged : tR.mean;
+        const tgOf = () => (bS ? bS(rnd) : tR.draw(rnd));
         const work = new Array(L).fill(0), here = new Array(L).fill(0);
         // ★지금 예약만으로 본 근무(12/19 사용자 — 예상 팀 수로 볼지, 잡힌 예약으로만 볼지 둘 다). 같은 굴림에서 팀 수만 지금 예약으로.
         const hasB = x.booked != null, workB = new Array(L).fill(0);
@@ -655,7 +668,7 @@ export function forecastFor(me, { labelToISO = () => '', now = Date.now() } = {}
         //  앞날은 출발점이 시뮬마다 달라 고정 차례로 센 '몇 번째'와 섞어 센 '%'가 따로 놀았다(줄 끝 사람이 사실은 맨 앞이 되는 경우가 섞임).
         //  가능성 순으로 세우면 '몇 번째'와 '%'가 같은 셈에서 나와 앞일수록 가능성이 높다. 내일(출발점 하나)은 원래 차례와 거의 같다.
         rows.sort((p, q) => q.prob - p.prob);
-        day.line = { part: x.parts.join('+'), parts: x.parts, all: { pred: x.pred, lo: x.lo, hi: x.hi, booked: x.booked }, tagged: st.tagged, badgeHist: !!bS, cut: reach(x.pred), lo: reach(x.lo), hi: reach(x.hi), teams: usedOf(x.pred), cutB: hasB ? reach(x.booked) : null,
+        day.line = { part: x.parts.join('+'), parts: x.parts, all: { pred: x.pred, lo: x.lo, hi: x.hi, booked: x.booked }, tagged: bS ? st.tagged : Math.round(tR.mean * 10) / 10, tagJo: tR.jo, tagCh: tR.ch, badgeHist: !!bS, cut: reach(x.pred), lo: reach(x.lo), hi: reach(x.hi), teams: usedOf(x.pred), cutB: hasB ? reach(x.booked) : null,
           offPct: Math.round(qMed * 100), offBy: offS.by, offN: offS.n, gaOff: rows.filter((r) => r.gaOff).length, gaCarry: day.ga && day.ga.carry ? 1 : 0, rows };
         mp = (mp + reach(x.pred)) % L;
       }

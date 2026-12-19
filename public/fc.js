@@ -118,7 +118,7 @@
     var L = d.line, help = '';
     if (L && !d.isBoard) {
       help += '<p>줄은 조편성표 차례(1조 1번부터 4조 끝까지, 다시 1조)대로 돌아요. 앞날은 그 차례를 여러 번 굴려 본 뒤 근무 가능성이 높은 사람부터 세웠어요. 그래서 몇 번째와 가능성이 늘 같이 움직여요.</p>';
-      if (L.tagged) help += '<p>조출·프조 같은 배지 칸 약 ' + L.tagged + '팀이 먼저 나가고, 줄은 그다음부터 차례로 나가요.</p>';
+      if (L.tagged) help += '<p>' + (L.tagJo != null ? '조출은 신청 ' + L.tagJo + '명 중 4~6명, 찾근은 신청 ' + L.tagCh + '명 중 1~2명쯤(신청이 적으면 신청한 만큼) 약 ' + L.tagged + '팀이 먼저 나가고' : '조출·프조 같은 배지 칸 약 ' + L.tagged + '팀이 먼저 나가고') + ', 줄은 그다음부터 차례로 나가요.</p>';
       if (L.offPct) help += '<p>그날 휴무로 빠질 사람도 셌어요. 지난 ' + (L.offN ? L.offN + '일 ' + e(L.offBy === '전체' ? '' : L.offBy + ' ') + '기록' : '기본 어림') + '으로 하루 약 ' + L.offPct + '%가 쉬어서, 마감선이 그만큼 뒤로 가요. 칸마다 가능성은 그 사람이 그날 나온다고 볼 때예요.</p>';
       help += '<p>칸 아래 노란 글씨는 그날 휴무·조출 같은 신청 글을 올린 사람이에요. 받아 줬는지는 몰라서 줄은 원래 차례 그대로 두었어요.</p>';
     }
@@ -446,7 +446,9 @@
       .forEach(function (a) { var g = grp(a); if (PG.indexOf(g) < 0) return; var L = G[g] || (G[g] = []);
         if (!L.some(function (y) { return y.name === a.name; })) L.push({ name: a.name, kind: a.kind, at: a.at, g: g }); });
     Object.keys(G).forEach(function (g) {
-      var k = K[g] != null ? K[g] : G[g].length;
+      // 받아 주는 수 기본값(12/19 사용자): 조출은 그날 4~6개라 가운데 5, 찾근은 1~2개라 2. 휴무·후출 등은 신청 전원. 사람마다 고칠 수 있다.
+      var dflt = g === '조출' ? Math.min(G[g].length, 5) : g === '찾근' ? Math.min(G[g].length, 2) : G[g].length;
+      var k = K[g] != null ? K[g] : dflt;
       G[g].forEach(function (x, i) { var o = O[x.name + '|' + g]; x.on = o != null ? !!o : i < k; });
     });
     return G;
