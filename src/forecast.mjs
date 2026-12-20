@@ -394,7 +394,7 @@ function myDaysAhead({ parts, days, me, apps, boardISO }) {
       // ★앞날의 휴무·배지는 모른다 — 지난 날들 기록으로 어림해 섞는다(12/18 사용자 "정답이 아니라 근접한 예상치").
       //  하루 휴무 비율은 그날 하나를 뽑아 줄 전원에 같이 쓴다(바쁜 날은 다 같이 덜 빼 준다). 나는 나온다고 본다.
       //  쉰 사람은 차례를 날리고 제자리에 남는다 — 줄은 그 사람을 지나쳐 다음 사람으로 간다.
-      const offS = offRateSamples(d.ymd), bS = badgeDraw(x.parts, d.ymd);
+      const offS = offRateSamples(d.ymd), bS = badgeDraw(x.parts, d.ymd), gB = gaBadgesFor(d.iso, x.parts);
       row.offPct = Math.round(quant(offS.rates, 0.5) * 100); row.offBy = offS.by; row.offN = offS.n;
       // 동계휴가: 이름 명단이 있으면 그날 줄에 있는 휴가자 수 + 명단 밖 이름 수(배치표 날보다 는 만큼), 없으면 날짜별 인원수
       const NLm = namedLeave();
@@ -404,7 +404,7 @@ function myDaysAhead({ parts, days, me, apps, boardISO }) {
       if (lvE) row.leaveN = Math.round(lvE * L);
       for (let i = 0; i < N; i++) {
         const teams = x.draw(rnd);
-        const tg = bS ? bS(rnd) : Math.max(0, tagged + Math.floor(rnd() * 3) - 1);
+        const tg = gB != null ? gB : bS ? bS(rnd) : Math.max(0, tagged + Math.floor(rnd() * 3) - 1);
         const used = Math.max(0, teams - tg);              // 배지 칸이 먼저 팀을 먹는다
         const q = withLeave(offS.rates[Math.floor(rnd() * offS.rates.length)], lvE);
         let got = 0, pos = 0, me = false;
@@ -751,8 +751,10 @@ export function forecastFor(me, { labelToISO = () => '', now = Date.now(), wx = 
         const known = fixed0 && !day.ga.carry ? fixed0 : null;
         const fixed = named ? Uint8Array.from(named, (v, j) => (v || (fixed0 && fixed0[j]) ? 1 : 0)) : fixed0;   // 쉬는 줄 알려진 사람(가배치 휴가 + 동계휴가)   // 가배치 당일 = 쉬는 사람 다 앎 / 다음 날들 = 휴가·병가만 알고 휴무는 어림
         const tR = tagRule(day.applies, (dayStart(d.ymd) - now) / 864e5);
-        tagMean = bS ? st.tagged : tR.mean;
-        const tgOf = () => (bS ? bS(rnd) : tR.draw(rnd));
+        // ★가배치가 나온 날은 거기 적힌 배지 칸(조출·찾근…) 수 그대로(12/20 사용자 — 12/21 조출 신청 6명 중 3명만 받아 줄에 1팀이 남았다)
+        const gB = gaBadgesFor(d.iso, x.parts);
+        tagMean = gB != null ? gB : bS ? st.tagged : tR.mean;
+        const tgOf = () => (gB != null ? gB : bS ? bS(rnd) : tR.draw(rnd));
         const work = new Array(L).fill(0), here = new Array(L).fill(0);
         // ★지금 예약만으로 본 근무(12/19 사용자 — 예상 팀 수로 볼지, 잡힌 예약으로만 볼지 둘 다). 같은 굴림에서 팀 수만 지금 예약으로.
         const hasB = x.booked != null, workB = new Array(L).fill(0);
@@ -804,7 +806,7 @@ export function forecastFor(me, { labelToISO = () => '', now = Date.now(), wx = 
         //  앞날은 출발점이 시뮬마다 달라 고정 차례로 센 '몇 번째'와 섞어 센 '%'가 따로 놀았다(줄 끝 사람이 사실은 맨 앞이 되는 경우가 섞임).
         //  가능성 순으로 세우면 '몇 번째'와 '%'가 같은 셈에서 나와 앞일수록 가능성이 높다. 내일(출발점 하나)은 원래 차례와 거의 같다.
         rows.sort((p, q) => q.prob - p.prob);
-        day.line = { part: x.parts.join('+'), parts: x.parts, all: { pred: x.pred, lo: x.lo, hi: x.hi, booked: x.booked }, tagged: bS ? st.tagged : Math.round(tR.mean * 10) / 10, tagJo: tR.jo, tagCh: tR.ch, tagFar: tR.far ? 1 : 0, badgeHist: !!bS, cut: visCut(reach(x.pred)), lo: visCut(reach(x.lo)), hi: visCut(reach(x.hi)), teams: usedOf(x.pred), cutB: hasB ? visCut(reach(x.booked)) : null,
+        day.line = { part: x.parts.join('+'), parts: x.parts, all: { pred: x.pred, lo: x.lo, hi: x.hi, booked: x.booked }, tagged: gB != null ? gB : bS ? st.tagged : Math.round(tR.mean * 10) / 10, tagGa: gB != null ? 1 : 0, tagJo: tR.jo, tagCh: tR.ch, tagFar: tR.far ? 1 : 0, badgeHist: !!bS, cut: visCut(reach(x.pred)), lo: visCut(reach(x.lo)), hi: visCut(reach(x.hi)), teams: usedOf(x.pred), cutB: hasB ? visCut(reach(x.booked)) : null,
           offPct: Math.round(qOff * 100), leaveN: lvE ? Math.round(lvE * L) : 0, offBy: offS.by, offN: offS.n, gaOff: rows.filter((r) => r.gaOff).length, gaCarry: day.ga && day.ga.carry ? 1 : 0, rows };
         mp = (mp + reach(x.pred)) % L;
       }
@@ -827,13 +829,36 @@ function gaOffFor(iso) {
   if (!v || !Array.isArray(v.offList) || !v.offList.length) return null;
   // ★믿어도 되는 날만(12/19 사용자) — 같은 사진 인원 상자의 휴가·병가·휴무 수와 근태 판독 수가 똑같을 때.
   //  작고 흐린 가배치는 근태 칸을 자주 틀린다(12/15 조출→휴무). 상자를 못 읽었거나 어긋나면 안 쓰고 예전 어림으로.
-  const bk = v.headcount && v.headcount.breakdown;
-  if (!bk || !Object.keys(bk).length) return null;
+  const hc = v.headcount || {}, bk = hc.breakdown || {};
   const cnt = (k) => v.offList.filter((o) => o && o.name && String(o.reason || '') === k).length;
-  if (!['휴가', '병가', '휴무'].every((k) => cnt(k) === (Number(bk[k]) || 0))) return null;
+  const byBox = Object.keys(bk).length > 0 && ['휴가', '병가', '휴무'].every((k) => cnt(k) === (Number(bk[k]) || 0));
+  // ★상자 아래 표가 없거나(단부제 배치표는 총원·가용만 찍힌다) 칸이 밀려 읽힌 날(12/20) —
+  //  근무표에서 못 나오는 사람(휴가·휴무·병가·동반·당번…)을 센 수가 '총원 − 가용'과 같고, 근태 명단이 근무표 칸 수와 같으면 믿는다.
+  const cc = v.crewCount || null, T = Number(hc.total), A = Number(hc.available);
+  const gapOk = !!cc && Number.isFinite(T) && Number.isFinite(A) && T > A
+    && Object.entries(cc).filter(([k]) => GA_EXCL.test(k)).reduce((s, [, n]) => s + n, 0) === T - A
+    && ['휴가', '병가', '휴무'].every((k) => cnt(k) === (Number(cc[k]) || 0));
+  if (!byBox && !gapOk) return null;
   const off = [], seen = new Set();
   for (const o of v.offList) { const name = String((o && o.name) || '').trim(), reason = String((o && o.reason) || '휴무').trim();
     if (name && !seen.has(name) && /휴무|휴가|병가|연차|격리|동반|월차/.test(reason)) { seen.add(name); off.push({ name, reason }); } }
   return off.length ? { at: v.at || 0, off } : null;
+}
+// 근무표에서 그날 '가용'에서 빠지는 칸(12/20·12/21 본배치로 맞춰 봄: 이 칸 수 = 총원 − 가용)
+const GA_EXCL = /휴가|휴무|병가|동반|접종|격리|연차|월차|반차|당번|배치|프리|벌당/;
+// 가배치에 적힌 배지 칸(조출·찾근·후출…) 수 — 줄보다 먼저 팀을 받는 사람. 당번·쉬는 칸은 안 센다.
+//  그날 줄에 드는 부(1·2부)가 가배치에 다 있어야 센다. 없으면 null(예전 어림).
+function gaBadgesFor(iso, parts) {
+  let j = null;
+  try { j = loadJSON('provisional-board.json', null); } catch { return null; }
+  const v = j && j[iso];
+  if (!v || !v.parts || !Array.isArray(parts) || !parts.length) return null;
+  let n = 0;
+  for (const p of parts) {
+    const pd = v.parts[p];
+    if (!pd || !Array.isArray(pd.roster) || !pd.roster.length) return null;
+    for (const c of pd.roster) { const r = readCell(c); if (r.tag && r.tag !== '당번' && !/^[123]부$/.test(r.tag) && !/휴무|휴가|병가|연차|월차|반차|격리/.test(r.tag)) n++; }
+  }
+  return n;
 }
 function nextIso(iso) { if (!iso) return ''; return isoOfMs(Date.parse(`${iso}T12:00:00+09:00`) + 86400e3); }

@@ -47,6 +47,13 @@ function loadLive() {
   return all;
 }
 
+function crewCountOf(crewAll) {
+  if (!crewAll || typeof crewAll !== 'object' || Object.keys(crewAll).length < 40) return null;
+  const c = {};
+  for (const v of Object.values(crewAll)) { const k = String(v || '').replace(/\s/g, ''); if (k) c[k] = (c[k] || 0) + 1; }
+  return c;
+}
+
 const _busy = new Set();   // 같은 그림을 동시에 두 번 읽지 않게
 // ★하루 판독 한도 — 한 장에 판독 요청이 수십 번 나간다. 카톡 화면이 조금만 달리 잡혀도 '새 그림'이 되니
 //  하루에 몇 장까지만 읽는다. 본배치 판독(일일 한도 공유)이 가배치 때문에 굶으면 안 된다.
@@ -112,7 +119,9 @@ export async function ingestProvisional(buf, { source = '', at = Date.now(), for
     all[iso] = { iso, at, hash, img, source, dateLabel: board.dateLabel || '', parts,
       offList: (board.offList || []).filter((o) => o && o.name).map((o) => ({ name: o.name, reason: o.reason || '' })),
       // 인원 상자(총원·가용·휴가·휴무…) — 계산기가 근태 판독을 믿어도 되는지 맞대 보는 정답지(12/19)
-      headcount: board.headcount && typeof board.headcount === 'object' ? board.headcount : null };
+      headcount: board.headcount && typeof board.headcount === 'object' ? board.headcount : null,
+      // 근무표 칸 글자별 사람 수(이름 없이) — 단부제 배치표는 상자 아래 휴가·휴무 표가 없어 '총원 − 가용'과 이걸 맞대 본다(12/20)
+      crewCount: crewCountOf(board.crewAll) };
     saveJSON(FILE, all);
     const sum = Object.entries(parts).map(([p, x]) => `${p}부 ${x.roster.length}명·근무선 ${x.cut}`).join(' / ');
     console.log(`📋 [가배치] ${iso} 읽음 — ${sum} (calls ${board._claudeCalls || '?'})`);

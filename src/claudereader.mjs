@@ -511,7 +511,9 @@ export async function readHeadcountBox(imagePath) {
     const src = j.breakdown || {};
     const breakdown = {};
     for (const k of HC_KEYS) { const n = num(src[k]); if (n != null) breakdown[k] = n; }
-    return { total, available, excluded, breakdown };
+    // 단부제 배치표는 상자 아래 표가 없다 — 그때 '제외 0'은 찍힌 숫자가 아니라 빈칸이다(12/21 가배치: 총원 80·가용 67인데 제외 0)
+    const noTable = !Object.keys(breakdown).length && excluded === 0 && total !== available;
+    return { total, available, excluded: noTable ? null : excluded, breakdown };
   } catch { return null; }
 }
 
