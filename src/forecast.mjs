@@ -17,7 +17,7 @@ import { loadSnapshot, fixedSlots, holdSlots, flexSlots, frameFor } from './kaka
 import { teeHealth } from './teescanner.mjs';
 import { offRateSamples, badgeSamples } from './daystaff.mjs';
 import { appliesFor, monthTally, kindGroup } from './applyposts.mjs';
-import { pastYears, wxHistory, winterRef, winterLeave } from './teamhist.mjs';
+import { pastYears, wxHistory, winterRef, winterLeave, isHoliday } from './teamhist.mjs';
 // 그날 동계휴가로 새로 빠지는 사람 몫(줄 L명 중) — 누군지는 몰라 줄 전원에 고르게 나눈다.
 //  배치표 날에 이미 휴가인 사람은 조편성표 '휴가'로 줄에서 빠져 있으니(LONG_OFF), 그날보다 늘어난 건수만 센다(휴가는 덩어리로 이어진다 — 12/20 사용자).
 const leaveExtra = (ymd, baseYmd, L) => (L ? Math.min(0.5, Math.max(0, winterLeave(ymd) - winterLeave(baseYmd)) / L) : 0);
@@ -34,7 +34,8 @@ const dayStart = (ymd) => Date.parse(`${ymd.slice(0, 4)}-${ymd.slice(4, 6)}-${ym
 const partOfKey = (k) => { const [h, m] = String(k).split('|')[0].split(':').map(Number); const t = h * 60 + m; return t < 600 ? '1' : t < 900 ? '2' : '3'; };
 const PART_START = { 1: '06:00', 2: '10:30' };
 const WEEK = ['일', '월', '화', '수', '목', '금', '토'];
-const wkType = (ymd) => { const d = new Date(dayStart(ymd) + KST).getUTCDay(); return (d === 0 || d === 6) ? '주말' : '평일'; };
+// 평일 공휴일은 주말만큼 붐빈다(지난 자료 중간값 94팀 대 주말 95·보통 평일 61) — 주말 묶음으로 본다(12/20)
+const wkType = (ymd) => { const d = new Date(dayStart(ymd) + KST).getUTCDay(); return (d === 0 || d === 6 || isHoliday(ymd)) ? '주말' : '평일'; };
 
 const quant = (arr, q) => { const b = arr.slice().sort((x, y) => x - y); if (!b.length) return 0; return b[Math.min(b.length - 1, Math.floor(q * b.length))]; };
 

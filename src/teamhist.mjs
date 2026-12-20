@@ -27,6 +27,13 @@ const HOLI = new Set(('20240101 20240209 20240210 20240211 20240212 20240301 202
   + '20270101 20270206 20270207 20270208 20270209 20270301 20270505 20270513 20270606 20270815 20270816 '
   + '20270914 20270915 20270916 20271003 20271004 20271009 20271011 20271225 20271227').split(' '));
 const isWeekend = (ymd) => { const w = wdOf(ymd); return w === 0 || w === 6 || HOLI.has(ymd); };
+export const isHoliday = (ymd) => HOLI.has(String(ymd));
+// 징검다리 — 공휴일과 주말(또는 공휴일) 사이에 낀 평일. 지난 자료에서 9일 중 7일이 주말만큼 붐볐다(12/20).
+//  표본이 적어 주말로 셈하지는 않고, 보통 평일 평균·맞댐에서만 뺀다.
+const dayShift = (ymd, n) => ymdOf(msOf(ymd) + n * 86400e3);
+const isBridge = (ymd) => { if (isWeekend(ymd)) return false; const a = dayShift(ymd, -1), b = dayShift(ymd, 1);
+  return isWeekend(a) && isWeekend(b) && (HOLI.has(a) || HOLI.has(b)); };
+const kindOf = (ymd) => (HOLI.has(ymd) ? 'H' : isWeekend(ymd) ? 'W' : isBridge(ymd) ? 'B' : 'D');
 const label = (ymd) => `${+ymd.slice(4, 6)}/${+ymd.slice(6, 8)}(${WD[wdOf(ymd)]})`;
 const teamsOf = (v) => (v && (v.f != null ? v.f : v.b != null ? v.b : null));
 const q = (arr, p) => { const b = arr.slice().sort((x, y) => x - y); return b[Math.min(b.length - 1, Math.floor(p * b.length))]; };
@@ -39,7 +46,13 @@ export function pastYears(ymd) {
   for (const k of [1, 2]) {
     // 날짜가 박힌 공휴일(12/25·1/1·3/1…)은 그해 같은 날짜와, 나머지는 같은 요일(364일 전)과 맞댄다
     const fixed = `${y0 - k}${ymd.slice(4)}`;
-    const p = HOLI.has(ymd) && HOLI.has(fixed) ? fixed : ymdOf(msOf(ymd) - k * 364 * 86400e3), t = teamsOf(D[p]);
+    let p = HOLI.has(ymd) && HOLI.has(fixed) ? fixed : ymdOf(msOf(ymd) - k * 364 * 86400e3);
+    // 한쪽만 공휴일·징검다리면(12/23 보통 평일 ↔ 재작년 12/25 성탄절) 앞뒤 주 같은 요일 중 같은 모양 날로 바꾼다
+    if (!(HOLI.has(ymd) && p === fixed) && kindOf(p) !== kindOf(ymd)) {
+      const cs = [-7, 7, -14, 14].map((w) => dayShift(p, w)).filter((c) => kindOf(c) === kindOf(ymd) && c < ymd);
+      if (cs.length) p = cs.find((c) => teamsOf(D[c]) != null) || cs[0];   // 기록 있는 날 먼저
+    }
+    const t = teamsOf(D[p]);
     same.push({ ago: k, ymd: p, label: label(p), teams: t, rain: D[p] && D[p].r != null ? D[p].r : null });
   }
   const near = [], years = new Set();
@@ -48,6 +61,7 @@ export function pastYears(ymd) {
     for (let i = -7; i <= 7; i++) {
       const p = ymdOf(c + i * 86400e3); if (+p.slice(0, 4) >= y0) continue;
       if (isWeekend(p) !== we) continue;
+      if (!we && isBridge(p) && !isBridge(ymd)) continue;   // 보통 평일 평균에 징검다리 안 섞음
       const t = teamsOf(D[p]); if (t == null) continue;
       near.push(t); years.add(p.slice(0, 4));
     }
