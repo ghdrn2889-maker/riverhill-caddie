@@ -574,7 +574,8 @@ async function readPartsOnce(img, sorted, cuts, issues = [], attempt = 0, reusab
             let filled = names.filter(Boolean).length;
             const firstSpare = h.roster.filter((x) => x.spare).reduce((mn, x) => Math.min(mn, x.pos), Infinity);
             let gridMax = (h.tees || []).reduce((mx, t) => Math.max(mx, Number(t.pos) || 0), 0);
-            const cut = Number(cuts[b.part]) || (Number.isFinite(firstSpare) ? firstSpare - 1 : 0) || gridMax || 0;
+            let cut = Number(cuts[b.part]) || (Number.isFinite(firstSpare) ? firstSpare - 1 : 0) || gridMax || 0;
+            let gapRetried = false;
             // ★티오프 누락 자가검증(근원 재발차단) — 컷 이내인데 티가 빈 순번(중간 구멍 or 하단 누락)을
             //  콕 집어 1회 재판독. 하단누락(8/5: 21~25 통째누락)·중간구멍(8/6: 18:10 OUT 정용만 단독행 흘림) 모두 커버.
             //  재판독은 '구멍만 채움'(기존 값은 안 덮음) → 오판독으로 나빠질 일 없음. 재판독에도 빈 자리는
@@ -584,6 +585,7 @@ async function readPartsOnce(img, sorted, cuts, issues = [], attempt = 0, reusab
               const gaps = teeGaps(h.tees || [], cut);
               if (gaps.length) {
                 console.log(`[boardreader] ${b.part}부 티오프 누락 감지(컷 이내 티없음 ${gaps.join(',')}) → 집중 재판독`);
+                gapRetried = true;
                 try {
                   const h2 = await readPartHolistic(holImg, { part: b.part, gapPositions: gaps, tailRetry: gridMax < cut });
                   if (h2 && Array.isArray(h2.tees) && h2.tees.length) {
@@ -596,6 +598,16 @@ async function readPartsOnce(img, sorted, cuts, issues = [], attempt = 0, reusab
                     console.log(`[boardreader] 집중 재판독: ${rec}개 복구, 잔여 티없음 ${still.join(',') || '없음'}(원본이 진짜 빈 자리)`);
                   }
                 } catch (e) { console.error('[boardreader] 집중 재판독 오류:', e.message); }
+              }
+            }
+            // ★요약 숫자 없이 스페어 표시로만 근무선을 정한 날(단부제) — 티오프가 1~N번 빈틈없이 읽혔고
+            //  N+1~근무선이 집중 재판독에도 통째로 비면 근무선은 N이다. 티오프 없는 칸은 근무가 아니다.
+            //  (12/20 12/21 단부제: 댓글 재판독이 스페어 첫 칸을 24로 오독 → 근무선 23·티오프 5, 회원 화면 23팀)
+            if (gapRetried && !Number(cuts[b.part])) {
+              const miss = teeGaps(h.tees || [], cut), teeN = cut - miss.length;
+              if (teeN > 0 && miss.length && miss[0] === teeN + 1) {
+                console.log(`[boardreader] ${b.part}부 근무선 바로잡음: 스페어 표시로 ${cut} → 티오프 있는 칸 ${teeN}(요약 숫자 없음, ${teeN + 1}~${cut} 티오프 빈 칸)`);
+                cut = teeN;
               }
             }
             // ★티오프 사다리 밀림 자가교정 — 한 시각 3명↑/코스중복(순번↔시각 어긋남)이면 티오프만 재판독하되
