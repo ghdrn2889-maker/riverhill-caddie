@@ -28,6 +28,12 @@ body:has(.ov:not([hidden]),.ldg-screen:not(.hide),#menuOv:not([hidden]),#mpgOv:n
 #didi-chat button:disabled{opacity:.55}
 #didi-chat .dd-action,#dd-viewer .dd-action{display:block;width:100%;margin-top:.7rem;padding:.75rem .9rem;border:none;border-radius:.85rem;background:#096248;color:white;font:inherit;font-weight:700;cursor:pointer;min-height:3rem}
 #didi-chat .dd-pics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.45rem}
+#didi-chat .dd-dates{display:flex;flex-wrap:wrap;gap:.4rem;margin:.65rem 0 .2rem}
+#didi-chat .dd-dates button{margin:0;min-height:2.9rem;flex:1 1 8rem;background:#eef6ee;border:1px solid #9fcab1;color:#164537;padding:.55rem;font-size:.93rem}
+#didi-chat .dd-dates [aria-current]{background:#096248;color:white;border-color:#096248}
+#didi-chat .dd-dates details{width:100%}
+#didi-chat .dd-dates summary{padding:.7rem .15rem;font-weight:700;cursor:pointer;color:#096248}
+#didi-chat .dd-dates details button{margin-bottom:.35rem}
 #didi-chat .dd-thumb{background:#eef6ee;color:#164537;padding:.35rem;font-size:.88rem}
 #didi-chat .dd-thumb img{display:block;width:100%;aspect-ratio:1.1;object-fit:cover;border-radius:.6rem;margin-bottom:.3rem}
 #dd-viewer{margin:auto;padding:.75rem;max-width:96vw;max-height:94dvh;border:none;border-radius:1rem}

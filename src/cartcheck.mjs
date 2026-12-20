@@ -363,6 +363,18 @@ export function removeLostItem(dateISO, id, userId = 1) {
   }, userId);
 }
 
+// One snapshot per search. The legacy cartNo summary loses all replacement carts.
+// Match the current slot, not the slot in the filename (deleting a cart shifts slots).
+export function photoHistory(uid, since, until) {
+  if (!Number.isSafeInteger(uid) || uid<=0 || !isISO(since) || !isISO(until)) return [];
+  const all=loadAll(uid);
+  return Object.keys(all).filter(d=>isISO(d) && d>=since && d<=until).sort().reverse().map(date=>{
+    const record=all[date];
+    return {date, carts:normCarts(record).map(c=>({no:c.no})),
+      photos:Object.fromEntries(usedLegs(record).map(k=>[k,legArr(record,k)]))};
+  });
+}
+
 // 유예기간 내(sinceISO 이상) 기록 있는 날 요약 — 상단 날짜바용.
 export function recordsSince(userId = 1, sinceISO) {
   const d = loadAll(userId);

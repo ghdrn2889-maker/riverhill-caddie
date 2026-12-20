@@ -7,13 +7,13 @@ const photo=(leg)=>'cart_'+date+'_'+leg+'_0.jpg';
 const deps={
   now:()=>Date.parse('2026-12-31T16:00:00Z'), retainDays:()=>45, workSettings:id=>({driverName:'테스트'+id}),
   rounds:(d,uid)=>({rounds:{late:{part:3,teeTime:'14:10'},early:{part:2,teeTime:'07:20'}}}),
-  cartcheck:{getDay:(d,uid)=>{
-    if(uid!==7||d!==date) return null;
-    return {carts:[{no:'27'},{no:'22'}],photos:{
+  cartcheck:{photoHistory:(uid,since,until)=>{
+    if(uid!==7||date<since||date>until) return [];
+    return [{date,carts:[{no:'27'},{no:'22'}],photos:{
       intake:photo('intake'),exit:[photo('exit')],'intake#2':[photo('intake-2')],
       club_pre:photo('club_pre'),club_post:[photo('club_post')],'club_pre#2':[photo('club_pre-2')],
       'club_post#2':['../../bad','cart_2025-01-01_1.jpg','lost_0.jpg'],lost:photo('lost')
-    }};
+    }}];
   }},
   ledger:{summary:({year,month},uid)=>{
     assert.equal(uid,7);
@@ -73,3 +73,50 @@ const restricted=await recommendations({question:'도움말',menus:['shield','ad
 assert.deepEqual(restricted.choices.filter(x=>x.menu).map(x=>x.menu),['shield']);
 assert.equal((await recommendations({question:'내 벌이 얼마야',menus:[],uid:7,ai:async()=>null})).source,'local');
 console.log('PASS recommendation privacy, follow-through, active shortcuts, fallback');
+
+// A replacement cart can be absent from the day's first-cart summary.
+const latest='2026-12-30', older='2026-12-21';
+const ask28='내가 28번 카트를 탄 적이 있는데 그때 저장한 사진을 보여줘';
+const forgot='언제 탄지 기억이 안 나.';
+const archive=[
+  {date:latest,carts:[{no:'128'},{no:'028'}],photos:{
+    intake:'cart_'+latest+'_intake_0.jpg','intake#2':'cart_'+latest+'_intake-2_0.jpg',
+    'exit#2':['cart_'+latest+'_exit-2_0.jpg','cart_'+latest+'_exit-2_1.jpg'],
+    'club_pre#2':'cart_'+latest+'_club_pre-2_0.jpg'
+  }},
+  {date:older,carts:[{no:'28'}],photos:{
+    intake:['cart_'+older+'_intake-3_0.jpg'],exit:'cart_'+older+'_exit-3_0.jpg'
+  }},
+  {date:'2026-11-17',carts:[{no:'28'}],photos:{intake:'cart_2026-11-17_intake_0.jpg'}},
+  {date:'2027-01-02',carts:[{no:'28'}],photos:{intake:'cart_2027-01-02_intake_0.jpg'}}
+];
+deps.cartcheck.photoHistory=(uid,since,until)=>{
+  assert.equal(since,'2026-11-18');assert.equal(until,'2027-01-01');
+  return uid===7?archive:[];
+};
+context=null;
+a=await ask(ask28);
+assert.equal(a.context.cart,'28');assert.equal(a.context.period,latest);
+assert.deepEqual(a.photoDates.map(c=>c.date),[latest,older]);
+assert.equal(a.photos.length,3);assert(a.photos.every(p=>p.file.includes('-2_')&&!p.file.includes('club')));
+assert.match(a.answer,/5장/);
+const selectOlder=a.photoDates[1].question;
+a=await ask(forgot);
+assert.match(a.answer,/날짜는 몰라도/);assert.equal(a.context.cart,'28');assert.equal(a.photos.length,3);
+a=await ask('그 전 거 보여줘');assert.equal(a.context.period,older);assert.equal(a.photos.length,2);
+a=await ask('반납할 때 것만');assert.equal(a.photos.length,1);assert(a.photos[0].file.includes('_exit-3_'));
+a=await ask('그럼 인수할 때는?');assert.equal(a.photos.length,1);assert(a.photos[0].file.includes('_intake-3_'));
+a=await ask('그 전 거');assert(!a.photos);assert.match(a.answer,/더 이전/);
+a=await ask('28번 카트 사진');assert.equal(a.photos.length,3);
+a=await ask(selectOlder);assert.equal(a.context.period,older);assert.equal(a.photos.length,2);
+a=await ask('오늘 28번 카트 사진');assert(a.uncertain);assert(!a.photos);assert.equal(a.photoDates.length,2);
+a=await ask(forgot);assert.equal(a.context.period,latest);
+a=await ask('29번은?');assert(!a.photos);assert.match(a.answer,/29번/);
+assert(a.photoDates.some(r=>r.label.startsWith('28번')));
+a=await ask('29번 말고 28번');assert.equal(a.photos.length,3);
+a=await ask('카트 28 사진 최근 거');assert.equal(a.photos.length,3);
+a=await ask('다른 사람 28번 카트 사진');assert(!a.photos);
+a=await ask('지난달 28번 카트 사진');assert.equal(a.photos.length,3);
+assert(!(await ask(ask28,8)).photos);
+assert.equal(await ask(ask28,7,'pending'),403);
+console.log('PASS missing date, follow-ups, exact cart slots, retention, member isolation');

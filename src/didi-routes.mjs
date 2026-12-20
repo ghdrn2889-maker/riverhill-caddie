@@ -39,6 +39,8 @@ export function decisionPrompt(choice) {
 
 export async function recommendations({question,context,menus,uid,ai}) {
   const s=question.normalize('NFKC').replace(/[\s!?.,]/g,'');
+  // Preserve concrete filters and photo follow-ups before the generic shortcut picker.
+  if (/카트|클럽/.test(s) || (context?.intent==='photos' && /인수|반납|찍|촬영|운행|라운드|기억|모르/.test(s))) return null;
   if (/타인|동료|다른사람|누구|명단|남의|비밀번호|개인정보|전송|삭제|취소해|대신신청|신청해줘|연락처/.test(s)) return null;
   const hits=cues.filter(([,test])=>test.test(s));
   const help=/^(디디야?)?(도움말|뭐가돼|기능|기능목록|어떤기능이있어|뭐할수있어|뭐해줄수있어|뭘해줄수있어|뭘할줄알아|사용법)$/.test(s);

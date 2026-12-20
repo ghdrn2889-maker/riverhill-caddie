@@ -482,9 +482,26 @@
       const {period,options}=j.context;
       action(bubble,'이 내역 PDF로 받기',()=>ask(period+' 수익 PDF'+(options.exp?' 지출 포함':'')+(options.tip?'':' 팁 제외')),'dd-ask');
     }
+    if(j.photoDates?.length) {
+      const dates=document.createElement('section');
+      dates.className='dd-dates';
+      dates.setAttribute('aria-label','촬영 날짜 선택');
+      bubble.append(dates);
+      const more=document.createElement('details');
+      const summary=document.createElement('summary');
+      summary.textContent='다른 날짜 더 보기'; more.append(summary);
+      for (const [i,item] of j.photoDates.entries()) {
+        const b=action(i<4?dates:more,item.label,()=>ask(item.question),'dd-ask');
+        if (j.photos?.length && item.date===j.context.period) {
+          b.setAttribute('aria-current','date');
+          b.textContent='✓ '+item.label;
+        }
+      }
+      if(j.photoDates.length>4) dates.append(more);
+    }
     if(j.photos?.length) showPhotos(bubble,j.photos);
     if(j.choices?.length) choices(bubble,j);
-    log.scrollTop=j.photos?.length||j.choices?.length?log.scrollTop+bubble.getBoundingClientRect().top-log.getBoundingClientRect().top-8:log.scrollHeight;
+    log.scrollTop=j.photos?.length||j.photoDates?.length||j.choices?.length?log.scrollTop+bubble.getBoundingClientRect().top-log.getBoundingClientRect().top-8:log.scrollHeight;
     pose(j.uncertain || (report && !blob)?'unsure':'ready');
   }
   async function ask(raw) {
