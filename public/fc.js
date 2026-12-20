@@ -960,13 +960,8 @@
     }, { root: ov.querySelector('.bv-in'), threshold: .1, rootMargin: '0px 0px -4% 0px' });
     els.forEach(function (x) { io.observe(x); });
   }
-  // 디디는 서버의 기존 브리핑 상태만 표시한다.
-  function didi(pose) {
-    return '<i class="bf-didi ' + pose + '" aria-hidden="true"></i>';
-  }
   function briefStatus(ov, loading) {
-    ov.innerHTML = '<section class="bv-in bf-status">' + didi(loading ? 'search' : 'unsure')
-      + '<p role="status">' + (loading ? '디디가 브리핑을 준비하고 있어요…' : '브리핑을 불러오지 못했어요.') + '</p>'
+    ov.innerHTML = '<section class="bv-in bf-status"><p role="status">' + (loading ? '브리핑을 준비하고 있어요…' : '브리핑을 불러오지 못했어요.') + '</p>'
       + (loading ? '' : '<button type="button" class="bv-home" data-retry>다시 시도</button>')
       + '<button type="button" class="bv-home" data-bfclose>홈으로</button></section>';
     ov.querySelector('[data-bfclose]').onclick = function () { ov.hidden = true; briefSeq++; };
@@ -977,7 +972,7 @@
     var now = kstNow(), today = now.toISOString().slice(0, 10), h = now.getUTCHours(), eve = h >= 15;
     var tgtISO = eve ? new Date(Date.parse(today + 'T12:00:00Z') + 864e5).toISOString().slice(0, 10) : today;
     var d = J.days.filter(function (x) { return x.iso >= tgtISO; })[0];
-    if (!d) return '<section class="bv-in bf-status">' + didi('unsure') + '<p>아직 브리핑할 일정이 없어요.</p><button type="button" class="bv-home" data-bfclose>홈으로</button></section>';
+    if (!d) return '<section class="bv-in bf-status"><p>아직 브리핑할 일정이 없어요.</p><button type="button" class="bv-home" data-bfclose>홈으로</button></section>';
     var i = J.days.indexOf(d), nx = J.days[i + 1], R = recs(d), when = eve ? '내일' : '오늘';
     var nm = String(J.me || '').slice(1) || '캐디', K = kindOf(d), m = myOf(d), w = wxOf(d), sec = [];
     var say = function (t) { return '<p class="bv-say">' + t + '</p>'; };
@@ -1031,7 +1026,7 @@
       sec.push(say('조출하면 근무를 챙길 수 있는 날이에요.'));
       sec.push('<section class="bv-card glass"><ul class="bv-pick"><li><b>' + e(md2(j.d)) + '<small>' + e(wk(j.d)) + '</small></b><span>예상 ' + j.t + '팀, 근무가 흔들리는 날</span><em>' + j.p + '%</em></li></ul></section>'); }
     return '<div class="bv-in">'
-      + '<header class="bv-hd">' + didi(m ? 'ready' : 'unsure') + '<h1 class="bv-t">' + words(when + ' 브리핑 도착!') + '</h1><p class="bv-s">' + e(nm) + '님, ' + e(when) + '도 든든하게 준비해요.</p></header>'
+      + '<header class="bv-hd"><h1 class="bv-t">' + words(when + ' 브리핑 도착!') + '</h1><p class="bv-s">' + e(nm) + '님, ' + e(when) + '도 든든하게 준비해요.</p></header>'
       + sec.join('')
       + '<p class="bv-foot">참고용 어림이에요. 그날 기준은 본배치예요. ' + (now.getUTCMonth() + 1) + '/' + now.getUTCDate() + ' ' + hm(Date.now()) + ' 기준</p>'
       + '<button type="button" class="bv-home" data-bfclose>홈으로</button></div>';
@@ -1047,7 +1042,7 @@
       if (!j || j.ok === false || !Array.isArray(j.days)) throw Error('forecast unavailable');
       J = j; ov._bvQ = null; ov.innerHTML = briefHTML();
       reveal(ov);
-      var shut = function () { ov.classList.add('out'); setTimeout(function () { if (seq !== briefSeq) return; ov.hidden = true; ov.classList.remove('out'); }, 560); try { localStorage.setItem('bfSeen', kstNow().toISOString().slice(0, 13)); } catch (x) { /* 무해 */ } if ($('bfStrip')) briefStrip(); };
+      var shut = function () { ov.classList.add('out'); setTimeout(function () { if (seq !== briefSeq) return; ov.hidden = true; ov.classList.remove('out'); }, 680); try { localStorage.setItem('bfSeen', kstNow().toISOString().slice(0, 13)); } catch (x) { /* 무해 */ } if ($('bfStrip')) briefStrip(); };
       ov.querySelector('[data-bfclose]').addEventListener('click', shut);
       ov.querySelectorAll('[data-bfgo]').forEach(function (b) { b.addEventListener('click', function () { shut(); if (window.menuOpen) try { menuOpen(); } catch (x) { /* 무해 */ } open(); }); });
       // 캐디 뉴스(12/20 사용자) — 이레 안에 올라온 새 글이 있으면 맨 끝에 큰 뉴스 카드
@@ -1084,8 +1079,8 @@
     try { seen = localStorage.getItem('bfSeen') || ''; } catch (x) { /* 무해 */ }
     var fresh = seen.slice(0, 10) !== kstNow().toISOString().slice(0, 10) || (L.when === '내일' && +seen.slice(11, 13) < 15);
     b.classList.toggle('new', fresh);
-    b.setAttribute('aria-label', '디디의 ' + L.when + ' 브리핑 열기' + (L.txt ? ', ' + L.txt : ''));
-    b.innerHTML = '<span class="bfs-l" aria-hidden="true"></span>' + didi(fresh ? 'listen' : 'ready') + '<span class="bfs-t"><b>디디의 ' + e(L.when) + ' 브리핑' + (fresh ? '<i>새로 도착</i>' : '') + '</b>'
+    b.setAttribute('aria-label', L.when + ' 브리핑 열기' + (L.txt ? ', ' + L.txt : ''));
+    b.innerHTML = '<span class="bfs-l" aria-hidden="true"></span><span class="bfs-t"><b>' + e(L.when) + ' 브리핑' + (fresh ? '<i>새로 도착</i>' : '') + '</b>'
       + '<small>' + e(L.txt || '근무·날씨·쉬기 좋은 날을 한눈에') + '</small></span>'
       + '<svg class="bfs-c" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   }
