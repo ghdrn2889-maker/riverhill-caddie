@@ -193,3 +193,21 @@ assert(incomplete.pdf&&incomplete.numbers&&incomplete.compare);
 assert.deepEqual(incomplete.subjects,['cart','club']);
 console.log('PASS end-to-end local interpretation, model-selected net PDF, comparison, follow-up and scope');
 }
+
+{
+  const {createInterpreter}=await import('../src/didi-semantic.mjs');
+  const runLocal=async(question,topics,decision)=>{
+    const understand=createInterpreter({send:async(url,opts)=>{
+      assert.equal(url,'http://127.0.0.1:11434/api/generate');
+      const input=JSON.parse(opts.body);
+      return {ok:true,json:async()=>({response:JSON.stringify(input.format.type==='string'?decision:{topics})})};
+    }});
+    return understand({uid,question});
+  };
+  assert.deepEqual(await runLocal('지난달 일한 날이랑 총 얼마 받았지?',['work_history','income_goal'],'A'),['근무기록','번돈']);
+  assert.deepEqual(await runLocal('이달 목표 대비 부족분',['income_goal'],'B'),['월목표']);
+  assert.deepEqual(await runLocal('골프채를 내 눈으로 확인하고 싶어',['equipment_check'],'A'),['골프채','촬영물','전후대조']);
+  assert.deepEqual(await runLocal('운전한 카트 점검 표시 했나?',['equipment_check'],'B'),['장비점검']);
+  assert.equal(await runLocal('무효 응답',['arbitrary'],null),null);
+  console.log('PASS local evidence disambiguation, earnings vs goals and visual comparison vs checks');
+}

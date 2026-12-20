@@ -61,6 +61,41 @@ open_screen: navigation, application, insurance, rules, calculator, notification
 If money after food and fuel is mentioned that is NET income. A printable sheet is a PDF. Use income_goal ONLY for a concrete target. Do not include cart_number if only looking at photos. Provide multiple goals as needed.\nExamples: 추운 날 복장이 고민이야 -> ["clothes"]. 뭐 빼고 실제로 번 거랑 세금용 서류 -> ["net_income","pdf"]. 충전했는지 봐봐 -> ["equipment_check"]. 며칠 일했는지 -> ["work_history"]. 내 차가 뭐였더라 -> ["cart_number"]. 전에 찍은 채랑 나중에 찍은 채 같이 보자 -> ["clubs","photos","compare"]. 지갑에 남은 수입 -> ["net_income"]. 일한 거 인쇄하고 싶어 -> ["pdf"]. 맛집 골라봐 -> ["unrelated"]. 차량을 빌릴 때랑 반납할 때 찍은 거 비교 -> ["cart","photos","compare"].`;
 const format={type:'object',additionalProperties:false,properties:{topics:{type:'array',items:{type:'string',enum:tags},minItems:1,maxItems:12}},required:['topics']};
 
+const alternatives=[
+  [
+    "실제 받은 수익 총액. Actual earnings, what was received.",
+    "수입 목표. Only if a target amount, how much is left or how to reach a goal is being asked about."
+  ],
+  [
+    "Photos of the cart or golf clubs to see the difference or check visually. 사진으로 확인하고 싶음",
+    "Saved check marks about gear, cart, radio or charger. 충전·반납을 깜빡했거나 체크리스트 문의"
+  ]
+];
+const endpoint='http://127.0.0.1:11434/api/generate';
+// A low-cost second pass only for concepts that mix up two different
+// sources of evidence. Its answer can never contain parameters or commands.
+async function refine(tags,local,send,signal) {
+  const money=tags.includes('income_goal')&&!tags.some(x=>['income','net_income','open_screen'].includes(x));
+  const inspection=tags.includes('equipment_check') && !tags.includes('photos') &&
+    /카트|차량|클럽|골프채|골프백|캐디백|찍|모습|사진|이미지/.test(local);
+  if((!money&&!inspection)||tags.some(x=>['unrelated','other_user','modify','unclear'].includes(x)))return tags;
+  const options=alternatives[money?0:1];
+  const prompt='Choose the most useful evidence to answer this golf caddie question. Unless there is a clear indication of B, pick A. Only output the correct letter.\n'+
+    options.map((v,i)=>'AB'[i]+'. '+v).join('\n')+'\nQuestion: '+JSON.stringify(local);
+  try {
+    const r=await send(endpoint,{method:'POST',headers:{'content-type':'application/json'},redirect:'error',signal,
+      body:JSON.stringify({model:'qwen2.5vl:7b',stream:false,keep_alive:'20m',prompt,options:{temperature:0,num_predict:10},
+        format:{type:'string',enum:['A','B']}})});
+    if(!r.ok||JSON.parse((await r.json()).response)!=='A') return tags;
+    if(money)return tags.map(t=>t==='income_goal'?'income':t);
+    const next=tags.filter(t=>t!=='equipment_check');
+    if(/카트|차량/.test(local)) next.push('cart');
+    if(/클럽|골프채|골프백|캐디백/.test(local)) next.push('clubs');
+    next.push('photos','compare');
+    return next;
+  } catch {return tags;}
+}
+
 // One local classifier, loopback only. No network fallback for the question.
 // Bound contention with receipt processing and stop when the user cancels.
 export function createInterpreter({send=fetch,clock=Date.now}={}) {
@@ -77,8 +112,9 @@ export function createInterpreter({send=fetch,clock=Date.now}={}) {
     try {
       const local=question.normalize('NFKC').replace(/[\u0000-\u001f]/g,' ').replace(/\d+/g,'#').slice(0,180);
       const timer=AbortSignal.timeout(34000);
-      const r=await send('http://127.0.0.1:11434/api/generate',{method:'POST',redirect:'error',
-        headers:{'content-type':'application/json'},signal:signal?AbortSignal.any([signal,timer]):timer,
+      const combined=signal?AbortSignal.any([signal,timer]):timer;
+      const r=await send(endpoint,{method:'POST',redirect:'error',
+        headers:{'content-type':'application/json'},signal:combined,
         body:JSON.stringify({model:'qwen2.5vl:7b',stream:false,keep_alive:'20m',format,
           options:{temperature:0,num_predict:100},system:localInstruction,
           prompt:'이전 기능: '+safeContext(context)+'\n현재 질문: '+JSON.stringify(local)})});
@@ -86,7 +122,9 @@ export function createInterpreter({send=fetch,clock=Date.now}={}) {
       const data=await r.json();
       if(typeof data.response!=='string'||data.response.length>600) return null;
       const {topics}=JSON.parse(data.response);
-      return Array.isArray(topics)&&topics.length<=12&&topics.every(x=>tags.includes(x))?[...new Set(topics.map(x=>topicFor[x]))]:null;
+      if(!Array.isArray(topics)||!topics.length||topics.length>12||!topics.every(x=>tags.includes(x)))return null;
+      const refined=await refine(topics,local,send,combined);
+      return [...new Set(refined.map(x=>topicFor[x]))];
     } catch {if(!signal?.aborted) until=clock()+15000;return null;}
     finally{active.delete(uid);}
   };
