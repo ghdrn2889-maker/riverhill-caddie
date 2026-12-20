@@ -74,7 +74,7 @@
       + (said ? '<p class="fc-hs">' + e(said) + '</p>' : '')
       + (wxOf(d) ? '<p class="fc-hw">' + wxLine(d, true) + '<i>골프장 예보</i></p>' : '')
       + '</section>'
-      + kindTiles(d, K);
+      + kindTiles(d, K) + apBand(d);
   }
   // 그날 모양 — 홈 위젯처럼 옅은 색면 칸. 1·2부 = 두 칸, 단부제 = 한 칸
   function kindTiles(d, K) {
@@ -110,9 +110,7 @@
     return '<details class="fc-more"' + (open ? ' open' : '') + '><summary><b>' + title + '</b><span>' + note + '</span></summary><div class="fc-mb">' + body + '</div></details>';
   }
   function more(d) {
-    var A = (d.applies || []).filter(function (a) { return !a.cancelled && !a.cancelOnly; });
-    var nm = {}; A.forEach(function (a) { nm[a.name] = 1; });
-    var h = fold('신청 글', Object.keys(nm).length ? Object.keys(nm).length + '명' : '없음', apTop(d) + monthLine(d), false);
+    var h = '';
     if (d.past) h += fold('작년 이맘때', '하루 전체 팀 수', pastLine(d), false);
     h += fold('예약 변동', '최근 이틀', feed(), false);
     var L = d.line, help = '';
@@ -397,10 +395,7 @@
     var M = d.month; if (!M) return '';
     var mo = Number(M.ym.slice(5)) + '월', q = M.quota || {};
     var lim = (q['휴무'] != null ? '휴무 ' + q['휴무'] + '개' : '') + (q['조출'] != null ? (q['휴무'] != null ? ' · ' : '') + '조출 ' + q['조출'] + '번' : '');
-    var h = '<p class="fc-tagnote">' + mo + ' 한도 ' + (lim ? '<b class="q">' + lim + '</b>' : '<b class="q">아직 안 적음</b>')
-      + '. 이름 밑 숫자는 ' + mo + '에 그 종류가 실제로 나간 날과, 신청했는데 배치표에 안 찍힌 날(반려)이에요'
-      + (M.since ? ' (' + Number(M.since.slice(5, 7)) + '/' + Number(M.since.slice(8)) + ' 본배치부터 셈)' : ' (아직 센 본배치가 없어요)')
-      + '. 조출은 원래 한 달 한 번이지만 포인트가 있으면 더 쓸 수 있어요.</p>';
+    var h = '<p class="fc-apq">' + mo + ' 한도 <b>' + (lim || '아직 안 적음') + '</b></p>';
     if (J.admin) {
       h += '<form class="fc-q" data-ym="' + M.ym + '"><span>' + mo + ' 한도 적기</span>'
         + '<label>휴무 <input name="q1" type="number" min="0" max="31" inputmode="numeric" value="' + (q['휴무'] != null ? q['휴무'] : '') + '"></label>'
@@ -427,36 +422,34 @@
   }
   // 맨 위 — 그날 지금까지 신청한 사람 수(종류별, 취소 뺌)
   var AP_ORDER = ['휴무', '조출', '찾근', '후출', '휴가', '병가', '54'];
-  // 선착순 1~10번 — 올린 시각 순(취소한 신청은 빼고 센다). 위 칸을 누르면 그 종류만 따로 1번부터 센다.
-  var APK = '';
-  function first10(A) {
-    var k = APK, L = A.slice().sort(function (x, y) { return (x.order || 0) - (y.order || 0); });
-    if (k) L = L.filter(function (a) { return (a.group || a.kind) === k; });
-    if (!A.length) return '';
-    var tot = L.length; L = L.slice(0, 10);
-    var hd = (k ? e(k) + ' 먼저 올린 순서' : '먼저 올린 순서')
-      + '<span>' + (!tot ? '' : tot > 10 ? '1~10번째' : '전부 ' + tot + '명') + '</span>';
-    var body = tot ? '<ol>' + L.map(function (a, i) { return '<li><b>' + (k ? i + 1 : a.order) + '</b><span class="t">' + md(a.at) + '</span><span class="n">' + e(a.name) + '</span><span class="k">' + e(a.kind) + '</span></li>'; }).join('') + '</ol>'
-      : '<p class="fc-apt-e">이날 ' + e(k) + ' 신청 글은 아직 없어요.</p>';
-    return '<div class="fc-apt-f"><div class="fc-apt-fh">' + hd + '</div>' + body
-      + '<p class="fc-apt-tip">' + (k ? '같은 칸을 한 번 더 누르면 종류 모두로 돌아가요.' : '위 숫자 칸을 누르면 그 종류만 먼저 올린 순서로 봐요.') + '</p></div>';
-  }
-  function apTop(d) {
-    var A = (d.applies || []).filter(function (a) { return !a.cancelled && !a.cancelOnly; });
-    var by = {}, all = {};
-    A.forEach(function (a) { var g = a.group || a.kind; (by[g] || (by[g] = {}))[a.name] = 1; all[a.name] = 1; });
-    var gs = Object.keys(by).sort(function (x, y) { var i = AP_ORDER.indexOf(x), j = AP_ORDER.indexOf(y); return (i < 0 ? 99 : i) - (j < 0 ? 99 : j); });
-    var n = Object.keys(all).length, nx = (d.applies || []).length - A.length;
-    // 휴무·조출·찾근·후출은 0명이어도 늘 같은 자리에 — 날짜를 넘겨도 눈이 같은 칸을 본다
+  // 신청 띠(12/20 사용자 "존재감 있게") — 팀 수 칸 바로 밑에 늘 보인다. 종류 칸은 줄의 배지 색과 같다.
+  //  칸을 누르면 그 종류만 먼저 올린 순서로 그 자리에서 펼치고, 같은 칸을 다시 누르면 접는다. 머리를 누르면 모두.
+  var APOPEN = false;
+  function kcOf(k) { return k === '휴무' ? 'k-off' : /조출|프조|당조/.test(k) ? 'k-jo' : /찾/.test(k) ? 'k-ch' : /후출/.test(k) ? 'k-hu' : 'k-etc'; }
+  function apBand(d) {
+    var all = d.applies || [], A = all.filter(function (a) { return !a.cancelled && !a.cancelOnly; });
+    var by = {}, ppl = {};
+    A.forEach(function (a) { var g = a.group || a.kind; (by[g] || (by[g] = {}))[a.name] = 1; ppl[a.name] = 1; });
+    var gs = Object.keys(by);
     ['휴무', '조출', '찾근', '후출'].forEach(function (g) { if (gs.indexOf(g) < 0) gs.push(g); });
     gs.sort(function (x, y) { var i = AP_ORDER.indexOf(x), j = AP_ORDER.indexOf(y); return (i < 0 ? 99 : i) - (j < 0 ? 99 : j); });
+    var n = Object.keys(ppl).length, nx = all.length - A.length, k = APOPEN ? APK : '';
     var cells = gs.map(function (g) { var c = by[g] ? Object.keys(by[g]).length : 0;
-      return '<li class="' + (c ? '' : 'z') + (APK === g ? ' on' : '') + '"><button type="button" data-apk="' + e(g) + '" aria-pressed="' + (APK === g) + '"><b>' + c + '</b><span>' + e(g) + '</span></button></li>'; }).join('');
-    return '<div class="fc-apt" aria-label="' + e(d.label) + ' 신청자 ' + n + '명">'
-      + '<div class="fc-apt-h"><b>' + e(d.label) + ' 신청 현황</b><span>' + (n ? '모두 <b>' + n + '명</b>' : '아직 없음') + (nx ? ' · 취소 ' + nx + '건' : '') + '</span></div>'
-      + '<ul class="fc-apt-g' + (gs.length > 4 ? ' m' : '') + '">' + cells + '</ul>'
-      + first10(A)
-      + '<p class="fc-apt-n">카페 신청 글을 사람 수로 셌어요. 받아 줬는지는 본배치가 나와야 알아요.</p></div>';
+      return '<li class="' + kcOf(g) + (c ? '' : ' z') + (APOPEN && APK === g ? ' on' : '') + '"><button type="button" data-apk="' + e(g) + '" aria-pressed="' + (APOPEN && APK === g) + '" aria-label="' + e(g) + ' ' + c + '명"><b>' + c + '</b><span>' + e(g) + '</span></button></li>'; }).join('');
+    var body = '';
+    if (APOPEN) {
+      var L = A.slice().sort(function (x, y) { return (x.order || 0) - (y.order || 0); });
+      if (k) L = L.filter(function (a) { return (a.group || a.kind) === k; });
+      body = '<div class="fc-apl">' + (L.length ? '<ol>' + L.map(function (a, i) { var me = a.name === J.me;
+          return '<li' + (me ? ' class="me"' : '') + '><b>' + (k ? i + 1 : a.order) + '</b><span class="n">' + e(a.name) + (a.full ? '<small>한도 다 씀</small>' : '') + '</span><span class="t">' + md(a.at) + '</span><u class="ap ' + kcOf(a.kind) + '">' + e(a.kind) + '</u></li>'; }).join('') + '</ol>'
+        : '<p class="fc-apt-e">' + (k ? e(k) + ' 신청은 아직 없어요.' : '신청 글이 아직 없어요.') + '</p>')
+        + monthLine(d) + '</div>';
+    }
+    return '<section class="fc-apb' + (APOPEN ? ' open' : '') + '" aria-label="' + e(d.label) + ' 신청 ' + n + '명">'
+      + '<button type="button" class="fc-apbh" data-apall aria-expanded="' + APOPEN + '"><b>신청 <em>' + n + '</em>명</b>'
+      + '<span>' + (nx ? '취소 ' + nx : '') + '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span></button>'
+      + '<ul class="fc-apbg' + (gs.length > 4 ? ' m' : '') + '">' + cells + '</ul>'
+      + body + '</section>';
   }
   // ── 예상 배치표(12/19 사용자 "우리가 만드는 배치표") ─────────────────
   //  팀 수 = 프로그램 어림 그대로. 그날 휴무·조출을 몇 명 받아 줄지는 사람마다 자기 폰에서 정한다(남과 안 섞임).
@@ -641,10 +634,14 @@
         ol.querySelectorAll('.fc-rh').forEach(function (x) { x.hidden = false; x.classList.add('fc-in'); }); w.remove(); });
     });
     root.querySelectorAll('[data-apk]').forEach(function (b) {
-      b.addEventListener('click', function () { var g = b.getAttribute('data-apk'); APK = APK === g ? '' : g; render(true); });
+      b.addEventListener('click', function () { var g = b.getAttribute('data-apk');
+        if (APOPEN && APK === g) { APOPEN = false; APK = ''; } else { APOPEN = true; APK = g; } render(true); });
+    });
+    root.querySelectorAll('[data-apall]').forEach(function (b) {
+      b.addEventListener('click', function () { if (APOPEN && !APK) APOPEN = false; else { APOPEN = true; APK = ''; } render(true); });
     });
     root.querySelectorAll('.fc-day').forEach(function (b) {
-      b.addEventListener('click', function () { SEL = b.getAttribute('data-iso'); PREV = {}; OPEN = {}; REST = false; render(false);
+      b.addEventListener('click', function () { SEL = b.getAttribute('data-iso'); PREV = {}; OPEN = {}; REST = false; APOPEN = false; APK = ''; render(false);
       });
     });
   }

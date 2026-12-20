@@ -690,3 +690,39 @@
 .fc-tl.a b { color:var(--txt) !important; font-weight:600; }
 .fc-tl.a em { color:#0c8a63 !important; font-weight:700; }
 .fc-tc .tc-h em.tc-sh { font-style:normal; font-size:11.5px; font-weight:600; color:#1e2a44; background:#eef1f6; border-radius:6px; padding:2px 6px; margin-left:6px; margin-right:auto; }
+/* 신청 띠(12/20) — 팀 수 칸 밑, 늘 보임. 종류 색 = 줄 배지 색 */
+.fc-apb { margin-top:10px; background:var(--soft); border-radius:18px; padding:4px 14px 14px; }
+.fc-apbh { width:100%; display:flex; align-items:center; justify-content:space-between; gap:8px; padding:12px 4px 10px; background:none; border:0; font:inherit; color:var(--txt); cursor:pointer; }
+.fc-apbh b { font-size:15px; font-weight:700; }
+.fc-apbh b em { font-style:normal; font-variant-numeric:tabular-nums; }
+.fc-apbh span { display:inline-flex; align-items:center; gap:6px; font-size:12.5px; font-weight:500; color:var(--dim); }
+.fc-apbh svg { width:18px; height:18px; fill:none; stroke:var(--dim); stroke-width:2; stroke-linecap:round; stroke-linejoin:round; transition:transform .2s; }
+.fc-apb.open .fc-apbh svg { transform:rotate(180deg); }
+.fc-apbh:focus-visible, .fc-apbg button:focus-visible { outline:2px solid var(--txt); outline-offset:2px; border-radius:10px; }
+.fc-apbg { list-style:none; margin:0; padding:0; display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:8px; }
+.fc-apbg.m { grid-template-columns:repeat(auto-fit, minmax(64px,1fr)); }
+.fc-apbg li { display:flex; }
+.fc-apbg button { flex:1; display:flex; flex-direction:column; align-items:center; gap:2px; padding:9px 4px 8px; border-radius:14px; background:#fff; border:1.5px solid transparent; font:inherit; color:inherit; cursor:pointer; }
+.fc-apbg b { font-size:24px; font-weight:700; line-height:1.1; color:var(--txt); font-variant-numeric:tabular-nums; }
+.fc-apbg span { font-size:12.5px; font-weight:500; color:var(--mut); }
+.fc-apbg li.z b, .fc-apbg li.z span { color:var(--dim); opacity:.55; }
+.fc-apbg li.on button { border-color:var(--txt); }
+.fc-apbg button:active { transform:translateY(1px); }
+.fc-apl { margin-top:12px; background:#fff; border-radius:14px; padding:6px 12px 10px; }
+.fc-apl ol { list-style:none; margin:0; padding:0; }
+.fc-apl li { display:grid; grid-template-columns:24px minmax(0,1fr) auto auto; align-items:center; gap:8px; padding:9px 0; border-bottom:1px solid var(--line); font-size:14px; }
+.fc-apl li:last-child { border-bottom:0; }
+.fc-apl li > b { color:var(--dim); font-weight:500; font-size:13px; text-align:right; font-variant-numeric:tabular-nums; }
+.fc-apl li .n { font-weight:600; color:var(--txt); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.fc-apl li .n small { margin-left:6px; font-size:11px; font-weight:500; color:var(--dim); }
+.fc-apl li .t { font-size:12px; color:var(--dim); font-variant-numeric:tabular-nums; }
+.fc-apl li u.ap { text-decoration:none; font-size:11.5px; font-weight:600; padding:3px 7px; border-radius:7px; background:var(--soft); color:var(--txt); }
+.fc-apl li u.ap.k-off { background:#fff0e6; color:#e8590c; }
+.fc-apl li u.ap.k-jo { background:#fdecf3; color:#d6336c; }
+.fc-apl li u.ap.k-ch { background:#edf4e2; color:#5b7f2b; }
+.fc-apl li u.ap.k-hu { background:#ecf3fe; color:#3d6fd8; }
+.fc-apl li.me .n { color:#0c8a63; }
+.fc-apl .fc-apt-e { margin:8px 0; }
+.fc-apq { margin:10px 0 0; padding-top:10px; border-top:1px solid var(--line); font-size:12.5px; color:var(--dim); }
+.fc-apq b { color:var(--txt); font-weight:600; }
+@media (prefers-reduced-motion: reduce) { .fc-apbh svg { transition:none; } }
