@@ -7,6 +7,7 @@ import { loadJSON } from './store.mjs';
 import { readParts } from './partboard.mjs';
 import { internTeesFor } from './interns.mjs';
 import { isPartClosed } from './closure.mjs';
+import { loadChalk } from './chalk.mjs';
 
 // 인턴 칸 — 티오프는 차지하되 순번은 안 쓰는 자리(배치표의 노란 칸).
 //  ★모니터(검수)와 같은 함수로 뽑는다. 관리자가 손으로 지정한 게 있으면 그게 판독을 이긴다.
@@ -51,6 +52,22 @@ export function markStaleParts(list) {
   return list;
 }
 
+// ★전날 배치표(12/20 사용자) — 새로 계산하지 않는다. 칠판(data/chalk/날짜.json)이 1분마다 옮겨 적은
+//  '그날 앱이 보여 주던 배치표' 마지막 모습을 같은 모양으로 꺼낸다. 보기 전용(회원 카드·알림과 무관).
+export function boardsOfDay(iso) {
+  const c = loadChalk(iso); if (!c || !c.parts) return [];
+  const out = [];
+  for (const p of ['1', '2', '3']) {
+    const b = c.parts[p];
+    if (!b || !Array.isArray(b.roster) || !b.roster.length) continue;
+    if (b.targetISO && b.targetISO !== iso) continue;
+    out.push({ part: p, roster: b.roster.filter((x) => x != null).map(String),
+      teeGrid: Array.isArray(b.teeGrid) ? b.teeGrid : [], interns: internsFor(b.internTees, iso, p),
+      cut: cutOf(b), cutoffName: String(b.cutoffName || ''), teamCount: teamsOf(b),
+      dateLabel: isoToLabel(iso), targetISO: iso, at: Number(b.boardAt) || 0 });
+  }
+  return out.filter((b) => !isPartClosed(iso, b.part));
+}
 export function buildBoardsView({ labelToISO = () => '' } = {}) {
   const out = [];
   const push = (part, roster, teeGrid, cut, cutoffName, teamCount, dateLabel, at, boardInterns) => {

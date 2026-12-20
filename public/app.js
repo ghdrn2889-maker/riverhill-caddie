@@ -99,7 +99,7 @@ function showView(name, opts = {}) {
   // 라운드 점검·근무 기록·정산: 상단바(알림·햄버거) 숨겨 공간 확보(오늘·배치표는 유지).
   document.body.classList.toggle('no-top', name === 'cart' || name === 'worklog' || name === 'settle' || name === 'request');
   // ★옆 부 순번표는 배치표 탭에 들어올 때만 받아온다(홈·정산엔 불필요). 도착하면 loadBoards가 다시 그린다.
-  if (name === 'board') { loadBoards(); boardActiveIdx = boardFocusIdx(); renderFullBoard(); applyBoardSky(); }
+  if (name === 'board') { boardPrevOn = false; loadBoards(); boardActiveIdx = boardFocusIdx(); renderFullBoard(); applyBoardSky(); }
   else document.body.classList.remove('sky-night');
   // 앱 셸: 스크롤 컨테이너는 body가 아니라 main → 탭 전환 시 main을 맨 위로.
   const _sc = document.querySelector('main');
@@ -1635,6 +1635,35 @@ function renderSpareBoard(s, partLabel = '3부') {
 let boardOrder = 'seq';   // 'seq'(순번순) | 'time'(시간순)
 let boardActiveIdx = 0;   // 중복근무 시 활성 부(스위처·스와이프)
 let boardSlideDir = 0;    // 부 전환 슬라이드 방향(−1 왼쪽/이전 · +1 오른쪽/다음 · 0 없음)
+// ★전날 배치표(12/20) — 지금 보는 배치표 날의 하루 전. 서버 칠판에 남은 그날 마지막 모습을 보기만 한다.
+let boardPrevOn = false;
+let boardPrev = null;     // { iso, parts } — /api/boards?date=
+const isoAddDays = (iso, n) => { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+function boardDayISO() {
+  const t = lastToday, a = (t && !t.empty && t.date) ? isoOfLabel(t.date) : '';
+  if (a) return a;
+  const b = (otherBoards || []).map((x) => x.targetISO).filter(Boolean).sort().pop();
+  if (b) return b;
+  const n = new Date(); return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`;
+}
+function boardDayShort(iso) { const d = new Date(iso + 'T12:00:00Z'); return `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일(${'일월화수목금토'[d.getUTCDay()]})`; }
+async function toggleBoardPrev() {
+  if (boardPrevOn) { boardPrevOn = false; boardActiveIdx = boardFocusIdx(); renderFullBoard(); return; }
+  const iso = isoAddDays(boardDayISO(), -1);
+  boardPrevOn = true; boardActiveIdx = 0;
+  if (!boardPrev || boardPrev.iso !== iso) {
+    boardPrev = { iso, parts: null };
+    renderFullBoard();
+    try { const r = await (await fetch('/api/boards?date=' + iso)).json(); if (boardPrev.iso === iso) boardPrev.parts = Array.isArray(r.parts) ? r.parts : []; }
+    catch { if (boardPrev.iso === iso) boardPrev.parts = []; }
+  }
+  if (boardPrevOn) renderFullBoard();
+}
+function boardPrevRounds() {
+  const src = (boardPrev && boardPrev.parts) || [];
+  return boardViewOnlyRounds(new Set(), '', boardOwnerName(), src)
+    .map((r, i) => ({ ...r, prev: true, danbu: !!(src.find((b) => String(b.part) === r.part) || {}).danbu, dateMismatch: false }));
+}
 let lastWx = null;        // { hi, lo, feels } — loadWeather가 채움(히어로 온도)
 // ★옆 부 배치표 — 내가 안 뛰는 부의 순번표(1·2·3부 전부 볼 수 있게). /api/boards = 각 부 판독 정본.
 //  내 부는 절대 여기서 안 그린다(대시보드가 쓰는 today가 우선) — 두 소스가 같은 부를 그리면 화면이 갈라진다.
@@ -1682,6 +1711,7 @@ function internsOfPart(part) {
   return b && Array.isArray(b.interns) ? b.interns : [];
 }
 function boardRounds() {
+  if (boardPrevOn) return boardPrevRounds();
   const t = lastToday;
   // ★내 배치표가 없어도(휴무·미확보) 옆 부는 볼 수 있어야 한다 — 구경용만 그려서 돌려준다.
   if (!t || t.empty || !t.state) return boardViewOnlyRounds(new Set(), '');
@@ -1725,10 +1755,10 @@ function boardRounds() {
   return mine.concat(boardViewOnlyRounds(have, myISO, myName)).sort((a, b) => Number(a.part) - Number(b.part));
 }
 // 옆 부(내가 안 뛰는 부) 순번표 — /api/boards 판독 정본 그대로. 내 상태는 없고 '표'만 보여준다.
-function boardViewOnlyRounds(have, myISO, myName) {
+function boardViewOnlyRounds(have, myISO, myName, list) {
   const norm = (x) => String(x || '').replace(/\s/g, '');
   const mn = norm(myName || boardOwnerName());
-  return (otherBoards || []).filter((b) => !have.has(String(b.part))).map((b) => {
+  return (list || otherBoards || []).filter((b) => !have.has(String(b.part))).map((b) => {
     const sw = swapView(b.roster, b.swaps);   // 회원이 적은 대바(12/14)
     const roster = sw.roster, unsure = sw.unsure;
     const teeMap = {}; (b.teeGrid || []).forEach((g) => { teeMap[Number(g.pos)] = g; });
@@ -1827,6 +1857,13 @@ function boardHeroCore(r) {
 function renderFullBoard() {
   const host = $('boardFull'); if (!host) return;
   const t = lastToday;
+  // ★전날 배치표 — 받아오는 중이거나 그날 기록이 없으면 안내 + 돌아가기
+  if (boardPrevOn && !boardRounds().length) {
+    const wait = !(boardPrev && boardPrev.parts);
+    host.innerHTML = `<div class="fb-empty">${wait ? '전날 배치표를 불러오는 중이에요.' : `${boardDayShort(boardPrev.iso)} 배치표 기록이 없어요.<br>12월 19일부터 날마다 남겨 두고 있어요.`}<br><button type="button" class="fb-prevbtn fb-prevback">지금 배치표로</button></div>`;
+    const bb = host.querySelector('.fb-prevback'); if (bb) bb.onclick = toggleBoardPrev;
+    return;
+  }
   // ★당번·휴무·배치 없음처럼 내 카드가 없어도 전체 배치표(판독 정본)는 볼 수 있어야 한다(12/10 사용자) —
   //  구경용 순번표가 하나라도 있으면 아래 일반 그리기로 간다. 정말 아무 표도 없을 때만 빈 안내.
   if ((!t || t.empty || !t.state) && !boardRounds().length) {
@@ -1846,7 +1883,7 @@ function renderFullBoard() {
   //  통째로 갈아끼우면 그 블러를 매번 처음부터 다시 래스터화한다(폰에서 '정보가 실시간으로 그려지는' 느낌의 정체).
   //  진입 직후에만 3번(showView·날씨·옆부 도착) 재렌더되던 것도 여기서 걷어낸다 — 바뀐 조각만 갈아끼운다.
   const heroH = boardHeroHTML(rounds, r);
-  const wxH = boardWxHTML();
+  const wxH = boardPrevOn ? '' : boardWxHTML();   // 날씨는 오늘 것이라 전날 배치표엔 안 붙인다
   const chdH = boardChdHTML(r, rounds);
   const segH = boardSegHTML(r);
   const listH = boardListHTML(r);
@@ -1882,6 +1919,7 @@ function renderFullBoard() {
   }
   host.querySelectorAll('.fb-parts button').forEach((b) => { b.onclick = () => { const ni = Number(b.dataset.i) || 0; boardSlideDir = ni > boardActiveIdx ? 1 : ni < boardActiveIdx ? -1 : 0; boardActiveIdx = ni; renderFullBoard(); }; });
   host.querySelectorAll('.fb-seg button').forEach((b) => { b.onclick = () => { boardOrder = b.dataset.o; renderFullBoard(); }; });
+  const pb = host.querySelector('.fb-hmain .fb-prevbtn'); if (pb) pb.onclick = toggleBoardPrev;
 }
 function boardHeroHTML(rounds, r) {
   const my = rounds.filter((x) => !x.viewOnly);   // 위치줄은 '내가 뛰는 부'만 — 구경 부까지 세면 내 근무처럼 읽힌다
@@ -1890,13 +1928,14 @@ function boardHeroHTML(rounds, r) {
   // ★부 전환 칩은 히어로가 아니라 순번표 카드 머리(‘N부 전체 순번표’ 줄)로 내렸다 —
   //  표를 보면서 부를 바꾸는 동작이라, 표 바로 위에 있는 게 손과 눈이 덜 움직인다.
   // 옆 부는 칩(점선·부 색)과 히어로 내용(팀 수·확정선)만으로 이미 구분된다 — 배지는 군더더기라 뺐다.
-  const loc = r.viewOnly ? `리버힐 CC · ${buName(r.part, r.danbu)}` : `리버힐 CC · ${parts}`;
+  const loc = r.prev ? `${boardDayShort(boardPrev.iso)} 배치표` : r.viewOnly ? `리버힐 CC · ${buName(r.part, r.danbu)}` : `리버힐 CC · ${parts}`;
+  const prevBtn = `<button type="button" class="fb-prevbtn">${r.prev ? '지금 배치표로' : '전날 배치표'}</button>`;
   const warn = (r.viewOnly && r.dateMismatch)
     ? `<div class="fb-vwwarn">${esc(r.dateLabel || '')} 판독본이에요 — 오늘 것과 다를 수 있어요</div>` : '';
   // ★.fb-hero 껍데기는 renderFullBoard가 세운 뼈대에 이미 있다 — 여기서 또 감싸면 이중 패딩이 된다.
   //  ★코어는 높이 고정(.fb-hcore) — 티오프(한 줄)와 팀 편성(숫자+두 줄 단위)의 높이가 달라
   //   부를 바꿀 때마다 아래 날씨·카드가 통째로 밀려 화면이 흔들렸다(사용자 지적).
-  return `<div class="fb-loc"><svg viewBox="0 0 24 24"><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7Zm0 9.5A2.5 2.5 0 1 1 12 6a2.5 2.5 0 0 1 0 5.5Z"/></svg>${loc}</div>
+  return `<div class="fb-loc"><svg viewBox="0 0 24 24"><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7Zm0 9.5A2.5 2.5 0 1 1 12 6a2.5 2.5 0 0 1 0 5.5Z"/></svg><span class="fb-loctx">${loc}</span>${prevBtn}</div>
     <div class="fb-hcore">${boardHeroCore(r)}</div>
     ${warn}`;
 }

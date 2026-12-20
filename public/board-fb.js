@@ -63,6 +63,7 @@
     return bits.join(' · ');
   }
   function lampOf(r) {
+    if (r.prev) return '<span class="fbx-lamp v"><i></i>지난 배치표</span>';
     if (r.viewOnly) return '<span class="fbx-lamp v"><i></i>구경 중</span>';
     if (r.status === 'work') return '<span class="fbx-lamp g"><i></i>근무</span>';
     if (r.status === 'spare') return '<span class="fbx-lamp a"><i></i>스페어</span>';
@@ -73,7 +74,7 @@
       ? '<div class="fbx-parts">' + rounds.map(function (x, i) { return '<button data-i="' + i + '" class="' + (i === boardActiveIdx ? 'on' : '') + (x.viewOnly ? ' vw' : '') + '">' + fbBu(x.part, x.danbu) + '</button>'; }).join('') + '</div>'
       : '<div class="fbx-parts one"><button class="on">' + fbBu(r.part, r.danbu) + '</button></div>';
     var dl = r.viewOnly && r.dateLabel ? r.dateLabel : (lastToday && lastToday.date) || r.dateLabel || '';
-    var wx = (typeof lastWx !== 'undefined' && lastWx && (lastWx.hi != null || lastWx.lo != null))
+    var wx = (!r.prev && typeof lastWx !== 'undefined' && lastWx && (lastWx.hi != null || lastWx.lo != null))   // 날씨는 오늘 것 — 전날 배치표엔 안 붙인다
       ? '<span class="fbx-wx"><b>' + (lastWx.hi != null ? lastWx.hi : '-') + '°</b> / ' + (lastWx.lo != null ? lastWx.lo : '-') + '°</span>' : '';
     var warn = (r.viewOnly && r.dateMismatch) ? '<div class="fbx-warn">' + e(r.dateLabel || '') + ' 판독본이에요 · 오늘 것과 다를 수 있어요</div>' : '';
     var s = sub(r);
@@ -124,8 +125,24 @@
     var hasMe = !!r.myPos;
     return '<div class="fbx-tools"><div class="fbx-seg"><button data-o="seq" class="' + (boardOrder !== 'time' ? 'on' : '') + '">순번순</button><button data-o="time" class="' + (boardOrder === 'time' ? 'on' : '') + '">시간순</button></div>'
       + (ADM ? '<span class="fbx-admh">관리자 · 줄을 누르면 그 자리에 선 사람을 고쳐요</span>' : '')
+      + prevBtn()
       + (hasMe ? '<button class="fbx-jump" type="button"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/></svg>내 줄로</button>' : '')
       + '</div>';
+  }
+  // ── 전날 배치표(12/20) — 서버가 날마다 남겨 둔 그날 마지막 배치표를 보기만 한다(app.js toggleBoardPrev) ──
+  function prevOn() { return typeof boardPrevOn !== 'undefined' && !!boardPrevOn; }
+  function prevBtn() {
+    if (typeof toggleBoardPrev !== 'function') return '';
+    return '<button class="fbx-prev" type="button">' + (prevOn() ? '지금 배치표로' : '전날 배치표') + '</button>';
+  }
+  function prevEmpty(host) {
+    var wait = !(boardPrev && boardPrev.parts);
+    var msg = wait ? '전날 배치표를 불러오는 중이에요.'
+      : e(boardDayShort(boardPrev.iso)) + ' 배치표 기록이 없어요.<br>12월 19일부터 날마다 남겨 두고 있어요.';
+    var html = '<div class="fbx-wrap"><div class="fbx-empty"><p>' + msg + '</p>' + prevBtn() + '</div></div>';
+    host.classList.add('fbx');
+    if (host._fbx !== html) { host.innerHTML = html; host._fbx = html; host._h = ''; }
+    var b = host.querySelector('.fbx-prev'); if (b) b.onclick = toggleBoardPrev;
   }
   var lastKey = '';
   function jumpMe(smooth) {
@@ -198,25 +215,29 @@
   }
   function renderF() {
     var host = $('boardFull'); if (!host) return;
-    ADM = isAdm();
+    ADM = isAdm() && !prevOn();   // 지난 배치표는 보기만 — 관리자 고치기도 막는다
     var t = lastToday;
     var rounds = boardRounds();
+    if (!rounds.length && prevOn()) return prevEmpty(host);
     if (!rounds.length) { host.classList.remove('fbx'); return orig.apply(this, arguments); }   // 빈 안내는 원래 판 문구 그대로
     if (boardActiveIdx >= rounds.length) boardActiveIdx = 0;
     var r = rounds[boardActiveIdx];
-    var html = '<div class="fbx-wrap">' + head(rounds, r) + tools(r) + '<div class="fbx-card' + (boardOrder === 'time' ? ' fbx-tlv' : '') + '">' + listHTML(r) + '</div>'
+    // 전날 배치표는 '꺼진 전광판' — 불 꺼진 회색 판·바랜 종이 순번표로 지금 판과 한눈에 갈린다(12/20 사용자 요청)
+    var past = r.prev ? '<div class="fbx-pastnote"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>이미 지나간 날의 배치표예요</div>' : '';
+    var html = '<div class="fbx-wrap' + (r.prev ? ' fbx-past' : '') + '">' + past + head(rounds, r) + tools(r) + '<div class="fbx-card' + (boardOrder === 'time' ? ' fbx-tlv' : '') + '">' + listHTML(r) + '</div>'
       + '</div>';   // '…는 구경용이에요 · 판독한 배치표 그대로 보여드려요' 안내는 뺐다(12/14 사용자 지시)
     host.classList.add('fbx');
     if (host._fbx !== html) { host.innerHTML = html; host._fbx = html; host._h = ''; }
     host.querySelectorAll('.fbx-parts button[data-i]').forEach(function (b) { b.onclick = function () { boardActiveIdx = +b.dataset.i || 0; renderFullBoard(); }; });
     host.querySelectorAll('.fbx-seg button').forEach(function (b) { b.onclick = function () { boardOrder = b.dataset.o; renderFullBoard(); }; });
     var jb = host.querySelector('.fbx-jump'); if (jb) jb.onclick = function () { jumpMe(true); };
+    var pb = host.querySelector('.fbx-prev'); if (pb) pb.onclick = toggleBoardPrev;
     if (ADM) host.querySelectorAll('[data-p]').forEach(function (d) {
       d.onclick = function () { admOpen(r, +d.dataset.p); };
       d.onkeydown = function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); admOpen(r, +d.dataset.p); } };
     });
     // 들어올 때(또는 부를 바꿀 때) 한 번만 내 줄로 — 보는 중에 다시 끌어가지 않는다
-    var key = r.part + '|' + (t && t.date) + '|' + boardOrder;
+    var key = r.part + '|' + (t && t.date) + '|' + boardOrder + '|' + (r.prev ? 'prev' : '');
     if (key !== lastKey) { lastKey = key; if (r.myPos) setTimeout(function () { jumpMe(false); }, 30); else { var sc = document.querySelector('main'); if (sc) sc.scrollTop = 0; } }
   }
   window.renderFullBoard = function () {

@@ -51,6 +51,42 @@ body.fbxOn.on-board main { background:#f3f4f8; }
   font:inherit; font-size:12.5px; font-weight:800; padding:6px 11px; border-radius:99px; cursor:pointer; }
 .fbx-jump svg { width:14px; height:14px; fill:none; stroke:#e08a00; stroke-width:2.2; stroke-linecap:round; }
 .fbx-seg button:focus-visible, .fbx-jump:focus-visible { outline:2px solid #e08a00; outline-offset:2px; }
+/* 전날 배치표 단추(12/20) — '내 줄로'와 같은 흰 알약. 둘 다 있으면 전날 단추가 오른쪽으로 민다 */
+.fbx-prev { margin-left:auto; display:inline-flex; align-items:center; border:1px solid #d9dde6; background:#fff; color:#16233b;
+  font:inherit; font-size:12.5px; font-weight:800; padding:6px 11px; border-radius:99px; cursor:pointer; }
+.fbx-prev + .fbx-jump { margin-left:0; }
+.fbx-prev:focus-visible { outline:2px solid #e08a00; outline-offset:2px; }
+.fbx-empty { margin-top:24px; padding:26px 18px; border-radius:16px; background:#fff; border:1px solid var(--line); text-align:center; }
+.fbx-empty p { margin:0 0 14px; font-size:14px; line-height:1.6; font-weight:700; color:var(--ink2); }
+.fbx-empty .fbx-prev { margin:0 auto; }
+/* 전날 배치표 = 꺼진 전광판(12/20) — 불이 나간 회색 판, 빛 없는 숫자, 바랜 종이 순번표. 지금 판의 남색·주황 빛과 한눈에 갈린다 */
+.fbx-pastnote { display:flex; align-items:center; justify-content:center; gap:6px; margin:2px 0 10px; font-size:12px; font-weight:800; color:#7d828b; }
+.fbx-pastnote svg { width:14px; height:14px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; }
+.fbx-past .fbx-head { background:linear-gradient(180deg, #4a4f58, #3b3f47); box-shadow:0 0 0 1px rgba(255,255,255,.05) inset, 0 8px 18px -14px rgba(20,20,25,.5); }
+.fbx-past .fbx-scr { background:#2c2f35; box-shadow:inset 0 0 0 1px rgba(255,255,255,.04), inset 0 4px 10px rgba(0,0,0,.25); }
+.fbx-past .fbx-lamp, .fbx-past .fbx-lamp.v { color:#a9adb5; }
+.fbx-past .fbx-lamp i { background:transparent; border:1.5px solid currentColor; box-shadow:none; }
+.fbx-past .fbx-ttl, .fbx-past .fbx-date, .fbx-past .fbx-sub, .fbx-past .fbx-cells small { color:#b9bcc2; }
+.fbx-past .fbx-date b, .fbx-past .fbx-word { color:#dcdad4; }
+.fbx-past .fbx-cells span, .fbx-past .fbx-cells .me span, .fbx-past .fbx-date i { color:#91959d; }
+.fbx-past .fbx-led, .fbx-past .fbx-led.w { color:#dcdad4; text-shadow:none; }
+.fbx-past .fbx-parts { border-color:rgba(255,255,255,.2); }
+.fbx-past .fbx-parts button { color:#a9adb5; }
+.fbx-past .fbx-parts button.on { background:#d6d3cc; color:#2c2f35; }
+.fbx-past .fbx-parts button:focus-visible { outline-color:#d6d3cc; }
+.fbx-past .fbx-card { background:#f8f7f4; border-color:#e6e4de; }
+.fbx-past .fbx-row + .fbx-row, .fbx-past .fbx-grp + .fbx-grp { border-top-color:#eceae5; }
+.fbx-past .fbx-row, .fbx-past .fbx-row .fbx-tm, .fbx-past .fbx-grp .fbx-gt, .fbx-past .fbx-grp .fbx-gi .fbx-nm { color:#4b4f57; }
+.fbx-past .fbx-crs.out, .fbx-past .fbx-crs.in { color:#6b6f77; background:#ebe9e4; }
+.fbx-past .fbx-cut::before { border-top-color:#b5b2ab; }
+.fbx-past .fbx-cut span { background:#f8f7f4; color:#85827b; }
+.fbx-past .fbx-row.me { background:#e9e7e1; color:#2c2f35; box-shadow:0 0 0 1.5px #8d8a83; }
+.fbx-past .fbx-row.me .fbx-nb, .fbx-past .fbx-row.me .fbx-nm, .fbx-past .fbx-row.me .fbx-tm { color:#2c2f35; text-shadow:none; }
+.fbx-past .fbx-row.me .fbx-nm em { background:#5d6068; color:#fff; }
+.fbx-past .fbx-row.me .fbx-crs.out, .fbx-past .fbx-row.me .fbx-crs.in { color:#55585f; background:#dcd9d2; }
+.fbx-past .fbx-grp.me .fbx-gt { color:#2c2f35; }
+.fbx-past .fbx-grp .fbx-gi.me { background:#e9e7e1; box-shadow:0 0 0 1.5px #8d8a83; }
+.fbx-past .fbx-grp .fbx-gi.me .fbx-nb, .fbx-past .fbx-grp .fbx-gi.me .fbx-nm { color:#2c2f35; }
 
 /* ── 몸통 순번표 — 흰 카드, 또렷한 이름과 시각 ── */
 .fbx-card { background:var(--card); border-radius:16px; border:1px solid var(--line); padding:4px 0; box-shadow:0 1px 2px rgba(20,30,50,.04); }

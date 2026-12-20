@@ -1788,7 +1788,13 @@
     /* 히어로(위치 · 큰 티오프 · 최고/최저 · 체감) */
     .fb-hero { padding:calc(14px + env(safe-area-inset-top,0)) 24px 8px; color:var(--fbtxt); }
     .fb-loc { display:flex; align-items:center; gap:6px; font-size:18px; font-weight:800; margin-bottom:10px; }
-    .fb-loc svg { width:15px; height:15px; fill:currentColor; }
+    .fb-loc svg { width:15px; height:15px; fill:currentColor; flex:none; }
+    .fb-loctx { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    /* 전날 배치표 단추(12/20) — 위치 줄 오른쪽 끝, 글래스 알약 */
+    .fb-prevbtn { margin-left:auto; flex:none; font:inherit; font-size:12px; font-weight:750; color:var(--fbtxt); padding:6px 12px; border-radius:999px;
+                  background:var(--fbglass); border:1px solid var(--fbgline); backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); cursor:pointer; }
+    .fb-prevbtn:focus-visible { outline:2px solid var(--fbmeline); outline-offset:2px; }
+    .fb-empty .fb-prevbtn { margin:16px auto 0; display:inline-block; }
     /* ★히어로 코어 높이 고정 — 티오프(한 줄)·팀 편성(숫자+두 줄 단위)·상태 배지의 높이가 제각각이라
        부를 바꿀 때마다 아래 날씨·순번표가 통째로 밀려 화면이 흔들렸다. 내용은 위 정렬로 고정. */
     .fb-hcore { min-height:92px; display:flex; flex-direction:column; justify-content:flex-start; }

@@ -46,7 +46,7 @@ import { internTeesFor, setManual as setInternTees, clearManual as clearInternTe
 import { tick as kakaoGolfTick, kakaoOn, bookingDashOnly, bookingSource } from './kakaogolf.mjs';
 import { crossTick as teeCrossTick } from './teescross.mjs';
 import { fetchOpen as teeFetchOpen, teescannerOn } from './teescanner.mjs';
-import { buildBoardsView } from './boardsview.mjs';
+import { buildBoardsView, boardsOfDay } from './boardsview.mjs';
 import { sampleBoards } from './kakaobench.mjs';
 import { recordDay as recordKakaoScore } from './kakaoscore.mjs';
 import { reqReady, listMine, addMine, cancelMine } from './dayoffreq.mjs';
@@ -1419,6 +1419,13 @@ app.post('/api/admin/place', requireAdmin, (req, res) => {
 //   여긴 '옆 부 구경'용이라 회원별 해석 없이 판독 정본을 그대로 내려보낸다.
 app.get('/api/boards', requireAuth, (req, res) => {
   // ★계산은 src/boardsview.mjs 한 곳에만 있다 — 라우트 안에 두면 확인할 방법이 눈밖에 없다.
+  // ?date=YYYY-MM-DD — 지난 날 배치표(칠판에 남은 그날 마지막 모습, 보기 전용). 오늘·앞날은 안 준다.
+  const qd = String(req.query.date || '');
+  if (/^\d{4}-\d{2}-\d{2}$/.test(qd)) {
+    if (qd > todayISOKST()) return res.json({ ok: true, date: qd, parts: [] });
+    return res.json({ ok: true, date: qd, past: true, parts: boardsOfDay(qd)
+      .map((b) => ({ ...b, danbu: !!danbuPartOn(b.targetISO), swaps: swapsFor(b.targetISO, b.part) })) });
+  }
   res.json({ ok: true, today: todayISOKST(), parts: buildBoardsView({ labelToISO: worklog.labelToISO })
     .map((b) => ({ ...b, danbu: !!danbuPartOn(b.targetISO), swaps: swapsFor(b.targetISO, b.part) })) });   // 회원이 적은 대바(12/14)   // ★단부제 날 = 화면에 '단부제'
 });

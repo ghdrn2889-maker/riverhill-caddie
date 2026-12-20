@@ -222,7 +222,16 @@ FAKE = r"""<script>
     '/api/me': function () { return { ok: true, authed: true, status: 'active', user: { id: 1, role: CASES[C].admin ? 'admin' : 'member', name: '김홍구' }, profile: { boardName: (CASES[C].swap ? whoOf(CASES[C]) : '김홍구'), part: '3', caddieType: 'house', commuteMin: COMMUTE } }; },
     '/api/today': today,
     // 전체 배치표(옆 부 구경용 판독 정본) — 가짜 장부의 2부 명단·티오프를 1·2부에 그대로
-    '/api/boards': function () { var dan = !!CASES[C].danbu, sw = !!CASES[C].swap; return { ok: true, parts: (dan ? ['2'] : ['1', '2']).map(function (p) { return { part: p, danbu: dan, date: CARD.date, dateLabel: CARD.date,
+    '/api/boards': function (o, u) {
+      // ?date= — 전날 배치표(칠판). 샘플에선 명단을 몇 칸 돌리고 팀 수를 줄여 '다른 날'처럼 보이게 한다.
+      var pd = (String(u || '').match(/[?&]date=(\d{4}-\d{2}-\d{2})/) || [])[1];
+      if (pd) { if (window.__SAMPLE_NOPREV) return { ok: true, date: pd, past: true, parts: [] };
+        var r0 = (CARD.roster3 || []).slice(), k = 7, rr = r0.slice(k).concat(r0.slice(0, k)), pc = Math.max(1, (Number(CARD.cutLine) || 17) - 4);
+        var lbl = pd.replace(/^(\d{4})-(\d{2})-(\d{2})$/, function (m, y, mo, d) { return y + '년 ' + Number(mo) + '월 ' + Number(d) + '일'; });
+        return { ok: true, date: pd, past: true, parts: ['1', '2'].map(function (p) { return { part: p, danbu: false, dateLabel: lbl, targetISO: pd, swaps: [], interns: [],
+          roster: p === '1' ? rr.slice(0, 9) : rr, teeGrid: (CARD.teeGrid || []).filter(function (g) { return Number(g.pos) <= (p === '1' ? 9 : pc); }),
+          cut: p === '1' ? 9 : pc, cutoffName: p === '1' ? rr[8] : rr[pc - 1], teamCount: p === '1' ? 9 : pc }; }) }; }
+      var dan = !!CASES[C].danbu, sw = !!CASES[C].swap; return { ok: true, parts: (dan ? ['2'] : ['1', '2']).map(function (p) { return { part: p, danbu: dan, date: CARD.date, dateLabel: CARD.date,
       swaps: sw ? swapList(CASES[C]) : [],
       roster: sw ? swapRoster() : CARD.roster3, teeGrid: CARD.teeGrid, cutLine: CARD.cutLine, cutoffName: CARD.cutoffName, teamCount: CARD.cutLine }; }) }; },
     '/api/annc': function () { return { ok: true, items: [
@@ -239,7 +248,7 @@ FAKE = r"""<script>
     var u = String(url && url.url ? url.url : url), p = u.split('?')[0].replace(/^https?:\/\/[^/]+/, '');
     var fn = ROUTES[p];
     if (!fn && p.indexOf('/api/') !== 0) return realFetch.apply(window, arguments);
-    var o = fn ? fn(opt) : { ok: true };
+    var o = fn ? fn(opt, u) : { ok: true };
     return Promise.resolve({ ok: true, status: 200, json: function () { return Promise.resolve(JSON.parse(JSON.stringify(o))); }, text: function () { return Promise.resolve(JSON.stringify(o)); } });
   };
   if (navigator.serviceWorker) { try { navigator.serviceWorker.register = function () { return Promise.reject(new Error('샘플')); }; } catch (e) {} }
