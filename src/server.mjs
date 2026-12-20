@@ -67,6 +67,7 @@ import { processMemberRound, setMemberRoundDeps, offNotified, markOffNotified } 
 import { dayPlanFor, planCommute } from './dayplan.mjs';
 import { collectPartRosters, buildCrossPartSwaps, swapBare, cellOwnerSub } from './crossparts.mjs';
 import { useClaudeReader, claudeMonitorParts, claudeDutyList, claudeHeadcount, claudeBoardParts, claudeBoardDate, claudeBoardDanbu, claudeBoardCrewAll, teeGaps, nameCheckBoard } from './boardreader.mjs';
+import { didiHandler } from './didi.mjs';
 import { ingestProvisional, provisionalCardFor, provisionalBoardFor, realBoardFor as provisionalHasRealBoard } from './gaboard.mjs';
 import { forecastFor } from './forecast.mjs';
 import { setQuota } from './applyposts.mjs';
@@ -1137,6 +1138,10 @@ app.get('/api/provisional', (req, res) => {
     res.json({ ok: true, card: provisionalCardFor(prof.board_name || '') });
   } catch (e) { console.error('[가배치] 카드 오류:', e.message); res.json({ ok: true, card: null }); }
 });
+
+app.get('/api/didi/me', requireAuth, didiHandler({
+  getProfile, forecastFor, provisionalCardFor, labelToISO: worklog.labelToISO, weather
+}));
 
 // 순번 계산기(회원 메뉴) — 예약 수로 앞으로 며칠 내 차례를 어림한다. 참고용, 근무 기록·알림과 무관.
 app.get('/api/forecast/me', async (req, res) => {

@@ -1,0 +1,36 @@
+/* Home assistant. Keep the last home control scrollable above the launcher. */
+#view-today:has(#didi-launch){padding-bottom:6.5rem}
+#didi-launch,#didi-chat button{appearance:none;cursor:pointer;font:inherit;border:0;touch-action:manipulation}
+#didi-launch{position:fixed;right:max(1rem,calc(50% - 17.75rem));bottom:calc(1rem + env(safe-area-inset-bottom,0px));z-index:205;display:grid;place-items:center;grid-template-columns:100%;background:#f7fff7;border:2px solid white;border-radius:50%;box-shadow:0 .3rem 1.25rem #10352835;width:4.5rem;height:4.5rem;padding:0}
+#didi-launch b{position:absolute;bottom:-.45rem;border-radius:2rem;padding:.14rem .55rem;color:white;background:#086548;font-size:.71rem;letter-spacing:.03em}
+#didi-launch:active{transform:scale(.94)}
+body:has(.ov:not([hidden]),.ldg-screen:not(.hide),#menuOv:not([hidden]),#mpgOv:not([hidden]),#bfOv:not([hidden]),.lgw-bg.on,#didi-chat[open]) #didi-launch{display:none}
+.dd-face{display:block;flex:none;width:4.7rem;aspect-ratio:1}
+#didi-launch .dd-face{width:4.9rem;margin-top:-1.95rem}
+
+
+
+#didi-chat{position:fixed;inset:auto max(.5rem,calc(50% - 18rem)) max(.5rem,var(--kbh,0px),env(safe-area-inset-bottom,0px)) auto;margin:0;width:min(25rem,100% - 1rem);max-width:none;height:min(34rem,82dvh);max-height:calc(100dvh - var(--kbh,0px) - 2rem);padding:0;border:0;border-radius:1.6rem;background:#f0f6f2;color:#16372e;box-shadow:0 1rem 4rem #082b2740;overflow:hidden;text-align:left;font:1rem/1.52 system-ui,sans-serif}
+#didi-chat[open]{display:flex;flex-direction:column}
+#didi-chat::backdrop{background:#102c275c}
+#didi-chat header,#didi-chat form,#didi-chat .dd-quick{display:flex;align-items:center;gap:.45rem;flex:none;padding:.7rem .9rem;background:white}
+#didi-chat header{background:linear-gradient(110deg,#d9f2de,#f0f8d8)}
+#didi-chat strong{font-size:1.18rem;display:block}
+#didi-chat small{display:block;font-size:.81rem;color:#416257}
+#didi-chat button[data-close]{margin-left:auto;background:transparent;font-size:1.7rem;width:2.75rem;height:2.75rem;color:inherit;border-radius:50%}
+#didi-chat .dd-log{flex:1;overflow:auto;overscroll-behavior:contain;padding:1rem;min-height:0}
+#didi-chat p{width:fit-content;max-width:89%;padding:.75rem .9rem;border-radius:.25rem 1.1rem 1.1rem;background:white;margin:0 0 .7rem;word-break:keep-all;overflow-wrap:anywhere;white-space:pre-line;font-size:.94rem}
+#didi-chat .dd-mine{background:#096248;color:white;margin-left:auto;border-radius:1.1rem .25rem 1.1rem 1.1rem}
+#didi-chat .dd-quick{overflow-x:auto;background:none;padding:.48rem .85rem;scrollbar-width:none}
+#didi-chat .dd-quick button{border:1px solid #b2d5c0;background:white;color:#135d46;border-radius:2rem;padding:.54rem .7rem;white-space:nowrap;font-size:.83rem}
+#didi-chat input{min-width:0;flex:1;border:0;background:#f1f5f2;border-radius:2rem;padding:.78rem;font:inherit;font-size:1rem;color:inherit}
+#didi-chat form button{background:#096248;color:white;border-radius:50%;display:grid;place-items:center;width:2.85rem;height:2.85rem}
+#didi-chat button:disabled{opacity:.55}
+@media(prefers-reduced-motion:no-preference){
+
+  #didi-chat[open],#didi-launch{animation:dd-in .22s ease-out}
+}
+
+@keyframes dd-in{from{opacity:0;transform:translateY(.5rem)}}
+
+.dd-face svg{display:block;overflow:visible}
