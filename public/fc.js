@@ -964,10 +964,18 @@
     ov.innerHTML = '<section class="bv-in bf-status"><p role="status">' + (loading ? '브리핑을 준비하고 있어요…' : '브리핑을 불러오지 못했어요.') + '</p>'
       + (loading ? '' : '<button type="button" class="bv-home" data-retry>다시 시도</button>')
       + '<button type="button" class="bv-home" data-bfclose>홈으로</button></section>';
-    ov.querySelector('[data-bfclose]').onclick = function () { ov.hidden = true; briefSeq++; };
+    ov.querySelector('[data-bfclose]').onclick = function () { ov.hidden = true; briefSeq++; briefUncover(); };
     if (!loading) ov.querySelector('[data-retry]').onclick = briefOpen;
   }
-  var briefSeq = 0;
+  var briefSeq = 0, coverT = 0;
+  // 열기(12/20 사용자 "불러오는 중에 아직 덜 가려진 홈이 깜빡깜빡") — 브리핑이 스르르 덮이는 동안 밑의 홈도 같이 뿌옇게 물러나고,
+  // 다 덮이면 홈을 아예 안 그린다. 그래야 브리핑 무늬를 폰이 그리는 사이 홈(띠의 움직이는 빛 등)이 비쳐 깜빡이지 않는다
+  function briefCover() {
+    var b = document.body; clearTimeout(coverT);
+    b.classList.remove('bf-back', 'bf-wake', 'bf-under'); b.classList.add('bf-cover');
+    coverT = setTimeout(function () { if (!$('bfOv') || $('bfOv').hidden) return; b.classList.add('bf-under'); }, 720);
+  }
+  function briefUncover() { clearTimeout(coverT); document.body.classList.remove('bf-cover', 'bf-under', 'bf-back', 'bf-wake'); }
   function briefHTML() {
     var now = kstNow(), today = now.toISOString().slice(0, 10), h = now.getUTCHours(), eve = h >= 15;
     var tgtISO = eve ? new Date(Date.parse(today + 'T12:00:00Z') + 864e5).toISOString().slice(0, 10) : today;
@@ -1036,7 +1044,7 @@
     if (!ov) { ov = document.createElement('div'); ov.id = 'bfOv'; ov.className = 'bf bv'; ov.setAttribute('data-theme', 'fc'); ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-label', '오늘의 브리핑'); document.body.appendChild(ov); }
     var seq = ++briefSeq;
     ov.classList.remove('out');
-    briefStatus(ov, true); ov.hidden = false;
+    briefStatus(ov, true); ov.hidden = false; briefCover();
     fetch('/api/forecast/me', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (seq !== briefSeq) return;
       if (!j || j.ok === false || !Array.isArray(j.days)) throw Error('forecast unavailable');
@@ -1047,6 +1055,7 @@
         if (ov.classList.contains('out')) return;
         var b = document.body, calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
         try { localStorage.setItem('bfSeen', kstNow().toISOString().slice(0, 13)); } catch (x) { /* 무해 */ }
+        clearTimeout(coverT); b.classList.remove('bf-cover', 'bf-under');
         var done = false, end = function () { if (done) return; done = true; b.classList.remove('bf-back', 'bf-wake'); if (seq !== briefSeq) return; ov.hidden = true; ov.classList.remove('out'); if ($('bfStrip')) briefStrip(); };
         if (calm) { end(); return; }
         b.classList.add('bf-back'); void b.offsetWidth;

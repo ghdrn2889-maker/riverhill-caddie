@@ -958,6 +958,10 @@
    브리핑은 옅어지기만 하고, 밑의 홈(main)이 흐린 채 비쳐 나와 1.1초 동안 또렷해진다 */
 body.bf-wake > main { transition:filter 1.1s cubic-bezier(.33,0,.2,1), opacity 1.1s cubic-bezier(.33,0,.2,1); will-change:filter; }
 body.bf-back > main { filter:blur(14px) brightness(1.06); opacity:.85; }
+/* 열 때(12/20 3차) — 덮이는 동안 홈이 뿌옇게 물러나고(.bf-cover), 다 덮이면 홈을 안 그린다(.bf-under) */
+body.bf-cover > main { filter:blur(14px) brightness(1.06); opacity:.85; transition:filter .6s cubic-bezier(.4,0,.2,1), opacity .6s cubic-bezier(.4,0,.2,1); }
+body.bf-under > main { visibility:hidden; }
+@media (prefers-reduced-motion: reduce) { body.bf-cover > main { transition:none; } }
 /* 흐림 + 카드 유리(backdrop-filter)가 겹치면 첫 장면에서 0.2초 멎는다(실측) — 닫는 동안만 유리를 끈다. 뒤가 매끈한 하늘색이라 겉보기는 거의 같다 */
 .bv.out .bv-card.glass { -webkit-backdrop-filter:none; backdrop-filter:none; }
 @keyframes bvFade { from { opacity:0; } to { opacity:1; } }
