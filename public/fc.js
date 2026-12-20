@@ -72,6 +72,7 @@
       + '<div class="fc-hl"><span class="lb">' + e(d.label) + (d.isBoard ? ' 본배치 내 자리' : ' 내 근무 가능성') + '</span><span class="fc-kt k-' + K.k + '">' + e(K.t) + '</span></div>'
       + '<div class="fc-hn">' + big + pill + '</div>'
       + (said ? '<p class="fc-hs">' + e(said) + '</p>' : '')
+      + dayHint(d)
       + (wxOf(d) ? '<p class="fc-hw">' + wxLine(d, true) + '<i>골프장 예보</i></p>' : '')
       + '</section>'
       + kindTiles(d, K) + apBand(d);
@@ -170,6 +171,13 @@
   // 그날 팀 수가 최근 이틀 예약으로 얼마나 늘고 줄었나(예약 변동 목록에서 그 날짜만 더함)
   function teamMove(d) { var n = 0, has = false; (J.feed || []).forEach(function (f) { if (f.label === d.label) { n += f.delta; has = true; } }); return has ? n : null; }
   // 그날 골프장 예보(WMO 코드) — 선 그림 + 말. 못 받으면 빈 칸.
+  // 본배치 날 당일 변동 귀띔(12/20 사용자) — 지난 기록: 배치표 뒤 보통 1~2팀 더 붙고, 비 5mm 넘는 날은 대개 줄었다. 귀띔일 뿐, 본배치 판정은 그대로
+  function dayHint(d) {
+    if (!d.isBoard) return d.wxAdj ? '<p class="fc-dh wet">' + e(d.wxAdj.why) + ' 예보 반영 · 더 붙을 팀을 줄여 셌어요</p>' : '';
+    var w = wxOf(d), k = w ? wxKind(w.code) : '', wet = w && w.pop >= 60 && (k === 'rain' || k === 'storm' || k === 'snow');
+    return wet ? '<p class="fc-dh wet">' + (k === 'snow' ? '눈' : '비') + ' 예보 · 당일 취소로 팀이 줄 수 있어요</p>'
+      : '<p class="fc-dh">배치표 뒤 당일 보통 <b>1~2팀</b> 더 붙어요</p>';
+  }
   function wxOf(d) { return J && J.wx && J.wx[d.iso] || null; }
   function wxKind(c) { return c <= 1 ? 'sun' : c === 2 ? 'part' : c === 3 ? 'cloud' : c === 45 || c === 48 ? 'fog' : (c >= 71 && c <= 77) || c === 85 || c === 86 ? 'snow' : c >= 95 ? 'storm' : (c >= 51 && c <= 67) || (c >= 80 && c <= 82) ? 'rain' : 'cloud'; }
   var WXW = { sun: '맑음', part: '구름 조금', cloud: '흐림', fog: '안개', rain: '비', snow: '눈', storm: '뇌우' };
@@ -273,6 +281,46 @@
 
   // 작년 이맘때 카드(12/20 사용자 "세 막대 견주기") — 재작년·작년 같은 요일·올해 예상(본배치 날은 확정)을 막대로,
   //  뒤에 지난 두 해 이 무렵 보통 범위를 옅은 띠로. 하루 전체 팀 수이고 참고만(줄 어림엔 안 씀).
+  // 날씨 영향 카드(12/20 사용자) — 0~3일 뒤 비·눈·한파 예보 날(본배치 날은 비·눈만). 지난 기록은 참고, 계산은 서버 wxFactor
+  function wxBad(d) {
+    if (d.wxAdj) return d.wxAdj.why;
+    if (!d.isBoard) return '';
+    var w = wxOf(d), k = w ? wxKind(w.code) : '';
+    return w && w.pop >= 60 && (k === 'rain' || k === 'storm' || k === 'snow') ? (k === 'snow' ? '눈' : '비') : '';
+  }
+  // 당추는 이미 예상 팀에 들어 있으니, 날씨 카드는 '빠질 쪽'만 — 취소될 팀·당일 취소 나온 날·휴장(12/20 사용자)
+  function wxCard(d) {
+    var why = wxBad(d); if (!why) return '';
+    var A = d.wxAdj, w = (A && A.w) || wxOf(d) || {}, Hx = J.wxHist, cold = why === '한파';
+    var head = cold ? '한파 · 최저 ' + w.lo + '° / 최고 ' + w.hi + '°'
+      : why + ' ' + w.pop + '%' + (why === '눈' && w.snow > 0 ? ' · 예보 ' + w.snow + 'cm' : w.mm > 0 ? ' · 예보 ' + w.mm + 'mm' : '');
+    var ref = A && A.pred0 != null ? A.pred0 : sumTeams(d, 'board');
+    // 게이지(비 온 양·추위 칸마다 이날 줄어들 팀) + 줄마다 당일 취소 확률·휴장(12/20 사용자 — 당추는 이미 예상에 들어 있으니 빠질 쪽만)
+    var tiles = '';
+    var list = Hx ? (cold ? Hx.cold : Hx.rain) : null;
+    if (list && list.length && ref) {
+      var key = cold ? (w.lo <= -10 ? 'c10' : w.lo <= -5 ? 'c5' : 'c0') : !(w.mm > 0) ? '' : w.mm < 5 ? 'r0' : w.mm < 15 ? 'r5' : 'r15';
+      var dn = list.map(function (x) { return x.pct == null ? null : Math.round(ref * (100 - x.pct) / 100); });
+      var top = Math.max(1, Math.max.apply(null, dn.map(function (v) { return v == null ? 0 : Math.max(0, v); })));
+      tiles = '<p class="wt">이날 취소될 팀<span>' + (A ? '예상 ' : '본배치 ') + ref + '팀 기준</span></p><ul class="wb">'
+        + list.map(function (x, k) { var v = dn[k], sd = x.sd, bits = [];
+          if (sd && sd.n >= 3) bits.push('당일 취소 ' + (sd.n >= 8 ? '10번 중 ' + Math.round(sd.down / sd.n * 10) + '번' : sd.n + '일 중 ' + sd.down + '일'));   // 기록 적은 칸은 날 수 그대로
+          var cps = x.cp ? Object.keys(x.cp).sort().map(function (p) { return p + '부 ' + x.cp[p] + '번'; }).join(', ') : '';   // 닫힌 부(12/20)
+          if (x.days) bits.push(x.closed ? '휴장 ' + x.days + '일 중 ' + x.closed + '일' + (cps ? '(' + cps + ')' : '') : '휴장 없었음');
+          return '<li class="' + (x.key === key ? 'on' : '') + (v == null ? ' nil' : '') + '"><span>' + e(x.label) + '</span>'
+            + '<em><i style="width:' + (v == null || v <= 0 ? 0 : (v / top * 100).toFixed(1)) + '%"></i></em>'
+            + '<b>' + (v == null ? '—' : v > 0 ? '약 ' + v + '팀' : '거의 없음') + '</b>'
+            + (bits.length ? '<small>' + bits.map(function (s) { return '<span>' + s + '</span>'; }).join(' · ') + '</small>' : '') + '</li>'; }).join('') + '</ul>';
+    }
+    var calc = '';
+    if (A) {
+      var r = d.line && d.line.rows ? d.line.rows.filter(function (x) { return x.name === J.me; })[0] : null;
+      calc = '<p class="wc">계산 반영 · 예상 ' + (A.pred0 != null && d.line && d.line.all ? A.pred0 + ' → <b>' + d.line.all.pred + '팀</b>' : '')
+        + (r && r.prob0 != null ? ' · 내 근무 가능성 ' + r.prob0 + ' → <b>' + r.prob + '%</b>' : '') + '</p>';
+    } else calc = '<p class="wc">본배치 판정은 그대로예요</p>';
+    return '<section class="fc-wxc"><div class="fc-pch"><b>날씨 영향</b><span>' + e(d.label) + '</span></div>'
+      + '<p class="wh">' + e(head) + '</p>' + tiles + calc + '</section>';
+  }
   function pastCard(d) {
     var P = d.past; if (!P || !(P.same || []).length) return '';
     var t = d.teams || {}, now = null, key = d.isBoard ? 'board' : 'pred';
@@ -671,7 +719,7 @@
       + '<div class="fc-body">' + viewTabs(d)
       + (d.isBoard ? boardGrid(d) : VIEW === 'plan' ? planView(d) : d.line ? lineGrid(d) : '<p class="fc-empty">' + e(d.stop || '이날은 줄을 셀 수 없어요.') + '</p>')
       + '</div>'
-      + (d.past || d.flow ? '<div class="fc-pcw">' + (d.past ? pastCard(d) : '') + flowCard(d) + '</div>' : '')
+      + (d.past || d.flow || wxBad(d) ? '<div class="fc-pcw">' + wxCard(d) + (d.past ? pastCard(d) : '') + flowCard(d) + '</div>' : '')
       + more(d);
     var s2 = root.querySelector('.fc-days');
     if (s2) { if (s1) s2.scrollLeft = sx; else { var on = s2.querySelector('.on'); if (on) s2.scrollLeft = Math.max(0, s2.scrollLeft + on.getBoundingClientRect().left - s2.getBoundingClientRect().left - 15); } }

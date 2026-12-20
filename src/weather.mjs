@@ -41,7 +41,7 @@ let dcache = { at: 0, data: null };
 export async function getDaily() {
   if (dcache.data && Date.now() - dcache.at < TTL) return dcache.data;
   const url = `https://api.open-meteo.com/v1/forecast?latitude=${LAT}&longitude=${LON}`
-    + `&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max`
+    + `&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,snowfall_sum`
     + `&timezone=${encodeURIComponent(TZ)}&forecast_days=8`;
   const r = await fetch(url, { signal: AbortSignal.timeout(8000) });
   if (!r.ok) throw new Error('weather daily ' + r.status);
@@ -49,7 +49,8 @@ export async function getDaily() {
   const out = {};
   (D.time || []).forEach((t, i) => {
     out[t] = { code: Number(D.weather_code?.[i] ?? 0), hi: Math.round(D.temperature_2m_max?.[i] ?? 0),
-      lo: Math.round(D.temperature_2m_min?.[i] ?? 0), pop: Math.round(D.precipitation_probability_max?.[i] ?? 0) };
+      lo: Math.round(D.temperature_2m_min?.[i] ?? 0), pop: Math.round(D.precipitation_probability_max?.[i] ?? 0),
+      mm: Math.round((D.precipitation_sum?.[i] ?? 0) * 10) / 10, snow: Math.round((D.snowfall_sum?.[i] ?? 0) * 10) / 10 };
   });
   dcache = { at: Date.now(), data: out };
   return out;

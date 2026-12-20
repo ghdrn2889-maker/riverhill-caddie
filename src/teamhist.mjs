@@ -57,3 +57,41 @@ export function pastYears(ymd) {
   if (!avg && same.every((s) => s.teams == null)) return null;
   return { same, avg };
 }
+
+// 날씨 영향 카드(12/20 사용자) — 비 온 양·추위 칸마다 지난 기록에서:
+//  pct  = 앞뒤 10일 같은 평일/주말(비 5mm 넘는 날 뺀) 중앙값 대비 그날 팀 수(%) — 화면이 그날 예상 팀에 곱해 '취소될 팀'으로
+//  sd   = 배치표 뒤 당일 공지로 바뀐 날(f) 중 줄어든 날·평균 변동
+//  days/closed = 그 칸 날씨였던 날 중 부 휴장·경기 중단(x) 날
+//  참고만 — 계산(forecast.mjs wxFactor)에는 안 넣는다.
+let _wxh = null;
+const med = (a) => { const b = a.slice().sort((x, y) => x - y); const n = b.length; return n ? (n % 2 ? b[(n - 1) / 2] : (b[n / 2 - 1] + b[n / 2]) / 2) : null; };
+export function wxHistory() {
+  if (_wxh) return _wxh;
+  const D = days(), keys = Object.keys(D).sort(), all = [];
+  for (const k of keys) {
+    const v = D[k], t = teamsOf(v);
+    let base = null;
+    if (t) {
+      const near = [];
+      for (let i = -10; i <= 10; i++) { if (!i) continue; const p = ymdOf(msOf(k) + i * 86400e3), u = D[p], tt = teamsOf(u);
+        if (!tt || isWeekend(p) !== isWeekend(k) || (u.r || 0) >= 5) continue; near.push(tt); }
+      if (near.length >= 4) base = med(near);
+    }
+    all.push({ k, t, base, r: v.r, lo: v.lo, m: +k.slice(4, 6), b: v.b, f: v.f, x: v.x || '' });
+  }
+  const win = (x) => x.m >= 11 || x.m <= 2, dry = (x) => !(x.r >= 5);
+  const grp = (label, key, f) => {
+    const g = all.filter(f), pr = g.filter((x) => x.t && x.base), sd = g.filter((x) => x.f != null && x.b != null).map((x) => x.f - x.b);
+    // cp = 닫힌 부별 횟수(12/20 조사 엑셀 — '1·3부 휴장'이면 1부·3부 한 번씩, 산불처럼 부가 없으면 안 센다)
+    const cp = {}; for (const x of g) { const m = String(x.x).match(/^([\d·]+)부/); if (m) for (const p of m[1].split('·')) cp[p] = (cp[p] || 0) + 1; }
+    return { label, key, days: g.length, closed: g.filter((x) => x.x).length, cp,
+      n: pr.length, pct: pr.length >= 3 ? Math.round(med(pr.map((x) => x.t / x.base)) * 100) : null,
+      sd: sd.length ? { n: sd.length, down: sd.filter((x) => x < 0).length, mean: Math.round(sd.reduce((a, b) => a + b, 0) / sd.length) } : null };
+  };
+  const rain = [grp('5mm 미만', 'r0', (x) => x.r > 0 && x.r < 5), grp('5~15mm', 'r5', (x) => x.r >= 5 && x.r < 15), grp('15mm 이상', 'r15', (x) => x.r >= 15)];
+  const cold = [grp('영하 5도 위', 'c0', (x) => win(x) && dry(x) && x.lo != null && x.lo > -5), grp('영하 5~10도', 'c5', (x) => win(x) && dry(x) && x.lo <= -5 && x.lo > -10),
+    grp('영하 10도 아래', 'c10', (x) => win(x) && dry(x) && x.lo != null && x.lo <= -10)];
+  const wet = grp('비 5mm 이상', 'r5+', (x) => x.r >= 5);   // 당일 변동은 날이 적어 5mm 넘는 날을 한데 본다
+  _wxh = { from: keys[0] || '', rain, cold, wet };
+  return _wxh;
+}

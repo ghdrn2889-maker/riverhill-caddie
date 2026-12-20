@@ -1142,10 +1142,11 @@ app.get('/api/provisional', (req, res) => {
 app.get('/api/forecast/me', async (req, res) => {
   try {
     const prof = getProfile(req.user.id) || {};
-    const out = forecastFor(String(prof.board_name || ''), { labelToISO: worklog.labelToISO });
+    // 날마다 골프장 예보(12/19 사용자) — 못 받으면 날씨 칸만 비운다. 0~3일 뒤 비·눈·한파면 계산에도 반영(12/20 사용자)
+    const wx = await weather.getDaily().catch((e) => { console.error('[순번 계산기] 날씨:', e.message); return null; });
+    const out = forecastFor(String(prof.board_name || ''), { labelToISO: worklog.labelToISO, wx });
     if (out && req.user.role === 'admin') out.admin = true;   // 그달 휴무·조출 한도 적는 칸
-    // 날마다 골프장 예보(12/19 사용자) — 못 받으면 날씨 칸만 비운다
-    if (out) out.wx = await weather.getDaily().catch((e) => { console.error('[순번 계산기] 날씨:', e.message); return null; });
+    if (out) out.wx = wx;
     res.set('Cache-Control', 'no-store').json(out);
   } catch (e) { console.error('[순번 계산기] 회원 화면 오류:', e.message); res.json({ ok: false }); }
 });
