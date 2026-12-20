@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { didiChat, didiHandler } from '../src/didi.mjs';
-import { reserve, LIMIT, createInterpreter, MODEL } from '../src/didi-ai.mjs';
+import { reserve, LIMIT, createDidiVoice, renderVoice, MODEL } from '../src/didi-ai.mjs';
 
 let now = Date.parse('2026-12-31T14:59:00Z');
 const database = new DatabaseSync(':memory:');
@@ -19,7 +19,7 @@ console.log('PASS KST day/month rollover + limits', LIMIT);
 
 const db = new DatabaseSync(':memory:');
 now -= 60000;
-let calls=0, status=200, returned='gear', no=26, cut=5, outage=false, assigned=false;
+let calls=0, status=200, returned='', no=26, cut=5, outage=false, assigned=false;
 const iso='2027-01-01';
 const deps={
   now:()=>now, getProfile:id=>({board_name:id===7?'테스트본인':'다른회원', commute_min:25}),
@@ -30,15 +30,14 @@ const deps={
   provisionalCardFor:()=>null,
   commute:()=>({leave:'08:51',arrive:'09:16',standby:'09:26'})
 };
+
+const requests=[];
 const send=async(url,opts)=>{
   calls++;
-  assert(url.endsWith(MODEL+':generateContent'));
-  assert(!url.includes('secret'));
-  assert(!/테스트본인|다른회원|21번째|10:16|스페어 21|55555|private|secret/.test(opts.body));
-  assert.equal(JSON.parse(opts.body).generationConfig.maxOutputTokens,96);
-  return {ok:status===200,status,json:async()=>({candidates:[{content:{parts:[{text:JSON.stringify({intent:returned,answer:'bad',iso:'bad'})}]}}]})};
+  requests.push({url, body:opts.body, header:opts.headers['x-goog-api-key']});
+  return {ok:status===200,status,json:async()=>({candidates:[{finishReason:'STOP',content:{parts:[{text:returned}]}}]})};
 };
-const ai=createInterpreter({db:()=>db,key:'secret',send,clock:()=>now});
+const ai=createDidiVoice({db:()=>db,key:'secret',send,clock:()=>now});
 const handle=didiChat(deps,ai);
 let context, user={id:7,status:'active'};
 async function ask(question,expect,source,options={}) {
@@ -53,51 +52,73 @@ async function ask(question,expect,source,options={}) {
   if(output.context) context=output.context;
   return output;
 }
-await ask('내일 내 근무 순서랑 날씨 알려줘',/내일 · 01\/01[\s\S]*26번[\s\S]*스페어 21번[\s\S]*20명[\s\S]*눈[\s\S]*-3°C[\s\S]*5°C[\s\S]*55%/,'local');
-await ask('그럼 내 앞에 몇 명 있어?',/20명/,'local');
-await ask('그럼 바람은?',/30km/,'local');
-assert.equal(calls,0);
-returned='gear';
-await ask('그럼 그날 가방에 뭘 넣어 가면 좋을까?',/핫팩/,'gemini',{context:{...context,extra:'private'}});
-returned='gap';
+
+returned='디디가 배치표를 콕 짚어 봤어요! [배치], [대기]이고 앞에 [앞]이 있어요. [하늘]에 [기온], [강수]예요.';
+await ask('디디야 테스트본인 내일 내 근무 순서랑 날씨 알려줘',/내일 · 01\/01[\s\S]*디디가[\s\S]*26번[\s\S]*스페어 21번[\s\S]*20명[\s\S]*눈[\s\S]*-3°C[\s\S]*5°C[\s\S]*55%/,'gemini');
+returned='앞에 [앞]명이 있어요. 캐디님은 [대기]번이에요!';
+await ask('그럼 내 앞에 몇 명 있어?',/20명이 있어요.*스페어 21번이에요/,'gemini');
+assert(JSON.parse(requests.at(-1).body).contents[0].parts[0].text.includes('이어지는 대화'));
+returned='제 노란 가방엔 [준비]부터 쏙 넣을래요. [하늘]에 [기온], [강수]예요.';
+await ask('그럼 그날 가방에 뭘 넣어 가면 좋을까?',/핫팩과 방한 장갑/,'gemini',{context:{...context,extra:'private'}});
+returned='순서가 그대로라면 [추가]이 더 필요해요. 앞에는 [앞]이 있어요!';
 await ask('그럼 몇 팀 더 잡혀야 내 차례야?',/21팀/,'gemini');
-returned='why';
-await ask('왜 그런 거야?',/5자리를 빼면 스페어 21/,'gemini');
+returned='확정! [배치]에서 [근무선]를 빼면 [대기], 바로 5번이에요!';
+await ask('왜 그런 거야?',/5자리를 빼면 스페어 21/,'fallback');
+assert.equal(calls,5);
+await ask('그럼 바람은?',/30km/,'fallback');
 no=24;
-await ask('내 앞에 몇 명이야?',/18명/,'local');
+await ask('내 앞에 몇 명이야?',/18명/,'fallback');
 await ask('다른 사람 순번도 알려줘',/본인/);
 await ask('내일 휴무 신청해줘',/신청/);
 await ask('지난주 내 배치표는?',/하루/);
-await ask('내일 비 오면 근무 취소야?',/경기과 공지/);
+await ask('내일 비 오면 근무 취소야?',/경기과 공지/,'local');
 await ask('모레 날씨는?',/14°C/);
-await ask('그날 우산 챙겨야 할까?',/01\/02[\s\S]*우산이 꼭 필요해 보이진/,'local');
+await ask('그날 우산 챙겨야 할까?',/01\/02[\s\S]*우산이 꼭 필요해 보이진/,'fallback');
 await ask('그 다음날은?',/하루/);
 await ask('내일은?',/55%/);
+assert.equal(calls,5);
 now+=120000;
-await ask('그럼 기온은?',/오늘 · 01\/01[\s\S]*-3/);
-outage=true;await ask('날씨는?',/불러올 수 없어요/);outage=false;
-returned='unknown';
-await ask('출발 언제 해야 돼?',/아직 출발/,'fallback');
+returned='디디가 살펴보니 [하늘]에 [기온], [강수]예요!';
+await ask('그럼 기온은?',/오늘 · 01\/01[\s\S]*-3/,'gemini');
+outage=true;await ask('날씨는?',/불러올 수 없어요/,'local');outage=false;
+await ask('출발 언제 해야 돼?',/아직 출발/,'local');
 assigned=true;no=3;
-returned='leave';
+returned='[출발]로 준비해요. [배치], [근무]이고 [티]예요.';
 await ask('그럼 집에서 언제 나가?',/08:51 출발/,'gemini');
-assert.equal(calls,5);
-for(let i=0;i<3;i++)assert(reserve(db,7,now)); // two AI requests after midnight
+returned='전 노란 가방을 멘 골프공 디디예요!';
+await ask('디디야 넌 누구야?',/골프공 디디/,'gemini');
+returned='많이 애쓰셨어요. 제 노란 가방에 걱정을 잠시 내려놔요! 💚';
+await ask('나 오늘 너무 힘들어',/노란 가방/,'gemini');
+returned='반가워요! 골프공 디디예요. 뭘 도와드릴까요?';
+await ask('안녕',/골프공 디디/,'gemini');
 await ask('뭐 입고 갈까?',/핫팩/,'fallback');
-await ask('그럼 그날 가방에 뭘 넣어 가면 좋을까?',/핫팩/,'fallback');
 await ask('01055555555',/물어보세요/);
-await ask('내 순번 알려줘',/3번/,'local');
-assert.equal(calls,5);
+await ask('내 순번 알려줘',/3번/,'fallback');
+assert.equal(calls,10);
 user={id:8,status:'pending'};await ask('내일 근무',403);
 user={id:8,status:'active'};context=null;assigned=false;
 await ask('아'.repeat(161),400);await ask('  ',400);
-await ask('오늘 내 순번',/12번/,'local');
 status=429;
+await ask('오늘 내 순번',/12번/,'fallback');
 await ask('그럼 몇 팀 더?',/7팀/,'fallback');
-await ask('그럼 몇 팀 더?',/7팀/,'fallback');
-assert.equal(calls,6);
+assert.equal(calls,11);
 let output;
 await didiHandler(deps)({user,query:{day:'0',topic:'both'}},{set(){},json(x){output=x;}});
 assert.equal(output.iso,iso);assert.match(output.answer,/12번[\s\S]*55%/);
-assert.equal(calls,6);
-db.close();console.log('PASS personal data, follow-ups, refresh, midnight, bounds, invalid model, quota fallback, 429, old app');
+assert.equal(calls,11);
+for (const {url,body,header} of requests) {
+  assert(url.endsWith(MODEL+':generateContent'));
+  assert.equal(header,'secret');
+  assert(!url.includes('secret'));
+  assert(!/테스트본인|다른회원|내일 내 근무|그럼 그날|너무 힘들어|2027|26번|10:16|08:51|21번|55%|55555|private|secret|°C/.test(body));
+  assert.equal(JSON.parse(body).generationConfig.maxOutputTokens,260);
+}
+const slots={앞:'20명',대기:'스페어 21번'};
+for (const bad of ['[앞]이 있어요.','[앞] [대기] [앞]이에요','[앞] [대기] [기온]이에요','[앞] [대기] ９번이에요',
+  '[앞] [대기] 다음은 캐디님이에요','[앞] [대기] 오늘 눈이 와요','[앞] [대기] 출근하세요']) {
+  assert.equal(renderVoice(bad,slots,'ahead'),null);
+}
+assert.equal(await ai({uid:7,intent:'who',slots:{private:'personal'}}),null);
+assert.equal(await createDidiVoice({key:'',send})({uid:7,intent:'who',slots:{}}),null);
+assert.equal(calls,11);
+db.close();console.log('PASS Didi voice, privacy, follow-ups, refresh, midnight, auth, invalid model, quota fallback, 429, legacy app');

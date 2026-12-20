@@ -134,7 +134,7 @@ function onViewPop(e) {
   const st = e.state || null;
   // ★성장 공간이 열려 있으면 뒤로가기는 그것부터 닫는다 — 안 그러면 뒤에서 탭만 바뀌고 화면은 덮인 채 남는다.
   { const g = document.getElementById('growOv'); if (g && g.classList.contains('on')) { gwPushed = false; gwCloseUI(); return; } }
-  if (st && (st.ov || st.mnu || st.mpg || st.rcgal)) return;        // 팝업이 쌓은 칸 — 각자의 리스너가 닫는다
+  if (st && (st.ov || st.mnu || st.mpg || st.rcgal || st.didi)) return;        // 팝업이 쌓은 칸 — 각자의 리스너가 닫는다
   if (_homeBack) {                                                  // 홈 탭이 회수하려던 칸이 이제 돌아왔다
     _homeBack = false;
     if (curView !== 'today') { syncViewHistory(curView); return; }  // 그새 다른 탭을 눌렀다면 그 탭을 다시 쌓는다
@@ -3483,7 +3483,8 @@ function lgReportInner(o, S, opts) {
     3: { days: 0, amt: 0, fee: 0, units: [] } };
   rows.forEach((r) => r.parts.forEach((p) => {
     if (!byPart[p]) return;
-    const u = lgFEES(r.date)[p] || 0;
+    const rate = S.feeTable?.find(f => r.date >= f.from) || lgFeeRow(r.date);
+    const u = (r.hole?.[p] === 'front' ? rate.hole : rate.fees)[p] || 0;
     byPart[p].days++; byPart[p].amt += u;
     if (u && byPart[p].units.indexOf(u) < 0) byPart[p].units.push(u);
   }));
@@ -3625,7 +3626,7 @@ async function lgDeliver(blob, name, mime) {
   try {
     const file = new File([blob], name, { type: mime });
     if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: name }); return; }
-  } catch (e) { /* 취소/미지원 → 다운로드 */ }
+  } catch (e) { if (e.name === 'AbortError') return; }
   try {
     const url = URL.createObjectURL(blob), a = document.createElement('a');
     a.href = url; a.download = name; document.body.appendChild(a); a.click();
@@ -3639,11 +3640,17 @@ async function lgSaveWord() {
 }
 async function lgSavePdf() {
   const name = lgDocName('pdf');
-  if (typeof html2pdf === 'undefined') { lgPrintDoc(); return; }
+  const blob = await lgMakePdf(lgDocCtx, name);
+  if (blob) await lgDeliver(blob, name, 'application/pdf');
+  else lgPrintDoc();
+}
+// 디디와 정산 탭이 같은 양식으로 파일을 만든다. 공유는 별도 버튼에서만 실행한다.
+async function lgMakePdf(ctx, name) {
+  if (typeof html2pdf === 'undefined') return null;
   // ★캡처 컨테이너 = 0×0 overflow:hidden(fixed·left0·top0)로 감싸 화면엔 전혀 안 보이게 한다.
   //  - 760px 문서가 화면 밖으로 삐져나와 '뒤 배경이 확대돼 보이던' 현상 제거(0×0가 클리핑).
   //  - left:0/top:0 + html2canvas scrollX/scrollY:0 → x 치우침·상단 여백(스크롤 오프셋) 둘 다 방지.
-  const { o, S, period, isYear, profile } = lgDocCtx;
+  const { o, S, period, isYear, profile } = ctx;
   const holder = document.createElement('div');
   holder.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;overflow:hidden;z-index:-1;';
   holder.innerHTML = '<div class="lgdoc" style="width:760px;max-width:none;margin:0;box-shadow:none;padding:24px;box-sizing:border-box;background:#fff;">' + lgReportInner(o, S, { period, isYear, profile }) + '</div>';
@@ -3658,8 +3665,7 @@ async function lgSavePdf() {
   let blob = null;
   try { blob = await html2pdf().set(opt).from(el).outputPdf('blob'); } catch (e) { /* 실패 → 아래 폴백 */ }
   holder.remove();   // ★공유(share) 시트가 뜨기 '전에' 반드시 제거 — 뒤에 컨테이너가 비치지 않게
-  if (blob) await lgDeliver(blob, name, 'application/pdf');
-  else lgPrintDoc();
+  return blob;
 }
 
 /* ── 라운드 점검(반납 점검) — 전·후 사진 갤러리 + 반납 4종 체크 ── */

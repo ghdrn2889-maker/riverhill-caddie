@@ -26,6 +26,13 @@ body:has(.ov:not([hidden]),.ldg-screen:not(.hide),#menuOv:not([hidden]),#mpgOv:n
 #didi-chat input{min-width:0;flex:1;border:0;background:#f1f5f2;border-radius:2rem;padding:.78rem;font:inherit;font-size:1rem;color:inherit}
 #didi-chat form button{background:#096248;color:white;border-radius:50%;display:grid;place-items:center;width:2.85rem;height:2.85rem}
 #didi-chat button:disabled{opacity:.55}
+#didi-chat .dd-action,#dd-viewer .dd-action{display:block;width:100%;margin-top:.7rem;padding:.75rem .9rem;border:none;border-radius:.85rem;background:#096248;color:white;font:inherit;font-weight:700;cursor:pointer;min-height:3rem}
+#didi-chat .dd-pics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.45rem}
+#didi-chat .dd-thumb{background:#eef6ee;color:#164537;padding:.35rem;font-size:.88rem}
+#didi-chat .dd-thumb img{display:block;width:100%;aspect-ratio:1.1;object-fit:cover;border-radius:.6rem;margin-bottom:.3rem}
+#dd-viewer{margin:auto;padding:.75rem;max-width:96vw;max-height:94dvh;border:none;border-radius:1rem}
+#dd-viewer::backdrop{background:#102c27c9}
+#dd-viewer img{display:block;max-width:88vw;max-height:74dvh;object-fit:contain}
 @media(prefers-reduced-motion:no-preference){
 
   #didi-chat[open],#didi-launch{animation:dd-in .22s ease-out}

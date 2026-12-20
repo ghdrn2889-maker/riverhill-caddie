@@ -326,7 +326,7 @@
   box.id='didi-chat'; box.setAttribute('aria-labelledby','dd-title');
   box.innerHTML=`<header><i class="dd-face" aria-hidden="true"></i><section><strong id="dd-title">디디</strong><small>나의 AI 캐디 비서</small></section><button type="button" aria-label="대화 닫기" data-close>×</button></header>
     <section class="dd-log" role="log" aria-label="디디와 대화" aria-live="polite"></section>
-    <section class="dd-quick"><button>내일 내 순번은?</button><button>내일 날씨는?</button><button>오늘 근무는?</button></section>
+    <section class="dd-quick"><button>내일 내 순번은?</button><button>내일 날씨는?</button><button>이번 달 수익 PDF</button><button>오늘 사진</button><button>오늘 근무는?</button></section>
     <form><input aria-label="디디에게 질문" placeholder="내일 몇 번이야?" maxlength="160" autocomplete="off" enterkeyhint="send" required><button aria-label="보내기"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></button></form>`;
   document.body.append(box);
   const get=s=>box.querySelector(s), log=get('.dd-log'), field=get('input'), face=get('.dd-face');
@@ -344,31 +344,138 @@
     return bubble;
   }
   function busy(on) {
-    box.querySelectorAll('form button,.dd-quick button').forEach(b=>b.disabled=on);
+    box.querySelectorAll('form button,.dd-quick button,.dd-ask').forEach(b=>b.disabled=on);
     field.readOnly=on;
+  }
+  function action(bubble,label,fn,kind='') {
+    const b=document.createElement('button');
+    b.type='button'; b.className='dd-action '+kind; b.textContent=label;
+    b.onclick=fn; bubble.append(b);
+    return b;
+  }
+  const viewer=document.createElement('dialog');
+  viewer.id='dd-viewer'; viewer.setAttribute('aria-label','라운드 사진 확대');
+  const photo=document.createElement('img');
+  viewer.append(photo);
+  action(viewer,'사진 닫기',()=>viewer.close());
+  document.body.append(viewer);
+  viewer.onclose=()=>{photo.removeAttribute('src');};
+  function showPhotos(bubble,items) {
+    const grid=document.createElement('section'); grid.className='dd-pics';
+    for (const item of items) {
+      if (!/^cart_[\w.-]+\.(jpg|png)$/.test(item.file)) continue;
+      const src='/api/cartcheck/photo/'+encodeURIComponent(item.file);
+      const b=action(grid,item.label,()=>{
+        photo.src=src; photo.alt=item.label; viewer.showModal();
+      },'dd-thumb');
+      const img=document.createElement('img');
+      img.alt=''; img.loading='lazy'; img.src=src;
+      img.onerror=()=>{b.disabled=true;b.textContent=item.label+' · 사진을 열 수 없어요';};
+      b.prepend(img);
+    }
+    bubble.append(grid);
+  }
+  const allowedMenus=new Set(['shield','rules','goal','chart','doc','receipt','ask','gear']);
+  function menus() {
+    return typeof MENU_ITEMS==='undefined'?[]:MENU_ITEMS.filter(x=>allowedMenus.has(x.k) && !x.off && (x.page||typeof x.go==='function'));
+  }
+  function openShortcut(key) {
+    if(!menus().some(x=>x.k===key)) return;
+    const go=()=>{
+      if(!menus().some(x=>x.k===key)) return;
+      menuOpen();
+      const index=MENU_ITEMS.findIndex(x=>x.k===key);
+      document.querySelector('#mnuGrid .mnu-q:not(.off)[data-i="'+index+'"]')?.click();
+    };
+    if(history.state?.didi) window.addEventListener('popstate',go,{once:true});
+    else setTimeout(go,0);
+    box.close();
+  }
+  function choices(bubble,j) {
+    const user=typeof meState!=='undefined' && meState?.user;
+    const key=user?.id && user.role!=='tester'?'dd-prefs-v1-'+user.id:null;
+    const signals=j.signals.slice(0,4);
+    let historyMap={};
+    try { if(key) historyMap=JSON.parse(localStorage.getItem(key)||'{}')||{}; } catch {}
+    const items=j.choices.filter(a=>!a.menu||menus().some(x=>x.k===a.menu));
+    const score=a=>signals.reduce((v,k)=>v+(Number(historyMap[k]?.[a.id])||0),0);
+    items.sort((a,b)=>score(b)-score(a));
+    for(const item of items) {
+      const current=menus().find(x=>x.k===item.menu);
+      action(bubble,current?current.t+' 열기':item.label,()=>{
+        if(key&&signals.length) {
+          for(const cue of signals) {
+            const counts=historyMap[cue] ||= {};
+            counts[item.id]=Math.min(100,(Number(counts[item.id])||0)+1);
+          }
+          try { localStorage.setItem(key,JSON.stringify(historyMap)); } catch {}
+        }
+        if(item.menu) openShortcut(item.menu);
+        else ask(item.question);
+      },'dd-ask');
+    }
+    if(key && Object.keys(historyMap).length && !signals.length) action(bubble,'추천 기록 지우기',()=>{
+      try {localStorage.removeItem(key);historyMap={};say('이 기기의 디디 추천 기록을 지웠어요.');}
+      catch {say('이 기기에서 추천 기록을 지울 수 없었어요.');}
+    });
+  }
+  async function deliver(j,controller,waiting) {
+    const report=j.report;
+    let blob, name;
+    if (report) {
+      waiting.textContent='디디가 정산서를 PDF로 만들고 있어요…';
+      name='정산서_'+report.key+'.pdf';
+      try {
+        blob=await lgMakePdf(report,name);
+        if (!blob?.size || await blob.slice(0,5).text()!=='%PDF-') blob=null;
+      } catch { blob=null; }
+    }
+    if (pending!==controller) return;
+    if(j.context) context=j.context;
+    waiting.remove();
+    const bubble=say(j.answer);
+    if (report && blob) {
+      bubble.append(document.createTextNode('\n'+name));
+      action(bubble,'PDF 받기',()=>{
+        const a=document.createElement('a');
+        const url=URL.createObjectURL(blob);
+        a.href=url; a.download=name; a.target='_blank'; a.rel='noopener';
+        bubble.append(a); a.click(); a.remove();
+        setTimeout(()=>URL.revokeObjectURL(url),60000);
+      });
+      if(navigator.canShare?.({files:[new File([blob],name,{type:'application/pdf'})]}))
+        action(bubble,'공유하기',()=>lgDeliver(blob,name,'application/pdf'));
+    } else if (report) {
+      bubble.append(document.createTextNode('\nPDF를 만들지 못했어요. 잠시 후 다시 시도해 주세요.'));
+      action(bubble,'PDF 다시 만들기',()=>ask(report.period+' 수익 PDF'+(report.o.exp?' 지출 포함':'')+(report.o.tip?'':' 팁 제외')),'dd-ask');
+    } else if (j.action==='pdf') {
+      const {period,options}=j.context;
+      action(bubble,'이 내역 PDF로 받기',()=>ask(period+' 수익 PDF'+(options.exp?' 지출 포함':'')+(options.tip?'':' 팁 제외')),'dd-ask');
+    }
+    if(j.photos?.length) showPhotos(bubble,j.photos);
+    if(j.choices?.length) choices(bubble,j);
+    log.scrollTop=j.photos?.length||j.choices?.length?log.scrollTop+bubble.getBoundingClientRect().top-log.getBoundingClientRect().top-8:log.scrollHeight;
+    pose(j.uncertain || (report && !blob)?'unsure':'ready');
   }
   async function ask(raw) {
     const q=raw.trim();
     if(!q || pending) return;
     say(q,true); field.value='';
     const controller=pending=new AbortController();
-    const timeout=setTimeout(()=>controller.abort(),15000);
+    const timeout=setTimeout(()=>controller.abort(),18000);
     busy(true); pose('search');
     const waiting=say('확인하고 있어요…');
     try {
       const r=await fetch('/api/didi/chat',{
         method:'POST',cache:'no-store',signal:controller.signal,
         headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({question:q,context})
+        body:JSON.stringify({question:q,context,menus:menus().map(x=>x.k)})
       });
       if(!r.ok) throw Error(String(r.status));
       const j=await r.json();
       if (pending!==controller) return;
       if(!j.answer) throw Error();
-      if(j.context) context=j.context;
-      waiting.remove();
-      say(j.answer);
-      pose(j.uncertain?'unsure':'ready');
+      await deliver(j,controller,waiting);
     } catch(err) {
       if(pending!==controller) return;
       waiting.remove(); pose('unsure');
@@ -381,14 +488,21 @@
   }
   launch.onclick=()=>{
     pose('listen');
-    say('안녕하세요, 디디예요!\n내 근무 순번과 골프장 날씨를 확인해 드릴게요. 날짜가 없으면 내일부터 볼게요. 복잡한 질문은 Gemini가 해석해요. 개인정보는 적지 마세요.');
+    say('톡! 노란 가방 멘 골프공 디디예요 ⛳\n근무 순번과 날씨를 확인하고 수익 정산서랑 클럽·카트 사진도 찾아드려요.');
     box.showModal();
+    history.pushState({didi:true},'');
   };
+  window.addEventListener('popstate',()=>{
+    if (box.open && !history.state?.didi) box.close();
+  });
   get('[data-close]').onclick=()=>box.close();
   box.onclose=()=>{
+    if(viewer.open) viewer.close();
+    if(history.state?.didi) history.back();
     pending?.abort(); pending=null; context=null;
     log.replaceChildren(); field.value=''; busy(false);
   };
+  window.addEventListener('pagehide',()=>{if(box.open) box.close();});
   get('form').onsubmit=e=>{e.preventDefault();ask(field.value);};
   for(const b of box.querySelectorAll('.dd-quick button')) b.onclick=()=>ask(b.textContent);
   new MutationObserver(()=>{ if(home.hidden && box.open) box.close(); }).observe(home,{attributes:true,attributeFilter:['hidden']});
