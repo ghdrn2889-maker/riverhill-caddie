@@ -381,7 +381,7 @@
       // 본배치 뒤 늘어난 예약만큼 스페어 앞사람은 '근무 유력'(12/20 사용자) — 귀띔일 뿐, 본배치 판정은 그대로
       var up = !r.work && ad && r.no > b.cut && r.no <= b.cut + ad;
       var cls = (r.work ? 'w' : up ? 'a' : 's') + (mine ? ' me' : '');
-      var bot = r.tag ? '<em class="tg">' + e(kShort(r.tag)) + '</em>' : r.work && r.tee ? '<em>' + e(r.tee.split(' ')[0]) + '</em>' : r.work ? '' : up ? '<em>근무 유력</em>' : '<em>스페어</em>';
+      var bot = r.unsure ? '<em class="tg">확인 필요</em>' : r.tag ? '<em class="tg">' + e(kShort(r.tag)) + '</em>' : r.work && r.tee ? '<em>' + e(r.tee.split(' ')[0]) + '</em>' : r.work ? '' : up ? '<em>근무 유력</em>' : '<em>스페어</em>';
       h += tile(main + ':' + r.no, '<s>' + r.no + '</s><b>' + e(shown) + '</b>' + bot, cls,
         r.no + '번 ' + shown + (r.work ? ' 근무' : up ? ' 스페어, 본배치 뒤 늘어난 예약으로 근무 유력' : ' 스페어'));
       if (r.no === b.cut) h += cutRow('본배치 근무선 · ' + b.cut + '팀');

@@ -12,6 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DATA_DIR, loadJSON, saveJSON, appendJSONL } from './store.mjs';
 import { buildBoardsView } from './boardsview.mjs';
+import { swapsFor } from './selfswap.mjs';
 import { isPartClosed } from './closure.mjs';
 import { loadSnapshot, fixedSlots, holdSlots, flexSlots, frameFor } from './kakaogolf.mjs';
 import { teeHealth } from './teescanner.mjs';
@@ -196,6 +197,26 @@ function scoreTable(H) {
 
 // ── 배치표 칸 읽기: "A(B)" = A 자리에 B가 나온다(대바), "A(조출)" = A의 근무 표시 ─────────
 const TAG_RE = /^(찾근|조출|프조|당조|포찾|후출|정출|선발|당번|프리|벌당|배치|콜|정근|휴무|휴가|병가|연차|반차|월차|격리|마감|54|\d\s*,\s*\d|[123]\s*부)$/;
+// ── 회원이 앱에 적은 대바(순번 고치기, data/self-swaps) — 전체 배치표(app.js swapView)와 같은 규칙으로 칸을 고쳐 쓴다(12/20 사용자) ──
+//  적은 사람(name)은 to 자리로, 상대(partner)는 from 자리로. 칸은 '자리 주인(나오는 사람)'. 떠난 자리를 아무도 안 채웠으면 '확인 필요'.
+//  ★계산기 화면 참고용 — 배치표 정본·근무 기록·알림에는 안 닿는다.
+export function applySelfSwaps(roster, swaps) {
+  const out = Array.isArray(roster) ? roster.slice() : [];
+  const unsure = new Set();
+  if (!Array.isArray(swaps) || !swaps.length) return { roster: out, unsure: [] };
+  const own = (c) => (String(c || '').replace(/\s/g, '').match(/^[가-힣]{2,4}/) || [''])[0];
+  const occ = (c) => readCell(String(c || '').replace(/\s/g, '')).occ;
+  const put = (p, who) => { if (!(p >= 1 && p <= out.length) || !who) return; const o = own(out[p - 1]); out[p - 1] = (o && o !== who) ? `${o}(${who})` : who; unsure.delete(p); };
+  const said = (who) => new Set(swaps.filter((x) => x && x.name !== who).map((x) => Number(x.to) || 0));
+  for (const s of swaps) {
+    const to = Number(s.to) || 0, from = Number(s.from) || 0;
+    const movers = [s.name, s.partner].filter(Boolean);
+    out.forEach((c, i) => { const p = i + 1; if (p !== to && p !== from && movers.includes(occ(c))) unsure.add(p); });
+    put(to, s.name);
+    if (from && from !== to) { if (s.partner) put(from, s.partner); else if (!said(s.name).has(from)) unsure.add(from); }
+  }
+  return { roster: out, unsure: [...unsure] };
+}
 export function readCell(cell) {
   const s = String(cell || '').trim();
   const m = s.match(/^([^()]*)\(([^)]*)\)\s*$/);
@@ -250,9 +271,12 @@ export function buildForecast({ labelToISO = () => '', me = '', now = Date.now()
     const cut = Number(v.cut) || Number(v.teamCount) || 0;
     const tees = Array.isArray(v.teeGrid) ? v.teeGrid : [];
     const teeAt = (pos) => { const t = tees.find((x) => Number(x && x.pos) === pos) || tees[pos - 1]; return t && t.time ? `${t.time}${t.course ? ' ' + String(t.course).toUpperCase() : ''}` : ''; };
-    const rows = v.roster.map((c, i) => {
+    let sw = { roster: v.roster, unsure: [] };
+    try { if (v.targetISO) sw = applySelfSwaps(v.roster, swapsFor(v.targetISO, p)); } catch { /* 못 읽으면 배치표 그대로 */ }
+    const rows = sw.roster.map((c, i) => {
       const no = i + 1, r = readCell(c);
       const row = { no, occ: r.occ, holder: r.holder, tag: r.tag };
+      if (sw.unsure.includes(no)) row.unsure = true;   // 회원 대바로 누가 섰는지 모르게 된 칸
       if (no <= cut) { row.work = true; row.tee = teeAt(no); }
       else if (p !== '3') { const k = no - cut; row.ahead = k - 1; const pr = probOf(p, k); row.prob = pr == null ? null : +(pr * 100).toFixed(1); }
       return row;
@@ -654,7 +678,7 @@ export function forecastFor(me, { labelToISO = () => '', now = Date.now(), wx = 
   // 본배치 날 — 부마다 전원 그대로
   const board = {};
   for (const x of openParts) board[x.part] = { cut: x.cut, teams: x.teams, added: x.added || null,
-    rows: x.rows.map((r) => ({ no: r.no, name: r.occ, holder: r.holder || '', tag: r.tag || '', work: !!r.work, tee: r.tee || '' })) };
+    rows: x.rows.map((r) => ({ no: r.no, name: r.occ, holder: r.holder || '', tag: r.tag || '', work: !!r.work, tee: r.tee || '', unsure: !!r.unsure })) };
 
   // 앞날 — 1000번 돌려 사람마다 그날 근무 가능성
   const N = 1000;
