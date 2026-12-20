@@ -815,21 +815,54 @@
 .fc-dh b { font-weight:700; color:var(--txt); }
 .fc-dh.wet { color:#e8590c; font-weight:600; }
 /* 날씨 영향 카드(12/20) — 빠질 쪽만: 취소될 팀·당일 취소·휴장 */
-.fc-wxc { margin:0 0 14px; background:#fff4ec; border-radius:18px; padding:14px 16px 14px; }
+.fc-wxc { margin:0 0 14px; background:var(--soft); border-radius:18px; padding:16px 18px 16px; }   /* 12/20 사용자: 주황 판이 옥의 티 → 1부·2부 칸과 같은 회색 판, 강조는 빨강 하나 */
 .fc-wxc .fc-pch { padding:0 2px; }
-.fc-wxc .wh { margin:8px 2px 0; font-size:17px; font-weight:700; color:#e8590c; font-variant-numeric:tabular-nums; }
+.fc-det .fc-wxc { margin:16px 0 0; }
+/* 4~7일 뒤 미리 보기(12/20) — 아직 계산에 안 넣은 예보라 옅은 바탕·점선 테두리로 구분 */
+.fc-wxc.early { background:var(--soft); }   /* 점선 테두리 뺌(12/20 사용자) */
+/* 사이렌처럼 한 번씩 옅은 빨강으로 바뀌었다 돌아온다 — 2초에 한 번, 바뀌는 순간은 조금 빠르게(12/20 사용자) */
+.fc-wxc { animation:fcSiren 2s ease-in-out infinite; }
+@keyframes fcSiren { 0%, 60%, 92%, 100% { background-color:#f2f4f6; } 72% { background-color:#ffe3e3; } }
+@media (prefers-reduced-motion: reduce) { .fc-wxc { animation:none; } }
+.fc-wxc.early .wc { word-break:keep-all; }
+.fc-wxc .wh { margin:6px 2px 0; font-size:15px; font-weight:600; color:var(--mut); font-variant-numeric:tabular-nums; }
+/* 맨 위 큰 숫자 옆 날씨 확률(12/20 사용자) — 같은 큰 퍼센트, 색만 빨강, 앞 > > > 가 차례로 켜졌다 꺼졌다 */
+.fc-hn .fc-hwx { display:inline-flex; align-items:baseline; gap:2px; white-space:nowrap; color:#e03131; }
+.fc-hn.wxon > .num, .fc-hn.wxon > .u, .fc-hn.wxon > .pre { color:#adb5bd; }
+.fc-hn .fc-hwx .num, .fc-hn .fc-hwx .u { color:#e03131; }
+.fc-hn .fc-hwx .num { font-size:32px; font-weight:700; letter-spacing:-.03em; }
+.fc-hn .fc-hwx .u { font-size:15px; font-weight:600; }
+.fc-hn .fc-hwx .ch { align-self:center; display:inline-flex; gap:0; margin:0 5px 0 4px; }
+.fc-hn .fc-hwx .ch svg { width:9px; height:14px; fill:none; stroke:#e03131; stroke-width:2.6; stroke-linecap:round; stroke-linejoin:round; opacity:.18; animation:fcChev 1.5s infinite; }
+.fc-hn .fc-hwx .ch svg:nth-child(2) { animation-delay:.25s; }
+.fc-hn .fc-hwx .ch svg:nth-child(3) { animation-delay:.5s; }
+@keyframes fcChev { 0%, 100% { opacity:.18; } 20%, 45% { opacity:1; } }
+@media (prefers-reduced-motion: reduce) { .fc-hn .fc-hwx .ch svg { animation:none; opacity:.7; } }
+.fc-wxc .wv { margin:10px 0 0; background:#fff; border-radius:14px; padding:14px 14px 12px; }
+.fc-wxc .wn { margin:0; font-size:15px; font-weight:600; color:var(--txt); word-break:keep-all; }
+.fc-wxc .wn > b { font-size:26px; font-weight:800; color:#e03131; letter-spacing:-.02em; font-variant-numeric:tabular-nums; margin-right:2px; }
+.fc-wxc .wn > span { display:block; margin-top:2px; font-size:12px; font-weight:500; color:var(--dim); font-variant-numeric:tabular-nums; }
+.fc-wxc .wm { margin:12px 0 0; padding-top:12px; border-top:1px solid var(--line); display:flex; align-items:center; gap:8px; font-variant-numeric:tabular-nums; }
+.fc-wxc .wm > span { font-size:12.5px; font-weight:600; color:var(--mut); margin-right:auto; }
+.fc-wxc .wm s { font-size:15px; color:var(--dim); }
+.fc-wxc .wm svg { width:16px; height:16px; fill:none; stroke:var(--dim); stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+.fc-wxc .wm b { font-size:22px; font-weight:800; color:var(--txt); }
+.fc-wxc .wm b.s { color:#e03131; }
+.fc-wxc .wm em { font-style:normal; font-size:12px; font-weight:700; color:var(--mut); }
+.fc-wxc .wtip { margin:10px 0 0; font-size:13px; font-weight:600; color:var(--txt); word-break:keep-all; line-height:1.45; }
+.fc-wxc .wtip.go { color:#c92a2a; }
 .fc-wxc .wt { margin:14px 2px 8px; display:flex; justify-content:space-between; align-items:baseline; font-size:12.5px; font-weight:600; color:var(--txt); }
 .fc-wxc .wt span { font-weight:500; font-size:11px; color:var(--dim); }
 .fc-wxc .wb { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:6px; }
 .fc-wxc .wb li { display:grid; grid-template-columns:84px minmax(0,1fr) 62px; column-gap:8px; row-gap:3px; align-items:center; padding:8px 10px; border-radius:12px; font-size:12px; color:var(--mut); }
 .fc-wxc .wb li.on { background:#fff; }
-.fc-wxc .wb em { position:relative; height:10px; background:#fbe3d3; border-radius:5px; }
-.fc-wxc .wb em i { position:absolute; left:0; top:0; bottom:0; background:#f3b48d; border-radius:5px; }
+.fc-wxc .wb em { position:relative; height:8px; background:#e5e8eb; border-radius:99px; }
+.fc-wxc .wb em i { position:absolute; left:0; top:0; bottom:0; background:#b0b8c1; border-radius:99px; }
 .fc-wxc .wb b { text-align:right; font-weight:600; color:var(--txt); font-variant-numeric:tabular-nums; white-space:nowrap; }
 .fc-wxc .wb small { grid-column:1 / -1; font-size:11px; color:var(--dim); font-variant-numeric:tabular-nums; }
 .fc-wxc .wb small span { white-space:nowrap; }
-.fc-wxc .wb li.on > span, .fc-wxc .wb li.on b { color:#e8590c; font-weight:700; }
-.fc-wxc .wb li.on em i { background:#e8590c; }
+.fc-wxc .wb li.on > span { color:var(--txt); font-weight:700; } .fc-wxc .wb li.on b { color:#e03131; font-weight:700; }
+.fc-wxc .wb li.on em i { background:#e03131; }
 .fc-wxc .wb li.on small { color:var(--mut); }
 .fc-wxc .wb li.nil b { color:var(--dim); font-weight:500; }
 .fc-wxc .wc { margin:10px 2px 0; font-size:12px; color:var(--mut); font-variant-numeric:tabular-nums; }

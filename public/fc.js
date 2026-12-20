@@ -70,7 +70,8 @@
     var big = (pre ? '<span class="pre">' + e(pre) + '</span>' : '') + '<b class="num' + (typeof num === 'number' ? '' : ' word') + '">' + e(num) + '</b>' + (unit ? '<span class="u">' + unit + '</span>' : '');
     return '<section class="fc-hero">'
       + '<div class="fc-hl"><span class="lb">' + e(d.label) + (d.isBoard ? ' 본배치 내 자리' : ' 내 근무 가능성') + '</span><span class="fc-kt k-' + K.k + '">' + e(K.t) + '</span></div>'
-      + '<div class="fc-hn">' + big + pill + '</div>'
+      + (function () { var ws = d.isBoard ? '' : wxSide(d);   // 날씨 확률이 붙는 날은 본 퍼센트를 흐린 회색으로(12/20 사용자)
+          return '<div class="fc-hn' + (ws ? ' wxon' : '') + '">' + big + ws + pill + '</div>'; })()
       + (said ? '<p class="fc-hs">' + e(said) + '</p>' : '')
       + dayHint(d)
       + (wxOf(d) ? '<p class="fc-hw">' + wxLine(d, true) + '<i>골프장 예보</i></p>' : '')
@@ -287,44 +288,93 @@
   // 작년 이맘때 카드(12/20 사용자 "세 막대 견주기") — 재작년·작년 같은 요일·올해 예상(본배치 날은 확정)을 막대로,
   //  뒤에 지난 두 해 이 무렵 보통 범위를 옅은 띠로. 하루 전체 팀 수이고 참고만(줄 어림엔 안 씀).
   // 날씨 영향 카드(12/20 사용자) — 0~3일 뒤 비·눈·한파 예보 날(본배치 날은 비·눈만). 지난 기록은 참고, 계산은 서버 wxFactor
+  // 4~7일 뒤 나쁜 날씨 — 카드만 미리 보여 준다(12/20 사용자). 예보가 자주 바뀌어 계산엔 안 넣고, 3일 안으로 들어오면 서버가 반영한다.
+  //  기준은 서버 wxFactor 와 같다: 비·눈 60% 이상, 또는 낮 최고 영하·아침 -10도 이하.
+  function wxLead(d) { var t = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10); return Math.round((Date.parse(d.iso + 'T12:00:00Z') - Date.parse(t + 'T12:00:00Z')) / 864e5); }
+  function wxEarly(d) {
+    if (d.isBoard || d.wxAdj) return '';
+    var ld = wxLead(d); if (ld < 4 || ld > 7) return '';
+    var w = wxOf(d); if (!w) return '';
+    var k = wxKind(w.code);
+    if ((k === 'rain' || k === 'storm' || k === 'snow') && w.pop >= 60) return k === 'snow' ? '눈' : '비';
+    if (w.hi < 0 || w.lo <= -10) return '한파';
+    return '';
+  }
   function wxBad(d) {
     if (d.wxAdj) return d.wxAdj.why;
-    if (!d.isBoard) return '';
+    if (!d.isBoard) return wxEarly(d);
     var w = wxOf(d), k = w ? wxKind(w.code) : '';
     return w && w.pop >= 60 && (k === 'rain' || k === 'storm' || k === 'snow') ? (k === 'snow' ? '눈' : '비') : '';
   }
   // 당추는 이미 예상 팀에 들어 있으니, 날씨 카드는 '빠질 쪽'만 — 취소될 팀·당일 취소 나온 날·휴장(12/20 사용자)
-  function wxCard(d) {
-    var why = wxBad(d); if (!why) return '';
+  // 날씨 계산 한 벌 — 날씨 카드와 맨 위 큰 숫자 옆 표시가 같은 값을 쓴다(12/20 사용자)
+  //  cut = 취소될 팀, p0 = 날씨 빼고 내 가능성, p1 = 날씨대로 오면 내 가능성
+  function wxCalc(d) {
+    var why = wxBad(d); if (!why) return null;
     var A = d.wxAdj, w = (A && A.w) || wxOf(d) || {}, Hx = J.wxHist, cold = why === '한파';
+    var early = !A && !d.isBoard;
+    var ref = A && A.pred0 != null ? A.pred0 : early ? (d.line && d.line.all ? d.line.all.pred : sumTeams(d, 'pred')) : sumTeams(d, 'board');
+    var list = Hx ? (cold ? Hx.cold : Hx.rain) : null;
+    var key = cold ? (w.lo <= -10 ? 'c10' : w.lo <= -5 ? 'c5' : 'c0') : !(w.mm > 0) ? '' : w.mm < 5 ? 'r0' : w.mm < 15 ? 'r5' : 'r15';
+    var cut = null;
+    if (A && A.pred0 != null && d.line && d.line.all) cut = A.pred0 - d.line.all.pred;
+    else if (list && ref) { var ck = key || (cold ? '' : 'r0'), hx = list.filter(function (x) { return x.key === ck; })[0];
+      if (hx && hx.pct != null) cut = Math.round(ref * (100 - hx.pct) / 100); }
+    var p0 = null, p1 = null;
+    if (cut != null && !d.isBoard && d.line && d.line.rows) {
+      var rows = d.line.rows, mi = -1; rows.forEach(function (x, k) { if (mi < 0 && x.name === J.me) mi = k; });
+      if (mi >= 0 && !rows[mi].gaOff) {
+        if (A) { p0 = rows[mi].prob0; p1 = rows[mi].prob; }
+        else { p0 = rows[mi].prob; var k2 = mi, left = Math.max(0, cut);   // 팀이 c개 줄면 내 앞 줄이 c칸 짧아진 것과 같다 → c칸 뒤 사람의 가능성
+          while (left > 0 && k2 < rows.length - 1) { k2++; if (!rows[k2].gaOff) left--; }
+          p1 = left > 0 ? Math.min(rows[k2].prob, 5) : rows[k2].prob; }
+      }
+    }
+    return { why: why, A: A, w: w, cold: cold, early: early, ref: ref, list: list, key: key, cut: cut, p0: p0, p1: p1 };
+  }
+  // 맨 위 큰 숫자 옆 — 날씨대로 오면 바뀔 내 가능성(4~7일 뒤 미리 보기 날만)
+  function wxSide(d) {
+    var X = wxCalc(d); if (!X || X.p0 == null || X.p1 == null || X.p0 === X.p1) return '';
+    // 12/20 사용자: 같은 큰 퍼센트 모양에 색만 빨강, 앞에 > > > 가 차례로 켜졌다 꺼졌다(이렇게 바뀔 수 있다는 암시)
+    //  3일 안(이미 계산에 넣은 날)은 큰 숫자가 벌써 날씨 넣은 값이라 붙이지 않는다
+    if (X.A) return '';
+    var nm = X.why, say = nm + (nm === '눈' ? '이면' : '면') + ' ' + X.p1 + '%';
+    var ch = '<svg viewBox="0 0 10 16" aria-hidden="true"><path d="M2 2l6 6-6 6"/></svg>';
+    return '<span class="fc-hwx" role="img" aria-label="' + e(say) + '" title="' + e(say) + '"><span class="ch" aria-hidden="true">' + ch + ch + ch + '</span>'
+      + '<b class="num" aria-hidden="true">' + X.p1 + '</b><span class="u" aria-hidden="true">%</span></span>';
+  }
+  function wxCard(d) {
+    var X = wxCalc(d); if (!X) return '';
+    var why = X.why, A = X.A, w = X.w, cold = X.cold, early = X.early, ref = X.ref, list = X.list, key = X.key, cut = X.cut;
     var head = cold ? '한파 · 최저 ' + w.lo + '° / 최고 ' + w.hi + '°'
       : why + ' ' + w.pop + '%' + (why === '눈' && w.snow > 0 ? ' · 예보 ' + w.snow + 'cm' : w.mm > 0 ? ' · 예보 ' + w.mm + 'mm' : '');
-    var ref = A && A.pred0 != null ? A.pred0 : sumTeams(d, 'board');
     // 게이지(비 온 양·추위 칸마다 이날 줄어들 팀) + 줄마다 당일 취소 확률·휴장(12/20 사용자 — 당추는 이미 예상에 들어 있으니 빠질 쪽만)
     var tiles = '';
-    var list = Hx ? (cold ? Hx.cold : Hx.rain) : null;
     if (list && list.length && ref) {
-      var key = cold ? (w.lo <= -10 ? 'c10' : w.lo <= -5 ? 'c5' : 'c0') : !(w.mm > 0) ? '' : w.mm < 5 ? 'r0' : w.mm < 15 ? 'r5' : 'r15';
       var dn = list.map(function (x) { return x.pct == null ? null : Math.round(ref * (100 - x.pct) / 100); });
       var top = Math.max(1, Math.max.apply(null, dn.map(function (v) { return v == null ? 0 : Math.max(0, v); })));
-      tiles = '<p class="wt">이날 취소될 팀<span>' + (A ? '예상 ' : '본배치 ') + ref + '팀 기준</span></p><ul class="wb">'
-        + list.map(function (x, k) { var v = dn[k], sd = x.sd, bits = [];
-          if (sd && sd.n >= 3) bits.push('당일 취소 ' + (sd.n >= 8 ? '10번 중 ' + Math.round(sd.down / sd.n * 10) + '번' : sd.n + '일 중 ' + sd.down + '일'));   // 기록 적은 칸은 날 수 그대로
-          var cps = x.cp ? Object.keys(x.cp).sort().map(function (p) { return p + '부 ' + x.cp[p] + '번'; }).join(', ') : '';   // 닫힌 부(12/20)
-          if (x.days) bits.push(x.closed ? '휴장 ' + x.days + '일 중 ' + x.closed + '일' + (cps ? '(' + cps + ')' : '') : '휴장 없었음');
+      tiles = '<p class="wt">이날 취소될 팀<span>' + (A || early ? '예상 ' : '본배치 ') + ref + '팀 기준</span></p><ul class="wb">'
+        + list.map(function (x, k) { var v = dn[k];
           return '<li class="' + (x.key === key ? 'on' : '') + (v == null ? ' nil' : '') + '"><span>' + e(x.label) + '</span>'
             + '<em><i style="width:' + (v == null || v <= 0 ? 0 : (v / top * 100).toFixed(1)) + '%"></i></em>'
             + '<b>' + (v == null ? '—' : v > 0 ? '약 ' + v + '팀' : '거의 없음') + '</b>'
-            + (bits.length ? '<small>' + bits.map(function (s) { return '<span>' + s + '</span>'; }).join(' · ') + '</small>' : '') + '</li>'; }).join('') + '</ul>';
+            + '</li>'; }).join('') + '</ul>';   // 당일 취소·휴장 줄은 뺐다(12/20 사용자 — 공간 확보)
     }
-    var calc = '';
-    if (A) {
-      var r = d.line && d.line.rows ? d.line.rows.filter(function (x) { return x.name === J.me; })[0] : null;
-      calc = '<p class="wc">계산 반영 · 예상 ' + (A.pred0 != null && d.line && d.line.all ? A.pred0 + ' → <b>' + d.line.all.pred + '팀</b>' : '')
-        + (r && r.prob0 != null ? ' · 내 근무 가능성 ' + r.prob0 + ' → <b>' + r.prob + '%</b>' : '') + '</p>';
-    } else calc = '<p class="wc">본배치 판정은 그대로예요</p>';
-    return '<section class="fc-wxc"><div class="fc-pch"><b>날씨 영향</b><span>' + e(d.label) + '</span></div>'
-      + '<p class="wh">' + e(head) + '</p>' + tiles + calc + '</section>';
+    // 한눈에(12/20 사용자 "바로 몇 팀 취소될지, 휴무 신청을 서둘러야겠다는 계산") — 취소 팀 수 + 내 근무 가능성 전후 + 권유 한 줄
+    var verdict = '';
+    if (cut != null) {
+      var p0 = X.p0, p1 = X.p1;
+      var big = cut > 0 ? '<b>약 ' + cut + '팀</b> 취소될 수 있어요' : '취소는 <b>거의 없을</b> 걸로 봐요';
+      var sub = cut > 0 && ref ? '<span>' + (A || early ? '예상 ' : '본배치 ') + ref + '팀 → 약 ' + Math.max(0, ref - cut) + '팀</span>' : '';
+      var me = '';
+      if (p0 != null && p1 != null) {
+        me = '<p class="wm"><span>내 근무 가능성</span><s>' + p0 + '%</s><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"/></svg><b class="' + band(p1) + '">' + p1 + '%</b><em>' + word(p1) + '</em></p>';
+      }
+      verdict = '<div class="wv"><p class="wn">' + big + sub + '</p>' + me + '</div>';   // 권유 문구는 뺐다(12/20 사용자 — 공간 확보)
+    }
+    if (tiles) tiles = tiles.replace('<p class="wt">이날 취소될 팀', '<p class="wt">지난 겨울 날씨별 취소');
+    return '<section class="fc-wxc' + (early ? ' early' : '') + '"><div class="fc-pch"><b>날씨 영향' + (early ? ' 미리 보기' : '') + '</b><span>' + e(d.label) + '</span></div>'
+      + '<p class="wh">' + e(head) + '</p>' + verdict + tiles + '</section>';   // 계산 반영 여부 문구도 뺐다(12/20 사용자)
   }
   function pastCard(d) {
     var P = d.past; if (!P || !(P.same || []).length) return '';
@@ -722,11 +772,11 @@
     var s1 = root.querySelector('.fc-days'), sx = s1 ? s1.scrollLeft : 0;
     root.innerHTML =
       strip()
-      + '<div class="fc-det">' + hero(d) + '</div>'
+      + '<div class="fc-det">' + hero(d) + wxCard(d) + '</div>'   // 날씨 카드는 내 근무 가능성 바로 밑(12/20 사용자 — 줄 끝에 있어 안 보였다)
       + '<div class="fc-body">' + viewTabs(d)
       + (d.isBoard ? boardGrid(d) : VIEW === 'plan' ? planView(d) : d.line ? lineGrid(d) : '<p class="fc-empty">' + e(d.stop || '이날은 줄을 셀 수 없어요.') + '</p>')
       + '</div>'
-      + (d.past || d.flow || wxBad(d) ? '<div class="fc-pcw">' + wxCard(d) + (d.past ? pastCard(d) : '') + flowCard(d) + '</div>' : '')
+      + (d.past || d.flow ? '<div class="fc-pcw">' + (d.past ? pastCard(d) : '') + flowCard(d) + '</div>' : '')
       + more(d);
     var s2 = root.querySelector('.fc-days');
     if (s2) { if (s1) s2.scrollLeft = sx; else { var on = s2.querySelector('.on'); if (on) s2.scrollLeft = Math.max(0, s2.scrollLeft + on.getBoundingClientRect().left - s2.getBoundingClientRect().left - 15); } }
