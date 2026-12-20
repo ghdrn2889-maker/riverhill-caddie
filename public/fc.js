@@ -964,7 +964,7 @@
     ov.innerHTML = '<section class="bv-in bf-status"><p role="status">' + (loading ? '브리핑을 준비하고 있어요…' : '브리핑을 불러오지 못했어요.') + '</p>'
       + (loading ? '' : '<button type="button" class="bv-home" data-retry>다시 시도</button>')
       + '<button type="button" class="bv-home" data-bfclose>홈으로</button></section>';
-    ov.querySelector('[data-bfclose]').onclick = function () { ov.hidden = true; briefSeq++; briefUncover(); };
+    ov.querySelector('[data-bfclose]').onclick = function () { ov.hidden = true; briefSeq++; briefUncover(); bfBack(); };
     if (!loading) ov.querySelector('[data-retry]').onclick = briefOpen;
   }
   var briefSeq = 0, coverT = 0;
@@ -975,6 +975,22 @@
     b.classList.remove('bf-back', 'bf-wake', 'bf-under'); b.classList.add('bf-cover');
     coverT = setTimeout(function () { if (!$('bfOv') || $('bfOv').hidden) return; b.classList.add('bf-under'); }, 720);
   }
+  // 폰 뒤로가기(12/20 사용자 "뒤로가기 누르면 앱이 나가져 당황 → 홈화면으로") — 브리핑을 열 때 히스토리에 한 칸 쌓아,
+  // 뒤로가기는 그 칸만 되감고 브리핑을 [홈으로]처럼 닫는다. 직접 닫을 땐 쌓은 칸을 되감아 정리(메뉴와 같은 방식, app.js menuThen)
+  var bfPushed = false;
+  function bfBack(fn) {
+    if (!(bfPushed && history.state && history.state.bf)) { bfPushed = false; if (fn) fn(); return; }
+    bfPushed = false;
+    var done = false, go = function () { if (done) return; done = true; window.removeEventListener('popstate', go); if (fn) fn(); };
+    window.addEventListener('popstate', go);
+    history.back();
+    setTimeout(go, 250);
+  }
+  window.addEventListener('popstate', function () {
+    var ov = $('bfOv'); if (!ov || ov.hidden || ov.classList.contains('out')) return;
+    bfPushed = false;
+    if (ov._shut) ov._shut(true); else { ov.hidden = true; briefSeq++; briefUncover(); }
+  });
   function briefUncover() { clearTimeout(coverT); document.body.classList.remove('bf-cover', 'bf-under', 'bf-back', 'bf-wake'); }
   function briefHTML() {
     var now = kstNow(), today = now.toISOString().slice(0, 10), h = now.getUTCHours(), eve = h >= 15;
@@ -1044,15 +1060,18 @@
     if (!ov) { ov = document.createElement('div'); ov.id = 'bfOv'; ov.className = 'bf bv'; ov.setAttribute('data-theme', 'fc'); ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-label', '오늘의 브리핑'); document.body.appendChild(ov); }
     var seq = ++briefSeq;
     ov.classList.remove('out');
+    ov._shut = null;
     briefStatus(ov, true); ov.hidden = false; briefCover();
+    if (!(history.state && history.state.bf)) { try { history.pushState({ bf: 1 }, ''); bfPushed = true; } catch (x) { /* 무해 */ } }
     fetch('/api/forecast/me', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (seq !== briefSeq) return;
       if (!j || j.ok === false || !Array.isArray(j.days)) throw Error('forecast unavailable');
       J = j; ov._bvQ = null; ov.innerHTML = briefHTML();
       reveal(ov);
       // 닫기(12/20 사용자 2차 "뿌애지다가 서서히 선명하게 홈화면이") — 브리핑은 옅어지고, 그 밑의 홈은 흐린 채로 비쳐 나와 천천히 또렷해진다
-      var shut = function () {
+      var shut = function (noBack) {
         if (ov.classList.contains('out')) return;
+        if (noBack !== true) bfBack();
         var b = document.body, calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
         try { localStorage.setItem('bfSeen', kstNow().toISOString().slice(0, 13)); } catch (x) { /* 무해 */ }
         clearTimeout(coverT); b.classList.remove('bf-cover', 'bf-under');
@@ -1063,8 +1082,9 @@
         requestAnimationFrame(function () { requestAnimationFrame(function () { b.classList.remove('bf-back'); }); });
         setTimeout(end, 1150);
       };
-      ov.querySelector('[data-bfclose]').addEventListener('click', shut);
-      ov.querySelectorAll('[data-bfgo]').forEach(function (b) { b.addEventListener('click', function () { shut(); if (window.menuOpen) try { menuOpen(); } catch (x) { /* 무해 */ } open(); }); });
+      ov._shut = shut;
+      ov.querySelector('[data-bfclose]').addEventListener('click', function () { shut(); });
+      ov.querySelectorAll('[data-bfgo]').forEach(function (b) { b.addEventListener('click', function () { shut(true); bfBack(function () { if (window.menuOpen) try { menuOpen(); } catch (x) { /* 무해 */ } open(); }); }); });
       // 캐디 뉴스(12/20 사용자) — 이레 안에 올라온 새 글이 있으면 맨 끝에 큰 뉴스 카드
       if (window.newsCardHTML) fetch('/api/news', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (nj) {
         if (seq !== briefSeq) return;
@@ -1072,7 +1092,7 @@
         if (!p || !ft || Date.now() - p.at > 7 * 864e5) return;
         ft.insertAdjacentHTML('beforebegin', '<p class="bv-say">캐디 일에 영향을 주는 소식이 있어요.</p>' + window.newsCardHTML(p));
         reveal(ov);
-        var c = ov.querySelector('[data-newsgo]'), go = function () { shut(); if (window.newsOpen) newsOpen(p.id); };
+        var c = ov.querySelector('[data-newsgo]'), go = function () { shut(true); bfBack(function () { if (window.newsOpen) newsOpen(p.id); }); };
         c.addEventListener('click', go); c.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') go(); });
       }).catch(function () { /* 뉴스 없이도 브리핑은 그대로 */ });
     }).catch(function () { if (seq === briefSeq) briefStatus(ov, false); });
