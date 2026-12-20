@@ -379,6 +379,25 @@
   function menus() {
     return typeof MENU_ITEMS==='undefined'?[]:MENU_ITEMS.filter(x=>allowedMenus.has(x.k) && !x.off && (x.page||typeof x.go==='function'));
   }
+  // Rebuild a small, local search index from the current release. Only static
+  // help text and enabled labels are considered, never a rendered member page.
+  function findGuides(question) {
+    const clean=s=>s.normalize('NFKC').toLowerCase().replace(/[^\p{L}]/gu,'');
+    const query=clean(question);
+    const pages=typeof MENU_PAGES==='undefined'?{}:MENU_PAGES;
+    const matches=[];
+    for(const item of menus()) {
+      const page=item.page && pages[item.page];
+      const title=clean(item.t);
+      const tags=new Set((String(page?.html||'').replace(/<[^>]+>/g,' ').match(/[가-힣]{3,}/g)||[])
+        .map(s=>s.replace(/(에서|이나|에게|을|를|이|가|은|는|의|에|도|로|와|과)$/,''))
+        .filter(w=>w.length>=3 && !/합니다|습니다|하세요|있어요|경우|됩니다|누르면|알려|있습니다|없습니다/.test(w)));
+      let rank=title && query.includes(title)?10:0;
+      for (const word of tags) if (query.includes(word)) rank+=word.length;
+      if(rank>0) matches.push({id:item.k,label:item.t,menu:item.k,rank});
+    }
+    return matches.sort((a,b)=>b.rank-a.rank).slice(0,3);
+  }
   function openShortcut(key) {
     if(!menus().some(x=>x.k===key)) return;
     const go=()=>{
@@ -419,7 +438,18 @@
       catch {say('이 기기에서 추천 기록을 지울 수 없었어요.');}
     });
   }
-  async function deliver(j,controller,waiting) {
+  async function deliver(j,controller,waiting,q) {
+    if (j.lookup) {
+      const selected=findGuides(q);
+      if(selected.length) {
+        j.choices=selected;
+        j.signals=['guide-'+selected.map(x=>x.id).sort().join('-')];
+        j.answer='앱 안내에서 관련 내용을 찾았어요. 여기서 바로 열어 보세요!';
+      } else {
+        j.answer='어떤 도움이 필요하세요? “이번 달 수익 PDF”나 “어제 클럽 사진”처럼 말씀해 보세요. “도움말”을 누르면 더 보여드릴게요.';
+        j.choices=[{id:'help',label:'도움말',question:'도움말'}]; j.signals=[];
+      }
+    }
     const report=j.report;
     let blob, name;
     if (report) {
@@ -475,7 +505,7 @@
       const j=await r.json();
       if (pending!==controller) return;
       if(!j.answer) throw Error();
-      await deliver(j,controller,waiting);
+      await deliver(j,controller,waiting,q);
     } catch(err) {
       if(pending!==controller) return;
       waiting.remove(); pose('unsure');

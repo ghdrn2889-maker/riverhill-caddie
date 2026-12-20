@@ -50,7 +50,7 @@ export function interpret({question, context, now}) {
     day = prev ? prevDay : 1;
   }
   const s = clean.replace(/그다음날|그담날|다음날|오늘|금일|내일|낼|명일|모레|그럼|그러면|그날|알려줘/g,'');
-  const plan = intent => intent === 'help' ? {text:help} :
+  const plan = intent => intent === 'help' ? {text:help,lookup:true} :
     {iso:dates[day], intent, wind:intent === 'wind' || (intent === 'both' && direct.wind.test(s))};
   if (/^(은|는|도)?(다시|다시한번|확인해줘|어때|어떻게돼|어떨까)?$/.test(s)) {
     if (!prev) return {text:help};

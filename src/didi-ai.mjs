@@ -48,8 +48,35 @@ const slotDescriptions = {
   배치:'본배치 번호와 부', 대기:'스페어 번호', 앞:'앞에 대기 중인 인원(명 포함)', 추가:'더 필요한 팀 수(팀 포함)',
   근무선:'근무가 잡힌 자리 수', 근무:'근무 배정 상태', 티:'티오프 시각과 코스', 출발:'출발·도착·백대기 시간',
   하늘:'하늘 상태와 예보라는 말', 기온:'최저·최고 기온', 강수:'최대 강수 확률',
-  바람:'최대 풍속', 준비:'챙길 물건 목록', 우산:'우산 권장 여부'
+  바람:'최대 풍속', 준비:'챙길 물건 목록', 우산:'우산 권장 여부',
+  순번:'캐디님 본인의 배치표 번호, 스페어 번호와 앞 대기 인원을 담은 완성된 문장',
+  예보:'골프장 하늘 상태, 기온, 강수 확률을 담은 완성된 문장'
 };
+// For a combined question the app owns both complete fact clauses. This also
+// avoids six independently inflected placeholders and ambiguous pronouns.
+const combinedPersona = 'You are 디디, a tiny golf ball wearing a green cap and yellow bag who helps a caddie. '+
+  'Speak directly to 캐디님 in warm Korean 존댓말, first person only. No narration. '+
+  'Write the two spoken parts of your reply. Your app adds the actual duty order and forecast between them. '+
+  'Do not state dates, numbers, weather, status, advice or placeholders. One short sentence each. '+
+  '디디가 배치표를 살피는 작고 귀여운 행동을 넣어 봐요. 마지막엔 짧게 응원해요. 오늘, 내일 등 시간 표현은 빼세요.';
+const combinedSchema = {type:'OBJECT',properties:{
+  opening:{type:'STRING',description:'디디가 직접 배치표를 확인한 한마디. 디디라는 이름을 넣어요.'},
+  closing:{type:'STRING',description:'친근하고 짧은 응원 한마디'}
+},required:['opening','closing']};
+function combinedReply(prose,slots) {
+  let parsed;
+  try { parsed=JSON.parse(prose); } catch { return null; }
+  const {opening,closing}=parsed||{};
+  if(typeof opening!=='string' || typeof closing!=='string' || !opening.includes('디디') ||
+      /[\[\]]|캐디님은|배정|차례|대기|비 올|시간|강수|근무해|스페어|날씨는/.test(opening+closing)) return null;
+  // The date belongs only to the KST header. Drop incidental adverbs and
+  // reject any remaining relative dates in the same validator as a single turn.
+  const untime=s=>s.replace(/(?:오늘|내일|모레)(?:도|의)?\s+(?=배치표|근무표|우리|캐디님|디디|힘내|함께)/g,'');
+  const intro=renderVoice(untime(opening),{},'hello');
+  if(!intro) return null;
+  const end=renderVoice(untime(closing),{},'cheer');
+  return intro+'\n'+slots.순번+'\n'+slots.예보+(end?'\n'+end:'');
+}
 const persona = `Write a short Korean dialogue line for 디디, a pocket-sized golf ball in a green cap with a yellow bag who helps a caddie.
 You are 디디. Speak warm Korean 존댓말 in first person, like a thoughtful playful golf buddy. No formal report, no labels. One emoji at most.
 첫 대답에는 디디의 작은 동작을 하나만 살짝 묻혀요. 후속 답은 물어본 내용부터 바로 말해요. 같은 인사나 구호는 반복하지 않아요.
@@ -101,17 +128,23 @@ export function createDidiVoice({db,key=process.env.DIDI_GEMINI_API_KEY,send=fet
     if (!key || /^(0|false|off|no)$/i.test(process.env.DIDI_AI_ENABLED||'') ||
         now < pauseUntil || inFlight.has(uid) || !Number.isSafeInteger(uid) || uid <= 0) return null;
     const routing=choice && decisionPrompt(choice);
-    const prompt=choice?routing?.prompt:promptFor(intent,previous,Object.keys(slots));
+    const combined=intent==='both' && slots.대기 && slots.앞 && slots.기온;
+    if (combined) slots={
+      순번:slots.배치+'이고, '+slots.대기+'이에요. 앞에 '+slots.앞+'이 기다리고 있어요.',
+      예보:slots.하늘+'에 '+slots.기온+', '+slots.강수+(slots.바람?', '+slots.바람:'')+'예요.'
+    };
+    const prompt=choice?routing?.prompt:combined?'근무 순서와 골프장 예보를 확인해 준 디디의 대사':promptFor(intent,previous,Object.keys(slots));
     if (!prompt) return null;
     const body=JSON.stringify(routing ? {
       contents:[{role:'user',parts:[{text:prompt}]}],
       generationConfig:{temperature:0,maxOutputTokens:64,thinkingConfig:{thinkingLevel:'minimal'},
         responseMimeType:'text/x.enum',responseSchema:{type:'STRING',enum:routing.allowed}}
     } : {
-      systemInstruction:{parts:[{text:Object.keys(slots).length?persona:
+      systemInstruction:{parts:[{text:combined?combinedPersona:Object.keys(slots).length?persona:
         '너는 캐디의 친구 디디야. 초록 모자를 쓰고 노란 가방을 멘 작은 골프공이지. 디디 본인으로서 따뜻한 한국어 존댓말 한두 문장으로만 대답해. 숫자나 날짜, 대괄호, 지시문 없이. 질문에 어울리는 작은 동작을 자연스럽게 표현해도 좋아.'}]},
       contents:[{role:'user',parts:[{text:prompt}]}],
-      generationConfig:{temperature:0.45,maxOutputTokens:260,thinkingConfig:{thinkingLevel:'minimal'}}
+      generationConfig:{temperature:0.45,maxOutputTokens:260,thinkingConfig:{thinkingLevel:'minimal'},
+        ...(combined?{responseMimeType:'application/json',responseSchema:combinedSchema}:{})}
     });
     inFlight.add(uid);
     try {
@@ -129,7 +162,8 @@ export function createDidiVoice({db,key=process.env.DIDI_GEMINI_API_KEY,send=fet
       const c=raw.candidates?.[0];
       const prose=c?.content?.parts?.filter(p=>!p.thought).map(p=>p.text||'').join('');
       const reply=c?.finishReason==='STOP' && (routing ?
-        (routing.allowed.includes(prose?.trim()) ? prose.trim() : null) : renderVoice(prose,slots,intent));
+        (routing.allowed.includes(prose?.trim()) ? prose.trim() : null) :
+        combined ? combinedReply(prose,slots) : renderVoice(prose,slots,intent));
       // No question, generated content, member ID, or schedule in operational logs.
       console.info('[didi] '+MODEL+' '+(reply?(routing?'selected':'generated'):'rejected')+' tokens='+Number(raw.usageMetadata?.totalTokenCount||0));
       return reply || null;

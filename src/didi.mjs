@@ -186,7 +186,7 @@ export function didiChat(deps, ai) {
       const tool = didiTools(deps,uid,question,context,now);
       if (tool) return res.json({...tool,source:'local'});
       const plan = interpret({question,context,now});
-      if (plan.text) return res.json({answer:plan.text,uncertain:true,source:'local'});
+      if (plan.text) return res.json({answer:plan.text,uncertain:true,source:'local',lookup:plan.lookup});
       const previous = context?.intent;
       if (plan.chat) {
         const draft = await ai({uid,intent:plan.chat,previous,slots:{}});
@@ -199,7 +199,15 @@ export function didiChat(deps, ai) {
       const canGenerate = !uncertain && !!ready(plan,slots);
       const draft = canGenerate ? await ai({uid,intent,previous,slots}) : null;
       const source = draft ? 'gemini' : canGenerate ? 'fallback' : 'local';
-      res.json({answer:day + ' · ' + iso.slice(5).replace('-','/') + '\n' + (draft || data),
+      let reply=draft || data;
+      if (!draft && canGenerate && slots.대기 && slots.앞) {
+        if (intent==='ahead') reply='앞에 '+slots.앞+'이 기다리고 있어요. 캐디님은 '+slots.대기+'이에요! ⛳';
+        if (intent==='both'||intent==='work') {
+          reply='디디가 배치표에서 캐디님 자리를 콕 짚어봤어요! ⛳\n'+slots.배치+', '+slots.대기+'이에요. 앞에 '+slots.앞+'이 기다리고 있어요.';
+          if(intent==='both') reply+='\n'+slots.하늘+'에 '+slots.기온+', '+slots.강수+(slots.바람?', '+slots.바람:'')+'예요.';
+        }
+      }
+      res.json({answer:day + ' · ' + iso.slice(5).replace('-','/') + '\n' + reply,
         context:{iso,intent,wind:plan.wind},source,uncertain});
     } catch { res.sendStatus(503); }
   };

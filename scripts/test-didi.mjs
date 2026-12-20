@@ -53,7 +53,7 @@ async function ask(question,expect,source,options={}) {
   return output;
 }
 
-returned='디디가 배치표를 콕 짚어 봤어요! [배치], [대기]이고 앞에 [앞]이 있어요. [하늘]에 [기온], [강수]예요.';
+returned=JSON.stringify({opening:'디디가 배치표를 콕 짚어 봤어요!',closing:'캐디님 힘내세요!'});
 await ask('디디야 테스트본인 내일 내 근무 순서랑 날씨 알려줘',/내일 · 01\/01[\s\S]*디디가[\s\S]*26번[\s\S]*스페어 21번[\s\S]*20명[\s\S]*눈[\s\S]*-3°C[\s\S]*5°C[\s\S]*55%/,'gemini');
 returned='앞에 [앞]명이 있어요. 캐디님은 [대기]번이에요!';
 await ask('그럼 내 앞에 몇 명 있어?',/20명이 있어요.*스페어 21번이에요/,'gemini');
