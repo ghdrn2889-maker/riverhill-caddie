@@ -951,8 +951,13 @@
 .bv > .bv-in, .bv > .bf-in { position:relative; z-index:1; }
 /* 닫기(12/20 사용자 "뿌옇게 되면서 자연스럽게 홈으로") — 여는 움직임(bvFade)에 'both'를 걸면 끝난 뒤에도 불투명 1을 붙잡아
    닫을 때 흐려지는 전환이 안 먹고 뚝 끊겼다. 그래서 여는 움직임은 붙잡지 않고, 닫을 땐 흐려지며 살짝 커지면서 옅어진다 */
-.bv { background-size:100% 160%; animation:bvFade .7s cubic-bezier(.4,0,.2,1), bvSky 26s ease-in-out .7s infinite alternate; transition:opacity .65s cubic-bezier(.4,0,.2,1), transform .65s cubic-bezier(.22,1,.36,1), filter .65s cubic-bezier(.4,0,.2,1); }
-.bv.out { opacity:0; transform:scale(1.03); filter:blur(16px); pointer-events:none; }
+.bv { background-size:100% 160%; animation:bvFade .7s cubic-bezier(.4,0,.2,1), bvSky 26s ease-in-out .7s infinite alternate; transition:opacity .7s cubic-bezier(.4,0,.2,1), transform .7s cubic-bezier(.22,1,.36,1); }
+.bv.out { opacity:0; transform:scale(1.02); pointer-events:none; }
+.bv.out::before, .bv.out::after { animation-play-state:paused; }
+/* 2차(12/20 "뿌애지다가 서서히 선명하게 홈화면이 나와야지") — 브리핑 전체를 흐리면 폰이 버거워 전환이 건너뛰어졌다.
+   브리핑은 옅어지기만 하고, 밑의 홈(main)이 흐린 채 비쳐 나와 1.1초 동안 또렷해진다 */
+body.bf-wake > main { transition:filter 1.1s cubic-bezier(.33,0,.2,1), opacity 1.1s cubic-bezier(.33,0,.2,1); will-change:filter; }
+body.bf-back > main { filter:blur(14px) brightness(1.06); opacity:.85; }
 /* 흐림 + 카드 유리(backdrop-filter)가 겹치면 첫 장면에서 0.2초 멎는다(실측) — 닫는 동안만 유리를 끈다. 뒤가 매끈한 하늘색이라 겉보기는 거의 같다 */
 .bv.out .bv-card.glass { -webkit-backdrop-filter:none; backdrop-filter:none; }
 @keyframes bvFade { from { opacity:0; } to { opacity:1; } }

@@ -1042,7 +1042,18 @@
       if (!j || j.ok === false || !Array.isArray(j.days)) throw Error('forecast unavailable');
       J = j; ov._bvQ = null; ov.innerHTML = briefHTML();
       reveal(ov);
-      var shut = function () { ov.classList.add('out'); setTimeout(function () { if (seq !== briefSeq) return; ov.hidden = true; ov.classList.remove('out'); }, 680); try { localStorage.setItem('bfSeen', kstNow().toISOString().slice(0, 13)); } catch (x) { /* 무해 */ } if ($('bfStrip')) briefStrip(); };
+      // 닫기(12/20 사용자 2차 "뿌애지다가 서서히 선명하게 홈화면이") — 브리핑은 옅어지고, 그 밑의 홈은 흐린 채로 비쳐 나와 천천히 또렷해진다
+      var shut = function () {
+        if (ov.classList.contains('out')) return;
+        var b = document.body, calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+        try { localStorage.setItem('bfSeen', kstNow().toISOString().slice(0, 13)); } catch (x) { /* 무해 */ }
+        var done = false, end = function () { if (done) return; done = true; b.classList.remove('bf-back', 'bf-wake'); if (seq !== briefSeq) return; ov.hidden = true; ov.classList.remove('out'); if ($('bfStrip')) briefStrip(); };
+        if (calm) { end(); return; }
+        b.classList.add('bf-back'); void b.offsetWidth;
+        b.classList.add('bf-wake'); ov.classList.add('out');
+        requestAnimationFrame(function () { requestAnimationFrame(function () { b.classList.remove('bf-back'); }); });
+        setTimeout(end, 1150);
+      };
       ov.querySelector('[data-bfclose]').addEventListener('click', shut);
       ov.querySelectorAll('[data-bfgo]').forEach(function (b) { b.addEventListener('click', function () { shut(); if (window.menuOpen) try { menuOpen(); } catch (x) { /* 무해 */ } open(); }); });
       // 캐디 뉴스(12/20 사용자) — 이레 안에 올라온 새 글이 있으면 맨 끝에 큰 뉴스 카드
