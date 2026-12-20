@@ -1,120 +1,6 @@
 (() => {
   const home = document.getElementById('view-today');
   if (!home || document.getElementById('didi-launch')) return;
-  // Korean character n-gram nearest neighbour classifier. Questions stay on the device.
-  const examples = {
-    "work": [
-      "나 몇번이야?",
-      "내 순번 알려줘",
-      "오늘 스페어야?",
-      "나 스페어 맞아?",
-      "티오프 몇시야",
-      "첫 티오프 언제야?",
-      "나 출근이야?",
-      "출근 맞지?",
-      "내 근무 순서 뭐야",
-      "몇번째로 나가?",
-      "나 오프아니야?",
-      "그럼 내일은 나 몇번?",
-      "스페어 몇번인데",
-      "나 언제 나가는거야",
-      "티업 시간 알려줘",
-      "나 쉬는날이야?",
-      "몇시까지 가야해?",
-      "내순번 다시 알려줘",
-      "나 아침조야?",
-      "오늘 나가는거 맞아?",
-      "내 배치 어떻게 돼",
-      "나 대기야?",
-      "그럼 그다음날은",
-      "주말엔 나 몇번이야"
-    ],
-    "weather": [
-      "날씨 어때?",
-      "비와?",
-      "비 올까?",
-      "오늘 기온 몇도야",
-      "많이 추워?",
-      "골프장 날씨 알려줘",
-      "비 많이와?",
-      "우산 챙겨야되나",
-      "눈 와?",
-      "바람 많이불어?",
-      "오후에 비와?",
-      "아침에 춥나",
-      "최고기온 몇도야?",
-      "강수확률 얼마야",
-      "그럼 내일 날씨는?",
-      "거기 비오나",
-      "낮에 더워?",
-      "날씨 다시 알려줘",
-      "비 그쳤어?",
-      "몇도까지 떨어져",
-      "안개 꼈어?",
-      "모레 날씨는 어때",
-      "반팔 입어도 되나",
-      "새벽에 비와?"
-    ],
-    "other": [
-      "안녕",
-      "고마워ㅎㅎ",
-      "너 누구야?",
-      "ㅋㅋㅋㅋ",
-      "아 심심해",
-      "밥 먹었어?",
-      "옆팀 언니 몇번이야?",
-      "다른 사람 순번도 알려줘",
-      "동료 출근 언제야",
-      "나 휴무 신청해줘",
-      "오프 좀 바꿔줘",
-      "스페어 신청 할래",
-      "연차 대신 올려줘",
-      "캐디피 얼마야?",
-      "이번달 급여 알려줘",
-      "예약 몇팀이야?",
-      "손님 몇명이야",
-      "노래 좀 틀어줘",
-      "너 몇살이야?",
-      "너 뭐 할수있어?",
-      "근무표 수정해줘",
-      "사무실에 전화해줘",
-      "아 피곤하다",
-      "주차장 어디야?"
-    ]
-  };
-  const clean = s => s.replace(/[\s?!.,~ㅋㅎ]/g,'').replace(/디디야?|오늘|내일모레|내일|낼|모레|그럼|알려줘/g,'');
-  const grams = s => new Set([...s].flatMap((c,i) => i ? [c,s.slice(i-1,i+1)] : [c]));
-  const model = Object.entries(examples).flatMap(([topic,rows]) => rows.map(q => [topic,grams(clean(q))]));
-  function classify(s) {
-    const g = grams(s);
-    let best = .48, label = 'other';
-    for (const [topic,x] of model) {
-      let n = 0;
-      for (const k of x) if (g.has(k)) n++;
-      const score = 2*n/(g.size+x.size);
-      if (score > best) { best=score; label=topic; }
-    }
-    return label;
-  }
-  const help = '오늘, 내일, 모레 중 하루를 골라 내 근무 순번이나 골프장 날씨를 물어보세요.';
-  function intent(q, prev) {
-    const t = q.replace(/\s/g,'');
-    if (/다른사람|다른분|동료|누구|언니|형님|친구|타인|다른캐디|님|신청|바꿔|수정|변경해|취소해|예약해|명단/.test(t))
-      return {text:'본인 근무와 골프장 날씨만 조회할 수 있어요. 신청이나 변경은 할 수 없어요.'};
-    if (/어제|그제|글피|다음주|이번주|주말|[월화수목금토일]요일|\d+일|\d+[./-]\d+|그다음날/.test(t)) return {text:help};
-    const dates = [/(오늘|금일)/,/(내일|낼|명일)/,/모레/].map(re=>re.test(t.replace(/내일모레/g,'모레')));
-    if (dates.filter(Boolean).length>1) return {text:help};
-    const day = dates.includes(true) ? dates.indexOf(true) : prev?.day ?? 1;
-    const s=clean(t);
-    if (/^(안녕|하이|반가워|안녕하세요|ㅎ+)$/.test(t.replace(/디디야?|[!?.]/g,''))) return {text:'반가워요! 내일 근무나 날씨가 궁금하신가요?'};
-    const work=/근무|출근|순서|순번|배치|몇번|몇부|몇순위|몇등|몇순|순위|차례|몇째|스페어|티오프|티업|대기|일해|일하|일있|일나가|쉬는|휴무|일정|나가야|티타임/.test(s);
-    const weather=/날씨|기온|온도|예보|강수|풍속|바람|기상|몇도|우산|우비|덥|춥|더워|추워|안개|흐려|맑|[비눈](올|오|와|내리|예정|많|가|는|야|어때|올까|옴|올지|확률|$)/.test(s);
-    const follow=/^(은|는|도|다시|다시한번|확인해줘|어때|어떻게돼)?$/.test(s);
-    const topic=work && weather ? 'both' : weather ? 'weather' : work || /몇시/.test(s) ? 'work' : follow ? prev?.topic : classify(s);
-    if (!topic || topic==='other') return {text:/고마|감사/.test(t)?'언제든 물어보세요!':help};
-    return {topic,day,wind:/바람|풍속/.test(t) || (follow && prev?.wind)};
-  }
-
   // Didi uses one silhouette with two flexible shoulders. All dimensions are SVG units.
   function mountDidi(host, initial) {
     host.innerHTML = `<svg viewBox="-12 -32 264 264" width="100%" height="100%" fill="#fffdf8" stroke="#073624" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -465,23 +351,24 @@
     const q=raw.trim();
     if(!q || pending) return;
     say(q,true); field.value='';
-    const request=intent(q,context);
-    if(request.text) { pose('unsure'); say(request.text); return; }
     const controller=pending=new AbortController();
     const timeout=setTimeout(()=>controller.abort(),15000);
     busy(true); pose('search');
     const waiting=say('확인하고 있어요…');
     try {
-      const url='/api/didi/me?day='+request.day+'&topic='+request.topic+(request.wind?'&wind=1':'');
-      const r=await fetch(url,{cache:'no-store',signal:controller.signal});
+      const r=await fetch('/api/didi/chat',{
+        method:'POST',cache:'no-store',signal:controller.signal,
+        headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({question:q,context})
+      });
       if(!r.ok) throw Error(String(r.status));
       const j=await r.json();
       if (pending!==controller) return;
-      if(!j.iso || !j.answer) throw Error();
-      context=request;
+      if(!j.answer) throw Error();
+      if(j.context) context=j.context;
       waiting.remove();
-      say(['오늘','내일','모레'][request.day]+' · '+j.iso.slice(5).replace('-','/')+'\n'+j.answer);
-      pose(/없어요|못했어요|등록하면/.test(j.answer)?'unsure':'ready');
+      say(j.answer);
+      pose(j.uncertain?'unsure':'ready');
     } catch(err) {
       if(pending!==controller) return;
       waiting.remove(); pose('unsure');
@@ -494,7 +381,7 @@
   }
   launch.onclick=()=>{
     pose('listen');
-    say('안녕하세요, 디디예요!\n내 근무 순번과 골프장 날씨를 확인해 드릴게요. 첫 질문에 날짜가 없으면 내일 기준이에요.');
+    say('안녕하세요, 디디예요!\n내 근무 순번과 골프장 날씨를 확인해 드릴게요. 날짜가 없으면 내일부터 볼게요. 복잡한 질문은 Gemini가 해석해요. 개인정보는 적지 마세요.');
     box.showModal();
   };
   get('[data-close]').onclick=()=>box.close();

@@ -67,7 +67,9 @@ import { processMemberRound, setMemberRoundDeps, offNotified, markOffNotified } 
 import { dayPlanFor, planCommute } from './dayplan.mjs';
 import { collectPartRosters, buildCrossPartSwaps, swapBare, cellOwnerSub } from './crossparts.mjs';
 import { useClaudeReader, claudeMonitorParts, claudeDutyList, claudeHeadcount, claudeBoardParts, claudeBoardDate, claudeBoardDanbu, claudeBoardCrewAll, teeGaps, nameCheckBoard } from './boardreader.mjs';
-import { didiHandler } from './didi.mjs';
+import { didiHandler, didiChat } from './didi.mjs';
+import { createInterpreter } from './didi-ai.mjs';
+import { db as didiDB } from './db.mjs';
 import { ingestProvisional, provisionalCardFor, provisionalBoardFor, realBoardFor as provisionalHasRealBoard } from './gaboard.mjs';
 import { forecastFor } from './forecast.mjs';
 import { setQuota } from './applyposts.mjs';
@@ -113,7 +115,7 @@ app.use(attachUser);                              // req.user 채움(세션 쿠�
 const PUBLIC_DIR = path.join(ROOT_DIR, 'public');
 // ── 앱 판본(12/14) ── 회원 화면을 그리는 파일들의 내용 지문. index.html에 심어 폰이 '내가 어떤 판본인지' 알게 하고,
 //  하트비트 응답으로 '서버 판본'을 알려 준다. 다르면 폰이 다시 볼 때 스스로 새로 연다(app.js noteServerBuild).
-const BUILD_FILES = ['app.js', 'index.html', 'board-f.js', 'board-f.css'];
+const BUILD_FILES = ['app.js', 'index.html', 'board-f.js', 'board-f.css', 'didi-chat.js'];
 let _build = { key: '', id: '', since: Date.now() };
 function appBuild() {
   let key = '';
@@ -1139,9 +1141,13 @@ app.get('/api/provisional', (req, res) => {
   } catch (e) { console.error('[가배치] 카드 오류:', e.message); res.json({ ok: true, card: null }); }
 });
 
-app.get('/api/didi/me', requireAuth, didiHandler({
-  getProfile, forecastFor, provisionalCardFor, labelToISO: worklog.labelToISO, weather
-}));
+const didiData = {
+  getProfile, forecastFor, provisionalCardFor, labelToISO: worklog.labelToISO, weather,
+  commute: (date, part, tee, minutes) => planCommute(dayPlanFor(date, part), minutes)
+    || (tee ? commuteInfo(tee, minutes) : null)
+};
+app.get('/api/didi/me', requireAuth, didiHandler(didiData));
+app.post('/api/didi/chat', requireAuth, didiChat(didiData, createInterpreter({db:didiDB})));
 
 // 순번 계산기(회원 메뉴) — 예약 수로 앞으로 며칠 내 차례를 어림한다. 참고용, 근무 기록·알림과 무관.
 app.get('/api/forecast/me', async (req, res) => {
