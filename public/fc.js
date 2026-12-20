@@ -254,7 +254,8 @@
       return '<span>' + e(partName(d, q)) + ' ' + (y.board != null ? y.board + '팀 확정' : y.pred != null ? '약 ' + y.pred + '팀' : '못 셈') + '</span>';
     }).join('');
     var m = myOf(d), me = '';
-    if (d.isBoard && m) me = '내 자리 <b>' + m.no + '번</b>' + (m.work ? (m.tee ? ' · ' + e(m.tee) + ' 근무' : ' · 근무') : ' · 스페어 ' + Math.max(1, m.no - m.cut) + '번');
+    var bAd = d.isBoard && m && J.board && J.board[m.part] && J.board[m.part].added ? J.board[m.part].added.n : 0;
+    if (d.isBoard && m) me = '내 자리 <b>' + m.no + '번</b>' + (m.work ? (m.tee ? ' · ' + e(m.tee) + ' 근무' : ' · 근무') : ' · 스페어 ' + Math.max(1, m.no - m.cut) + '번' + (bAd && m.no - m.cut <= bAd ? ' · 늘어난 예약으로 <b>근무 유력</b>' : ''));
     else if (d.isBoard) me = '본배치에 내 이름이 없어요';
     else if (m && m.off) me = '가배치 근무표에 내가 <b>' + e(m.off) + '</b> — 줄에서 빠져요';
     else if (m) me = '내 차례 <b>' + m.pos + '번째</b> · 근무 가능성 <b>' + m.prob + '%</b> · ' + word(m.prob);
@@ -308,18 +309,20 @@
     return ks.map(function (k) { return boardPart(d, k); }).join('');
   }
   function boardPart(d, main) {
-    var b = J.board[main], h = '';
+    var b = J.board[main], h = '', ad = b.added && b.added.n > 0 ? b.added.n : 0;
     b.rows.forEach(function (r) {
       var mine = r.name === J.me || (r.holder && r.holder === J.me);
-      var cls = (r.work ? 'w' : 's') + (mine ? ' me' : '');
-      var bot = r.tag ? '<em class="tg">' + e(r.tag) + '</em>' : r.work && r.tee ? '<em>' + e(r.tee.split(' ')[0]) + '</em>' : r.work ? '' : '<em>스페어</em>';
+      // 본배치 뒤 늘어난 예약만큼 스페어 앞사람은 '근무 유력'(12/20 사용자) — 귀띔일 뿐, 본배치 판정은 그대로
+      var up = !r.work && ad && r.no > b.cut && r.no <= b.cut + ad;
+      var cls = (r.work ? 'w' : up ? 'a' : 's') + (mine ? ' me' : '');
+      var bot = r.tag ? '<em class="tg">' + e(r.tag) + '</em>' : r.work && r.tee ? '<em>' + e(r.tee.split(' ')[0]) + '</em>' : r.work ? '' : up ? '<em>근무 유력</em>' : '<em>스페어</em>';
       h += tile(main + ':' + r.no, '<s>' + r.no + '</s><b>' + e(r.name) + '</b>' + bot, cls,
-        r.no + '번 ' + r.name + (r.work ? ' 근무' : ' 스페어'));
+        r.no + '번 ' + r.name + (r.work ? ' 근무' : up ? ' 스페어, 본배치 뒤 늘어난 예약으로 근무 유력' : ' 스페어'));
       if (r.no === b.cut) h += cutRow('본배치 마감 · ' + b.cut + '팀');
     });
     var mineNo = 0; b.rows.forEach(function (r) { if (r.name === J.me || r.holder === J.me) mineNo = Math.max(mineNo, r.no); });
-    h = splitList(h, Math.max(b.cut, mineNo) + 4);
-    return '<div class="fc-lh fc-ph p' + main + '"><b>' + e(partName(d, main)) + ' 줄 ' + b.rows.length + '명</b><span>본배치 그대로</span></div><ol class="fc-grid">' + h + '</ol>';
+    h = splitList(h, Math.max(b.cut + ad, mineNo) + 4);
+    return '<div class="fc-lh fc-ph p' + main + '"><b>' + e(partName(d, main)) + ' 줄 ' + b.rows.length + '명</b>' + (ad ? '<span class="fc-add">본배치 뒤 예약 +' + ad + '팀</span>' : '<span>본배치 그대로</span>') + '</div><ol class="fc-grid">' + h + '</ol>';
   }
   var LM = 'pred';   // 캐디 근무 예측: pred = 예상 팀 수로, book = 지금 예약으로
   // 줄 세우는 법(12/20 사용자): seq = 조 순서(기본) / hi = 가능성 높은 순 / lo = 낮은 순

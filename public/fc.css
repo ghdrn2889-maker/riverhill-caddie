@@ -684,3 +684,8 @@
 
 /* 예보 줄 높이 맞춤(12/20) — 글꼴에 없던 '°'가 폰 기본 글꼴로 대신 그려지며 온도만 높이가 어긋났다. 글꼴에 '°' 넣고, 줄 높이도 못박는다 */
 .wx > span, .wx > em, .c-x1 em, .c-x2 { line-height:18px; }
+
+/* 본배치 뒤 늘어난 예약(12/20) — 계산기 귀띔. 스페어 앞사람만 '근무 유력' */
+.fc-lh > span.fc-add { color:#0c8a63; font-weight:700; }
+.fc-tl.a b { color:var(--txt) !important; font-weight:600; }
+.fc-tl.a em { color:#0c8a63 !important; font-weight:700; }

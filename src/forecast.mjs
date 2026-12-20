@@ -82,6 +82,19 @@ function history() {
 }
 const bookedAt = (series, ymd, T) => { let r = null; for (const e of series[ymd] || []) { if (e.at <= T) r = e; else break; } return r; };
 
+// ★본배치 뒤 지금까지 늘어난 예약(12/20 사용자 — 경기과가 안 알려 주는 당일 추가).
+//  본배치가 저장된 순간(at)의 찬 칸 수와 지금(그 부 시작 1시간 전까지)의 찬 칸 수 차이. 계산기 귀띔으로만 쓴다 —
+//  회원 카드·근무 기록·수입·알림·배치표 판정에는 절대 안 닿는다(본배치가 정답). 11/27 실측: +2팀을 20:38에 잡음(한 칸 더 센 적도 있음).
+//  당추 글이 반영되면 저장 시각이 새로 찍혀 기준이 옮겨 가므로 같은 팀을 두 번 세지 않는다.
+function addedSinceBoard(H, ymd, p, at, now) {
+  if (!at || !ymd || !PART_START[p]) return null;
+  const T = Math.min(now, Date.parse(`${ymd.slice(0, 4)}-${ymd.slice(4, 6)}-${ymd.slice(6, 8)}T${PART_START[p]}:00+09:00`) - 3600e3);
+  if (T <= at) return null;
+  const a = bookedAt(H.series, ymd, at), b = bookedAt(H.series, ymd, T);
+  if (!a || !b) return null;
+  const n = b.c[p] - a.c[p];
+  return n > 0 ? { n, at: b.at } : null;
+}
 // 배치표가 올라온 뒤 시작 한 시간 전까지 늘어난 팀 수(부별) — 스페어 가능성의 근거
 function growthAfterBoard(H) {
   const out = { 1: [], 2: [] };
@@ -204,7 +217,8 @@ export function buildForecast({ labelToISO = () => '', me = '', now = Date.now()
       else if (p !== '3') { const k = no - cut; row.ahead = k - 1; const pr = probOf(p, k); row.prob = pr == null ? null : +(pr * 100).toFixed(1); }
       return row;
     });
-    parts.push({ part: p, open: true, cut, teams: Number(v.teamCount) || cut, cutoffName: v.cutoffName, rows,
+    const added = v.targetISO && v.targetISO === boardISO ? addedSinceBoard(H, ymdOfISO(boardISO), p, v.at, now) : null;
+    parts.push({ part: p, open: true, cut, teams: Number(v.teamCount) || cut, cutoffName: v.cutoffName, rows, added,
       probDays: p === '3' ? 0 : (grow[p] || []).length, noProb: p === '3' });
   }
 
@@ -566,7 +580,7 @@ export function forecastFor(me, { labelToISO = () => '', now = Date.now() } = {}
 
   // 본배치 날 — 부마다 전원 그대로
   const board = {};
-  for (const x of openParts) board[x.part] = { cut: x.cut, teams: x.teams,
+  for (const x of openParts) board[x.part] = { cut: x.cut, teams: x.teams, added: x.added || null,
     rows: x.rows.map((r) => ({ no: r.no, name: r.occ, holder: r.holder || '', tag: r.tag || '', work: !!r.work, tee: r.tee || '' })) };
 
   // 앞날 — 1000번 돌려 사람마다 그날 근무 가능성
