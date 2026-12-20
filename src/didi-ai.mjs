@@ -1,4 +1,5 @@
 import { decisionPrompt } from './didi-routes.mjs';
+import { planSpec, validTools } from './didi-catalog.mjs';
 // 디디 전용. 다른 Gemini 작업의 모델, 재시도, 활성화 옵션은 바꾸지 않는다.
 export const MODEL = 'gemini-3.1-flash-lite';
 export const LIMIT = Object.freeze({ member: 5, total: 50, month: 500 });
@@ -123,19 +124,25 @@ export function renderVoice(text, slots, intent) {
 export function createDidiVoice({db,key=process.env.DIDI_GEMINI_API_KEY,send=fetch,clock=Date.now}={}) {
   let pauseUntil=0;
   const inFlight=new Set();
-  return async ({uid, intent, previous, slots, choice}) => {
+  return async ({uid, intent, previous, slots={}, choice, selection}) => {
     const now=clock();
     if (!key || /^(0|false|off|no)$/i.test(process.env.DIDI_AI_ENABLED||'') ||
         now < pauseUntil || inFlight.has(uid) || !Number.isSafeInteger(uid) || uid <= 0) return null;
     const routing=choice && decisionPrompt(choice);
+    const spec=selection && planSpec(selection);
+    if(selection && !spec) return null;
     const combined=intent==='both' && slots.대기 && slots.앞 && slots.기온;
     if (combined) slots={
       순번:slots.배치+'이고, '+slots.대기+'이에요. 앞에 '+slots.앞+'이 기다리고 있어요.',
       예보:slots.하늘+'에 '+slots.기온+', '+slots.강수+(slots.바람?', '+slots.바람:'')+'예요.'
     };
-    const prompt=choice?routing?.prompt:combined?'근무 순서와 골프장 예보를 확인해 준 디디의 대사':promptFor(intent,previous,Object.keys(slots));
+    const prompt=selection?spec.prompt:choice?routing?.prompt:combined?'근무 순서와 골프장 예보를 확인해 준 디디의 대사':promptFor(intent,previous,Object.keys(slots));
     if (!prompt) return null;
-    const body=JSON.stringify(routing ? {
+    const body=JSON.stringify(spec ? {
+      contents:[{role:'user',parts:[{text:prompt}]}],
+      generationConfig:{temperature:0,maxOutputTokens:160,thinkingConfig:{thinkingLevel:'minimal'},
+        responseMimeType:'application/json',responseSchema:spec.schema}
+    } : routing ? {
       contents:[{role:'user',parts:[{text:prompt}]}],
       generationConfig:{temperature:0,maxOutputTokens:64,thinkingConfig:{thinkingLevel:'minimal'},
         responseMimeType:'text/x.enum',responseSchema:{type:'STRING',enum:routing.allowed}}
@@ -161,6 +168,12 @@ export function createDidiVoice({db,key=process.env.DIDI_GEMINI_API_KEY,send=fet
       const raw=await r.json();
       const c=raw.candidates?.[0];
       const prose=c?.content?.parts?.filter(p=>!p.thought).map(p=>p.text||'').join('');
+      if(spec) {
+        let result=null;
+        try{if(c?.finishReason==='STOP'&&prose?.length<800) result=validTools(JSON.parse(prose),spec);}catch{}
+        console.info('[didi] '+MODEL+' plan '+(result?'selected':'rejected')+' tokens='+Number(raw.usageMetadata?.totalTokenCount||0));
+        return result;
+      }
       const reply=c?.finishReason==='STOP' && (routing ?
         (routing.allowed.includes(prose?.trim()) ? prose.trim() : null) :
         combined ? combinedReply(prose,slots) : renderVoice(prose,slots,intent));

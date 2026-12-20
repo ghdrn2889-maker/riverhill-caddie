@@ -69,6 +69,7 @@ import { collectPartRosters, buildCrossPartSwaps, swapBare, cellOwnerSub } from 
 import { useClaudeReader, claudeMonitorParts, claudeDutyList, claudeHeadcount, claudeBoardParts, claudeBoardDate, claudeBoardDanbu, claudeBoardCrewAll, teeGaps, nameCheckBoard } from './boardreader.mjs';
 import { didiHandler, didiChat } from './didi.mjs';
 import { createDidiVoice } from './didi-ai.mjs';
+import { createInterpreter } from './didi-semantic.mjs';
 import { db as didiDB } from './db.mjs';
 import { ingestProvisional, provisionalCardFor, provisionalBoardFor, realBoardFor as provisionalHasRealBoard } from './gaboard.mjs';
 import { forecastFor } from './forecast.mjs';
@@ -1142,6 +1143,7 @@ app.get('/api/provisional', (req, res) => {
 });
 
 const didiData = {
+  understand:createInterpreter(),
   wd, journal, worklog, danbuPartOn, dutyForToday:dutyMod.dutyForToday,
   ledger, cartcheck, workSettings:worklog.getSettings, rounds:journal.getDay, retainDays:()=>ROUNDCHECK_RETAIN_DAYS,
   getProfile, forecastFor, provisionalCardFor, labelToISO: worklog.labelToISO, weather,

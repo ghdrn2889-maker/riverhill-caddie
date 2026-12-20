@@ -135,7 +135,7 @@ export function findPhotos(deps,uid,s,prior,now,periodOf) {
   const photos=selected.items.filter(x=>!part||rounds[x.idx]?.part===part).map(({file,idx,before,club,no})=>{
     const p=rounds[idx]?.part;
     const label=(club?(p?p+'부 클럽':'클럽 '+(idx+1)):(no?no+'번 카트':'카트 '+(idx+1)))+' · 라운드 '+(before?'전':'후');
-    return {file,label};
+    return {file,label,kind:club?'club':'cart',slot:idx+1,side:before?'before':'after'};
   });
   if(!photos.length) return miss(dateLabel(date)+'에 그 부의 클럽 사진은 없어요.');
   let answer=date+' '+topic+which+' 사진 '+photos.length+'장이에요. 누르면 크게 볼 수 있어요!';

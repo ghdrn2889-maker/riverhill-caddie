@@ -324,16 +324,30 @@
   home.append(launch);
   const box=document.createElement('dialog');
   box.id='didi-chat'; box.setAttribute('aria-labelledby','dd-title');
-  box.innerHTML=`<header><i class="dd-face" aria-hidden="true"></i><section><strong id="dd-title">디디</strong><small>나의 AI 캐디 비서</small></section><button type="button" aria-label="대화 닫기" data-close>×</button></header>
+  box.innerHTML=`<header><i class="dd-face" aria-hidden="true"></i><section><strong id="dd-title">디디</strong><small>나의 AI 캐디 비서</small></section><button type="button" aria-label="대화창 크게 보기" aria-pressed="false" data-size><svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/></svg><span>크게</span></button><button type="button" aria-label="대화 닫기" data-close>×</button></header>
     <section class="dd-log" role="log" aria-label="디디와 대화" aria-live="polite"></section>
-    <section class="dd-quick"><button>내일 내 순번은?</button><button>내일 날씨는?</button><button>오늘 하루 요약</button><button>이번 달 수익 PDF</button><button>오늘 사진</button><button>오늘 근무는?</button><button>도움말</button></section>
-    <form><input aria-label="디디에게 질문" placeholder="내일 몇 번이야?" maxlength="160" autocomplete="off" enterkeyhint="send" required><button aria-label="보내기"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></button></form>`;
+    <section class="dd-quick" aria-label="빠른 질문"><button>내일 순번</button><button>내일 날씨</button><button>오늘 사진</button><button>이번 달 수익 PDF</button><button>도움말</button></section>
+    <form><input aria-label="디디에게 질문" placeholder="디디에게 물어보세요" maxlength="160" autocomplete="off" enterkeyhint="send" required><button aria-label="보내기"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></button></form>`;
   document.body.append(box);
   const get=s=>box.querySelector(s), log=get('.dd-log'), field=get('input'), face=get('.dd-face');
   mountDidi(launch.querySelector('.dd-face'),'wave');
   const pose=mountDidi(face,'listen');
   field.addEventListener('input',()=>{if(!pending)pose('listen');});
   let context, pending;
+  const sizeButton=get('[data-size]');
+  function resizeChat(large) {
+    const atEnd=log.scrollHeight-log.scrollTop-log.clientHeight<22;
+    const anchor=[...log.children].find(el=>el.getBoundingClientRect().bottom>log.getBoundingClientRect().top);
+    const offset=anchor?.getBoundingClientRect().top-log.getBoundingClientRect().top;
+    box.classList.toggle('dd-wide',large);
+    sizeButton.setAttribute('aria-label',large?'대화창 줄이기':'대화창 크게 보기');
+    sizeButton.setAttribute('aria-pressed',String(large));
+    sizeButton.querySelector('span').textContent=large?'줄이기':'크게';
+    sizeButton.querySelector('path').setAttribute('d',large?'M10 4v6H4m10-6v6h6M4 14h6v6m10-6h-6v6':'M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6');
+    if(atEnd)log.scrollTop=log.scrollHeight;
+    else if(anchor)log.scrollTop+=anchor.getBoundingClientRect().top-log.getBoundingClientRect().top-offset;
+  }
+  sizeButton.onclick=()=>resizeChat(!box.classList.contains('dd-wide'));
   function say(text,mine=false) {
     const bubble=document.createElement('p');
     bubble.textContent=text;
@@ -361,7 +375,7 @@
   viewer.append(caption,photo,nav);
   let album=[], currentIndex=0;
   const prevPhoto=action(nav,'이전',()=>reveal(currentIndex-1));
-  action(nav,'사진 닫기',()=>viewer.close());
+  action(nav,'사진 닫기',()=>closeLayer(viewer));
   const nextPhoto=action(nav,'다음',()=>reveal(currentIndex+1));
   function reveal(index) {
     const item=album[index];
@@ -378,9 +392,162 @@
   };
   document.body.append(viewer);
   viewer.onclose=()=>{album=[];photo.removeAttribute('src');caption.textContent='';};
-  function showPhotos(bubble,items,groups) {
+  const layers=[];
+  function openLayer(dialog) {
+    if(!box.open||dialog.open)return;
+    dialog.showModal();
+    layers.push(dialog);
+    history.pushState({didi:true,depth:layers.length},'');
+  }
+  function closeLayer(dialog) {
+    if(dialog!==layers.at(-1))return;
+    if(history.state?.didi && history.state.depth===layers.length)history.back();
+    else layers.pop().close();
+  }
+  const compareViewer=document.createElement('dialog');
+  compareViewer.id='dd-compare';
+  compareViewer.className='dd-compare-viewer';
+  compareViewer.setAttribute('aria-labelledby','dd-compare-title dd-compare-date');
+  document.body.append(compareViewer);
+  compareViewer.addEventListener('close',()=>{
+    if(!compareViewer.open) compareViewer.replaceChildren();
+  });
+
+  function addComparison(bubble,list,groups,period) {
+    // A single-side request says nothing about the other side. Only offer a
+    // pair if both sides were requested, including an explicit empty group.
+    const pairs=new Map();
+    const day=period || list[0]?.file?.match(/^cart_(\d{4}-\d{2}-\d{2})_/)?.[1];
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(day)) return;
+    function collect(entry,isPhoto) {
+      if(!entry || !['cart','club'].includes(entry.kind) || !['before','after'].includes(entry.side)
+          || !Number.isInteger(entry.slot) || entry.slot<1 || entry.slot>6) return;
+      if(isPhoto && (typeof entry.file!=='string' || !entry.file.startsWith('cart_'+day+'_')
+          || entry.src!=='/api/cartcheck/photo/'+encodeURIComponent(entry.file))) return;
+      const key=entry.kind+'-'+entry.slot;
+      if(!pairs.has(key)) {
+        const fallback=(entry.kind==='cart'?'카트':'클럽')+' '+entry.slot+'번 칸';
+        const title=String(entry.label||'').split('·')[0].trim() || fallback;
+        pairs.set(key,{title,positions:{before:0,after:0}});
+      }
+      const pair=pairs.get(key);
+      const side=pair[entry.side] ||= [];
+      if(isPhoto) side.push(entry);
+    }
+    for(const group of Array.isArray(groups)?groups:[]) collect(group,false);
+    for(const item of list) collect(item,true);
+    const choices=[...pairs.values()].filter(p=>p.before && p.after && (p.before.length||p.after.length));
+    if(!choices.length) return;
+    const [year,month,date]=day.split('-').map(Number);
+    const dateLabel=year+'년 '+month+'월 '+date+'일';
+    function node(tag,part,text) {
+      const el=document.createElement(tag);
+      el.className='dd-compare-'+part;
+      if(text!==undefined) el.textContent=text;
+      return el;
+    }
+    const actions=node('span','actions');
+    bubble.append(actions);
+    choices.forEach((pair,index)=>{
+      const launch=action(actions,pair.title+' 전후 비교',()=>openComparison(index),'dd-compare-action');
+      launch.setAttribute('aria-haspopup','dialog');
+      launch.setAttribute('aria-controls',compareViewer.id);
+    });
+    function makePane(pair,side) {
+      const items=pair[side], title=side==='before'?'라운드 전':'라운드 후';
+      const section=node('section','pane');
+      section.dataset.side=side;
+      section.setAttribute('aria-label',pair.title+' '+title);
+      const heading=node('h3','leg',title);
+      const count=node('span','count');
+      count.setAttribute('aria-live','polite');
+      count.setAttribute('aria-atomic','true');
+      section.append(heading,count);
+      if(!items.length) {
+        count.textContent='0장';
+        section.append(node('div','empty','저장된 사진이 없어요.'));
+        return section;
+      }
+      const zoom=action(section,'',()=>{
+        album=items;
+        reveal(pair.positions[side]);
+        // A detail viewer can advance independently, even if its partner
+        // contains fewer photos. Retain the chosen image on return.
+        viewer.addEventListener('close',()=>{
+          if(compareViewer.open && section.isConnected && !viewer.open) show(currentIndex);
+        },{once:true,capture:true});
+        openLayer(viewer);
+      },'dd-compare-image');
+      zoom.setAttribute('aria-haspopup','dialog');
+      const controls=node('div','controls');
+      section.append(controls);
+      const prev=action(controls,'이전',()=>show(pair.positions[side]-1),'dd-compare-previous');
+      const next=action(controls,'다음',()=>show(pair.positions[side]+1),'dd-compare-next');
+      prev.setAttribute('aria-label',title+' 이전 사진');
+      next.setAttribute('aria-label',title+' 다음 사진');
+      function show(index) {
+        if(!items[index]) return;
+        pair.positions[side]=index;
+        count.textContent=(index+1)+' / '+items.length;
+        count.setAttribute('aria-label',title+' 사진 '+items.length+'장 중 '+(index+1)+'번째');
+        prev.disabled=index===0;
+        next.disabled=index===items.length-1;
+        zoom.disabled=false;
+        zoom.setAttribute('aria-label',pair.title+' '+title+' '+(index+1)+'번째 사진 크게 보기');
+        const img=document.createElement('img');
+        img.alt='';
+        img.onerror=()=>{
+          if(zoom.firstChild!==img) return;
+          zoom.disabled=true;
+          zoom.textContent='사진을 불러오지 못했어요.';
+          zoom.setAttribute('aria-label',title+' 사진을 불러오지 못했어요.');
+        };
+        zoom.replaceChildren(img);
+        img.src=items[index].src;
+      }
+      show(pair.positions[side]);
+      return section;
+    }
+    function openComparison(index) {
+      if(compareViewer.open) return;
+      const bar=node('div','bar');
+      const heading=node('div','heading');
+      const title=node('h2','title','전후 비교');
+      title.id='dd-compare-title';
+      const time=node('time','date',dateLabel);
+      time.id='dd-compare-date'; time.dateTime=day;
+      heading.append(title,time);
+      bar.append(heading);
+      const close=action(bar,'닫기',()=>closeLayer(compareViewer),'dd-compare-close');
+      close.setAttribute('aria-label','전후 비교 닫기');
+      close.autofocus=true;
+      const body=node('div','body'), panes=node('div','panes');
+      function select(index) {
+        const pair=choices[index];
+        panes.replaceChildren(makePane(pair,'before'),makePane(pair,'after'));
+      }
+      if(choices.length>1) {
+        const picker=node('select','subject');
+        picker.setAttribute('aria-label','비교할 카트나 클럽 선택');
+        for(const pair of choices) picker.append(node('option','option',pair.title));
+        picker.selectedIndex=index;
+        picker.onchange=()=>select(picker.selectedIndex);
+        body.append(picker);
+      } else body.append(node('div','subject',choices[index].title));
+      select(index);
+      body.append(panes,node('p','hint','사진을 누르면 크게 볼 수 있어요.'));
+      compareViewer.replaceChildren(bar,body);
+      openLayer(compareViewer);
+      compareViewer.scrollTop=0;
+    }
+  }
+  for(const layer of [viewer,compareViewer])layer.addEventListener('cancel',e=>{
+    e.preventDefault();closeLayer(layer);
+  });
+  function showPhotos(bubble,items,groups,period) {
     const list=items.filter(item=>/^cart_[\w.-]+\.(jpg|png)$/.test(item.file))
       .map(item=>({...item,src:'/api/cartcheck/photo/'+encodeURIComponent(item.file)}));
+    addComparison(bubble,list,groups,period);
     const jump=document.createElement('section');
     jump.className='dd-jump'; jump.setAttribute('aria-label','사진 분류');
     const grouped=Array.isArray(groups)&&groups.length;
@@ -408,7 +575,7 @@
       list.forEach((item,i)=>{
         if(group && (item.kind!==group.kind||item.side!==group.side||item.slot!==group.slot)) return;
         const b=action(grid,group?'':item.label,()=>{
-          album=list; reveal(i); viewer.showModal();
+          album=list; reveal(i); openLayer(viewer);
         },'dd-thumb');
         b.setAttribute('aria-label',item.label+' 사진 '+(++sequence)+' 확대');
         const img=document.createElement('img');
@@ -475,10 +642,21 @@
     const items=j.choices.filter(a=>!a.menu||menus().some(x=>x.k===a.menu));
     const score=a=>signals.reduce((v,k)=>v+(Number(historyMap[k]?.[a.id])||0),0);
     items.sort((a,b)=>score(b)-score(a));
-    for(const item of items) {
+    const long=items.length>8;
+    const list=long?[...items.filter(i=>!i.menu),...items.filter(i=>i.menu)]:items;
+    let target=bubble;
+    for(const item of list) {
+      if(long && (target===bubble || (item.menu && !target.dataset.shortcuts))) {
+        const title=document.createElement('strong');
+        title.className='dd-group';title.textContent=item.menu?'앱 바로가기':'디디에게 부탁하기';
+        target=document.createElement('section');target.className='dd-help-grid';
+        if(item.menu)target.dataset.shortcuts='true';
+        bubble.append(title,target);
+      }
       const current=menus().find(x=>x.k===item.menu);
-      action(bubble,current?current.t+' 열기':item.label,()=>{
+      action(target,current?current.t+' 열기':item.label,()=>{
         if(key&&signals.length) {
+          try { historyMap=JSON.parse(localStorage.getItem(key)||'{}')||{}; } catch { historyMap={}; }
           for(const cue of signals) {
             const counts=historyMap[cue] ||= {};
             counts[item.id]=Math.min(100,(Number(counts[item.id])||0)+1);
@@ -494,7 +672,7 @@
       catch {say('이 기기에서 추천 기록을 지울 수 없었어요.');}
     });
   }
-  async function deliver(j,controller,waiting,q) {
+  async function deliver(j,controller,waiting,q,reconsider) {
     if (j.lookup) {
       const selected=findGuides(q);
       if(selected.length) {
@@ -555,7 +733,7 @@
       }
       if(j.photoDates.length>4) dates.append(more);
     }
-    if(j.photos?.length) showPhotos(bubble,j.photos,j.groups);
+    if(j.photos?.length) showPhotos(bubble,j.photos,j.groups,j.context?.period);
     if(j.followups?.length) {
       const next=document.createElement('section'); next.className='dd-dates';
       next.setAttribute('aria-label','관련 기록');
@@ -563,51 +741,90 @@
       bubble.append(next);
     }
     if(j.choices?.length) choices(bubble,j);
+    if(!reconsider && (j.lookup||j.retryAI) && !j.planned) {
+      action(bubble,'질문을 다시 해석해 줘',()=>ask(q,true),'dd-ask dd-retry');
+    }
+    if(j.planned && j.source==='gemini'){
+      const note=document.createElement('small');
+      note.className='dd-source';note.textContent='Gemini가 기능을 골랐어요 · 내 기록은 앱에서 조회';
+      bubble.append(note);
+    }
     log.scrollTop=j.photos?.length||j.photoDates?.length||j.choices?.length||j.followups?.length||bubble.offsetHeight>log.clientHeight?log.scrollTop+bubble.getBoundingClientRect().top-log.getBoundingClientRect().top-8:log.scrollHeight;
     pose(j.uncertain || (report && !blob)?'unsure':'ready');
   }
-  async function ask(raw) {
+  async function ask(raw,reconsider=false) {
     const q=raw.trim();
     if(!q || pending) return;
+    log.querySelector('.dd-starters')?.remove();
     say(q,true); field.value='';
     const controller=pending=new AbortController();
-    const timeout=setTimeout(()=>controller.abort(),18000);
+    const timeout=setTimeout(()=>controller.abort(),49000);
     busy(true); pose('search');
     const waiting=say('확인하고 있어요…');
+    let aborted=false;
+    const slow=setTimeout(()=>{
+      if(pending!==controller || !waiting.isConnected)return;
+      waiting.textContent='알맞은 기능을 찾고 있어요. 처음에는 잠시 걸릴 수 있어요.';
+      action(waiting,'그만 찾기',()=>{aborted=true;controller.abort();},'dd-cancel');
+      log.scrollTop=log.scrollHeight;
+    },2600);
     try {
       const r=await fetch('/api/didi/chat',{
         method:'POST',cache:'no-store',signal:controller.signal,
         headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({question:q,context,menus:menus().map(x=>x.k)})
+        body:JSON.stringify({question:q,context,menus:menus().map(x=>x.k),...(reconsider?{reconsider:true}:{})})
       });
       if(!r.ok) throw Error(String(r.status));
       const j=await r.json();
       if (pending!==controller) return;
       if(!j.answer) throw Error();
-      await deliver(j,controller,waiting,q);
+      clearTimeout(slow);
+      await deliver(j,controller,waiting,q,reconsider);
     } catch(err) {
       if(pending!==controller) return;
       waiting.remove(); pose('unsure');
-      say(['401','403'].includes(err.message)?'로그인과 가입 승인 상태를 확인해 주세요.':'앱에 연결하지 못했어요. 잠시 후 다시 물어보세요.');
+      say(aborted?'찾기를 멈췄어요. 질문을 고쳐서 다시 보낼 수 있어요.':['401','403'].includes(err.message)?'로그인과 가입 승인 상태를 확인해 주세요.':'앱에 연결하지 못했어요. 잠시 후 다시 물어보세요.');
       field.value=q;
     } finally {
-      clearTimeout(timeout);
+      clearTimeout(timeout); clearTimeout(slow);
       if(pending===controller){pending=null;busy(false);}
     }
   }
   launch.onclick=()=>{
     pose('listen');
-    say('톡! 노란 가방 멘 골프공 디디예요 ⛳\n근무와 날씨, 수익, 사진을 찾아드려요. “어제 탄 카트 번호랑 클럽 전후 사진 보여줘”처럼 한 번에 부탁해도 돼요.');
+    const hello=say('톡! 디디예요 ⛳\n“어제 탄 카트랑 클럽 전후 사진 비교해 줘”처럼 편하게 물어보세요.');
+    hello.classList.add('dd-intro');
+    const starters=document.createElement('section');
+    starters.className='dd-starters';
+    starters.setAttribute('aria-label','자주 찾는 기능');
+    const start=[
+      ['근무 기록','오늘 하루 요약','오늘 하루 요약해줘','M4 6h16v15H4z M4 10h16 M8 3v5 M16 3v5 M8 15l3 3 5-5'],
+      ['사진 비교','전후 나란히 보기','오늘 카트와 클럽 전후 사진 비교해 줘','M3 5h18v14H3z M12 4v16 M4 15l4-4 4 4 M14 15l3-3 4 4'],
+      ['수익 정산','이번 달 PDF 받기','이번 달 수익 PDF','M6 3h8l4 4v14H6z M14 3v5h4 M9 12h6 M9 16h5'],
+      ['기능 안내','도움말 보기','도움말','M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0 M9.5 9a2.5 2.5 0 1 1 4 2l-1.5 1.4v1 M12 17v.1']
+    ];
+    for(const [label,detail,q,path] of start) {
+      const b=action(starters,'',()=>ask(q),'dd-ask');
+      b.innerHTML='<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="'+path+'"/></svg>';
+      const title=document.createElement('b'), subtitle=document.createElement('span');
+      title.textContent=label;subtitle.textContent=detail;
+      b.append(title,subtitle);
+    }
+    log.append(starters);
     box.showModal();
     history.pushState({didi:true},'');
   };
   window.addEventListener('popstate',()=>{
+    const depth=history.state?.didi?Number(history.state.depth)||0:0;
+    while(layers.length>depth)layers.pop().close();
     if (box.open && !history.state?.didi) box.close();
   });
   get('[data-close]').onclick=()=>box.close();
   box.onclose=()=>{
-    if(viewer.open) viewer.close();
-    if(history.state?.didi) history.back();
+    const steps=layers.length+1;
+    while(layers.length) layers.pop().close();
+    if(history.state?.didi) history.go(-steps);
+    resizeChat(false);
     pending?.abort(); pending=null; context=null;
     log.replaceChildren(); field.value=''; busy(false);
   };

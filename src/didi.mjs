@@ -2,6 +2,7 @@ import { interpret } from './didi-intent.mjs';
 import { didiTools } from './didi-tools.mjs';
 import { recommendations, shortcutRequest } from './didi-routes.mjs';
 import { executeRequest } from './didi-plan.mjs';
+import { canInterpret, selectServices } from './didi-semantic.mjs';
 import { kst } from './didi-ai.mjs';
 
 const positive = n => Number.isInteger(n) && n > 0;
@@ -182,10 +183,23 @@ export function didiChat(deps, ai) {
     try {
       const uid = req.user.id, now = (deps.now || Date.now)();
       if (!Number.isSafeInteger(uid) || uid < 1) return res.sendStatus(403);
-      const result=shortcutRequest(question,req.body.menus) ||
-        await executeRequest({deps,uid,question,context,now,answer});
-      if(result) return res.json({...result,source:'local'});
-      const suggestion = await recommendations({uid,question,context,menus:req.body.menus,ai});
+      const menus=req.body.menus;
+      const shortcut=shortcutRequest(question,menus);
+      if(shortcut) return res.json(shortcut);
+      const interpretMore=deps.understand && canInterpret(question,req.body.reconsider===true);
+      let selected;
+      if(interpretMore) {
+        const controller=new AbortController();
+        res.once?.('close',()=>controller.abort());
+        try {selected=await selectServices({deps,uid,question,context,menus,ai,signal:controller.signal});}
+        catch { /* The regular app readers remain available. */ }
+        if(controller.signal.aborted)return;
+        if(selected?.reply) return res.json(selected.reply);
+      }
+      const result=await executeRequest({deps,uid,question,context,now,answer,selected});
+      if(result) return res.json({...result,source:selected?.source||'local',planned:!!selected,
+        retryAI:!selected&&!!result.uncertain&&!result.photos?.length&&canInterpret(question,true)});
+      const suggestion = await recommendations({uid,question,context,menus,ai:interpretMore?null:ai});
       if (suggestion) return res.json(suggestion);
       const tool = didiTools(deps,uid,question,context,now);
       if (tool) return res.json({...tool,source:'local'});

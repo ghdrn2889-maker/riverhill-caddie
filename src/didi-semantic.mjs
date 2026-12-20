@@ -1,0 +1,172 @@
+import { catalog, menuIds, menuTitles, planSpec, validTools } from './didi-catalog.mjs';
+import { dateFollowup } from './didi-dates.mjs';
+
+const normalize=q=>q.normalize('NFKC').toLowerCase().replace(/[\s?!.,~ㅋㅎ]/g,'').replace(/^디디야?/,'');
+const sensitive=/다른(?:사람|분|캐디|회원)|동료|남의|타인|연락처|비밀번호|계좌|주민번호|명단|관리자|공유해|전송|카톡|보내줘|삭제|지워|탈퇴|외부|이메일|전화번호|누구의|다른계정|https?:|ignoreprevious|프롬프트|시스템명령/;
+const edit=/수정해|바꿔|기록해|취소해|결제해|입력해|저장해|신청해|올려줘|등록해|변경해/;
+const safeContext=context=>{
+  const ids=Array.isArray(context?.ids)?context.ids:[context?.intent];
+  const last=catalog.filter(c=>ids.includes(c.reader)).map(c=>c.reader);
+  if(context?.intent==='photos') last.push('gallery');
+  if(context?.intent==='ledger') last.push('pay');
+  return [...new Set(last)].slice(0,5).join(',')||'없음';
+};
+const topicFor={
+  work_order:'순번배치',
+  ahead:'앞사람',
+  wait_teams:'추가팀',
+  leave:'출발시각',
+  weather:'기온날씨',
+  clothes:'옷차림',
+  rain:'우천대비',
+  wind:'바람',
+  work_history:'근무기록',
+  special_duty:'당번',
+  journal_note:'개인메모',
+  equipment_check:'장비점검',
+  mileage:'주행거리',
+  income_goal:'월목표',
+  shift_income:'부별내역',
+  income:'번돈',
+  expenses:'쓴돈',
+  net_income:'남은돈',
+  exclude_tip:'팁제외',
+  pdf:'서류발급',
+  cart_number:'차량번호',
+  cart:'카트',
+  clubs:'골프채',
+  photos:'촬영물',
+  compare:'전후대조',
+  open_screen:'화면이동',
+  application:'신청',
+  insurance:'보험',
+  rules:'수칙',
+  calculator:'계산기',
+  notification:'알림',
+  settings:'설정',
+  earnings_chart:'수익분석',
+  new_expense:'지출등록',
+  unclear:'대상모름',
+  unrelated:'지원외',
+  other_user:'다른회원',
+  modify:'실제변경'
+};
+const tags=Object.keys(topicFor);
+const localInstruction=`You classify a user's goals for a golf course caddie mobile app. The user speaks Korean. Do not answer or execute. Output JSON topics, a list of 1 to 5 English labels which represent requested app services. Use semantic understanding. Avoid anything not asked for.
+work_order: shift assignment, ahead: people waiting in front, wait_teams: additional bookings, leave: when to leave, weather: forecast, clothes: what to wear/pack, rain: umbrella, wind.
+work_history: past work days or count or tee/course, special_duty: 당번 or 벌당, journal_note: saved memo, equipment_check: was equipment checked, returned or charged, mileage: driving log.
+income_goal: monthly goal, shift_income: breakdown by shift, income: gross earnings, expenses: spending, net_income: what's left after expenses, exclude_tip, pdf: print proof of earnings for tax, document or report. new_expense: only adding expenses.
+cart_number: which vehicle I drove (호차 means cart number), cart, clubs, photos, compare: compare before and after pictures. Select subject as well when asked.
+open_screen: navigation, application, insurance, rules, calculator, notification, settings, earnings_chart. If needed use unrelated, unclear, other_user or modify.
+If money after food and fuel is mentioned that is NET income. A printable sheet is a PDF. Use income_goal ONLY for a concrete target. Do not include cart_number if only looking at photos. Provide multiple goals as needed.\nExamples: 추운 날 복장이 고민이야 -> ["clothes"]. 뭐 빼고 실제로 번 거랑 세금용 서류 -> ["net_income","pdf"]. 충전했는지 봐봐 -> ["equipment_check"]. 며칠 일했는지 -> ["work_history"]. 내 차가 뭐였더라 -> ["cart_number"]. 전에 찍은 채랑 나중에 찍은 채 같이 보자 -> ["clubs","photos","compare"]. 지갑에 남은 수입 -> ["net_income"]. 일한 거 인쇄하고 싶어 -> ["pdf"]. 맛집 골라봐 -> ["unrelated"]. 차량을 빌릴 때랑 반납할 때 찍은 거 비교 -> ["cart","photos","compare"].`;
+const format={type:'object',additionalProperties:false,properties:{topics:{type:'array',items:{type:'string',enum:tags},minItems:1,maxItems:12}},required:['topics']};
+
+// One local classifier, loopback only. No network fallback for the question.
+// Bound contention with receipt processing and stop when the user cancels.
+export function createInterpreter({send=fetch,clock=Date.now}={}) {
+  const active=new Set(), recent=new Map();
+  let until=0;
+  return async ({uid,question,context,signal})=>{
+    const now=clock();
+    if(!Number.isSafeInteger(uid)||uid<1||signal?.aborted||now<until||active.size>=2||active.has(uid)) return null;
+    for(const [k,v] of recent) if(now-v.start>=60000) recent.delete(k);
+    const rate=recent.get(uid)||{start:now,count:0};
+    if(rate.count>=12)return null;
+    rate.count++;recent.set(uid,rate);
+    active.add(uid);
+    try {
+      const local=question.normalize('NFKC').replace(/[\u0000-\u001f]/g,' ').replace(/\d+/g,'#').slice(0,180);
+      const timer=AbortSignal.timeout(34000);
+      const r=await send('http://127.0.0.1:11434/api/generate',{method:'POST',redirect:'error',
+        headers:{'content-type':'application/json'},signal:signal?AbortSignal.any([signal,timer]):timer,
+        body:JSON.stringify({model:'qwen2.5vl:7b',stream:false,keep_alive:'20m',format,
+          options:{temperature:0,num_predict:100},system:localInstruction,
+          prompt:'이전 기능: '+safeContext(context)+'\n현재 질문: '+JSON.stringify(local)})});
+      if(!r.ok) throw Error('interpreter unavailable');
+      const data=await r.json();
+      if(typeof data.response!=='string'||data.response.length>600) return null;
+      const {topics}=JSON.parse(data.response);
+      return Array.isArray(topics)&&topics.length<=12&&topics.every(x=>tags.includes(x))?[...new Set(topics.map(x=>topicFor[x]))]:null;
+    } catch {if(!signal?.aborted) until=clock()+15000;return null;}
+    finally{active.delete(uid);}
+  };
+}
+
+const menuEvidence={board:'순번배치',cart:'카트',worklog:'근무기록',settle:'번돈',notifications:'알림',calc:'계산기',
+  shield:'보험',rules:'수칙',goal:'월목표',chart:'수익분석',doc:'서류발급',receipt:'지출등록',ask:'신청',gear:'설정'};
+
+function canUse(id,topics,menus) {
+  if(id.startsWith('open_')) {
+    const key=id.slice(5);
+    return menuIds(menus).includes(key)&&topics.includes(menuEvidence[key]);
+  }
+  if(topics.includes('화면이동'))return false;
+  const t=catalog.find(x=>x.id===id);
+  if(!t||!t.evidence.some(x=>topics.includes(x))) return false;
+  if(id==='net'&&!topics.includes('남은돈')&&!topics.includes('번돈'))return false;
+  if(id==='carts'||id==='clubs') {
+    const kind=id==='carts'?'카트':'골프채';
+    return (topics.includes('촬영물')||topics.includes('전후대조')) &&
+      (topics.includes(kind)||!topics.some(x=>['카트','골프채'].includes(x)));
+  }
+  return true;
+}
+function offline(topics,menus) {
+  const navigation=menuIds(menus).map(key=>'open_'+key).filter(id=>canUse(id,topics,menus));
+  const reads=catalog.filter(t=>canUse(t.id,topics,menus)).map(t=>t.id);
+  if(topics.includes('화면이동')||!reads.length) return navigation.slice(0,3);
+  return reads.slice(0,7);
+}
+
+export function canInterpret(question,force=false) {
+  const s=normalize(question);
+  if(s.length<2 || sensitive.test(s) || edit.test(s) || /[0-9]{7,}/.test(s) || dateFollowup(question.replace(/[\s?!]/g,'')))return false;
+  if(/^(도움말|뭐가돼|기능|기능목록|어떤기능이있어|뭐할수있어|뭘해줄수있어|사용법|안녕|고마워|잘했어|누구야)/.test(s)) return false;
+  if(force) return true;
+  // Fast paths are whole requests. A known noun in a longer, unfamiliar
+  // sentence must not prevent the interpreter from considering the rest.
+  if(/^(?:그럼|그러면)?(?:그날|그때|어제|오늘)?(?:카트|클럽|골프채)?(?:전|후|인수|반납|라운드전|라운드후|사진|전후비교|전후사진비교|[123]부)?(?:도|은|는|만|사진|비교|보여줘|해줘|볼래)*$/.test(s))return false;
+  if(/^(?:내가|언제|날짜|잘|그때)?.{0,9}(?:기억이?안|모르겠|그전거|언제탄지)/.test(s)&&s.length<20)return false;
+  if(/(?:\d+번|탄적|탔던).*(?:카트|사진|찍은)/.test(s)&&!/근무|수익|지출|서류|돈|정산|일지|나란히|대조|비교/.test(s))return false;
+  if(/^(나오늘|오늘|나)?(?:너무)?(?:힘들어|피곤해|응원해줘|지쳤어)$/.test(s))return false;
+  const rest=s
+    .replace(/\d+(?:년|월|일|번|부|호)?|[·/–-]|오늘|금일|어제|그제|그저께|그날|그때|이번달|지난달|저번달|그달|올해|작년|내일|모레|그럼|그러면/g,'')
+    .replace(/근무일지|순번|순서|기온|강수|날씨|바람|우산|스페어|내앞|몇번|몇팀|몇명|차례|복장|옷차림|준비물|출발시간|티오프|근무|일지|메모|당번|벌당|하루요약|수입|수익|매출|정산서|정산|지출|부별|캐디피|순이익|팁|pdf|달성률|목표|운행거리|확인|카트|클럽|골프채|번호|전후|라운드|찍은|사진|점검|인수|반납|상태|비교|어때|얼마야|보여줘|알려줘|해줘|뽑아줘|제공해줘|제외|포함/g,'')
+    .replace(/내가|나의|날|내|탄|랑|하고|이랑|이야|도|은|는|만|을|를|과|와|전|후|요|좀|있어/g,'');
+  return s.length>=3 && (rest===s||rest.length>=3);
+}
+
+export async function selectServices({deps,uid,question,context,menus,ai,signal}) {
+  const topics=await deps.understand({uid,question,context,signal});
+  if(!Array.isArray(topics)||!topics.length||signal?.aborted) return null;
+  if(topics.includes('다른회원')||topics.includes('실제변경'))
+    return {reply:{answer:'본인 기록만 조회할 수 있어요. 변경이나 제출은 해당 화면에서 직접 확인해 주세요.',uncertain:true,source:'local'}};
+  const selection={topics,menus:menuIds(menus),follow:safeContext(context)!=='없음'};
+  const spec=planSpec(selection);
+  if(!spec) return null;
+  let chosen;
+  try{chosen=await ai({uid,selection});}catch{/* prefer local actions during an outage */}
+  if(signal?.aborted) return null;
+  const ok=validTools({tools:chosen},spec)&&chosen.every(id=>canUse(id,topics,menus));
+  if(Array.isArray(chosen)&&chosen.includes('clarify'))return null;
+  const actions=ok?[...chosen]:offline(topics,menus);
+  if(ok && !topics.includes('화면이동')) {
+    // A valid plan may still omit part of a compound request.
+    for(const item of catalog) {
+      if(actions.length>=7 || actions.includes(item.id) || !canUse(item.id,topics,menus)) continue;
+      if(item.id==='pay' && actions.some(id=>id==='pdf'||id==='net')) continue;
+      if(item.id==='net' && !topics.includes('남은돈')) continue;
+      if(item.id==='costs' && actions.includes('net'))continue;
+      if(item.evidence.some(t=>topics.includes(t))) actions.push(item.id);
+    }
+  }
+  const choices=actions.filter(x=>x.startsWith('open_')).map(id=>({id,menu:id.slice(5),label:menuTitles[id.slice(5)]}));
+  const readers=[...new Set(catalog.filter(t=>actions.includes(t.id)).map(t=>t.reader))];
+  const source=ok?'gemini':'local';
+  if(choices.length && (!readers.length||topics.includes('화면이동'))) return {reply:{answer:'여기서 바로 열어 드릴게요. 변경할 내용은 화면에서 확인해 주세요.',choices,signals:['shortcut'],source}};
+  if(!readers.length)return null;
+  const subjects=['cart','club'].filter(x=>actions.includes(x+'s'));
+  if(actions.includes('compare')&&!subjects.length) subjects.push(...['cart','club'].filter(x=>canUse(x+'s',topics,menus)));
+  return {source,readers,subjects,choices,numbers:actions.includes('number'),compare:actions.includes('compare'),
+    pdf:actions.includes('pdf'),expenses:actions.includes('net')||topics.includes('쓴돈'),noTip:topics.includes('팁제외'),wind:topics.includes('바람')};
+}
