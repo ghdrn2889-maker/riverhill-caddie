@@ -326,7 +326,7 @@
       // 본배치 뒤 늘어난 예약만큼 스페어 앞사람은 '근무 유력'(12/20 사용자) — 귀띔일 뿐, 본배치 판정은 그대로
       var up = !r.work && ad && r.no > b.cut && r.no <= b.cut + ad;
       var cls = (r.work ? 'w' : up ? 'a' : 's') + (mine ? ' me' : '');
-      var bot = r.tag ? '<em class="tg">' + e(r.tag) + '</em>' : r.work && r.tee ? '<em>' + e(r.tee.split(' ')[0]) + '</em>' : r.work ? '' : up ? '<em>근무 유력</em>' : '<em>스페어</em>';
+      var bot = r.tag ? '<em class="tg">' + e(kShort(r.tag)) + '</em>' : r.work && r.tee ? '<em>' + e(r.tee.split(' ')[0]) + '</em>' : r.work ? '' : up ? '<em>근무 유력</em>' : '<em>스페어</em>';
       h += tile(main + ':' + r.no, '<s>' + r.no + '</s><b>' + e(r.name) + '</b>' + bot, cls,
         r.no + '번 ' + r.name + (r.work ? ' 근무' : up ? ' 스페어, 본배치 뒤 늘어난 예약으로 근무 유력' : ' 스페어'));
       if (r.no === b.cut) h += cutRow('본배치 마감 · ' + b.cut + '팀');
@@ -373,8 +373,8 @@
       var live = (r.apply || []).filter(function (a) { return !a.cancelled && !a.cancelOnly; });
       var ap = live.map(function (a) {
         // 색(12/20 사용자): 조출 계열(조출·프조·당조) 분홍 / 찾근 계열(찾근·포찾·당찾) 녹차 / 후출 파랑 / 휴무 주황
-        var kc = a.kind === '휴무' ? 'k-off' : /조출|프조|당조/.test(a.kind) ? 'k-jo' : /찾/.test(a.kind) ? 'k-ch' : /후출/.test(a.kind) ? 'k-hu' : 'k-etc';
-        return '<u class="ap ' + kc + (a.cancelled || a.cancelOnly ? ' x' : '') + '">' + e(a.kind) + (a.cancelled || a.cancelOnly ? ' 취소' : ' 신청') + '</u>';
+        var kc = /휴무/.test(a.kind) ? 'k-off' : /조출|프조|당조/.test(a.kind) ? 'k-jo' : /찾/.test(a.kind) ? 'k-ch' : /후출/.test(a.kind) ? 'k-hu' : 'k-etc';
+        return '<u class="ap ' + kc + (a.cancelled || a.cancelOnly ? ' x' : '') + '">' + e(kShort(a.kind)) + (a.cancelled || a.cancelOnly ? ' 취소' : ' 신청') + '</u>';
       }).join('');
       if (!ap) ap = '<u class="ap lv ' + band(r.prob) + '">' + word(r.prob) + '</u>';   // 신청 없는 사람 = 그날 단계 말(12/19 사용자)
       var pv = prevP[r.name], pvOn = pv != null && pv >= 30;
@@ -438,7 +438,9 @@
   // 신청 띠(12/20 사용자 "존재감 있게") — 팀 수 칸 바로 밑에 늘 보인다. 종류 칸은 줄의 배지 색과 같다.
   //  칸을 누르면 그 종류만 먼저 올린 순서로 그 자리에서 펼치고, 같은 칸을 다시 누르면 접는다. 머리를 누르면 모두.
   var APOPEN = false;
-  function kcOf(k) { return k === '휴무' ? 'k-off' : /조출|프조|당조/.test(k) ? 'k-jo' : /찾/.test(k) ? 'k-ch' : /후출/.test(k) ? 'k-hu' : 'k-etc'; }
+  // 글자 줄임(12/20 사용자 — '프리휴무 신청'이 배지에서 잘림)
+  function kShort(k) { return k === '프리휴무' ? '프휴' : k; }
+  function kcOf(k) { return /휴무/.test(k) ? 'k-off' : /조출|프조|당조/.test(k) ? 'k-jo' : /찾/.test(k) ? 'k-ch' : /후출/.test(k) ? 'k-hu' : 'k-etc'; }
   function apBand(d) {
     var all = d.applies || [], A = all.filter(function (a) { return !a.cancelled && !a.cancelOnly; });
     var by = {}, ppl = {};
@@ -454,7 +456,7 @@
       var L = A.slice().sort(function (x, y) { return (x.order || 0) - (y.order || 0); });
       if (k) L = L.filter(function (a) { return (a.group || a.kind) === k; });
       body = '<div class="fc-apl">' + (L.length ? '<ol>' + L.map(function (a, i) { var me = a.name === J.me;
-          return '<li' + (me ? ' class="me"' : '') + '><b>' + (k ? i + 1 : a.order) + '</b><span class="n">' + e(a.name) + (a.full ? '<small>한도 다 씀</small>' : '') + '</span><span class="t">' + md(a.at) + '</span><u class="ap ' + kcOf(a.kind) + '">' + e(a.kind) + '</u></li>'; }).join('') + '</ol>'
+          return '<li' + (me ? ' class="me"' : '') + '><b>' + (k ? i + 1 : a.order) + '</b><span class="n">' + e(a.name) + (a.full ? '<small>한도 다 씀</small>' : '') + '</span><span class="t">' + md(a.at) + '</span><u class="ap ' + kcOf(a.kind) + '">' + e(kShort(a.kind)) + '</u></li>'; }).join('') + '</ol>'
         : '<p class="fc-apt-e">' + (k ? e(k) + ' 신청은 아직 없어요.' : '신청 글이 아직 없어요.') + '</p>')
         + monthLine(d) + '</div>';
     }
@@ -556,13 +558,13 @@
       return '<div class="fc-pc"><div class="fc-pc-h"><b>' + e(g) + '</b><span>신청 ' + L.length + '명 중</span>'
         + '<span class="fc-step"><button type="button" data-pk="' + e(g) + '" data-d="-1" aria-label="' + e(g) + ' 한 명 덜"' + (c ? '' : ' disabled') + '>−</button><output>' + c + '명</output>'
         + '<button type="button" data-pk="' + e(g) + '" data-d="1" aria-label="' + e(g) + ' 한 명 더"' + (c < L.length ? '' : ' disabled') + '>+</button></span></div>'
-        + '<div class="fc-chips">' + L.map(function (x, i) { return '<button type="button" class="' + (x.on ? 'on' : '') + '" data-pn="' + e(x.name) + '" data-pg="' + e(g) + '" aria-pressed="' + x.on + '"><i>' + (i + 1) + '</i>' + e(x.name) + (x.kind !== g ? '<small>' + e(x.kind) + '</small>' : '') + '</button>'; }).join('') + '</div></div>';
+        + '<div class="fc-chips">' + L.map(function (x, i) { return '<button type="button" class="' + (x.on ? 'on' : '') + '" data-pn="' + e(x.name) + '" data-pg="' + e(g) + '" aria-pressed="' + x.on + '"><i>' + (i + 1) + '</i>' + e(x.name) + (x.kind !== g ? '<small>' + e(kShort(x.kind)) + '</small>' : '') + '</button>'; }).join('') + '</div></div>';
     }).join('');
     var ctlBox = '<div class="fc-plc"><div class="fc-lh"><b>받아 줄 사람 정하기</b>' + (touched ? '<button type="button" class="fc-rst" data-preset="1">처음대로</button>' : '<span>내 폰에만 저장</span>') + '</div>'
       + (ctl || '<p class="fc-empty">이날 휴무·조출 신청 글이 아직 없어요.</p>') + '</div>';
     var bd = P.parts.map(function (pt) {
       var h = pt.rows.map(function (r, i) { var mine = r.name === J.me;
-        return '<li class="fc-tl w' + (mine ? ' me' : '') + '"><s>' + (i + 1) + (r.jo ? ' <span>' + r.jo + '조</span>' : '') + '</s><b>' + e(r.name) + '</b>' + (r.tag ? '<em class="tg">' + e(r.tag) + '</em>' : r.again ? '<em class="tg">한 번 더</em>' : '<em>줄</em>') + '</li>'; }).join('');
+        return '<li class="fc-tl w' + (mine ? ' me' : '') + '"><s>' + (i + 1) + (r.jo ? ' <span>' + r.jo + '조</span>' : '') + '</s><b>' + e(r.name) + '</b>' + (r.tag ? '<em class="tg">' + e(kShort(r.tag)) + '</em>' : r.again ? '<em class="tg">한 번 더</em>' : '<em>줄</em>') + '</li>'; }).join('');
       return '<div class="fc-lh fc-ph p' + (pt.p === '단부제' ? 'd' : pt.p.charAt(0)) + '"><b>' + e(pt.p) + ' ' + pt.n + '팀</b><span>' + (pt.rows.length < pt.n ? '사람이 ' + (pt.n - pt.rows.length) + '명 모자라요' : bk ? '지금 예약 그대로' : '어림 팀 수 그대로') + '</span></div><ol class="fc-grid">' + h + '</ol>';
     }).join('');
     var tw = P.twice ? '<p class="fc-tagnote">가용 인원을 한 바퀴 다 돌고도 자리가 ' + P.twice + '개 남아, 그날 첫 주자부터 다시 채웠어요(\'한 번 더\' 칸).</p>' : '';
