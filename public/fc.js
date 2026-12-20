@@ -40,7 +40,7 @@
   function kindBand(d) {
     var K = kindOf(d), t = d.teams || {};
     var nOf = function (x) { return !x ? null : x.board != null ? x.board : x.pred != null ? x.pred : null; };
-    var txt = function (x) { return !x ? '못 셈' : x.board != null ? x.board + '팀 확정' : x.pred != null ? '약 ' + x.pred + '팀' : '못 셈'; };
+    var txt = function (x) { return !x ? '못 셈' : x.board != null ? '본배치 ' + x.board + '팀' : x.pred != null ? '약 ' + x.pred + '팀' : '못 셈'; };
     var parts = K.k === 'danbu' ? [{ p: '단부제', x: t['2'] || t['1'] }]
       : ['1', '2'].filter(function (q) { return t[q]; }).map(function (q) { return { p: q + '부', x: t[q] }; });
     var cells = parts.map(function (q, i) { var n = nOf(q.x);
@@ -58,7 +58,7 @@
     var kname = K.k === 'two' ? '1·2부 합쳐' : K.t;
     if (d.isBoard) {
       if (m) { pre = K.k === 'two' && m.part ? m.part + '부' : ''; num = m.no; unit = '번';
-        pill = m.work ? '<span class="fc-pill w">근무 확정</span>' : '<span class="fc-pill s">스페어 ' + Math.max(1, m.no - m.cut) + '번</span>';
+        pill = m.work ? '<span class="fc-pill w">본배치 근무</span>' : '<span class="fc-pill s">스페어 ' + Math.max(1, m.no - m.cut) + '번</span>';
         var bp = J.board && J.board[m.part];
         said = m.work ? (m.tee ? m.tee + ' 티오프예요.' : '근무예요.') : (pre ? pre + '는 ' : '') + (bp ? bp.cut + '팀' : '') + '까지 근무라 스페어예요.'; }
       else { num = '없음'; said = '본배치에 내 이름이 없어요.'; }
@@ -84,7 +84,7 @@
     var nm = function (q) { return K.k === 'danbu' ? '단부제' : q + '부'; };
     if (d.isBoard) {
       return '<div class="fc-kw"><ul class="fc-tc bd">' + qs.map(function (q) { var x = t[q];
-        return '<li><p class="tc-h"><b>' + e(nm(q)) + '</b><span>본배치 확정</span></p><p class="tc-n"><span class="now"><b>' + (x.board != null ? x.board : '—') + '</b><u>팀</u></span></p></li>'; }).join('') + '</ul></div>';
+        return '<li><p class="tc-h"><b>' + e(nm(q)) + '</b><span>본배치 기준</span></p><p class="tc-n"><span class="now"><b>' + (x.board != null ? x.board : '—') + '</b><u>팀</u></span></p></li>'; }).join('') + '</ul></div>';
     }
     var cards = qs.map(function (q) {
       var x = t[q], bk = x.booked, pr = x.pred, lo = x.lo, hi = x.hi, over = bk != null && pr != null && bk > pr;
@@ -181,7 +181,7 @@
     if (!d.isBoard) return d.wxAdj ? '<p class="fc-dh wet">' + e(d.wxAdj.why) + ' 예보 반영 · 더 붙을 팀을 줄여 셌어요</p>' : '';
     var w = wxOf(d), k = w ? wxKind(w.code) : '', wet = w && w.pop >= 60 && (k === 'rain' || k === 'storm' || k === 'snow');
     return wet ? '<p class="fc-dh wet">' + (k === 'snow' ? '눈' : '비') + ' 예보 · 당일 취소로 팀이 줄 수 있어요</p>'
-      : '<p class="fc-dh">배치표 뒤 당일 보통 <b>1~2팀</b> 더 붙어요</p>';
+      : '<p class="fc-dh">본배치 뒤에도 추가 팀·취소로 바뀔 수 있어요 · 보통 <b>1~2팀</b> 더 붙어요</p>';
   }
   function wxOf(d) { return J && J.wx && J.wx[d.iso] || null; }
   function wxKind(c) { return c <= 1 ? 'sun' : c === 2 ? 'part' : c === 3 ? 'cloud' : c === 45 || c === 48 ? 'fog' : (c >= 71 && c <= 77) || c === 85 || c === 86 ? 'snow' : c >= 95 ? 'storm' : (c >= 51 && c <= 67) || (c >= 80 && c <= 82) ? 'rain' : 'cloud'; }
@@ -245,12 +245,12 @@
       if (x && x.why) sub += ' (예약으로는 ' + x.why + ')';
     }
     else if (!x) big = '<div class="fc-big"><span class="fc-none">어림 없음</span></div>';
-    else if (x.board != null) { big = '<div class="fc-big">' + digits(x.board) + '<small>팀</small></div>'; sub = '본배치 확정'; }
+    else if (x.board != null) { big = '<div class="fc-big">' + digits(x.board) + '<small>팀</small></div>'; sub = '본배치 기준 · 추가·취소로 바뀔 수 있어요'; }
     else if (x.pred != null) { big = '<div class="fc-big">' + digits(x.pred) + '<small>팀</small></div>'; sub = x.lo + '~' + x.hi + '팀 사이로 어림' + (d.shifted ? ' · 시간표 바뀐 날' : ''); g = gauge(x); }
     else { big = '<div class="fc-big"><span class="fc-none">못 셈</span></div>'; sub = x.why || ''; }
     var others = (LA ? keys : keys.slice(1)).map(function (q) {
       var y = d.teams[q];
-      return '<span>' + e(partName(d, q)) + ' ' + (y.board != null ? y.board + '팀 확정' : y.pred != null ? '약 ' + y.pred + '팀' : '못 셈') + '</span>';
+      return '<span>' + e(partName(d, q)) + ' ' + (y.board != null ? '본배치 ' + y.board + '팀' : y.pred != null ? '약 ' + y.pred + '팀' : '못 셈') + '</span>';
     }).join('');
     var m = myOf(d), me = '';
     var bAd = d.isBoard && m && J.board && J.board[m.part] && J.board[m.part].added ? J.board[m.part].added.n : 0;
@@ -334,7 +334,7 @@
     var ago = ['', '작년', '재작년'], A = P.avg;
     var cols = P.same.slice().sort(function (a, b) { return b.ago - a.ago; }).map(function (s) {
       return { v: s.teams, top: ago[s.ago], sub: s.label, rain: s.rain > 0 }; });
-    cols.push({ v: now, top: d.isBoard ? '올해 확정' : '올해 예상', sub: d.label, cur: true });
+    cols.push({ v: now, top: d.isBoard ? '올해 본배치' : '올해 예상', sub: d.label, cur: true });
     var mx = Math.max.apply(null, cols.map(function (c) { return c.v || 0; }).concat([A ? A.hi : 0, 1])) * 1.15;
     var pc = function (v) { return (Math.max(0, Math.min(100, v / mx * 100))).toFixed(1) + '%'; };
     var BH = 96, band = A ? '<i class="pb" style="top:' + (22 + BH * (1 - Math.min(A.hi, mx) / mx)).toFixed(1) + 'px;height:' + (BH * (Math.min(A.hi, mx) - A.lo) / mx).toFixed(1) + 'px" aria-hidden="true"><em>보통</em></i>' : '';
@@ -376,13 +376,15 @@
     var b = J.board[main], h = '', ad = b.added && b.added.n > 0 ? b.added.n : 0;
     b.rows.forEach(function (r) {
       var mine = r.name === J.me || (r.holder && r.holder === J.me);
+      // 대바 칸은 배치표 그대로 '자리 주인(나오는 사람)'(12/20 사용자 — 권미영(배문숙))
+      var shown = r.holder ? r.holder + '(' + r.name + ')' : r.name;
       // 본배치 뒤 늘어난 예약만큼 스페어 앞사람은 '근무 유력'(12/20 사용자) — 귀띔일 뿐, 본배치 판정은 그대로
       var up = !r.work && ad && r.no > b.cut && r.no <= b.cut + ad;
       var cls = (r.work ? 'w' : up ? 'a' : 's') + (mine ? ' me' : '');
       var bot = r.tag ? '<em class="tg">' + e(kShort(r.tag)) + '</em>' : r.work && r.tee ? '<em>' + e(r.tee.split(' ')[0]) + '</em>' : r.work ? '' : up ? '<em>근무 유력</em>' : '<em>스페어</em>';
-      h += tile(main + ':' + r.no, '<s>' + r.no + '</s><b>' + e(r.name) + '</b>' + bot, cls,
-        r.no + '번 ' + r.name + (r.work ? ' 근무' : up ? ' 스페어, 본배치 뒤 늘어난 예약으로 근무 유력' : ' 스페어'));
-      if (r.no === b.cut) h += cutRow('본배치 마감 · ' + b.cut + '팀');
+      h += tile(main + ':' + r.no, '<s>' + r.no + '</s><b>' + e(shown) + '</b>' + bot, cls,
+        r.no + '번 ' + shown + (r.work ? ' 근무' : up ? ' 스페어, 본배치 뒤 늘어난 예약으로 근무 유력' : ' 스페어'));
+      if (r.no === b.cut) h += cutRow('본배치 근무선 · ' + b.cut + '팀');
     });
     var mineNo = 0; b.rows.forEach(function (r) { if (r.name === J.me || r.holder === J.me) mineNo = Math.max(mineNo, r.no); });
     h = splitList(h, Math.max(b.cut + ad, mineNo) + 4);
@@ -693,7 +695,7 @@
       + '<path class="ar" d="' + area + '"/>' + vl.join('') + gl + '<path class="ln" d="' + dd + '"/></svg>';
     return '<section class="fc-flw" aria-label="' + e(d.label) + ' 예약 흐름, 지금 ' + cur + '팀">'
       + '<div class="fc-pch"><b>예약 흐름</b><span>' + (net ? '이틀 <em class="' + (net > 0 ? 'up' : 'dn') + '">' + (net > 0 ? '+' : '−') + Math.abs(net) + '팀</em>' : '이틀 그대로') + '</span></div>'
-      + '<div class="fc-flk"><span class="c"><i></i>지금 <b>' + cur + '팀</b></span>' + (goal != null ? '<span class="g' + (d.isBoard ? ' bd' : '') + '"><i></i>' + (d.isBoard ? '확정 ' : '예상 약 ') + '<b>' + goal + '팀</b></span>' : '') + '</div>'
+      + '<div class="fc-flk"><span class="c"><i></i>지금 <b>' + cur + '팀</b></span>' + (goal != null ? '<span class="g' + (d.isBoard ? ' bd' : '') + '"><i></i>' + (d.isBoard ? '본배치 ' : '예상 약 ') + '<b>' + goal + '팀</b></span>' : '') + '</div>'
       + '<div class="fc-flc">' + svg + '<div class="fc-fld">' + dots + vals + '</div></div>'
       + '<div class="fc-flt">' + ticks + '</div>'
       + '</section>';
