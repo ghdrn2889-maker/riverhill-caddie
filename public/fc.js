@@ -97,7 +97,7 @@
         ? '<span class="pre tc-over"><small>예상보다</small><b>' + (bk - pr) + '</b><u>팀 많아요</u></span>'
         : '<span class="pre"><small>그날 예상</small><b>' + (pr != null ? '약 ' + pr : '—') + '</b><u>팀</u></span>';
       var note = pr == null ? '예상을 못 셌어요' : over ? '벌써 예상을 넘었어요. 그날 팀이 더 많을 수 있어요' : bk != null && pr > bk ? '그날까지 ' + (pr - bk) + '팀쯤 더 들어올 걸로 봐요' : '지금 예약 그대로 갈 걸로 봐요';
-      return '<li><p class="tc-h"><b>' + e(nm(q)) + '</b>' + (!over && lo != null && hi != null ? '<span>예상 ' + lo + '~' + hi + '팀 사이</span>' : '') + '</p>'
+      return '<li><p class="tc-h"><b>' + e(nm(q)) + '</b>' + (x.extra ? '<em class="tc-sh">시간표 바뀐 날</em>' : '') + (!over && lo != null && hi != null ? '<span>예상 ' + lo + '~' + hi + '팀 사이</span>' : '') + '</p>'
         + '<p class="tc-n"><span class="now"><small>지금 예약</small><b>' + (bk != null ? bk : '—') + '</b><u>팀</u></span>'
         + '<svg class="tc-ar" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"/></svg>'
         + right + '</p>'
@@ -247,7 +247,7 @@
     }
     else if (!x) big = '<div class="fc-big"><span class="fc-none">어림 없음</span></div>';
     else if (x.board != null) { big = '<div class="fc-big">' + digits(x.board) + '<small>팀</small></div>'; sub = '본배치 확정'; }
-    else if (x.pred != null) { big = '<div class="fc-big">' + digits(x.pred) + '<small>팀</small></div>'; sub = x.lo + '~' + x.hi + '팀 사이로 어림'; g = gauge(x); }
+    else if (x.pred != null) { big = '<div class="fc-big">' + digits(x.pred) + '<small>팀</small></div>'; sub = x.lo + '~' + x.hi + '팀 사이로 어림' + (d.shifted ? ' · 시간표 바뀐 날' : ''); g = gauge(x); }
     else { big = '<div class="fc-big"><span class="fc-none">못 셈</span></div>'; sub = x.why || ''; }
     var others = (LA ? keys : keys.slice(1)).map(function (q) {
       var y = d.teams[q];

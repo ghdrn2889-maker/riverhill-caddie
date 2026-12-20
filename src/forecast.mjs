@@ -242,7 +242,9 @@ export function buildForecast({ labelToISO = () => '', me = '', now = Date.now()
     d.seenAt = snap.at || 0;
     // ★고정 시간표 밖 칸이 판매중이면 그날 티오프 틀이 바뀐 날이다 — 찬 칸 숫자가 통째로 거짓이 된다.
     const unknown = (snap.unknown || []).length;
-    if (unknown) d.shifted = unknown;
+    // ★12/20 사용자: 틀 밖 칸이 있어도 센다 — 찬 칸 기록엔 틀 밖 칸이 시각대로 부에 들어가 있고(10시 전=1부, 15시 전=2부),
+    //  아직 팔리는 칸은 '자리'로만 더한다. 그날은 화면에 '시간표 바뀐 날'을 붙인다(그 칸이 어느 부인지는 배치표가 나와야 확실).
+    if (unknown) { d.shifted = unknown; d.extra = { 1: 0, 2: 0, 3: 0 }; for (const k of snap.unknown) d.extra[partOfKey(k)]++; }
     const cur = bookedAt(H.series, ymd, now);
     const leadH = (now - dayStart(ymd)) / 3600e3;
     // 그날 틀에 없는 부(단부제 날의 1부 등)는 예상하지 않는다 — 안 하면 지난 날들의 늘어난 수만큼 없는 팀이 생긴다
@@ -253,7 +255,7 @@ export function buildForecast({ labelToISO = () => '', me = '', now = Date.now()
       if (onBoard) { d.parts[p] = { board: Number(onBoard.cut) || Number(onBoard.teamCount) || 0 }; continue; }
       if (boardISO === iso && !views.find((x) => x.part === p)) { d.parts[p] = { closed: true }; continue; }
       if (framedParts.size && !framedParts.has(p)) { d.parts[p] = { closed: true, noFrame: true }; continue; }
-      if (unknown || !cur) { d.parts[p] = { skip: true }; continue; }
+      if (!cur) { d.parts[p] = { skip: true }; continue; }
       const offs = offsetsAtLead(H, p, leadH, { wk: wkType(ymd) });
       if (offs.length < 4) { d.parts[p] = { booked: cur.c[p], thin: true }; continue; }
       const o = offs.map((x) => x.off);
@@ -343,7 +345,6 @@ function myDaysAhead({ parts, days, me, apps, boardISO }) {
     const x = lineDay(d);
     const row = { label: d.label, iso: d.iso, tagged0: tagged };
     if (d.none) row.why = '예약 관측 없음';
-    else if (d.shifted) row.why = '시간표 바뀐 날';
     else if (x.why) row.why = x.why === 'thin' ? '비교할 날 부족' : '예상 팀 수 없음';
     const sorted = ranks.slice().sort((a, b) => a - b);
     row.rank = sorted[Math.floor(N / 2)]; row.rankLo = sorted[Math.floor(N * 0.25)]; row.rankHi = sorted[Math.floor(N * 0.75)];
@@ -599,11 +600,13 @@ export function forecastFor(me, { labelToISO = () => '', now = Date.now() } = {}
       const x = d.parts && d.parts[p]; if (!x) continue;
       if (x.board != null) teams[p] = { board: x.board };
       else if (x.closed) continue;
-      else if (x.pred != null) teams[p] = { pred: x.pred, lo: x.lo, hi: x.hi, booked: x.booked, cap: capacityOf(d.ymd, p) };
+      else if (x.pred != null) teams[p] = { pred: x.pred, lo: x.lo, hi: x.hi, booked: x.booked, cap: capacityOf(d.ymd, p) + ((d.extra && d.extra[p]) || 0) };
+      if (teams[p] && d.extra && d.extra[p]) teams[p].extra = d.extra[p];   // 이 부에 시간표 밖 칸이 몇 개 끼었나
       else if (x.skip) teams[p] = { why: '시간표가 바뀐 날이라 못 셈' };
       else if (x.thin) teams[p] = { booked: x.booked, why: '견줄 지난 날이 모자람' };
     }
     const day = { iso: d.iso, label: d.label, danbu, frame: d.frame || '', isBoard: d.iso === f.boardISO, seenAt: d.seenAt || 0, teams };
+    if (d.shifted && !day.isBoard) day.shifted = d.shifted;
     // 그날 가배치가 이미 나왔으면 그 근무표의 휴무·휴가·병가(12/19 사용자 — 카페 글 없이 경기과로 바로 낸 휴무도 있다)
     //  ★계산기 화면 참고용으로만. 근무 기록·수입·알림·배치표 판정에는 안 닿는다.
     if (!day.isBoard) {

@@ -689,3 +689,4 @@
 .fc-lh > span.fc-add { color:#0c8a63; font-weight:700; }
 .fc-tl.a b { color:var(--txt) !important; font-weight:600; }
 .fc-tl.a em { color:#0c8a63 !important; font-weight:700; }
+.fc-tc .tc-h em.tc-sh { font-style:normal; font-size:11.5px; font-weight:600; color:#1e2a44; background:#eef1f6; border-radius:6px; padding:2px 6px; margin-left:6px; margin-right:auto; }
