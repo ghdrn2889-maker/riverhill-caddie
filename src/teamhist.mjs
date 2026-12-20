@@ -58,6 +58,21 @@ export function pastYears(ymd) {
   return { same, avg };
 }
 
+// 지난 두 겨울(2024.12~2025.2, 2025.12~2026.2) 배치표 팀 수 — 12/20 사용자 조사(카페 배치표, 미확인·원문 충돌 날 뺌).
+//  [보통(중앙값), 아래 1/4, 위 1/4, 표본 일수]. 예약 흐름이 없는 그날 결과뿐이라 계산에는 안 넣고, 먼 날(5일 뒤~) 참고값으로만 보여 준다.
+const WREF = {
+  danbu: { 1: [10, 7, 14, 12], 2: [12, 10, 13, 12], 3: [10, 6, 19, 12], 4: [26, 15, 42, 11], 5: [26, 12, 44, 16], we: [22, 16, 37, 26], holi: [19, 17, 30, 7] },
+  two: { wd: { 1: [6, 3, 12, 29], 2: [28, 19, 33, 29] }, we: { 1: [16, 12, 20, 21], 2: [44, 37, 45, 21] } },
+};
+export function winterRef(ymd, danbu) {
+  const m = +String(ymd).slice(4, 6); if (!(m === 12 || m <= 2)) return null;
+  const wd = wdOf(ymd), we = wd === 0 || wd === 6, holi = HOLI.has(ymd) && !we;
+  const pack = (r) => ({ mid: r[0], lo: r[1], hi: r[2], n: r[3] });
+  if (danbu) return { kind: holi ? '공휴일' : we ? '주말' : WD[wd] + '요일', parts: { 2: pack(holi ? WREF.danbu.holi : we ? WREF.danbu.we : WREF.danbu[wd]) } };
+  const g = we || holi ? WREF.two.we : WREF.two.wd;   // 1·2부 공휴일은 표본 2일뿐 — 주말과 같이 본다
+  return { kind: we || holi ? (holi ? '공휴일' : '주말') : '평일', parts: { 1: pack(g[1]), 2: pack(g[2]) } };
+}
+
 // 날씨 영향 카드(12/20 사용자) — 비 온 양·추위 칸마다 지난 기록에서:
 //  pct  = 앞뒤 10일 같은 평일/주말(비 5mm 넘는 날 뺀) 중앙값 대비 그날 팀 수(%) — 화면이 그날 예상 팀에 곱해 '취소될 팀'으로
 //  sd   = 배치표 뒤 당일 공지로 바뀐 날(f) 중 줄어든 날·평균 변동

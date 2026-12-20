@@ -17,7 +17,7 @@ import { loadSnapshot, fixedSlots, holdSlots, flexSlots, frameFor } from './kaka
 import { teeHealth } from './teescanner.mjs';
 import { offRateSamples, badgeSamples } from './daystaff.mjs';
 import { appliesFor, monthTally, kindGroup } from './applyposts.mjs';
-import { pastYears, wxHistory } from './teamhist.mjs';
+import { pastYears, wxHistory, winterRef } from './teamhist.mjs';
 
 const KST = 9 * 3600e3;
 const isoOfMs = (ms) => new Date(ms + KST).toISOString().slice(0, 10);
@@ -686,6 +686,11 @@ export function forecastFor(me, { labelToISO = () => '', now = Date.now(), wx = 
       else if (carryOff.length) day.ga = { carry: 1, off: carryOff };
     }
     try { const py = pastYears(d.ymd); if (py) day.past = py; } catch { /* 참고 줄일 뿐 */ }   // 작년 이맘때(하루 전체, 참고만)
+    // 지난 두 겨울 그 요일·모양 보통 팀 수(12/20 사용자 조사) — 예약이 덜 찬 5일 뒤부터만, 참고값
+    if (!day.isBoard && d.frame) {
+      const lead = Math.round((Date.parse(`${d.iso}T12:00:00+09:00`) - Date.parse(`${isoOfMs(now)}T12:00:00+09:00`)) / 864e5);
+      if (lead >= 5) { try { const r = winterRef(d.ymd, danbu); if (r) day.ref = r; } catch { /* 참고값일 뿐 */ } }
+    }
     {   // 본배치가 나온 날도 맨 위 신청자 수는 보여 준다
       try { day.applies = appliesFor(d.iso); } catch { day.applies = []; }
       // 신청한 사람마다 그달 휴무·조출이 몇 번 나갔고 몇 번 반려됐나 + 그달 한도(관리자 기재)

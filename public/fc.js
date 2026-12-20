@@ -98,13 +98,18 @@
         ? '<span class="pre tc-over"><small>예상보다</small><b>' + (bk - pr) + '</b><u>팀 많아요</u></span>'
         : '<span class="pre"><small>그날 예상</small><b>' + (pr != null ? '약 ' + pr : '—') + '</b><u>팀</u></span>';
       var note = pr == null ? '예상을 못 셌어요' : over ? '벌써 예상을 넘었어요. 그날 팀이 더 많을 수 있어요' : bk != null && pr > bk ? '그날까지 ' + (pr - bk) + '팀쯤 더 들어올 걸로 봐요' : '지금 예약 그대로 갈 걸로 봐요';
-      return '<li><p class="tc-h"><b>' + e(nm(q)) + '</b>' + (x.extra ? '<em class="tc-sh">시간표 바뀐 날</em>' : '') + (!over && lo != null && hi != null ? '<span>예상 ' + lo + '~' + hi + '팀 사이</span>' : '') + '</p>'
+      return '<li><p class="tc-h"><b>' + e(nm(q)) + '</b>' + (x.extra ? '<em class="tc-sh">시간표 바뀐 날</em>' : '') + (!over && lo != null && hi != null ? '<span>예상 ' + (lo === hi ? lo + '팀 안팎' : lo + '~' + hi + '팀 사이') + '</span>' : '') + '</p>'
         + '<p class="tc-n"><span class="now"><small>지금 예약</small><b>' + (bk != null ? bk : '—') + '</b><u>팀</u></span>'
         + '<svg class="tc-ar" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"/></svg>'
         + right + '</p>'
-        + bar + '</li>';
+        + bar + refLine(d, q) + '</li>';
     }).join('');
     return '<div class="fc-kw"><ul class="fc-tc">' + cards + '</ul></div>';
+  }
+  // 지난 두 겨울 그 요일 보통 팀 수(12/20 사용자 조사) — 5일 뒤부터, 참고값
+  function refLine(d, q) {
+    var r = d.ref && d.ref.parts && d.ref.parts[q]; if (!r) return '';
+    return '<p class="tc-ref"><span>지난 두 겨울 ' + e(d.ref.kind) + ' 보통</span><b>' + r.mid + '팀</b><small>' + r.lo + '~' + r.hi + '팀</small></p>';
   }
   // 펼쳐 보는 칸들 — 신청 글·작년 이맘때·예약 변동·읽는 법
   function fold(title, note, body, open) {
