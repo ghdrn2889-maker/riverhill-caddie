@@ -726,3 +726,27 @@
 .fc-apq { margin:10px 0 0; padding-top:10px; border-top:1px solid var(--line); font-size:12.5px; color:var(--dim); }
 .fc-apq b { color:var(--txt); font-weight:600; }
 @media (prefers-reduced-motion: reduce) { .fc-apbh svg { transition:none; } }
+/* 작년 이맘때 — 세 막대(12/20) */
+.fc-pc2 { margin-top:10px; background:var(--soft); border-radius:18px; padding:14px 18px 14px; }
+.fc-pch { display:flex; align-items:baseline; justify-content:space-between; gap:8px; }
+.fc-pch b { font-size:15px; font-weight:700; color:var(--txt); }
+.fc-pch span { font-size:12.5px; font-weight:500; color:var(--dim); }
+.fc-pcc { position:relative; margin-top:10px; }
+.fc-pcc .pb { position:absolute; left:-8px; right:-8px; background:#e6eaf1; border-radius:6px; }
+.fc-pcc .pb em { position:absolute; right:6px; top:3px; font-style:normal; font-size:10.5px; font-weight:600; color:#8b95a1; }
+.fc-pcc ol { position:relative; list-style:none; margin:0; padding:0; display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:14px; }
+.fc-pcc li { display:flex; flex-direction:column; align-items:center; }
+.fc-pcc .pv { font-size:15px; font-weight:700; color:var(--txt); font-variant-numeric:tabular-nums; height:22px; }
+.fc-pcc .pv small { font-size:11.5px; font-weight:500; color:var(--mut); margin-left:1px; }
+.fc-pcc li.nil .pv { font-size:12px; font-weight:500; color:var(--dim); }
+.fc-pcc .pbar { position:relative; width:34px; height:96px; display:flex; align-items:flex-end; }
+.fc-pcc .pbar i { display:block; width:100%; background:#aab4c5; border-radius:6px 6px 2px 2px; }
+.fc-pcc li.cur .pbar i { background:#3d6fd8; }
+.fc-pcc li.cur.bd .pbar i { background:var(--txt); }
+.fc-pcc li.cur .pv { color:#3d6fd8; }
+.fc-pcc li.cur.bd .pv { color:var(--txt); }
+.fc-pcc li > b { margin-top:8px; font-size:13px; font-weight:600; color:var(--txt); }
+.fc-pcc .pd { display:inline-flex; align-items:center; gap:3px; margin-top:1px; font-size:11.5px; color:var(--dim); font-variant-numeric:tabular-nums; }
+.fc-pcc .rn { width:12px; height:12px; fill:#3d6fd8; opacity:.7; }
+.fc-pcw { margin:32px -20px 0; padding:24px 20px 4px; border-top:12px solid var(--soft); background:#fff; }
+.fc-pcw .fc-pc2 { margin-top:0; }

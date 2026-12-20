@@ -111,7 +111,6 @@
   }
   function more(d) {
     var h = '';
-    if (d.past) h += fold('작년 이맘때', '하루 전체 팀 수', pastLine(d), false);
     h += fold('예약 변동', '최근 이틀', feed(), false);
     var L = d.line, help = '';
     if (L && !d.isBoard) {
@@ -281,6 +280,31 @@
       warn = '<p class="fc-past-w">어림 하루 전체 <b>' + tot + '팀</b>은 지난 해 이 무렵 보통(' + A.lo + '~' + A.hi + '팀)보다 '
         + (tot > A.hi ? '많아요' : '적어요') + '. 지난 해와 많이 다르니 어림을 덜 믿고 보세요.</p>';
     return '<div class="fc-past"><div class="fc-past-h">작년 이맘때 <i>하루 전체 · 참고</i></div><div class="fc-past-c">' + same + avg + '</div>' + warn + '</div>';
+  }
+
+  // 작년 이맘때 카드(12/20 사용자 "세 막대 견주기") — 재작년·작년 같은 요일·올해 예상(본배치 날은 확정)을 막대로,
+  //  뒤에 지난 두 해 이 무렵 보통 범위를 옅은 띠로. 하루 전체 팀 수이고 참고만(줄 어림엔 안 씀).
+  function pastCard(d) {
+    var P = d.past; if (!P || !(P.same || []).length) return '';
+    var t = d.teams || {}, now = null, key = d.isBoard ? 'board' : 'pred';
+    if (!d.isBoard && d.line && d.line.all && d.line.parts && d.line.parts.length > 1) now = d.line.all.pred;
+    else ['1', '2'].forEach(function (q) { if (t[q] && t[q][key] != null) now = (now || 0) + t[q][key]; });
+    var ago = ['', '작년', '재작년'], A = P.avg;
+    var cols = P.same.slice().sort(function (a, b) { return b.ago - a.ago; }).map(function (s) {
+      return { v: s.teams, top: ago[s.ago], sub: s.label, rain: s.rain > 0 }; });
+    cols.push({ v: now, top: d.isBoard ? '올해 확정' : '올해 예상', sub: d.label, cur: true });
+    var mx = Math.max.apply(null, cols.map(function (c) { return c.v || 0; }).concat([A ? A.hi : 0, 1])) * 1.15;
+    var pc = function (v) { return (Math.max(0, Math.min(100, v / mx * 100))).toFixed(1) + '%'; };
+    var BH = 96, band = A ? '<i class="pb" style="top:' + (22 + BH * (1 - Math.min(A.hi, mx) / mx)).toFixed(1) + 'px;height:' + (BH * (Math.min(A.hi, mx) - A.lo) / mx).toFixed(1) + 'px" aria-hidden="true"><em>보통</em></i>' : '';
+    var drop = '<svg class="rn" viewBox="0 0 24 24" aria-label="비 온 날"><path d="M12 3.5c3 4 5.5 7 5.5 10a5.5 5.5 0 0 1-11 0c0-3 2.5-6 5.5-10z"/></svg>';
+    var bars = cols.map(function (c) {
+      return '<li class="' + (c.cur ? 'cur' + (d.isBoard ? ' bd' : '') : '') + (c.v == null ? ' nil' : '') + '">'
+        + '<span class="pv">' + (c.v == null ? '기록 없음' : (c.cur && !d.isBoard ? '약 ' : '') + c.v + '<small>팀</small>') + '</span>'
+        + '<span class="pbar"><i style="height:' + (c.v == null ? '0' : pc(c.v)) + '"></i></span>'
+        + '<b>' + e(c.top) + '</b><span class="pd">' + e(c.sub) + (c.rain ? drop : '') + '</span></li>'; }).join('');
+    return '<section class="fc-pc2" aria-label="작년 이맘때 하루 팀 수">'
+      + '<div class="fc-pch"><b>작년 이맘때</b>' + (A ? '<span>' + e(A.kind) + ' 보통 ' + A.lo + '~' + A.hi + '팀</span>' : '') + '</div>'
+      + '<div class="fc-pcc">' + band + '<ol>' + bars + '</ol></div></section>';
   }
 
   // ── 줄 전체 ─────────────────────────────────────────
@@ -602,6 +626,7 @@
       + '<div class="fc-body">' + viewTabs(d)
       + (d.isBoard ? boardGrid(d) : VIEW === 'plan' ? planView(d) : d.line ? lineGrid(d) : '<p class="fc-empty">' + e(d.stop || '이날은 줄을 셀 수 없어요.') + '</p>')
       + '</div>'
+      + (d.past ? '<div class="fc-pcw">' + pastCard(d) + '</div>' : '')
       + more(d);
     var s2 = root.querySelector('.fc-days');
     if (s2) { if (s1) s2.scrollLeft = sx; else { var on = s2.querySelector('.on'); if (on) s2.scrollLeft = Math.max(0, s2.scrollLeft + on.getBoundingClientRect().left - s2.getBoundingClientRect().left - 15); } }
