@@ -1097,5 +1097,5 @@
   document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible' && $('bfStrip')) briefStrip(); });
   window.briefOpen = briefOpen;
   // 알림에서 열면 주소에 ?brief=1 — 홈보다 먼저 브리핑
-  if (/[?&]brief=1/.test(location.search)) setTimeout(briefOpen, 0);
+  if (/[?&]brief=1/.test(location.search)) { setTimeout(briefOpen, 0); try { history.replaceState(history.state, '', location.pathname + location.search.replace(/[?&]brief=1/, '').replace(/^&/, '?') + location.hash); } catch (x) { /* 무해 */ } }   // 새로고침해도 또 뜨지 않게
 })();

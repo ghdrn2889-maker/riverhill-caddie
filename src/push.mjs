@@ -146,6 +146,18 @@ const OPS_DEFERRED_FILE = () => path.join(DATA_DIR, 'deferred-ops.json');
 function loadOpsDeferred() { try { return JSON.parse(fs.readFileSync(OPS_DEFERRED_FILE(), 'utf8')); } catch { return {}; } }
 function saveOpsDeferred(m) { try { fs.writeFileSync(OPS_DEFERRED_FILE(), JSON.stringify(m)); } catch { /* noop */ } }
 
+// 이 회원에게 지금 알림이 실제로 가는지 — 구독 기기가 있고 '관리자만 받기'에 안 막힘(12/20 브리핑 알림용).
+//  정기 알림을 전원에게 돌릴 때 막힌 회원 몫으로 보류 기록이 날마다 쌓이지 않게 먼저 거른다. 판단은 deliver()와 같은 파일을 본다.
+export function pushReachable(userId) {
+  try {
+    if (!getSubscriptions(userId).length) return false;
+    const f = path.join(DATA_DIR, 'push-admin-only');
+    if (!fs.existsSync(f)) return true;
+    const allow = new Set(fs.readFileSync(f, 'utf8').split(/[^0-9]+/).filter(Boolean).map(Number));
+    return Number(userId) === 1 || allow.has(Number(userId));
+  } catch { return false; }
+}
+
 export async function broadcast({ title, body, url, level, bypassQuiet }, userId = 1) {
   // 회원 알림 — 조용시간이면 아침 대기열로, 아니면 바로 전송.
   //  ★비발송 스위치(PUSH_DISABLED · data/push-disabled)는 deliver()가 본다 — 운영 알림도 같이 지키라고 내려놨다.

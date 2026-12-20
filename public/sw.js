@@ -1,6 +1,6 @@
 // 서비스워커: (1)백그라운드 푸시 알림 (2)network-first로 항상 최신 앱 서빙 + 자동 갱신.
 //  ★버전 문자열을 바꾸면 브라우저가 이 파일의 변경을 감지해 새 SW를 설치→활성화한다.
-const SW_VERSION = 'v14-tester-swapcard-2026-08-29';
+const SW_VERSION = 'v15-brief-notify-2026-12-20';
 const SHELL_CACHE = 'rh-shell-v5';
 
 self.addEventListener('install', () => self.skipWaiting());
@@ -71,7 +71,9 @@ self.addEventListener('push', (event) => {
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const appUrl = self.registration.scope;
+  // 브리핑 알림(12/20)은 ?brief=1 로 열어 홈보다 먼저 브리핑. 다른 알림은 예전 그대로 앱 첫 화면
+  const u = (event.notification.data && event.notification.data.url) || '';
+  const appUrl = /[?&]brief=1/.test(u) ? new URL(u, self.registration.scope).href : self.registration.scope;
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((wins) => {
       for (const w of wins) {

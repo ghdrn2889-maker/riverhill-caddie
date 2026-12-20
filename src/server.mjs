@@ -7,7 +7,7 @@ import compression from 'compression';
 import path from 'node:path';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
-import { addSubscription, broadcast, broadcastOps, flushDeferred, initPush } from './push.mjs';
+import { addSubscription, broadcast, broadcastOps, flushDeferred, initPush, pushReachable } from './push.mjs';
 import { getPrefs, updatePrefs, fillText, customLead } from './prefs.mjs';
 import { startCrawler } from './crawler.mjs';
 import { isScheduleWriter, PERSONAL_REQUEST_RE, looksLikeBoardPost } from './analyzer.mjs';
@@ -4204,6 +4204,76 @@ setTimeout(checkSettleNotices, 70 * 1000);              // 기동 직후 한 번
 console.log(SETTLE_NOTIFY_ON
   ? `💰 근무 마침 알림: 마지막 티오프 + ${wd.ROUND_MIN}분에 회원당 하루 1회 (${SETTLE_GRACE_MIN}분 지나면 생략)`
   : '💰 근무 마침 알림: 꺼짐(SETTLE_NOTIFY=0)');
+
+// ── 브리핑 알림(12/20 사용자 "저녁·새벽") ── 누르면 앱이 홈보다 먼저 브리핑을 띄운다(/?brief=1).
+//  저녁 '내일 브리핑': 다음 날 배치표는 보통 전날 16~18시대에 올라온다(11/15~12/20 실측). 그 배치표가 들어오고
+//   판독이 다 끝나도록 15분 기다린 뒤 한 번. 21시까지 안 오면 예상 기준으로 그때 한 번.
+//  새벽 '오늘 브리핑': 06:30(BRIEF_DAWN). 그사이 변동이 있었으면 그것까지. 09시 넘어 발견하면 그날은 건너뛴다.
+//  ★참고용 어림 — 근무 기록·수입·배치표에 안 들어간다. 회원 알림 '관리자만 받기'면 그 명단만 받는다(pushReachable).
+const BRIEF_NOTIFY_ON = !['0', 'false', 'no'].includes(String(process.env.BRIEF_NOTIFY ?? '').toLowerCase());
+const hhmm = (s, d) => { const m = String(s || d).match(/^(\d{1,2}):?(\d{2})$/) || String(d).match(/^(\d{1,2}):?(\d{2})$/); return +m[1] * 60 + +m[2]; };
+const BRIEF_DAWN_MIN = hhmm(process.env.BRIEF_DAWN, '06:30');
+const BRIEF_EVE_LAST = hhmm(process.env.BRIEF_EVE_LAST, '21:00');
+const BRIEF_WX = { sun: '맑음', part: '구름 조금', cloud: '흐림', fog: '안개', rain: '비', snow: '눈', storm: '뇌우' };
+const briefWxKind = (c) => c <= 1 ? 'sun' : c === 2 ? 'part' : c === 3 ? 'cloud' : c === 45 || c === 48 ? 'fog' : (c >= 71 && c <= 77) || c === 85 || c === 86 ? 'snow' : c >= 95 ? 'storm' : (c >= 51 && c <= 67) || (c >= 80 && c <= 82) ? 'rain' : 'cloud';
+let _briefBoardSeen = { iso: '', at: 0 };
+// 한 사람 몫 한 줄 — 화면의 브리핑 띠와 같은 셈(fc.js briefLine)
+function briefLineFor(out, iso) {
+  const d = (out && out.days || []).find((x) => x.iso >= iso);
+  if (!d) return '';
+  const bits = [];
+  if (d.isBoard && out.mine) {
+    const m = out.mine;
+    bits.push(m.work ? `${d.danbu ? '단부제 ' : m.part ? `${m.part}부 ` : ''}${m.no}번 근무${m.tee ? `, ${m.tee} 티오프` : ''}` : `스페어 ${Math.max(1, m.no - m.cut)}번`);
+  } else if (!d.isBoard && d.line && Array.isArray(d.line.rows)) {
+    const r = d.line.rows.find((x) => x.name === out.me);
+    if (r && r.gaOff) bits.push(String(r.gaOff));
+    else if (r && r.prob != null) bits.push(`근무 가능성 ${r.prob}%`);
+  }
+  const w = out.wx && out.wx[d.iso];
+  if (w) bits.push(`${BRIEF_WX[briefWxKind(w.code)]}, 최저 ${w.lo}°`);
+  return bits.join('. ');
+}
+async function checkBriefNotices() {
+  if (!BRIEF_NOTIFY_ON) return;
+  try {
+    const kst = new Date(Date.now() + 9 * 3600 * 1000);
+    const nowMin = kst.getUTCHours() * 60 + kst.getUTCMinutes();
+    const today = todayISOKST();
+    const tomorrow = new Date(Date.parse(today + 'T12:00:00Z') + 864e5).toISOString().slice(0, 10);
+    let edition = '', iso = '', when = '';
+    if (nowMin >= BRIEF_DAWN_MIN && nowMin < 9 * 60) { edition = 'dawn'; iso = today; when = '오늘'; }
+    else if (nowMin >= 15 * 60 && nowMin < 21 * 60 + 30) {
+      // 내일 배치표가 들어왔나 — 들어온 걸 처음 본 때부터 15분(판독이 부마다 이어서 끝나도록)
+      const probe = forecastFor('', { labelToISO: worklog.labelToISO });
+      if (probe && probe.boardISO === tomorrow) { if (_briefBoardSeen.iso !== tomorrow) _briefBoardSeen = { iso: tomorrow, at: Date.now() }; }
+      const ready = _briefBoardSeen.iso === tomorrow && Date.now() - _briefBoardSeen.at >= 15 * 60 * 1000;
+      if (!ready && nowMin < BRIEF_EVE_LAST) return;
+      edition = 'eve'; iso = tomorrow; when = '내일';
+    } else return;
+    const key = `${edition}:${iso}`;
+    const wx = await weather.getDaily().catch(() => null);
+    let sent = 0;
+    for (const mem of activeMembers()) {
+      try {
+        if (!mem.board_name || !pushReachable(mem.id)) continue;
+        const store = loadUserJSON(mem.id, 'brief-notify.json', {});
+        if (store[edition] === key) continue;
+        const out = forecastFor(String(mem.board_name), { labelToISO: worklog.labelToISO, wx });
+        if (out) out.wx = wx;
+        const line = briefLineFor(out, iso);
+        await broadcast({ title: `${when} 브리핑 도착`, body: line ? `${line}. 눌러서 자세히 보기` : '근무·날씨·쉬어 갈 날을 한눈에 보세요.',
+          url: '/?brief=1', level: 'normal', bypassQuiet: true }, mem.id);
+        saveUserJSON(mem.id, 'brief-notify.json', { ...store, [edition]: key, at: Date.now() });
+        sent++;
+      } catch (e) { console.error(`[브리핑 알림] 회원${mem.id} 오류:`, e.message); }
+    }
+    if (sent) console.log(`📋 [브리핑 알림] ${when}(${iso}) ${sent}명 발송`);
+  } catch (e) { console.error('브리핑 알림 오류:', e.message); }
+}
+setInterval(checkBriefNotices, 5 * 60 * 1000);
+setTimeout(checkBriefNotices, 90 * 1000);
+console.log(BRIEF_NOTIFY_ON ? `📋 브리핑 알림: 새벽 ${Math.floor(BRIEF_DAWN_MIN / 60)}:${String(BRIEF_DAWN_MIN % 60).padStart(2, '0')} 오늘 · 저녁 내일 배치표 들어오고 15분 뒤(늦어도 ${Math.floor(BRIEF_EVE_LAST / 60)}시)` : '📋 브리핑 알림: 꺼짐(BRIEF_NOTIFY=0)');
 
 // ── 아침 정정 대기열 flush ── 밤(조용시간) 동안 쌓인 회원 정정 알림을 아침 시각(기본 8시)에 한꺼번에 발송.
 //  칠판(단일 진실원) 변동·야간 판독 교정이 새벽에 회원을 깨우지 않고 humane한 시각에 도착하게 한다.
