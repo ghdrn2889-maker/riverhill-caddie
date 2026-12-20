@@ -233,7 +233,8 @@ export function buildForecast({ labelToISO = () => '', me = '', now = Date.now()
   // 앞으로 며칠 — 부별 예상 팀 수
   const days = [];
   const todayYmd = ymdOfISO(isoOfMs(now));
-  for (let i = 0; i < 8; i++) {
+  // ★12/20 사용자: 일주일 → 11일 뒤까지. 카카오는 열이틀 앞까지 팔지만 막 열린 마지막 날은 견줄 기록이 없어 못 센다.
+  for (let i = 0; i < 12; i++) {
     const ymd = ymdOfISO(isoOfMs(now + i * 86400e3));
     const iso = `${ymd.slice(0, 4)}-${ymd.slice(4, 6)}-${ymd.slice(6, 8)}`;
     const snap = loadSnapshot(ymd);
