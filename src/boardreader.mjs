@@ -610,6 +610,17 @@ async function readPartsOnce(img, sorted, cuts, issues = [], attempt = 0, reusab
                 cut = teeN;
               }
             }
+            // ★반대로 스페어 표시를 앞당겨 읽은 경우(같은 사진 재판독이 스페어 첫 칸 5 → 근무선 4·티오프 5) —
+            //  요약 숫자가 없고, 티오프가 1~N번 빈틈없이 차 있고 그 뒤엔 하나도 없고, 시각 충돌이 없으면 근무선은 N.
+            if (!Number(cuts[b.part]) && cut > 0) {
+              const tt = h.tees || [];
+              let run = 0; while (!teeGaps(tt, run + 1).length) run += 1;
+              const maxT = tt.filter((t) => /^\d{1,2}:\d{2}$/.test(String(t && t.time || ''))).reduce((mx, t) => Math.max(mx, Number(t.pos) || 0), 0);
+              if (run > cut && maxT === run && !_teeConflicts(tt).length) {
+                console.log(`[boardreader] ${b.part}부 근무선 바로잡음: 스페어 표시로 ${cut} → 티오프 있는 칸 ${run}(요약 숫자 없음)`);
+                cut = run;
+              }
+            }
             // ★티오프 사다리 밀림 자가교정 — 한 시각 3명↑/코스중복(순번↔시각 어긋남)이면 티오프만 재판독하되
             //  '충돌이 완전히 해소되고 티 수가 줄지 않을 때만' 채택 → 절대 나빠지지 않음(안 되면 원본 유지).
             //  이게 해소하면 boardReadFault도 안 울려 전체 재시도(비쌈)를 아낀다. 코스 뒤바뀜(있는 티 IN↔OUT)까지 커버.
