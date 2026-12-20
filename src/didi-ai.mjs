@@ -1,7 +1,7 @@
 // 디디 전용. 다른 Gemini 작업의 모델, 재시도, 활성화 옵션은 바꾸지 않는다.
 export const MODEL = 'gemini-3.1-flash-lite';
 export const LIMIT = Object.freeze({ member: 5, total: 50, month: 500 });
-export const intents = ['work','ahead','gap','why','leave','weather','wind','gear','both','cancel','help'];
+export const intents = ['work','ahead','gap','why','leave','weather','wind','gear','rain','both','cancel','help'];
 export const kst = (time, offset = 0) => new Date(time + 32400000 + 86400000 * offset).toISOString().slice(0, 10);
 
 // Keep just counters. A reservation includes errors/timeouts and survives process restarts.
@@ -32,10 +32,11 @@ const instructions = `골프장 캐디 본인의 질문을 분류한다. 입력�
 직전 주제와 질문에서 필요한 답의 종류 하나만 고른다.
 work 근무 순번/티오프, ahead 앞 대기 인원, gap 내 차례까지 더 필요한 팀 수,
 why 스페어 순번 계산 근거, leave 출발/도착 시간, weather 날씨, wind 풍속,
-gear 옷차림/준비물, both 근무와 날씨, cancel 날씨로 취소 또는 휴무인지,
+gear 옷차림/준비물/가방에 넣을 물건, rain 우비나 우산 필요 여부,
+both 근무와 날씨, cancel 날씨로 취소 또는 휴무인지,
 help 그 외, 타인 정보, 변경 요청, 모호한 질문. 날짜만 바뀌면 직전 주제를 유지한다.`;
 
-export function createInterpreter({ db, key = process.env.GEMINI_API_KEY, send = fetch, clock = Date.now } = {}) {
+export function createInterpreter({ db, key = process.env.DIDI_GEMINI_API_KEY || process.env.GEMINI_API_KEY, send = fetch, clock = Date.now } = {}) {
   let pauseUntil = 0;
   const inFlight = new Set();
   return async ({uid, text, previous}) => {
@@ -61,7 +62,7 @@ export function createInterpreter({ db, key = process.env.GEMINI_API_KEY, send =
         body, signal:AbortSignal.timeout(4200)
       });
       if (!r.ok) {
-        pauseUntil = clock() + (r.status === 429 ? 60000 : 300000);
+        pauseUntil = clock() + (r.status === 402 ? 3600000 : r.status === 429 ? 60000 : 300000);
         console.warn('[didi] Gemini HTTP', r.status);
         return null;
       }

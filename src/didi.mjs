@@ -60,8 +60,13 @@ function outlook(w, hours) {
   return bits.length ? '골프장 하루 예보\n' + bits.join(' · ') : '골프장 예보를 아직 불러올 수 없어요.';
 }
 
-function gear(w) {
+function gear(w, intent) {
   if (!w) return '';
+  if (intent === 'rain') {
+    if (!Number.isFinite(w.pop)) return '\n강수 확률은 아직 확인되지 않았어요.';
+    if (w.pop >= 30 || w.code >= 51) return '\n비나 눈에 대비해 우산이나 우비를 챙겨 가세요.';
+    return '\n지금 예보로는 우산이 꼭 필요해 보이진 않아요. 출발 전에 한 번 더 확인해 주세요.';
+  }
   const items = [];
   if (Number.isFinite(w.lo)) {
     if (w.lo <= 3) items.push('핫팩과 방한 장갑');
@@ -70,13 +75,14 @@ function gear(w) {
   if ([71,73,75,77,85,86].includes(w.code)) items.push('방수 신발');
   if (w.pop >= 40 || (w.code >= 51 && w.code <= 67) || w.code >= 80) items.push('우비');
   if (w.hi >= 25) items.push('물과 햇빛 가리개');
-  return items.length ? '\n' + items.join(', ') + ' 챙기는 걸 추천해요.' : '';
+  return items.length ? '\n' + items.join(', ') + ' 챙기는 걸 추천해요.' :
+    '\n기온 변화에 맞춰 벗기 쉬운 겉옷과 마실 물을 준비해 보세요.';
 }
 
 async function answer(deps, uid, time, {iso,intent,wind}) {
   const { weather, forecastFor, provisionalCardFor, labelToISO, getProfile, commute } = deps;
-  const withWork = !['weather','wind','gear'].includes(intent);
-  const withWeather = ['weather','wind','gear','both','cancel'].includes(intent);
+  const withWork = !['weather','wind','gear','rain'].includes(intent);
+  const withWeather = ['weather','wind','gear','rain','both','cancel'].includes(intent);
   const [wx, hourly] = await Promise.all([
     weather.getDaily().catch(() => null),
     wind && withWeather && iso !== kst(time,2) ? weather.getHourly().catch(() => null) : null
@@ -102,7 +108,7 @@ async function answer(deps, uid, time, {iso,intent,wind}) {
   if (withWeather) {
     const w = wx?.[iso];
     const hours = wind ? (hourly?.hours || []).filter(h => h.date === iso) : null;
-    lines.push(outlook(w,hours) + (intent === 'gear' ? gear(w) : ''));
+    lines.push(outlook(w,hours) + (['gear','rain'].includes(intent) ? gear(w,intent) : ''));
   }
   return lines.join('\n\n');
 }

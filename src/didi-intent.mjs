@@ -8,7 +8,7 @@ const direct = {
   gap: /몇팀.*(?:더|들어|늘|추가)|(?:더|추가|예약).*몇팀|얼마나더|몇개더/,
   why: /왜|어떻게계산|계산근거|순번차이|무슨차이|뭐가달라/,
   leave: /출발|집에서|몇시에?가야|도착|백대기|몇시에?나(?:가|서)|언제(?:나가|가야|출근)/,
-  gear: /옷차림|핫팩|장갑|반팔|긴팔|우비|우산|패딩|준비물|챙기|챙겨|뭐입|입고|옷을|갖고가|가져가/,
+  gear: /옷차림|핫팩|장갑|반팔|긴팔|패딩|준비물|챙기|챙겨|뭐입|입고|옷을|갖고가|가져가|가방에|싸가|준비해|준비할/,
   wind: /바람|풍속/,
   work: /근무|출근|순서|순번|배치|몇번|몇부|몇순위|몇등|몇순|순위|차례|몇째|스페어|티오프|티업|대기|일해|일하|일있|일나가|쉬는|휴무|오프|일정|나가야|티타임|일할|몇시/,
   weather: /날씨|기온|온도|예보|강수|기상|몇도|덥|춥|더워|추워|안개|흐려|맑|한파|쌀쌀|비가|눈이|[비눈](올|오|와|내|예정|많|가|는|야|어때|옴|확률|$)/
@@ -19,6 +19,7 @@ function fallbackFor(s, prev) {
   if (direct.ahead.test(s)) return 'ahead';
   if (direct.gap.test(s)) return 'gap';
   if (direct.why.test(s) && (work || ['work','both','gap','ahead','why'].includes(prev))) return 'why';
+  if (/우비|우산/.test(s)) return 'rain';
   for (const kind of ['leave','gear','wind','weather','work']) if (direct[kind].test(s)) return kind;
   return 'help';
 }
@@ -49,7 +50,7 @@ export async function interpret({question, context, now, uid, name, ai}) {
   const s = clean.replace(/그다음날|그담날|다음날|오늘|금일|내일|낼|명일|모레|그럼|그러면|그날|알려줘/g,'');
   const plan = (intent, source = 'local') => intent === 'help' ? {text:help, source} :
     {iso:dates[day], intent, source, wind:intent === 'wind' || (intent === 'both' && direct.wind.test(s))};
-  if (/^(은|는|도|다시|다시한번|확인해줘|어때|어떻게돼)?$/.test(s)) {
+  if (/^(은|는|도)?(다시|다시한번|확인해줘|어때|어떻게돼|어떨까)?$/.test(s)) {
     if (!prev) return {text:help};
     const same = plan(prev);
     if (prev === 'both' && context.wind === true) same.wind = true;
@@ -58,9 +59,9 @@ export async function interpret({question, context, now, uid, name, ai}) {
   if (/취소|우천휴장|휴장|안나가도|안가도/.test(s)) return plan('cancel');
   const fallback = fallbackFor(s,prev);
   // Common queries stay on the app server. Only ambiguous or conversational turns use AI.
-  if (['both','ahead','wind'].includes(fallback) ||
+  if (['both','ahead','wind','rain'].includes(fallback) ||
       (['work','weather'].includes(fallback) && !/왜|얼마나|뭘|어떻게|가능성|만약|(?:면|니까).+/.test(s)) ||
-      (fallback === 'gear' && /핫팩|장갑|반팔|긴팔|패딩|우비|우산|준비물/.test(s))) return plan(fallback);
+      (fallback === 'gear' && /핫팩|장갑|반팔|긴팔|패딩|준비물/.test(s))) return plan(fallback);
   // Never send profile fields, digits, or past messages. Explicit personal references stay local.
   const redacted = name ? text.replaceAll(name,'본인') : text;
   if (/[a-zA-Z0-9@:/\\]|[가-힣]{2,4}(씨|선생|팀장|실장|과장)|[가-힣]{2,4}의(?:순번|배치|근무)/.test(redacted)) return plan(fallback);
