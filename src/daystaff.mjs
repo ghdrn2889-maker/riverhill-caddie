@@ -8,6 +8,7 @@
 import { loadJSON, saveJSON } from './store.mjs';
 import { buildBoardsView } from './boardsview.mjs';
 import { readCell } from './forecast.mjs';
+import { winterOffRates } from './teamhist.mjs';
 
 const FILE = 'day-staff.json';
 const KEEP = 800;
@@ -87,6 +88,9 @@ export function offRateSamples(ymd) {
   try { hcAll = loadJSON('board-headcount.json', {}) || {}; } catch { /* 없음 */ }
   const days = [...new Set([...Object.keys(ds), ...Object.keys(hcAll)])].filter((k) => /^\d{8}$/.test(k) && k < ymd).sort().reverse();
   const wk = wkType(ymd);
+  // 겨울 날은 지난 두 겨울 같은 꼴(평일·주말·공휴일) 기록을 쓴다 — 가을 기록(평일 약 15%)은 겨울(약 10%)보다 많이 쉰다
+  const W = winterOffRates(ymd);
+  if (W) return { rates: W.rates, n: W.rates.length, by: /월/.test(W.kind) ? W.kind : '겨울 ' + W.kind };
   const all = [], same = [];
   for (const k of days) {
     const r = dayOffRate(k, ds, hcAll); if (r == null) continue;

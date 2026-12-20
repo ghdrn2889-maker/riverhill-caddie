@@ -64,6 +64,19 @@ const WREF = {
   danbu: { 1: [10, 7, 14, 12], 2: [12, 10, 13, 12], 3: [10, 6, 19, 12], 4: [26, 15, 42, 11], 5: [26, 12, 44, 16], we: [22, 16, 37, 26], holi: [19, 17, 30, 7] },
   two: { wd: { 1: [6, 3, 12, 29], 2: [28, 19, 33, 29] }, we: { 1: [16, 12, 20, 21], 2: [44, 37, 45, 21] } },
 };
+// 겨울(12~2월) 하루 휴무 비율 — 지난 두 겨울 근무표 휴무 표기 수/총원(src/winter-off.json, 12/20 조사).
+//  ★팀 수와는 따로 논다(상관 0.09): 경기과는 팀이 적다고 더 쉬게 하지 않았다. 평일 12월 12%·1~2월 8%, 주말 13%, 공휴일 24%.
+const WOFF_FILE = path.join(path.dirname(fileURLToPath(import.meta.url)), 'winter-off.json');
+let _woff = null;
+export function winterOffRates(ymd) {
+  const m = +ymd.slice(4, 6); if (!(m === 12 || m <= 2)) return null;
+  if (!_woff) { try { _woff = JSON.parse(fs.readFileSync(WOFF_FILE, 'utf8')); } catch { _woff = {}; } }
+  const wd = wdOf(ymd), kind = HOLI.has(ymd) ? '공휴일' : (wd === 0 || wd === 6) ? '주말' : '평일';
+  // 1~2월은 동계휴가·확정휴무 제한 기간이라 평일 휴무가 12월보다 적다(약 8% 대 12%). 그 달 묶음이 8일 안 되면 겨울 전체.
+  const per = m === 12 ? '12' : '1-2', own = (_woff[per] || {})[kind] || [];
+  const rates = own.length >= 8 ? own : [...((_woff['12'] || {})[kind] || []), ...((_woff['1-2'] || {})[kind] || [])].sort((x, y) => x - y);
+  return rates.length >= 5 ? { rates, kind: (own.length >= 8 ? (m === 12 ? '12월 ' : '1~2월 ') : '') + kind } : null;
+}
 export function winterRef(ymd, danbu) {
   const m = +String(ymd).slice(4, 6); if (!(m === 12 || m <= 2)) return null;
   const wd = wdOf(ymd), we = wd === 0 || wd === 6, holi = HOLI.has(ymd) && !we;
