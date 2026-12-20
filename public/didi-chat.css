@@ -47,3 +47,15 @@ body:has(.ov:not([hidden]),.ldg-screen:not(.hide),#menuOv:not([hidden]),#mpgOv:n
 @keyframes dd-in{from{opacity:0;transform:translateY(.5rem)}}
 
 .dd-face svg{display:block;overflow:visible}
+#didi-chat .dd-album{width:100%;max-width:100%;box-sizing:border-box}
+#didi-chat .dd-jump{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.4rem;margin-top:.75rem}
+#didi-chat .dd-jump button{margin:0;padding:.4rem;background:#e7f5ed;color:#10523c;border:1px solid #abd5bc;font-size:.9rem;word-break:keep-all}
+#didi-chat .dd-group{font-size:.96rem;line-height:1.4;margin:1.1rem 0 .45rem}
+#didi-chat .dd-album .dd-pics{grid-template-columns:repeat(3,minmax(0,1fr))}
+#didi-chat .dd-album .dd-thumb{margin:0;padding:0;overflow:hidden}
+#didi-chat .dd-album .dd-thumb img{aspect-ratio:1;margin:0}
+#dd-viewer{max-width:96vw;box-sizing:border-box;color:#164537;text-align:center;font-weight:600}
+#dd-viewer img{margin:.55rem auto 0;max-height:max(30dvh,calc(92dvh - 9rem))}
+#dd-viewer .dd-nav{display:grid;grid-template-columns:1fr 1.6fr 1fr;gap:.5rem;min-width:min(17rem,85vw)}
+#dd-viewer .dd-action{padding:.55rem .4rem}
+#dd-viewer .dd-action:disabled{opacity:.4}

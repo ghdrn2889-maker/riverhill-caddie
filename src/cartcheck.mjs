@@ -370,7 +370,7 @@ export function photoHistory(uid, since, until) {
   const all=loadAll(uid);
   return Object.keys(all).filter(d=>isISO(d) && d>=since && d<=until).sort().reverse().map(date=>{
     const record=all[date];
-    return {date, carts:normCarts(record).map(c=>({no:c.no})),
+    return {date, carts:normCarts(record).map(c=>({no:c.no})), clubN:normClubN(record),
       photos:Object.fromEntries(usedLegs(record).map(k=>[k,legArr(record,k)]))};
   });
 }

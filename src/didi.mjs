@@ -1,6 +1,7 @@
 import { interpret } from './didi-intent.mjs';
 import { didiTools } from './didi-tools.mjs';
-import { recommendations } from './didi-routes.mjs';
+import { recommendations, shortcutRequest } from './didi-routes.mjs';
+import { executeRequest } from './didi-plan.mjs';
 import { kst } from './didi-ai.mjs';
 
 const positive = n => Number.isInteger(n) && n > 0;
@@ -152,7 +153,7 @@ export function didiHandler(deps) {
 // A failed draft, an exhausted quota or missing data must never suppress the local answer.
 const smallTalk = {
   hello:'반가워요! 디디가 톡 하고 왔어요. 근무 순번이랑 날씨 중 뭐부터 볼까요? ⛳',
-  who:'전 노란 가방을 메고 다니는 골프공 디디예요! 캐디님 곁에서 근무 순번과 골프장 날씨를 살펴드려요.',
+  who:'전 노란 가방을 메고 다니는 골프공 디디예요! 근무 순번과 날씨부터 라운드 사진, 수익 정산까지 찾아드려요.',
   cheer:'오늘도 애쓰셨어요. 제 노란 가방에 걱정은 잠깐 맡겨 두고, 물 한 모금 마시며 숨 돌려요. 💚'
 };
 function ready(plan, slots) {
@@ -181,6 +182,9 @@ export function didiChat(deps, ai) {
     try {
       const uid = req.user.id, now = (deps.now || Date.now)();
       if (!Number.isSafeInteger(uid) || uid < 1) return res.sendStatus(403);
+      const result=shortcutRequest(question,req.body.menus) ||
+        await executeRequest({deps,uid,question,context,now,answer});
+      if(result) return res.json({...result,source:'local'});
       const suggestion = await recommendations({uid,question,context,menus:req.body.menus,ai});
       if (suggestion) return res.json(suggestion);
       const tool = didiTools(deps,uid,question,context,now);

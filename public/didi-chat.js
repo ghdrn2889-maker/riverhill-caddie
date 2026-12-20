@@ -326,7 +326,7 @@
   box.id='didi-chat'; box.setAttribute('aria-labelledby','dd-title');
   box.innerHTML=`<header><i class="dd-face" aria-hidden="true"></i><section><strong id="dd-title">디디</strong><small>나의 AI 캐디 비서</small></section><button type="button" aria-label="대화 닫기" data-close>×</button></header>
     <section class="dd-log" role="log" aria-label="디디와 대화" aria-live="polite"></section>
-    <section class="dd-quick"><button>내일 내 순번은?</button><button>내일 날씨는?</button><button>이번 달 수익 PDF</button><button>오늘 사진</button><button>오늘 근무는?</button></section>
+    <section class="dd-quick"><button>내일 내 순번은?</button><button>내일 날씨는?</button><button>오늘 하루 요약</button><button>이번 달 수익 PDF</button><button>오늘 사진</button><button>오늘 근무는?</button><button>도움말</button></section>
     <form><input aria-label="디디에게 질문" placeholder="내일 몇 번이야?" maxlength="160" autocomplete="off" enterkeyhint="send" required><button aria-label="보내기"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></button></form>`;
   document.body.append(box);
   const get=s=>box.querySelector(s), log=get('.dd-log'), field=get('input'), face=get('.dd-face');
@@ -356,28 +356,78 @@
   const viewer=document.createElement('dialog');
   viewer.id='dd-viewer'; viewer.setAttribute('aria-label','라운드 사진 확대');
   const photo=document.createElement('img');
-  viewer.append(photo);
-  action(viewer,'사진 닫기',()=>viewer.close());
-  document.body.append(viewer);
-  viewer.onclose=()=>{photo.removeAttribute('src');};
-  function showPhotos(bubble,items) {
-    const grid=document.createElement('section'); grid.className='dd-pics';
-    for (const item of items) {
-      if (!/^cart_[\w.-]+\.(jpg|png)$/.test(item.file)) continue;
-      const src='/api/cartcheck/photo/'+encodeURIComponent(item.file);
-      const b=action(grid,item.label,()=>{
-        photo.src=src; photo.alt=item.label; viewer.showModal();
-      },'dd-thumb');
-      const img=document.createElement('img');
-      img.alt=''; img.loading='lazy'; img.src=src;
-      img.onerror=()=>{b.disabled=true;b.textContent=item.label+' · 사진을 열 수 없어요';};
-      b.prepend(img);
-    }
-    bubble.append(grid);
+  const caption=document.createElement('div'), nav=document.createElement('div');
+  caption.setAttribute('aria-live','polite'); nav.className='dd-nav';
+  viewer.append(caption,photo,nav);
+  let album=[], currentIndex=0;
+  const prevPhoto=action(nav,'이전',()=>reveal(currentIndex-1));
+  action(nav,'사진 닫기',()=>viewer.close());
+  const nextPhoto=action(nav,'다음',()=>reveal(currentIndex+1));
+  function reveal(index) {
+    const item=album[index];
+    if(!item) return;
+    currentIndex=index;
+    caption.textContent=item.label+'  ·  '+(index+1)+' / '+album.length;
+    photo.alt=item.label; photo.src=item.src;
+    prevPhoto.disabled=index===0; nextPhoto.disabled=index===album.length-1;
   }
-  const allowedMenus=new Set(['shield','rules','goal','chart','doc','receipt','ask','gear']);
+  viewer.onkeydown=e=>{
+    if (e.key==='ArrowLeft'||e.key==='ArrowRight') {
+      e.preventDefault(); reveal(currentIndex+(e.key==='ArrowLeft'?-1:1));
+    }
+  };
+  document.body.append(viewer);
+  viewer.onclose=()=>{album=[];photo.removeAttribute('src');caption.textContent='';};
+  function showPhotos(bubble,items,groups) {
+    const list=items.filter(item=>/^cart_[\w.-]+\.(jpg|png)$/.test(item.file))
+      .map(item=>({...item,src:'/api/cartcheck/photo/'+encodeURIComponent(item.file)}));
+    const jump=document.createElement('section');
+    jump.className='dd-jump'; jump.setAttribute('aria-label','사진 분류');
+    const grouped=Array.isArray(groups)&&groups.length;
+    if(grouped) {
+      bubble.classList.add('dd-album');
+      if(groups.length>1) bubble.append(jump);
+    }
+    for(const group of grouped?groups:[null]) {
+      const grid=document.createElement('section'); grid.className='dd-pics';
+      if(group) {
+        const title=document.createElement('strong');
+        title.className='dd-group'; title.tabIndex=-1;
+        title.textContent=group.label+' · '+(group.count?group.count+'장':'사진 없음');
+        if(groups.length>1) {
+          const b=action(jump,group.label.replace('라운드 ','')+' '+group.count+'장',()=>{
+            title.focus({preventScroll:true});
+            log.scrollTop+=title.getBoundingClientRect().top-log.getBoundingClientRect().top-8;
+          });
+          b.disabled=!group.count;
+        }
+        if(!group.count) continue;
+        bubble.append(title);
+      }
+      let sequence=0;
+      list.forEach((item,i)=>{
+        if(group && (item.kind!==group.kind||item.side!==group.side||item.slot!==group.slot)) return;
+        const b=action(grid,group?'':item.label,()=>{
+          album=list; reveal(i); viewer.showModal();
+        },'dd-thumb');
+        b.setAttribute('aria-label',item.label+' 사진 '+(++sequence)+' 확대');
+        const img=document.createElement('img');
+        img.alt=''; img.loading='lazy'; img.src=item.src;
+        img.onerror=()=>{b.disabled=true;b.textContent='사진을 열 수 없어요';};
+        b.prepend(img);
+      });
+      bubble.append(grid);
+    }
+  }
+  const allowedMenus=new Set(['shield','rules','goal','chart','doc','receipt','ask','gear','calc']);
+  const views={board:'배치표',cart:'카트 점검',worklog:'근무일지',settle:'정산'};
   function menus() {
-    return typeof MENU_ITEMS==='undefined'?[]:MENU_ITEMS.filter(x=>allowedMenus.has(x.k) && !x.off && (x.page||typeof x.go==='function'));
+    const enabled=typeof MENU_ITEMS==='undefined'?[]:MENU_ITEMS.filter(x=>allowedMenus.has(x.k) && !x.off && (x.page||typeof x.go==='function'));
+    if(typeof showView==='function') for(const [k,t] of Object.entries(views)) {
+      if(document.getElementById('view-'+k)) enabled.push({k,t});
+    }
+    if(typeof openSettings==='function' && document.getElementById('setNotiPill')) enabled.push({k:'notifications',t:'알림 설정'});
+    return enabled;
   }
   // Rebuild a small, local search index from the current release. Only static
   // help text and enabled labels are considered, never a rendered member page.
@@ -402,6 +452,12 @@
     if(!menus().some(x=>x.k===key)) return;
     const go=()=>{
       if(!menus().some(x=>x.k===key)) return;
+      if(Object.hasOwn(views,key)) return showView(key);
+      if(key==='notifications') {
+        openSettings();
+        requestAnimationFrame(()=>document.getElementById('setNotiPill')?.scrollIntoView({block:'center'}));
+        return;
+      }
       menuOpen();
       const index=MENU_ITEMS.findIndex(x=>x.k===key);
       document.querySelector('#mnuGrid .mnu-q:not(.off)[data-i="'+index+'"]')?.click();
@@ -413,7 +469,7 @@
   function choices(bubble,j) {
     const user=typeof meState!=='undefined' && meState?.user;
     const key=user?.id && user.role!=='tester'?'dd-prefs-v1-'+user.id:null;
-    const signals=j.signals.slice(0,4);
+    const signals=(j.signals||[]).slice(0,4);
     let historyMap={};
     try { if(key) historyMap=JSON.parse(localStorage.getItem(key)||'{}')||{}; } catch {}
     const items=j.choices.filter(a=>!a.menu||menus().some(x=>x.k===a.menu));
@@ -499,9 +555,15 @@
       }
       if(j.photoDates.length>4) dates.append(more);
     }
-    if(j.photos?.length) showPhotos(bubble,j.photos);
+    if(j.photos?.length) showPhotos(bubble,j.photos,j.groups);
+    if(j.followups?.length) {
+      const next=document.createElement('section'); next.className='dd-dates';
+      next.setAttribute('aria-label','관련 기록');
+      for(const item of j.followups) action(next,item.label,()=>ask(item.question),'dd-ask');
+      bubble.append(next);
+    }
     if(j.choices?.length) choices(bubble,j);
-    log.scrollTop=j.photos?.length||j.photoDates?.length||j.choices?.length?log.scrollTop+bubble.getBoundingClientRect().top-log.getBoundingClientRect().top-8:log.scrollHeight;
+    log.scrollTop=j.photos?.length||j.photoDates?.length||j.choices?.length||j.followups?.length||bubble.offsetHeight>log.clientHeight?log.scrollTop+bubble.getBoundingClientRect().top-log.getBoundingClientRect().top-8:log.scrollHeight;
     pose(j.uncertain || (report && !blob)?'unsure':'ready');
   }
   async function ask(raw) {
@@ -535,7 +597,7 @@
   }
   launch.onclick=()=>{
     pose('listen');
-    say('톡! 노란 가방 멘 골프공 디디예요 ⛳\n근무 순번과 날씨를 확인하고 수익 정산서랑 클럽·카트 사진도 찾아드려요.');
+    say('톡! 노란 가방 멘 골프공 디디예요 ⛳\n근무와 날씨, 수익, 사진을 찾아드려요. “어제 탄 카트 번호랑 클럽 전후 사진 보여줘”처럼 한 번에 부탁해도 돼요.');
     box.showModal();
     history.pushState({didi:true},'');
   };

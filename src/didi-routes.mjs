@@ -6,8 +6,51 @@ const services = {
   work:['근무 순번','근무 순번 알려줘'], weather:['골프장 예보','날씨 알려줘'],
   ready:['옷차림과 준비물','준비물 알려줘'], leave:['출발 시간','언제 출발해'],
   shield:['캐디 보험'], rules:['근무 수칙'], goal:['월 목표'], chart:['수익 분석'],
-  doc:['정산서 설정'], receipt:['지출 등록 화면'], ask:['신청 화면'], gear:['앱 설정']
+  doc:['정산서 설정'], receipt:['지출 등록 화면'], ask:['신청 화면'], gear:['앱 설정'],
+  calc:['순번 계산기'], board:['배치표'], cart:['카트 점검'], worklog:['근무일지'],
+  settle:['정산'], notifications:['알림 설정'],
+  journal:['오늘 근무일지','오늘 근무일지 알려줘'], check:['반납 점검','오늘 카트 반납 점검 상태 알려줘'],
+  goals:['목표 달성률','이번 달 목표 달성률 알려줘'], costs:['이번 달 지출','이번 달 지출 알려줘'],
+  overview:['하루 요약','오늘 하루 요약해줘']
 };
+const clean = question => question.normalize('NFKC').replace(/[\s!?.,]/g,'');
+const sensitive = /타인|동료|다른(사람|분|캐디)|누구|누가|명단|남의|비밀번호|개인정보|전송|삭제|취소해|연락처|전화번호|계좌|관리자|계정전환/;
+const enabled = (menus,id) => Array.isArray(menus) && menus.includes(id);
+// Specific screens precede general ones. Never carry user text, dates or
+// amounts into an action. The user opens and confirms in the original UI.
+const screens = [
+  ['calc',/계산기|순번계산|순서계산/], ['doc',/정산서|명세서설정/],
+  ['goal',/목표/], ['chart',/차트|그래프|수익분석|수입분석/],
+  ['shield',/보험|산재/], ['rules',/규칙|규정|수칙/],
+  ['ask',/신청|휴무|휴가/], ['gear',/설정|프로필|내정보|이름(변경|수정|바꿔)/],
+  ['notifications',/알림|알람/], ['board',/배치표|배치판|순번표|근무표|배정표/],
+  ['cart',/카트|클럽|인수|반납/], ['worklog',/일지|근무(기록|메모|등록|입력|수정)|일기|달력|캘린더/],
+  ['receipt',/지출|영수증|경비|비용/], ['settle',/정산|가계부|수익|수입/]
+];
+
+export function shortcutRequest(question,menus) {
+  const s=clean(question);
+  if (sensitive.test(s)) return null;
+  const change=/(수정|변경|정정)(?!한|된|했던)|바꿔|고쳐/.test(s);
+  const write=change || /(등록|입력|작성)(?!한|된|했던)|기록해|적어|남겨|써줘|추가해|저장해|올려|신청(해|좀|하고|할|부탁|$)|설정해|켜줘|꺼줘/.test(s);
+  const screen=/화면|메뉴|탭|페이지|바로가기|창열|어디서|어디에|어디있|어디야|어디로/.test(s);
+  const open=screen || /열어|열기|띄워|이동|들어가|데려가|가줘|켜줘|신청(결과|현황|상태|내역|했|승인)|(알림|배치표|순번표|계산기|설정)(을|를)?보여/.test(s);
+  if (!open && !write && !/계산기|^(디디야?)?(배치표|순번표|앱설정|환경설정|알림|신청|근무수칙|캐디보험)$/.test(s)) return null;
+  // A request for a specific image or file belongs to the data tools.
+  if (!screen && (/정산서|피디에프|pdf/i.test(s) && !/설정|옵션/.test(s)
+    || /사진|찍은|이미지/.test(s) && !/등록해|올려|추가해|수정해/.test(s))) return null;
+  let id=screens.find(([,test])=>test.test(s))?.[0];
+  if (!id) return null;
+  // Receipt creation defaults to today. Edits and older entries start at the ledger.
+  if (id==='receipt' && (change || /어제|그제|지난|저번|\d일|내역/.test(s))) id='settle';
+  if (id==='notifications' && write) id='gear';
+  const label=services[id][0], title=label.endsWith('화면')?label:label+' 화면';
+  if (!enabled(menus,id)) return {answer:'지금은 이 앱에서 '+label+' 바로가기를 사용할 수 없어요. 변경한 내용은 없어요.',source:'local'};
+  return {answer:write || id==='ask' || id==='receipt'
+    ? '아래 버튼은 '+title+'으로만 이동해요. 내용을 직접 확인하고 완료해 주세요.'
+    : '아래 버튼을 누르면 '+title+'이 열려요.',
+    choices:[{id,label,menu:id}],signals:['menu-'+id],source:'local'};
+}
 // All signals are fixed public concepts. No user-entered string, URL, or actual date leaves the app.
 const cues = [
   ['증빙',/세무|세금|신고용|소득|제출|증빙|종소세|출력물|종이로|프린트|인쇄물|증명서|서류|발급|명세서/,['statement','earnings','doc']],
@@ -38,10 +81,12 @@ export function decisionPrompt(choice) {
 }
 
 export async function recommendations({question,context,menus,uid,ai}) {
-  const s=question.normalize('NFKC').replace(/[\s!?.,]/g,'');
+  const s=clean(question);
+  const direct=shortcutRequest(question,menus);
+  if (direct) return direct;
   // Preserve concrete filters and photo follow-ups before the generic shortcut picker.
   if (/카트|클럽/.test(s) || (context?.intent==='photos' && /인수|반납|찍|촬영|운행|라운드|기억|모르/.test(s))) return null;
-  if (/타인|동료|다른사람|누구|명단|남의|비밀번호|개인정보|전송|삭제|취소해|대신신청|신청해줘|연락처/.test(s)) return null;
+  if (sensitive.test(s)) return null;
   const hits=cues.filter(([,test])=>test.test(s));
   const help=/^(디디야?)?(도움말|뭐가돼|기능|기능목록|어떤기능이있어|뭐할수있어|뭐해줄수있어|뭘해줄수있어|뭘할줄알아|사용법)$/.test(s);
   if(!help && !hits.length) return null;
@@ -49,7 +94,7 @@ export async function recommendations({question,context,menus,uid,ai}) {
   if(!help && !/분석|목표|신청|어디|설정|등록|메뉴|옵션|그래프|추세|비교|증빙|세무|영수증/.test(s)
     && /사진|수익|수입|피디에프|pdf|순서|근무순번|날씨|티오프|출발|우산|핫팩/i.test(s)) return null;
   const ids=[...new Set(help?Object.keys(services):hits.flatMap(x=>x[2]))]
-    .filter(id=>services[id][1] || (Array.isArray(menus)&&menus.includes(id)));
+    .filter(id=>services[id][1] || enabled(menus,id));
   if(!ids.length) return null;
   const signals=hits.map(x=>x[0]);
   const winner=!help && ids.length>1 && ai ? await ai({uid,choice:{signals,ids}}) : null;

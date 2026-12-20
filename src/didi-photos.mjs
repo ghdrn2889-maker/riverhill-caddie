@@ -8,7 +8,7 @@ const pre = /타기전|받을때|받았을때|라운[드딩]전|출발전|운행
 const allSides = /전후|전부|모두|전체|전이랑후|전과후|둘다|다보여/;
 const digits = v => typeof v==='string' && /^\d{1,4}$/.test(v)?String(Number(v)):'';
 const dateLabel = iso=>Number(iso.slice(5,7))+'월 '+Number(iso.slice(8))+'일';
-function cartIn(s) {
+export function cartIn(s) {
   const corrected=s.split(/아니고|아니라|말고/).at(-1);
   return digits(corrected.match(/(?:^|[^\d])(\d{1,4})(?:번(?!째)|호)/)?.[1] ||
     corrected.match(/카트(?:번호|는|가|#)?(\d{1,4})(?!\d|월|일|년|부|[./-]\d)/)?.[1]);

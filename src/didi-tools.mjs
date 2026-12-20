@@ -2,15 +2,15 @@ import { kst } from './didi-ai.mjs';
 import { findPhotos, continuesPhotos } from './didi-photos.mjs';
 
 // Read-only tools. Every call uses the authenticated member. Nothing here calls the model.
-const validPeriod = s => typeof s === 'string' && /^20\d\d(?:-(?:0[1-9]|1[0-2])(?:-(?:0[1-9]|[12]\d|3[01]))?)?$/.test(s)
+export const validPeriod = s => typeof s === 'string' && /^20\d\d(?:-(?:0[1-9]|1[0-2])(?:-(?:0[1-9]|[12]\d|3[01]))?)?$/.test(s)
   && (s.length !== 10 || new Date(s+'T00:00:00Z').toISOString().slice(0,10) === s);
 const pad = n => String(n).padStart(2,'0');
 const won = n => Number(n).toLocaleString('ko-KR')+'원';
 const askPeriod = {answer:'한 번에 하루나 한 달, 한 해씩 볼 수 있어요. “지난달 수익”처럼 알려주세요.',uncertain:true};
-function periodOf(s, today, prev) {
+export function periodOf(s, today, prev) {
   const year=+today.slice(0,4), month=+today.slice(5,7);
   if (/부터|까지|주일|지난주|이번주|다음주|주말|최근|분기|상반기|하반기|요일|\d+개월|[~～]/.test(s)) return null;
-  if ((s.match(/오늘|어제|그제|그저께|내일|모레|이번달|저번달|지난달|이달|다음달|\d+월|\d+일/g)||[]).length>1 && !/^\D*(?:\d{4}년)?\d+월\d+일\D*$/.test(s)) return null;
+  if ((s.match(/오늘|어제|그제|그저께|내일|모레|이번달|저번달|지난달|이달|다음달|\d+월(?:\d+일)?|\d+일|(?:\d{4}[./-])?\d{1,2}[./-]\d{1,2}/g)||[]).length>1) return null;
   if (/그저께|그제|어제|오늘|금일|내일|모레/.test(s)) {
     const offset = /그저께|그제/.test(s)?-2:/어제/.test(s)?-1:/모레/.test(s)?2:/내일/.test(s)?1:0;
     return kst(Date.parse(today),offset);
@@ -21,7 +21,7 @@ function periodOf(s, today, prev) {
   const iso=s.match(/(?:^|[^\d])(?:(\d{4})[./-])?(\d{1,2})[./-](\d{1,2})(?!\d)/);
   if (iso) return (iso[1]||year)+'-'+pad(iso[2])+'-'+pad(iso[3]);
   if (/\d{4}-\d{2}(?!\d)/.test(s)) return s.match(/\d{4}-\d{2}/)[0];
-  if (/^20\d\d(?!\d)/.test(s)) return s.slice(0,4);
+  if (/^20\d\d(?![\d년])/.test(s)) return s.slice(0,4);
   const y=s.match(/(\d+)년/), m=s.match(/(\d+)월/), d=s.match(/(\d+)일/);
   const yyyy=y?y[1]:/작년|지난해/.test(s)?year-1:year;
   if (m || d) return yyyy+'-'+pad(m?m[1]:month)+(d?'-'+pad(d[1]):'');
@@ -33,7 +33,7 @@ function periodOf(s, today, prev) {
   return undefined;
 }
 
-function settlement(deps,uid,period,pdf,options) {
+export function settlement(deps,uid,period,pdf,options) {
   const [year,month,day]=period.split('-').map(Number);
   const S=deps.ledger.summary({year,month},uid);
   const rows=S.rows.filter(r=>!day || r.date===period);

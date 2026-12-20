@@ -1142,6 +1142,7 @@ app.get('/api/provisional', (req, res) => {
 });
 
 const didiData = {
+  wd, journal, worklog, danbuPartOn, dutyForToday:dutyMod.dutyForToday,
   ledger, cartcheck, workSettings:worklog.getSettings, rounds:journal.getDay, retainDays:()=>ROUNDCHECK_RETAIN_DAYS,
   getProfile, forecastFor, provisionalCardFor, labelToISO: worklog.labelToISO, weather,
   commute: (date, part, tee, minutes) => planCommute(dayPlanFor(date, part), minutes)
