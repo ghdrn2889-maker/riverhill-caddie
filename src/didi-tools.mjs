@@ -1,38 +1,11 @@
 import { kst } from './didi-ai.mjs';
 import { findPhotos, continuesPhotos } from './didi-photos.mjs';
+import { validPeriod, dateFollowup, periodOf } from './didi-dates.mjs';
+export { validPeriod, periodOf };
 
 // Read-only tools. Every call uses the authenticated member. Nothing here calls the model.
-export const validPeriod = s => typeof s === 'string' && /^20\d\d(?:-(?:0[1-9]|1[0-2])(?:-(?:0[1-9]|[12]\d|3[01]))?)?$/.test(s)
-  && (s.length !== 10 || new Date(s+'T00:00:00Z').toISOString().slice(0,10) === s);
-const pad = n => String(n).padStart(2,'0');
 const won = n => Number(n).toLocaleString('ko-KR')+'원';
 const askPeriod = {answer:'한 번에 하루나 한 달, 한 해씩 볼 수 있어요. “지난달 수익”처럼 알려주세요.',uncertain:true};
-export function periodOf(s, today, prev) {
-  const year=+today.slice(0,4), month=+today.slice(5,7);
-  if (/부터|까지|주일|지난주|이번주|다음주|주말|최근|분기|상반기|하반기|요일|\d+개월|[~～]/.test(s)) return null;
-  if ((s.match(/오늘|어제|그제|그저께|내일|모레|이번달|저번달|지난달|이달|다음달|\d+월(?:\d+일)?|\d+일|(?:\d{4}[./-])?\d{1,2}[./-]\d{1,2}/g)||[]).length>1) return null;
-  if (/그저께|그제|어제|오늘|금일|내일|모레/.test(s)) {
-    const offset = /그저께|그제/.test(s)?-2:/어제/.test(s)?-1:/모레/.test(s)?2:/내일/.test(s)?1:0;
-    return kst(Date.parse(today),offset);
-  }
-  if (/지난달|저번달|전월/.test(s)) return (month===1?year-1:year)+'-'+pad(month===1?12:month-1);
-  if (/이번달|이달|금월/.test(s)) return today.slice(0,7);
-  if (/다음달/.test(s)) return null;
-  const iso=s.match(/(?:^|[^\d])(?:(\d{4})[./-])?(\d{1,2})[./-](\d{1,2})(?!\d)/);
-  if (iso) return (iso[1]||year)+'-'+pad(iso[2])+'-'+pad(iso[3]);
-  if (/\d{4}-\d{2}(?!\d)/.test(s)) return s.match(/\d{4}-\d{2}/)[0];
-  if (/^20\d\d(?![\d년])/.test(s)) return s.slice(0,4);
-  const y=s.match(/(\d+)년/), m=s.match(/(\d+)월/), d=s.match(/(\d+)일/);
-  const yyyy=y?y[1]:/작년|지난해/.test(s)?year-1:year;
-  if (m || d) return yyyy+'-'+pad(m?m[1]:month)+(d?'-'+pad(d[1]):'');
-  if (y || /올해|작년|지난해|금년/.test(s)) return String(yyyy);
-  if (/그날|그때|같은날|그달|같은달|해당일/.test(s)) {
-    if (/그달|같은달/.test(s)) return prev?.length>=7?prev.slice(0,7):null;
-    return prev?.length===10?prev:null;
-  }
-  return undefined;
-}
-
 export function settlement(deps,uid,period,pdf,options) {
   const [year,month,day]=period.split('-').map(Number);
   const S=deps.ledger.summary({year,month},uid);
@@ -73,7 +46,7 @@ export function didiTools(deps,uid,question,context,now) {
   const pdf=/pdf|피디에프|피디애프|피뎁|정산서|계산서|문서|인쇄|출력|뽑아|파일로/.test(s);
   const namedPhoto=/클럽|골프채|카트|사진|찍은거|찍은것/.test(s) || /(?:몇번|\d+번).*탄적|언제탄지|언제탔는지/.test(s);
   const money=/수익|수입|매출|번돈|얼마벌|얼마나벌|얼마받|벌었|캐디피|정산|순이익|순익|지출|경비|팁/.test(s);
-  const follow=/^(그럼|그러면)?(그날|그달|오늘|어제|그제|그저께|이번달|올해|작년|지난달|저번달|\d+월(?:\d+일)?|\d+일|\d+부|전|후|라운드전|라운드후|끝나고|전부|모두)(은|는|도|꺼|거|것|만|으로|줘|보여줘|알려줘|어때|얼마야)*[.]*$/.test(s);
+  const follow=dateFollowup(s)||/^(그럼|그러면)?(\d+부|전|후|라운드전|라운드후|끝나고|전부|모두)(은|는|도|꺼|거|것|만|으로|줘|보여줘|알려줘|어때|얼마야)*[.]*$/.test(s);
   const wantsPhoto=namedPhoto || (photoPrev && (follow || continuesPhotos(s)) && !money && !pdf && !/순번|날씨|순서|근무|티오프|출근|기온|몇팀/.test(s));
   if (!wantsPhoto && !money && !pdf && !(revenuePrev && follow)) return null;
   if (/다른(?!날|날짜|때|거|것|사진)|남의|동료|언니|오빠|형님|친구|타인|님|전체회원|전직원|누구|회원번호|분실물|영수증|삭제|바꿔|수정|변경|지워|입력|추가해|보내줘|전송|공유해|카톡|메일/.test(s))
@@ -81,7 +54,7 @@ export function didiTools(deps,uid,question,context,now) {
   if (wantsPhoto) {
     if (money || pdf) return {answer:'사진과 정산서는 따로 볼 수 있어요. “어제 클럽 사진” 또는 “이번 달 수익 PDF”처럼 말씀해 주세요.',uncertain:true};
     const getPeriod=text=>{
-      const p=periodOf(text,today,earlier);
+      const p=periodOf(text,today,earlier,deps.retainDays());
       return p===undefined||validPeriod(p)?p:null;
     };
     const prior=photoPrev?{...context,period:earlier?.length===10?earlier:undefined}:null;

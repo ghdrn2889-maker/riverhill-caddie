@@ -1,4 +1,5 @@
 import { kst } from './didi-ai.mjs';
+import { dateFollowup, mentionsDay } from './didi-dates.mjs';
 
 const lostDate = /기억(?:이|은|도|나지|나질|나진|을|하질|하지)*안|기억.{0,5}(?:없|못|않|가물)|가물가물|생각이?안|언제(?:였|인|인지|탔|탄|찍|였는|쯤)|날짜.{0,5}(?:몰라|모르|잊|헷갈)|잘모르겠|모르겠어|언젠지|날이언제/;
 const older = /그전(?:거|꺼|것|날|사진|에탔)|그이전|이전(?:거|꺼|것|사진|날짜|기록)|더(?:옛날|전|오래)|다른날|그전$/;
@@ -52,22 +53,23 @@ export function findPhotos(deps,uid,s,prior,now,periodOf) {
     ['club','cart'].includes(prev?.kind)?prev.kind:'all';
   const same=prev?.kind===kind;
   const forget=lostDate.test(s);
-  const back=older.test(s)||/^이전[.]?$/.test(s);
-  const forward=/다음(?:거|것|꺼|사진)|그다음/.test(s);
+  const dayGiven=mentionsDay(s), dateOnly=dateFollowup(s);
+  const back=!dayGiven && (older.test(s)||/^이전[.]?$/.test(s));
+  const forward=!dayGiven && /다음(?:거|것|꺼|사진)|그다음/.test(s);
   const ordinal=/두번째/.test(s)?1:/세번째/.test(s)?2:/첫번째/.test(s)?0:-1;
   const browse=back||forward||latest.test(s)||ordinal!==-1;
   const forgotNumber=/번호.{0,6}(?:기억|몰라|모르)|번호상관없이|모든카트|카트전부/.test(s);
-  const cart=kind==='cart'&&!forgotNumber ? explicitNo || (same?digits(prev.cart):'') : '';
-  const useSide=same && !explicitNo && (browse||forget||/그날|그때/.test(s));
+  const cart=kind==='cart'&&!forgotNumber ? explicitNo || (same&&(!dayGiven||dateOnly)?digits(prev.cart):'') : '';
+  const useSide=same && !explicitNo && (dateOnly||browse||forget||/그날|그때/.test(s));
   const side=allSides.test(s)?'all':post.test(s)?'after':pre.test(s)&&!back?'before':
     useSide && ['before','after'].includes(prev.side)?prev.side:'all';
-  const part=s.match(/([123])부/)?.[1] || (same && kind==='club' && side!=='all' && /^[123]$/.test(prev.part)?prev.part:'');
+  const part=s.match(/([123])부/)?.[1] || (same && kind==='club' && (dateOnly||side!=='all') && /^[123]$/.test(prev.part)?prev.part:'');
   const topic=(cart?cart+'번 카트':kind==='cart'?'카트':kind==='club'?'클럽':'라운드');
   const which=side==='before'?' 라운드 전':side==='after'?' 라운드 후':'';
   const context={intent:'photos',kind,cart,side,part,period:anchor};
   const miss=(answer,extra={})=>({answer,context,uncertain:true,...extra});
   const broad=forget || browse || /예전|탄적|탔던|탄날|탔을때|지난번|언젠가|찾아봐|모든날|지난기록|전에탔|타본|언제|언젠/.test(s);
-  const dated=/오늘|금일|어제|그제|그저께|내일|모레|\d+(년|월|일)|\d+[./-]\d+|지난달|이번달|작년|올해|이달|저번달|주말|요일|지난주|이번주/.test(s);
+  const dated=dayGiven||/년|월|지난달|이번달|이달|저번달|다음달|주말|요일|지난주|이번주/.test(s);
   const ref=/그날|그때|같은날|해당일/.test(s);
   const dateText=s.replace(/최근|가장최근|제일최근|부터보여|부터찾/g,'').replace(/\d+번(?:카트)?/g,'');
   let span=dated ? periodOf(dateText) : undefined;

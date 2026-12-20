@@ -1,5 +1,6 @@
 import { kst } from './didi-ai.mjs';
-import { validPeriod, periodOf, settlement, didiTools } from './didi-tools.mjs';
+import { settlement, didiTools } from './didi-tools.mjs';
+import { validPeriod, periodOf, dateFollowup, mentionsDay } from './didi-dates.mjs';
 import { cartIn, continuesPhotos } from './didi-photos.mjs';
 import { dayGallery } from './didi-gallery.mjs';
 import { readRecord } from './didi-records.mjs';
@@ -59,21 +60,12 @@ function galleryFilters(s,context,repeat,numbers,check,summary) {
   if(cart && !named.length && last && !repeat && !/클럽/.test(tagged)) subjects=['cart'];
   const sides={};
   for(const k of allKinds) sides[k]=repeat?priorSides[k]:cuts[k]||side||'all';
-  const reset=/오늘|어제|그제|그저께|금일|내일|모레|\d+[년월일]|\d+[./-]\d+|전체카트|다른카트|모든카트|카트(전체|전부)|모든부|전체부|번호상관없이/.test(s);
+  const reset=mentionsDay(s)||/\d+[년월]|전체카트|다른카트|모든카트|카트(전체|전부)|모든부|전체부|번호상관없이/.test(s);
   const keep=repeat || ((last||archive) && !reset && !numbers);
   return {numbers:repeat?context.numbers===true:numbers,subjects,sides,
     cart:cart || (keep && typeof context.cart==='string' && /^\d{1,4}$/.test(context.cart)?context.cart:''),
     part:part || (keep && typeof context.part==='string' && /^[123]$/.test(context.part)?context.part:'')};
 }
-
-function resolveDate(s,today,prior) {
-  if (/그다음날|그이튿날|바로다음날|그전날|그전날짜|^다음날/.test(s))
-    return prior?.length===10?kst(Date.parse(prior),/전날/.test(s)?-1:1):null;
-  const t=s.replace(/같은날|그날짜|그날의/g,'그날');
-  const monthOfPrior=prior?.length>=7 && /\d+일/.test(t)&&!/\d+[년월]/.test(t);
-  return periodOf(t,monthOfPrior?prior.slice(0,7)+'-01':today,prior);
-}
-const justDate=/^(그럼|그러면)?(그날|그때|그달|같은날|그다음날|다음날|그전날|오늘|어제|그제|그저께|내일|모레|이번달|저번달|지난달|올해|작년|(?:\d{4}년)?\d+월(?:\d+일)?|\d+일|(?:\d{4}[./-])?\d{1,2}[./-]\d{1,2})(은|는|도|날|걸로|거|꺼|것|만|이요|요|어때|줘|보여줘|알려줘|같이|똑같이|다시|해줘|\.)*$/;
 
 export async function executeRequest({deps,uid,question,context,now,answer}) {
   const s=question.normalize('NFKC').toLowerCase().replace(/(\d)\s+(?=\d)/g,'$1,')
@@ -87,7 +79,7 @@ export async function executeRequest({deps,uid,question,context,now,answer}) {
   const pdf=/pdf|피디에프|피디애프|피뎁|정산서|계산서|인쇄|출력|파일로/.test(s);
   const money=/수익|수입|매출|번돈|얼마벌|얼마나벌|얼마받|벌었|캐디피|정산|순이익|순익|팁|벌이/.test(s);
   const income=money || pdf || (previous && /뽑아|문서로/.test(s));
-  const repeat=previous && justDate.test(s);
+  const repeat=previous && dateFollowup(s);
   if (repeat) for(const id of safeIds) if(context.ids.includes(id)) ids.add(id);
   if(summary) for(const id of ['journal','check','pay']) ids.add(id);
   for (const [id,,cue] of readers) if (cue.test(s)) ids.add(id);
@@ -98,7 +90,7 @@ export async function executeRequest({deps,uid,question,context,now,answer}) {
   const both=/카트/.test(s)&&/클럽|골프채|골프백|캐디백/.test(s);
   const fromAlbum=previous && context.ids.includes('gallery');
   const filters=galleryFilters(s,context,repeat,numbers,ids.has('check'),summary);
-  const dated=/오늘|금일|어제|그저께|그제|내일|모레|같은날|\d+일|\d+[./-]\d+/.test(s);
+  const dated=mentionsDay(s)||/같은날/.test(s);
   const browsing=/최근|마지막|최신|언제|모르겠|기억|예전|지난번|탄적|탔던|탔을때|그전(?!날)|이전거|다른날|다음거/.test(s);
   const archiveFollow=fromAlbum && !dated && !income && !ids.size && !numbers && !both &&
     (browsing||(!image&&!leg(s)&&!filters.cart&&continuesPhotos(s)));
@@ -123,7 +115,8 @@ export async function executeRequest({deps,uid,question,context,now,answer}) {
   if (/출발시간|언제출발|언제나가/.test(s)) ids.add('leave');
   if (/옷차림|준비물/.test(s)) ids.add('gear');
   if(!ids.size) return null;
-  let period=resolveDate(s,today,prior);
+  const pastOnly=ids.has('gallery')||ids.has('check');
+  let period=periodOf(s,today,prior,pastOnly?deps.retainDays?.():0);
   // A cart number without a date is evidence for which day to read. Do
   // not pair its photos with today's clubs or settlement by default.
   const search=ids.has('gallery') && !dated && !repeat && !sameDay &&
