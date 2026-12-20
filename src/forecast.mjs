@@ -17,7 +17,11 @@ import { loadSnapshot, fixedSlots, holdSlots, flexSlots, frameFor } from './kaka
 import { teeHealth } from './teescanner.mjs';
 import { offRateSamples, badgeSamples } from './daystaff.mjs';
 import { appliesFor, monthTally, kindGroup } from './applyposts.mjs';
-import { pastYears, wxHistory, winterRef } from './teamhist.mjs';
+import { pastYears, wxHistory, winterRef, winterLeave } from './teamhist.mjs';
+// 그날 동계휴가로 새로 빠지는 사람 몫(줄 L명 중) — 누군지는 몰라 줄 전원에 고르게 나눈다.
+//  배치표 날에 이미 휴가인 사람은 조편성표 '휴가'로 줄에서 빠져 있으니(LONG_OFF), 그날보다 늘어난 건수만 센다(휴가는 덩어리로 이어진다 — 12/20 사용자).
+const leaveExtra = (ymd, baseYmd, L) => (L ? Math.min(0.5, Math.max(0, winterLeave(ymd) - winterLeave(baseYmd)) / L) : 0);
+const withLeave = (q, e) => 1 - (1 - q) * (1 - e);
 
 const KST = 9 * 3600e3;
 const isoOfMs = (ms) => new Date(ms + KST).toISOString().slice(0, 10);
@@ -388,11 +392,12 @@ function myDaysAhead({ parts, days, me, apps, boardISO }) {
       //  쉰 사람은 차례를 날리고 제자리에 남는다 — 줄은 그 사람을 지나쳐 다음 사람으로 간다.
       const offS = offRateSamples(d.ymd), bS = badgeDraw(x.parts, d.ymd);
       row.offPct = Math.round(quant(offS.rates, 0.5) * 100); row.offBy = offS.by; row.offN = offS.n;
+      const lvE = leaveExtra(d.ymd, ymdOfISO(boardISO), L); if (lvE) row.leaveN = Math.round(lvE * L);
       for (let i = 0; i < N; i++) {
         const teams = x.draw(rnd);
         const tg = bS ? bS(rnd) : Math.max(0, tagged + Math.floor(rnd() * 3) - 1);
         const used = Math.max(0, teams - tg);              // 배지 칸이 먼저 팀을 먹는다
-        const q = offS.rates[Math.floor(rnd() * offS.rates.length)];
+        const q = withLeave(offS.rates[Math.floor(rnd() * offS.rates.length)], lvE);
         let got = 0, pos = 0, me = false;
         while (got < used && pos < L) { pos++; if (pos === ranks[i]) { got++; me = true; } else if (rnd() >= q) got++; }
         if (me) { work++; next[i] = ranks[i] + L - pos; } else next[i] = ranks[i] - pos;
@@ -715,7 +720,7 @@ export function forecastFor(me, { labelToISO = () => '', now = Date.now(), wx = 
       else {
         // ★앞날의 휴무·배지 어림(myDaysAhead 와 같은 셈) — 사람마다 그날 쉴지 뽑고, 줄은 쉰 사람을 지나쳐 간다.
         //  화면의 가능성은 '그 사람이 그날 나온다면' 일이 될 가능성이다(자기가 쉬는 경우는 빼고 센다).
-        const offS = offRateSamples(d.ymd), bS = badgeDraw(x.parts, d.ymd);
+        const offS = offRateSamples(d.ymd), bS = badgeDraw(x.parts, d.ymd), lvE = leaveExtra(d.ymd, ymdOfISO(f.boardISO), L);
         // 가배치 근무표가 있는 날은 쉬는 사람을 안다 — 어림 대신 그 사람들만 빼고, 나머지는 다 나온다고 센다
         const gaOff = day.ga ? new Map(day.ga.off.map((x) => [x.name, x.reason])) : null;
         const fixed = gaOff ? Uint8Array.from(st.order, (n) => (gaOff.has(n) ? 1 : 0)) : null;
@@ -733,7 +738,7 @@ export function forecastFor(me, { labelToISO = () => '', now = Date.now(), wx = 
         for (let i = 0; i < N; i++) {
           const dr = x.draw(rnd), tg = tgOf(), u = Math.min(L, Math.max(0, dr - tg)), uB = hasB ? Math.min(L, Math.max(0, x.booked - tg)) : 0;
           const u0 = work0 ? Math.min(L, Math.max(0, x0.draw(rnd0) - tg)) : 0;
-          const q = known ? 0 : offS.rates[Math.floor(rnd() * offS.rates.length)];
+          const q = known ? 0 : withLeave(offS.rates[Math.floor(rnd() * offS.rates.length)], lvE);
           for (let j = 0; j < L; j++) { off[j] = known ? known[j] : fixed && fixed[j] ? 1 : (rnd() < q ? 1 : 0); if (!off[j]) here[j]++; }
           // 한 번 훑으며 두 셈을 같이 — 다음 날 출발점은 예전처럼 예상 팀 수(u)만큼만 민다
           let got = 0, gotB = 0, k = 0, kU = u <= 0 ? 0 : -1;
@@ -746,7 +751,7 @@ export function forecastFor(me, { labelToISO = () => '', now = Date.now(), wx = 
           if (work0) { let g0 = 0, k0 = 0; while (k0 < L && g0 < u0) { const j = (ptr[i] + k0) % L; if (!off[j]) { work0[j]++; g0++; } k0++; } }
           ptr[i] = (ptr[i] + kU) % L;
         }
-        const qMed = known ? 0 : quant(offS.rates, 0.5);
+        const qOff = known ? 0 : quant(offS.rates, 0.5), qMed = known ? 0 : withLeave(qOff, lvE);
         // 쉰 사람을 지나치니 마감선은 그만큼 뒤로 — 가배치 날은 실제로 쉬는 사람을 세며 지나간다
         const reach = known
           ? (t) => { const u = usedOf(t); let got = 0, k = 0; while (got < u && k < L) { if (!known[(mp + k) % L]) got++; k++; } return k; }
@@ -770,7 +775,7 @@ export function forecastFor(me, { labelToISO = () => '', now = Date.now(), wx = 
         //  가능성 순으로 세우면 '몇 번째'와 '%'가 같은 셈에서 나와 앞일수록 가능성이 높다. 내일(출발점 하나)은 원래 차례와 거의 같다.
         rows.sort((p, q) => q.prob - p.prob);
         day.line = { part: x.parts.join('+'), parts: x.parts, all: { pred: x.pred, lo: x.lo, hi: x.hi, booked: x.booked }, tagged: bS ? st.tagged : Math.round(tR.mean * 10) / 10, tagJo: tR.jo, tagCh: tR.ch, tagFar: tR.far ? 1 : 0, badgeHist: !!bS, cut: reach(x.pred), lo: reach(x.lo), hi: reach(x.hi), teams: usedOf(x.pred), cutB: hasB ? reach(x.booked) : null,
-          offPct: Math.round(qMed * 100), offBy: offS.by, offN: offS.n, gaOff: rows.filter((r) => r.gaOff).length, gaCarry: day.ga && day.ga.carry ? 1 : 0, rows };
+          offPct: Math.round(qOff * 100), leaveN: lvE ? Math.round(lvE * L) : 0, offBy: offS.by, offN: offS.n, gaOff: rows.filter((r) => r.gaOff).length, gaCarry: day.ga && day.ga.carry ? 1 : 0, rows };
         mp = (mp + reach(x.pred)) % L;
       }
     } else if (!day.isBoard && stopped) day.stop = stopped;

@@ -77,6 +77,14 @@ export function winterOffRates(ymd) {
   const rates = own.length >= 8 ? own : [...((_woff['12'] || {})[kind] || []), ...((_woff['1-2'] || {})[kind] || [])].sort((x, y) => x - y);
   return rates.length >= 5 ? { rates, kind: (own.length >= 8 ? (m === 12 ? '12월 ' : '1~2월 ') : '') + kind } : null;
 }
+// 동계휴가 신청 글(카페 '동계휴가 신청란') 날짜별 겹치는 건수 — 이름 없음(src/winter-leave.json, 12/20 사용자 조사).
+//  초과 공지·확정 명단이 따로 없어 신청이 곧 확정. 모르는 날은 0.
+const WLV_FILE = path.join(path.dirname(fileURLToPath(import.meta.url)), 'winter-leave.json');
+let _wlv = null;
+export function winterLeave(ymd) {
+  if (!_wlv) { try { _wlv = JSON.parse(fs.readFileSync(WLV_FILE, 'utf8')).days || {}; } catch { _wlv = {}; } }
+  return _wlv[ymd] || 0;
+}
 export function winterRef(ymd, danbu) {
   const m = +String(ymd).slice(4, 6); if (!(m === 12 || m <= 2)) return null;
   const wd = wdOf(ymd), we = wd === 0 || wd === 6, holi = HOLI.has(ymd) && !we;
