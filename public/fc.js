@@ -110,9 +110,7 @@
     return '<details class="fc-more"' + (open ? ' open' : '') + '><summary><b>' + title + '</b><span>' + note + '</span></summary><div class="fc-mb">' + body + '</div></details>';
   }
   function more(d) {
-    var h = '';
-    h += fold('예약 변동', '최근 이틀', feed(), false);
-    return '<div class="fc-folds">' + h + '</div>';
+    return '';
   }
   function band(p) { return p >= 70 ? 'w' : p >= 30 ? 'h' : 's'; }
   // 개표 방송처럼 근무 가능성을 말 하나로(12/19 사용자 확정): 90↑ 근무 확실 · 70↑ 근무 유력 · 45↑ 유동적 · 30↑ 미지수 · 10↑ 불투명 · 그 밑 희박
@@ -591,6 +589,60 @@
     if (rs) rs.addEventListener('click', function () { try { localStorage.removeItem(plKey(d.iso)); } catch (x) { /* 무시 */ } render(true); });
   }
   function md(ms) { if (!ms) return ''; var t = new Date(ms + 9 * 3600e3); return (t.getUTCMonth() + 1) + '/' + t.getUTCDate() + ' ' + hm(ms); }
+  // 예약 흐름(12/20 사용자 "고른 날의 예약 흐름") — 그날 찬 칸 수의 계단선, 끝에 지금. 뒤에 그날 예상(본배치 날은 확정) 점선.
+  function flowCard(d) {
+    var F = d.flow; if (!F || !F.length) return '';
+    var K = kindOf(d), t = d.teams || {}, now = J.at || Date.now();
+    var tot = function (x) { return K.k === 'danbu' ? (t['2'] ? x[2] : x[1]) : x[1] + x[2]; };
+    var goal = null, key = d.isBoard ? 'board' : 'pred';
+    if (!d.isBoard && d.line && d.line.all && d.line.parts && d.line.parts.length > 1) goal = d.line.all.pred;
+    else ['1', '2'].forEach(function (q) { if (t[q] && t[q][key] != null) goal = (goal || 0) + t[q][key]; });
+    var cur = tot(F[F.length - 1]);
+    // 이틀 사이 늘고 준 것(전체 기록으로)
+    var from = now - 48 * 3600e3, base = F[0];
+    F.forEach(function (x) { if (x[0] <= from) base = x; });
+    var net = cur - tot(base);
+    // 그림엔 최근 바뀐 6번까지(12/20 사용자 "꺾이는 데가 언제인지") — 점마다 그때 팀 수(위)와 시각(아래)
+    var G = F.slice(-6), n = G.length;
+    var vs = G.map(tot).concat(goal != null ? [goal] : []), vmin = Math.min.apply(null, vs), vmax = Math.max.apply(null, vs);
+    var pad = Math.max(2, Math.round((vmax - vmin) * 0.3)), lo = Math.max(0, vmin - pad), mx = vmax + pad;
+    var W = 320, H = 110, PX = 18;
+    var X = function (i) { return PX + i / n * (W - 2 * PX); }, Y = function (v) { return 8 + (H - 16) - (v - lo) / Math.max(1, mx - lo) * (H - 16); };
+    var P = G.map(function (x, i) { return [X(i), Y(tot(x))]; }); P.push([X(n), Y(cur)]);
+    var N = P.length, m = [], dk = [], i;
+    for (i = 0; i < N - 1; i++) dk.push((P[i + 1][1] - P[i][1]) / (P[i + 1][0] - P[i][0]));
+    for (i = 0; i < N; i++) m.push(i === 0 ? dk[0] : i === N - 1 ? dk[N - 2] : (dk[i - 1] * dk[i] <= 0 ? 0 : (dk[i - 1] + dk[i]) / 2));
+    for (i = 0; i < N - 1; i++) if (dk[i] === 0) { m[i] = 0; m[i + 1] = 0; }
+    var dd = 'M' + P[0][0].toFixed(1) + ' ' + P[0][1].toFixed(1);
+    for (i = 0; i < N - 1; i++) { var h3 = (P[i + 1][0] - P[i][0]) / 3;
+      dd += ' C' + (P[i][0] + h3).toFixed(1) + ' ' + (P[i][1] + m[i] * h3).toFixed(1) + ' ' + (P[i + 1][0] - h3).toFixed(1) + ' ' + (P[i + 1][1] - m[i + 1] * h3).toFixed(1) + ' ' + P[i + 1][0].toFixed(1) + ' ' + P[i + 1][1].toFixed(1); }
+    var area = dd + ' L' + P[N - 1][0].toFixed(1) + ' ' + H + ' L' + P[0][0].toFixed(1) + ' ' + H + ' Z';
+    var gy = goal != null ? Y(goal) : null;
+    var gl = gy != null ? '<line class="g' + (d.isBoard ? ' bd' : '') + '" x1="0" x2="' + W + '" y1="' + gy.toFixed(1) + '" y2="' + gy.toFixed(1) + '"/>' : '';
+    var vl = []; for (i = 0; i <= n; i++) vl.push('<line class="v" x1="' + P[i][0].toFixed(1) + '" x2="' + P[i][0].toFixed(1) + '" y1="' + P[i][1].toFixed(1) + '" y2="' + H + '"/>');
+    var pc = function (v, tot0) { return (v / tot0 * 100).toFixed(2) + '%'; };
+    var today = md(now).split(' ')[0];
+    var dots = '', vals = '', ticks = '';
+    G.forEach(function (x, j) {
+      var v = tot(x), up = j > 0 ? v - tot(G[j - 1]) : 0, y = P[j][1];
+      var below = gy != null && gy < y && y - gy < 22;   // 바로 위에 점선이 있으면 숫자를 점 밑으로
+      dots += '<i class="d' + (up > 0 ? ' up' : up < 0 ? ' dn' : '') + '" style="left:' + pc(P[j][0], W) + ';top:' + pc(y, H) + '"></i>';
+      vals += '<span class="' + (below ? 'b' : '') + (j === n - 1 ? ' last' : '') + '" style="left:' + pc(P[j][0], W) + ';top:' + pc(y, H) + '">' + v + '</span>';
+      var dt = md(x[0]).split(' '), day = dt[0] === today ? '오늘' : dt[0];
+      ticks += '<span style="left:' + pc(P[j][0], W) + '"><b>' + day + '</b><small>' + dt[1] + '</small></span>';
+    });
+    dots += '<i class="d now" style="left:' + pc(P[n][0], W) + ';top:' + pc(P[n][1], H) + '"></i>';
+    ticks += '<span class="now" style="left:' + pc(P[n][0], W) + '"><b>지금</b><small>' + hm(now) + '</small></span>';
+    var svg = '<svg class="fl" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" aria-hidden="true">'
+      + '<defs><linearGradient id="flg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4c7be0" stop-opacity=".18"/><stop offset="1" stop-color="#4c7be0" stop-opacity="0"/></linearGradient></defs>'
+      + '<path class="ar" d="' + area + '"/>' + vl.join('') + gl + '<path class="ln" d="' + dd + '"/></svg>';
+    return '<section class="fc-flw" aria-label="' + e(d.label) + ' 예약 흐름, 지금 ' + cur + '팀">'
+      + '<div class="fc-pch"><b>예약 흐름</b><span>' + (net ? '이틀 <em class="' + (net > 0 ? 'up' : 'dn') + '">' + (net > 0 ? '+' : '−') + Math.abs(net) + '팀</em>' : '이틀 그대로') + '</span></div>'
+      + '<div class="fc-flk"><span class="c"><i></i>지금 <b>' + cur + '팀</b></span>' + (goal != null ? '<span class="g' + (d.isBoard ? ' bd' : '') + '"><i></i>' + (d.isBoard ? '확정 ' : '예상 약 ') + '<b>' + goal + '팀</b></span>' : '') + '</div>'
+      + '<div class="fc-flc">' + svg + '<div class="fc-fld">' + dots + vals + '</div></div>'
+      + '<div class="fc-flt">' + ticks + '</div>'
+      + '</section>';
+  }
   function feed() {
     var rows = (J.feed || []).slice(0, 8).map(function (x) {
       return '<li><span class="t">' + hm(x.at) + '</span><span class="d">' + e(x.label) + ' ' + x.part + '부</span>'
@@ -617,7 +669,7 @@
       + '<div class="fc-body">' + viewTabs(d)
       + (d.isBoard ? boardGrid(d) : VIEW === 'plan' ? planView(d) : d.line ? lineGrid(d) : '<p class="fc-empty">' + e(d.stop || '이날은 줄을 셀 수 없어요.') + '</p>')
       + '</div>'
-      + (d.past ? '<div class="fc-pcw">' + pastCard(d) + '</div>' : '')
+      + (d.past || d.flow ? '<div class="fc-pcw">' + (d.past ? pastCard(d) : '') + flowCard(d) + '</div>' : '')
       + more(d);
     var s2 = root.querySelector('.fc-days');
     if (s2) { if (s1) s2.scrollLeft = sx; else { var on = s2.querySelector('.on'); if (on) s2.scrollLeft = Math.max(0, s2.scrollLeft + on.getBoundingClientRect().left - s2.getBoundingClientRect().left - 15); } }

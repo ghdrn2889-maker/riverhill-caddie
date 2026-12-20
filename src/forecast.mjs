@@ -608,6 +608,16 @@ export function forecastFor(me, { labelToISO = () => '', now = Date.now() } = {}
     }
     const day = { iso: d.iso, label: d.label, danbu, frame: d.frame || '', isBoard: d.iso === f.boardISO, seenAt: d.seenAt || 0, teams };
     if (d.shifted && !day.isBoard) day.shifted = d.shifted;
+    // 예약 흐름(12/20 사용자) — 그날 찬 칸 수가 바뀐 순간들 [시각, 1부, 2부]. 겨울 틀로 바꾼 뒤부터(그 전은 여름표로 센 숫자).
+    {
+      const pts = []; let k = '';
+      for (const x of H.series[d.ymd] || []) {
+        if (x.at < FEED_FROM - 3600e3) continue;   // 21:55 겨울 틀 다시 센 값부터(그 값이 출발점)
+        const a = x.c[1] || 0, b = x.c[2] || 0, kk = a + '|' + b;
+        if (kk !== k) { pts.push([x.at, a, b]); k = kk; }
+      }
+      if (pts.length) day.flow = pts.slice(-80);
+    }
     // 그날 가배치가 이미 나왔으면 그 근무표의 휴무·휴가·병가(12/19 사용자 — 카페 글 없이 경기과로 바로 낸 휴무도 있다)
     //  ★계산기 화면 참고용으로만. 근무 기록·수입·알림·배치표 판정에는 안 닿는다.
     if (!day.isBoard) {
