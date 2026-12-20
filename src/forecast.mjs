@@ -22,6 +22,10 @@ import { pastYears, wxHistory, winterRef, winterLeave } from './teamhist.mjs';
 //  배치표 날에 이미 휴가인 사람은 조편성표 '휴가'로 줄에서 빠져 있으니(LONG_OFF), 그날보다 늘어난 건수만 센다(휴가는 덩어리로 이어진다 — 12/20 사용자).
 const leaveExtra = (ymd, baseYmd, L) => (L ? Math.min(0.5, Math.max(0, winterLeave(ymd) - winterLeave(baseYmd)) / L) : 0);
 const withLeave = (q, e) => 1 - (1 - q) * (1 - e);
+// ★이름 있는 동계휴가 신청(서버 전용 data/winter-leave-names.json, 깃·화면 금지 — 12/20 사용자 동의).
+//  [{name, from:'YYYYMMDD', to:'YYYYMMDD'}]. 그 기간엔 그 사람을 줄에서 정확히 뺀다. 이름이 줄(조편성표)에 없는 건만 인원수로 센다.
+function namedLeave() { try { const j = loadJSON('winter-leave-names.json', null); return j && Array.isArray(j.list) ? j.list : null; } catch { return null; } }
+const onLeave = (e, ymd) => e.from <= ymd && ymd <= e.to;
 
 const KST = 9 * 3600e3;
 const isoOfMs = (ms) => new Date(ms + KST).toISOString().slice(0, 10);
@@ -392,7 +396,12 @@ function myDaysAhead({ parts, days, me, apps, boardISO }) {
       //  쉰 사람은 차례를 날리고 제자리에 남는다 — 줄은 그 사람을 지나쳐 다음 사람으로 간다.
       const offS = offRateSamples(d.ymd), bS = badgeDraw(x.parts, d.ymd);
       row.offPct = Math.round(quant(offS.rates, 0.5) * 100); row.offBy = offS.by; row.offN = offS.n;
-      const lvE = leaveExtra(d.ymd, ymdOfISO(boardISO), L); if (lvE) row.leaveN = Math.round(lvE * L);
+      // 동계휴가: 이름 명단이 있으면 그날 줄에 있는 휴가자 수 + 명단 밖 이름 수(배치표 날보다 는 만큼), 없으면 날짜별 인원수
+      const NLm = namedLeave();
+      const lvE = !NLm ? leaveExtra(d.ymd, ymdOfISO(boardISO), L) : !L ? 0 : Math.min(0.5, (
+        NLm.filter((e) => onLeave(e, d.ymd) && order.includes(e.name) && e.name !== meName).length
+        + Math.max(0, NLm.filter((e) => onLeave(e, d.ymd) && !(e.name in (st.crewStatus || {}))).length - NLm.filter((e) => onLeave(e, ymdOfISO(boardISO)) && !(e.name in (st.crewStatus || {}))).length)) / L);
+      if (lvE) row.leaveN = Math.round(lvE * L);
       for (let i = 0; i < N; i++) {
         const teams = x.draw(rnd);
         const tg = bS ? bS(rnd) : Math.max(0, tagged + Math.floor(rnd() * 3) - 1);
@@ -511,7 +520,11 @@ function ringFor(ps, apps, boardISO) {
   if (!ps.length || !crew || Object.keys(crew).length < 40) return null;   // 조편성표를 못 읽은 날 — 오늘 줄로 어림하던 옛 길은 엉뚱한 줄을 만들어 뺐다(12/19)
   const nm = (r) => r.holder || r.occ;
   const all = Object.keys(crew);
-  const ring = all.filter((n) => !LONG_OFF.test(String(crew[n] || '')));
+  // ★동계휴가(이름 명단) 중인 사람은 조편성표에 '휴가'라도 제자리에 둔다 — 앞날 계산에서 휴가 동안만 빠지고 끝나면 그 자리로 복귀(12/20 사용자).
+  //  명단에 없는 개인 휴가는 언제 끝날지 몰라 예전처럼 줄에서 뺀다.
+  const NLr = namedLeave(), bY = ymdOfISO(boardISO);
+  const onWL = new Set(NLr ? NLr.filter((e) => onLeave(e, bY)).map((e) => e.name) : []);
+  const ring = all.filter((n) => { const s = String(crew[n] || ''); return !LONG_OFF.test(s) || (onWL.has(n) && /휴가/.test(s)); });
   const worked = new Set();
   for (const pt of ps) for (const r of pt.rows) if (!r.tag && r.no <= pt.cut) worked.add(nm(r));
   // 시작점: 마지막 부 줄에서 마감선 밖 첫 사람(앞 부에서 이미 일한 사람은 건너뜀 — 겨울 2부 줄 끝엔 1부 근무자가 다시 적힌다)
@@ -525,7 +538,7 @@ function ringFor(ps, apps, boardISO) {
   const tagged = tagRows.length;
   const badges = tagRows.map((r) => ({ name: nm(r), tag: r.tag }));
   // 복귀 표시 = 오늘 휴무·배지로 차례를 안 쓴 사람(고리 속 제자리로 그대로 돈다)
-  const back = order.filter((n) => crew[n] && !worked.has(n) && !/선발/.test(crew[n]));
+  const back = order.filter((n) => crew[n] && !worked.has(n) && !/선발/.test(crew[n]) && !onWL.has(n));
   // 조 번호: 고정 조편성표(JOFIX)에 있는 사람은 그 조, 새로 온 사람은 바로 뒤에 선 아는 사람의 조
   const joOf = {};
   let nextJo = 0;
@@ -720,11 +733,23 @@ export function forecastFor(me, { labelToISO = () => '', now = Date.now(), wx = 
       else {
         // ★앞날의 휴무·배지 어림(myDaysAhead 와 같은 셈) — 사람마다 그날 쉴지 뽑고, 줄은 쉰 사람을 지나쳐 간다.
         //  화면의 가능성은 '그 사람이 그날 나온다면' 일이 될 가능성이다(자기가 쉬는 경우는 빼고 센다).
-        const offS = offRateSamples(d.ymd), bS = badgeDraw(x.parts, d.ymd), lvE = leaveExtra(d.ymd, ymdOfISO(f.boardISO), L);
+        const offS = offRateSamples(d.ymd), bS = badgeDraw(x.parts, d.ymd);
+        // 동계휴가: 이름 명단이 있으면 그 사람을 정확히 빼고(named), 줄에 없는 이름만 인원수로 나눈다. 명단이 없으면 날짜별 인원수만.
+        const NL = namedLeave(), baseYmd = ymdOfISO(f.boardISO);
+        let named = null, lvE = leaveExtra(d.ymd, baseYmd, L);
+        if (NL) {
+          const ix = new Map(st.order.map((n, j) => [n, j])), crewAll = st.crewStatus || {};
+          named = new Uint8Array(L); let hit = 0;
+          for (const e of NL) if (onLeave(e, d.ymd) && ix.has(e.name)) { named[ix.get(e.name)] = 1; hit++; }
+          if (!hit) named = null;
+          const stray = (ymd) => NL.filter((e) => onLeave(e, ymd) && !(e.name in crewAll)).length;   // 명단에 없는 이름
+          lvE = L ? Math.min(0.5, Math.max(0, stray(d.ymd) - stray(baseYmd)) / L) : 0;
+        }
         // 가배치 근무표가 있는 날은 쉬는 사람을 안다 — 어림 대신 그 사람들만 빼고, 나머지는 다 나온다고 센다
         const gaOff = day.ga ? new Map(day.ga.off.map((x) => [x.name, x.reason])) : null;
-        const fixed = gaOff ? Uint8Array.from(st.order, (n) => (gaOff.has(n) ? 1 : 0)) : null;
-        const known = fixed && !day.ga.carry ? fixed : null;   // 가배치 당일 = 쉬는 사람 다 앎 / 다음 날들 = 휴가·병가만 알고 휴무는 어림
+        const fixed0 = gaOff ? Uint8Array.from(st.order, (n) => (gaOff.has(n) ? 1 : 0)) : null;
+        const known = fixed0 && !day.ga.carry ? fixed0 : null;
+        const fixed = named ? Uint8Array.from(named, (v, j) => (v || (fixed0 && fixed0[j]) ? 1 : 0)) : fixed0;   // 쉬는 줄 알려진 사람(가배치 휴가 + 동계휴가)   // 가배치 당일 = 쉬는 사람 다 앎 / 다음 날들 = 휴가·병가만 알고 휴무는 어림
         const tR = tagRule(day.applies, (dayStart(d.ymd) - now) / 864e5);
         tagMean = bS ? st.tagged : tR.mean;
         const tgOf = () => (bS ? bS(rnd) : tR.draw(rnd));
@@ -762,8 +787,13 @@ export function forecastFor(me, { labelToISO = () => '', now = Date.now(), wx = 
         const byName = {};
         for (const a of day.applies || []) (byName[a.name] || (byName[a.name] = [])).push(a);
         const rows = [];
+        const hide = named && !known ? named : null;
+        // 숨긴 사람을 뺀 차례로 마감선을 다시 센다(화면은 보이는 칸 수로 선을 긋는다)
+        const visCut = (c) => { if (!hide || c == null) return c; let v = 0; for (let k = 0; k < Math.min(c, L); k++) if (!hide[(mp + k) % L]) v++; return v; };
+        let vs = 0;
         for (let k = 0; k < L; k++) { const j = (mp + k) % L, n = st.order[j];
-          const row = { name: n, seq: k + 1, prob: here[j] ? Math.round(work[j] / here[j] * 100) : 0, back: d.iso === nextIso(f.boardISO) && st.back.includes(n) };
+          if (hide && hide[j]) continue;   // 동계휴가 중인 사람은 그날 줄 목록에 안 띄운다(남의 휴가가 화면에 드러나지 않게)
+          const row = { name: n, seq: ++vs, prob: here[j] ? Math.round(work[j] / here[j] * 100) : 0, back: d.iso === nextIso(f.boardISO) && st.back.includes(n) };
           if (hasB) row.probB = here[j] ? Math.round(workB[j] / here[j] * 100) : 0;
           if (work0) row.prob0 = here[j] ? Math.round(work0[j] / here[j] * 100) : 0;
           if (st.joOf) row.jo = st.joOf[n] || 0;
@@ -774,7 +804,7 @@ export function forecastFor(me, { labelToISO = () => '', now = Date.now(), wx = 
         //  앞날은 출발점이 시뮬마다 달라 고정 차례로 센 '몇 번째'와 섞어 센 '%'가 따로 놀았다(줄 끝 사람이 사실은 맨 앞이 되는 경우가 섞임).
         //  가능성 순으로 세우면 '몇 번째'와 '%'가 같은 셈에서 나와 앞일수록 가능성이 높다. 내일(출발점 하나)은 원래 차례와 거의 같다.
         rows.sort((p, q) => q.prob - p.prob);
-        day.line = { part: x.parts.join('+'), parts: x.parts, all: { pred: x.pred, lo: x.lo, hi: x.hi, booked: x.booked }, tagged: bS ? st.tagged : Math.round(tR.mean * 10) / 10, tagJo: tR.jo, tagCh: tR.ch, tagFar: tR.far ? 1 : 0, badgeHist: !!bS, cut: reach(x.pred), lo: reach(x.lo), hi: reach(x.hi), teams: usedOf(x.pred), cutB: hasB ? reach(x.booked) : null,
+        day.line = { part: x.parts.join('+'), parts: x.parts, all: { pred: x.pred, lo: x.lo, hi: x.hi, booked: x.booked }, tagged: bS ? st.tagged : Math.round(tR.mean * 10) / 10, tagJo: tR.jo, tagCh: tR.ch, tagFar: tR.far ? 1 : 0, badgeHist: !!bS, cut: visCut(reach(x.pred)), lo: visCut(reach(x.lo)), hi: visCut(reach(x.hi)), teams: usedOf(x.pred), cutB: hasB ? visCut(reach(x.booked)) : null,
           offPct: Math.round(qOff * 100), leaveN: lvE ? Math.round(lvE * L) : 0, offBy: offS.by, offN: offS.n, gaOff: rows.filter((r) => r.gaOff).length, gaCarry: day.ga && day.ga.carry ? 1 : 0, rows };
         mp = (mp + reach(x.pred)) % L;
       }
