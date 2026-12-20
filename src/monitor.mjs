@@ -37,7 +37,7 @@ import { keyFromLabel } from './boardpending.mjs';   // 수동 인턴은 날짜�
 import { renderDaejo } from '../tools/gen-daejo.mjs';
 import { renderBooking } from '../tools/gen-booking.mjs';
 import { buildForecast, recordForecast } from './forecast.mjs';
-import { recordDayStaff } from './daystaff.mjs';   // 그날 휴무·배지 인원을 날마다 쌓는다(순번 계산기 어림 재료)
+import { recordDayStaff, applyTallyReady } from './daystaff.mjs';   // 그날 휴무·배지 인원을 날마다 쌓는다(순번 계산기 어림 재료)
 import { internTeesFor, manualFor as internManualFor, setManual as setInternTees, clearManual as clearInternTees, toggle as toggleInternTee } from './interns.mjs';
 
 loadEnv();
@@ -1378,6 +1378,14 @@ setInterval(() => {
   catch (e) { console.error('순번 계산기 예상 기록 오류:', e.message); }
   try { if (recordDayStaff({ labelToISO: worklog.labelToISO })) console.log('📋 그날 휴무·배지 인원 기록'); }
   catch (e) { console.error('그날 인원 기록 오류:', e.message); }
+  // 조출·찾근 받는 수 자료가 모이면 관리자에게 한 번 알린다(12/20 사용자 "쌓이면 알려줘") — 밤이면 아침에
+  try {
+    const r = applyTallyReady();
+    if (r) broadcastOps({ title: '순번 계산기 — 조출 받는 수 자료가 모였어요',
+      body: r.kind === 'few' ? `팀이 적은 날(12팀 이하) ${r.few}일이 쌓였어요. 몇 팀일 때 조출을 몇 명까지 받는지 정리할 수 있어요.`
+        : `신청 대 받은 수를 ${r.days}일 쌓았어요(팀 적은 날 ${r.few}일). 정리해 볼 수 있어요.`,
+      url: '/', level: 'normal', bypassQuiet: false }).catch(() => {});
+  } catch (e) { console.error('조출 자료 알림 오류:', e.message); }
 }, 10 * 60 * 1000);
 
 app.get('/', gate, (req, res) => { res.set('Cache-Control', 'no-cache'); res.sendFile(path.join(ROOT_DIR, 'monitor', 'index.html')); });

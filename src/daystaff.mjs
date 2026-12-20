@@ -91,6 +91,21 @@ export function applyTally(iso, crew, tags, parts) {
   return out;
 }
 
+// 자료가 모였나(12/20 사용자 "쌓이면 알려줘") — 팀 적은 날(12팀 이하·조출이나 찾근 신청이 있던 날) 5일, 또는 쌓은 날 21일.
+//  알릴 때가 된 갈래만 한 번씩 돌려준다(이미 알린 건 data/apply-tally-alert.json 에 적어 둠). 없으면 null.
+const ALERT_FILE = 'apply-tally-alert.json';
+export function applyTallyReady() {
+  let ds = {};
+  try { ds = loadJSON(FILE, {}) || {}; } catch { return null; }
+  const days = Object.keys(ds).filter((k) => ds[k] && ds[k].apply).sort();
+  const few = days.filter((k) => { const a = ds[k].apply; return a.teams > 0 && a.teams <= 12 && ((a['조출'] && a['조출'].n) || (a['찾근'] && a['찾근'].n)); });
+  const sent = loadJSON(ALERT_FILE, {}) || {};
+  const due = few.length >= 5 && !sent.few ? 'few' : days.length >= 21 && !sent.all ? 'all' : '';
+  if (!due) return null;
+  sent[due] = Date.now(); saveJSON(ALERT_FILE, sent);
+  return { kind: due, days: days.length, few: few.length };
+}
+
 // ── 계산기가 쓰는 어림 ─────────────────────────────────────────────
 //  하루 휴무 비율(휴무 인원 ÷ 총원). 휴가·병가는 며칠 이어져 이미 줄에서 빠져 있으니 '휴무'만 센다.
 //  날마다 하나씩 — 같은 날 사람들은 같이 흔들린다(바쁜 날은 다 덜 빼 준다).
