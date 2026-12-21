@@ -1021,4 +1021,26 @@ body.bf-under > main { visibility:hidden; }
 /* 배치표 계산기 티오프 코스(12/21) — 시각 오른쪽 끝·코스는 시각 왼쪽 고정 폭 칸, 상태는 이름 옆 배지 */
 .fc-tl em.tt { font-variant-numeric:tabular-nums; white-space:nowrap; }
 .fc-tl em.tt small { display:inline-block; width:2.6em; margin-right:4px; text-align:right; font-size:11px; font-weight:500; color:var(--mut); }
-.fc-tl b .fc-bdg { display:inline-block; margin-left:6px; padding:1px 6px; border:1px solid var(--line); border-radius:6px; font-size:11px; font-weight:600; line-height:1.4; color:var(--mut); vertical-align:2px; }
+.fc-tl b u.ap.k-ag, .fc-chips u.ap.k-ag, .fc-prow u.ap.k-ag { background:#f3f0ff; color:#7048e8; }
+.fc-tl b u.ap.k-uk { background:#fff5f5; color:#e03131; }
+/* 신청자 칸 — 종류 배지(신청 배지와 같은 색) */
+.fc-chips u.ap, .fc-prow u.ap { flex:0 0 auto; display:inline-block; text-decoration:none; font-size:11px; font-weight:700; padding:1px 6px; border-radius:6px; line-height:1.4; }
+.fc-chips u.ap.k-off, .fc-prow u.ap.k-off { background:#fff0e6; color:#e8590c; }
+.fc-chips u.ap.k-jo, .fc-prow u.ap.k-jo { background:#fdecf3; color:#d6336c; }
+.fc-chips u.ap.k-ch, .fc-prow u.ap.k-ch { background:#edf4e2; color:#5b7f2b; }
+.fc-chips u.ap.k-hu, .fc-prow u.ap.k-hu { background:#ecf3fe; color:#3d6fd8; }
+.fc-chips u.ap.k-etc, .fc-prow u.ap.k-etc { background:#f1f3f5; color:#4e5968; }
+.fc-prow { list-style:none; margin:8px 0 0; padding:0; }
+.fc-prow button { display:grid; grid-template-columns:22px minmax(0,1fr) auto 34px; align-items:center; gap:0 8px; width:100%; padding:10px 2px; border:0; background:transparent; font:inherit; text-align:left; cursor:pointer; color:var(--mut); }
+.fc-prow button i { font-style:normal; font-size:12px; color:var(--dim); font-variant-numeric:tabular-nums; }
+.fc-prow button b { display:flex; align-items:center; gap:6px; min-width:0; font-size:15px; font-weight:600; }
+.fc-prow button.on b { color:var(--txt); }
+.fc-prow button:focus-visible { outline:2px solid var(--go); outline-offset:2px; border-radius:8px; }
+/* 신청자 칸 C안: 두 줄 나란히·체크 동그라미 */
+.fc-pcol button { grid-template-columns:18px minmax(0,1fr) 18px; padding:8px 0; }
+.fc-pcol button b { font-size:14px; }
+.fc-prow .ck { grid-column:3; grid-row:1; position:relative; width:18px; height:18px; border-radius:50%; box-shadow:inset 0 0 0 1.5px #c5cbd2; }
+.fc-prow button.on .ck { background:var(--go); box-shadow:none; }
+.fc-prow button.on .ck::after { content:""; position:absolute; left:6px; top:3px; width:4px; height:8px; border:solid #fff; border-width:0 2px 2px 0; transform:rotate(45deg); }
+.fc-pcol { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:0 16px; }
+.fc-pcol li { box-shadow:inset 0 -1px 0 var(--line) !important; }

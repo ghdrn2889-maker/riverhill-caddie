@@ -411,7 +411,9 @@
   //  새로 받은 판에서 칸 모양이 바뀌면(근무 가능성·자리) 그 칸만 한 번 번쩍인다
   // 티오프 칸(12/21 사용자) — 코스는 시각 왼쪽 고정 폭 칸(오른쪽 붙임), 시각은 오른쪽 끝. 상태는 이름 옆 배지
   function teeEm(t) { var a = String(t || '').split(' '); return '<em class="tt"><small>' + e(a[1] || '') + '</small><span>' + e(a[0]) + '</span></em>'; }
-  function bdg(t) { return t ? '<span class="fc-bdg">' + e(t) + '</span>' : ''; }
+  // 상태 배지 색은 신청 배지와 같은 집안 색(휴무 주황·조출 분홍·찾근 초록·후출 파랑) + 한 번 더·확인 필요(12/21 사용자 "상태 고유의 색")
+  function bdgCls(t) { return t === '한 번 더' ? 'k-ag' : t === '확인 필요' ? 'k-uk' : t === '프휴' ? 'k-off' : kcOf(t); }
+  function bdg(t) { return t ? '<u class="ap ' + bdgCls(t) + '">' + e(t) + '</u>' : ''; }
   function tile(k, html, cls, label) {
     var key = SEL + '|' + k, sig = cls + html, ch = PREV[key] != null && PREV[key] !== sig;
     PREV[key] = sig;
@@ -736,6 +738,12 @@
       ptr = res.next; }
     return { stop: '이날은 그릴 수 없어요.' };
   }
+  // 신청자 칸(12/21 사용자 "주석처럼 붙은 게 정돈 안 돼 보인다" → C안) — 한 줄에 두 사람, 번호·이름·종류 색 배지·체크 동그라미
+  function plPeople(L, g) {
+    return '<ul class="fc-prow fc-pcol">' + L.map(function (x, i) {
+      return '<li><button type="button" class="' + (x.on ? 'on' : '') + '" data-pn="' + e(x.name) + '" data-pg="' + e(g) + '" aria-pressed="' + x.on + '">'
+        + '<i>' + (i + 1) + '</i><b>' + e(x.name) + (x.kind !== g ? bdg(kShort(x.kind)) : '') + '</b><span class="ck" aria-hidden="true"></span></button></li>'; }).join('') + '</ul>';
+  }
   function planView(d) {
     if (!/겨울/.test(d.frame || '')) return '<p class="fc-empty">배치표 계산은 지금 겨울 모양(1·2부, 단부제)만 그려요.</p>';
     // 예상 팀 수로 / 지금 예약으로 — 캐디 근무 예측과 같은 전환(같은 값을 같이 씀)
@@ -752,9 +760,9 @@
       return '<div class="fc-pc"><div class="fc-pc-h"><b>' + e(g) + '</b><span>신청 ' + L.length + '명 중</span>'
         + '<span class="fc-step"><button type="button" data-pk="' + e(g) + '" data-d="-1" aria-label="' + e(g) + ' 한 명 덜"' + (c ? '' : ' disabled') + '>−</button><output>' + c + '명</output>'
         + '<button type="button" data-pk="' + e(g) + '" data-d="1" aria-label="' + e(g) + ' 한 명 더"' + (c < L.length ? '' : ' disabled') + '>+</button></span></div>'
-        + (/휴가|병가/.test(g) ? '' : '<div class="fc-chips">' + L.map(function (x, i) { return '<button type="button" class="' + (x.on ? 'on' : '') + '" data-pn="' + e(x.name) + '" data-pg="' + e(g) + '" aria-pressed="' + x.on + '"><i>' + (i + 1) + '</i>' + e(x.name) + (x.kind !== g ? '<small>' + e(kShort(x.kind)) + '</small>' : '') + '</button>'; }).join('') + '</div>') + '</div>';
+        + (/휴가|병가/.test(g) ? '' : plPeople(L, g)) + '</div>';
     }).join('');
-    var ctlBox = P.ga ? '' : '<div class="fc-plc"><div class="fc-lh"><b>받아 줄 사람 정하기</b>' + (touched ? '<button type="button" class="fc-rst" data-preset="1">처음대로</button>' : '<span>내 폰에만 저장</span>') + '</div>'
+    var ctlBox = P.ga ? '' : '<div class="fc-plc"><div class="fc-lh"><b>신청자 명단 반영하기</b>' + (touched ? '<button type="button" class="fc-rst" data-preset="1">초기화</button>' : '<span>내 폰에만 저장</span>') + '</div>'
       + (ctl || '<p class="fc-empty">이날 휴무·조출 신청 글이 아직 없어요.</p>') + '</div>';
     // 지금 찬 티오프 칸을 순번 1번부터 시각 순으로(12/21 사용자) — 단부제는 1·2부 칸을 한 줄로
     var TE = d.tees || null, teeList = function (p) {
@@ -770,7 +778,7 @@
         var t0 = tl && tl[no - 1] ? tl[no - 1].split(' ') : null;
         var tt = tl ? (t0 ? teeEm(tl[no - 1]) : '<em>예상</em>') : '<em>줄</em>';
         var bg = r.tag ? kShort(r.tag) : r.again ? '한 번 더' : '';   // 상태(조출·찾근·한 번 더)는 이름 옆 배지
-        return '<li class="fc-tl w' + (mine ? ' me' : '') + '"><s>' + (i + 1) + (r.jo ? ' <span>' + r.jo + '조</span>' : '') + '</s><b>' + e(r.name) + (bg ? '<span class="fc-bdg">' + e(bg) + '</span>' : '') + '</b>' + tt + '</li>'; }).join('');
+        return '<li class="fc-tl w' + (mine ? ' me' : '') + '"><s>' + (i + 1) + (r.jo ? ' <span>' + r.jo + '조</span>' : '') + '</s><b>' + e(r.name) + bdg(bg) + '</b>' + tt + '</li>'; }).join('');
       return '<div class="fc-lh fc-ph p' + (pt.p === '단부제' ? 'd' : pt.p.charAt(0)) + '"><b>' + e(pt.p) + ' ' + pt.n + '팀</b><span>' + (pt.rows.length < pt.n ? '사람이 ' + (pt.n - pt.rows.length) + '명 모자라요' : bk ? '지금 예약 그대로' : '어림 팀 수 그대로') + '</span></div><ol class="fc-grid">' + h + '</ol>';
     }).join('');
     var tw = P.twice ? '<p class="fc-tagnote">가용 인원을 한 바퀴 다 돌고도 자리가 ' + P.twice + '개 남아, 그날 첫 주자부터 다시 채웠어요(\'한 번 더\' 칸).</p>' : '';
