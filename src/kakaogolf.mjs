@@ -480,6 +480,10 @@ export async function bookedFor(dateYYYYMMDD, prevSnap = null, { openFrom = fetc
   //  한 번이라도 판매중인 걸 봤으면 그 칸은 팔 수 있는 칸이고, 그 뒤의 사라짐은 진짜 예약이다.
   const everOpenKeys = new Set(prevSnap?.everOpenKeys || []);
   for (const o of open) everOpenKeys.add(key(o.mins, o.course));
+  // ★'코스가 열린 적 있다'(ever)는 칸 기억(everOpenKeys)에서도 채운다. 둘이 따로 놀면
+  //  틀이 바뀐 뒤(시간표가 옮겨진 날) 예전에 팔리다 사라진 코스를 '한 번도 안 열린 코스(미운영)'로 오판한다
+  //  — 2027-01-01 1부 15칸이 그렇게 통째로 빠졌다.
+  for (const f of fixed) if (everOpenKeys.has(key(f.mins, f.course))) ever[`${f.part}|${f.course}`] = true;
 
   // ── 전 날짜 통합 증거: 이 칸을 '판매중'으로 본 날짜들 ──────────────────
   //  날짜 하나로는 못 가른다(관측을 늦게 시작하면 이미 팔린 칸도 안 보인다). 합쳐야 갈린다.
