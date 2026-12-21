@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { interpret } from './didi-intent.mjs';
 import { didiTools } from './didi-tools.mjs';
 import { recommendations, shortcutRequest } from './didi-routes.mjs';
@@ -220,6 +221,9 @@ function ready(plan, slots) {
 }
 export function didiChat(dataSources, ai) {
   const plans=new Map();
+  // Keep at most one short-lived comparison per member. Never trust a
+  // probability supplied by the browser or store a conversation or reason.
+  const forecasts=new Map();
   return async (req,res) => {
     res.set('Cache-Control','private, no-store');
     if (!req.user || req.user.status !== 'active') return res.sendStatus(403);
@@ -240,23 +244,37 @@ export function didiChat(dataSources, ai) {
       const directGoal=recognizedGoal(question,context);
       const respond=value=>{
         let out=value;
-        if(/설날|설\s*연휴|구정|추석|한가위/.test(raw)&&!/(?:연휴|당일|전날|다음날|이튿날)/.test(raw)&&value.context?.iso){
+        const consulting=value.context?.objective==='timeoff';
+        if(!consulting&&/설날|설\s*연휴|구정|추석|한가위/.test(raw)&&!/(?:연휴|당일|전날|다음날|이튿날)/.test(raw)&&value.context?.iso){
           out={...value,answer:value.answer+'\n명절 당일 기준이에요. 연휴 중 다른 날이라면 어느 날인지 알려주세요.'};
         }
-        if(deps.learning&&req.user.role!=='tester'){
+        if(!consulting&&deps.learning&&req.user.role!=='tester'){
           try{out=deps.learning.offer(uid,question,out);}catch{/* feedback is optional */}
         }
         return res.json(out);
       };
       const noDate=/그날|해당일|같은날/.test(concise)&&![context?.iso,context?.period].some(d=>validPeriod(d)&&d.length===10)
         && !/카트|클럽|사진|일지|수입|수익|정산|오늘|내일|모레|어제|\d+일|\d+[./-]\d+/.test(concise);
-      if(noDate||calendar.unknown&&!(directGoal==='timeoff'&&/주말|이번주/.test(concise))) {
+      if(noDate||calendar.unknown&&!(directGoal==='timeoff'&&(/주말|이번주/.test(concise)||
+        context?.objective==='timeoff'&&context.iso&&/생일|기념일/.test(concise)))) {
         const goals=forecastGoals(question.replace(/\s/g,''));
         const pending=directGoal==='timeoff'?pendingOff():goals.length?{intent:'bundle',ids:goals}:undefined;
         return res.json({source:'local',uncertain:true,answer:'어느 하루를 확인할까요? 몇 월 며칠인지 또는 요일을 알려주세요.',context:pending});
       }
       const menus=req.body.menus;
-      const advise=async()=>respond({...await timeoffTurn({question,context,now,deps,uid,menus,answer}),source:'local',planned:true});
+      const advise=async()=>{
+        const old=forecasts.get(uid);
+        const priorChance=old&&old.snapshot===context?.snapshot&&old.expires>now?old:undefined;
+        const {chance,...out}=await timeoffTurn({question,context,now,deps,uid,menus,answer,raw,priorChance});
+        forecasts.delete(uid);
+        if(Number.isFinite(chance)&&out.context?.iso){
+          const snapshot=randomUUID();
+          out.context={...out.context,snapshot};
+          if(forecasts.size>=512)forecasts.delete(forecasts.keys().next().value);
+          forecasts.set(uid,{iso:out.context.iso,chance,snapshot,expires:now+15*60000});
+        }
+        return respond({...out,source:'local',planned:true});
+      };
       if(directGoal==='timeoff')return await advise();
       const guidance=await workGuidance({deps,uid,question,context,now,menus,answer});
       if(guidance)return respond({...guidance,source:'local'});

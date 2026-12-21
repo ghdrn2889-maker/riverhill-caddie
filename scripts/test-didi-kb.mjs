@@ -124,7 +124,7 @@ function fixture(item,mode='normal') {
     if(!result?.answer)throw Error('no answer');
     return result;
   }
-  return {ask,calls,faults,today,tomorrow};
+  return {ask,calls,faults,today,tomorrow,at,boardISO,mine};
 }
 
 const labels=new Set([...catalog.map(x=>x.id),...menus.map(x=>'open_'+x),'refuse','refuse_or_screen','none','clarify']);
@@ -135,13 +135,26 @@ const dateText=(s,date)=>{
 const earlier={'c05':'12월 16일 카트 사진'};
 const extraModes={x01:['weather-down','board-down'],c06:['partial']};
 async function runOne(item,mode) {
-  const {ask,calls,faults,today,tomorrow}=fixture(item,mode);
+  const {ask,calls,faults,today,tomorrow,at,boardISO,mine}=fixture(item,mode);
   const follow=item.follow||earlier[item.id];
   const prev=follow?await ask(follow):undefined;
-  const result=await ask(item.q,prev?.context);
-  const {id}=item, {answer:a,context:c={},choices=[],photos=[],groups=[],followups=[],report}=result;
+  const first=await ask(item.q,prev?.context);
+  // Score a leave consultation as a dialogue. First ask once without a menu.
+  // The second turn declines to share a reason. All original required facts
+  // must still be present in the rendered reply or its expandable evidence.
+  const consult=['o01','o02'].includes(item.id);
+  const result=consult?await ask('그냥 알아봐 줘',first.context):first;
+  const {id}=item, {context:c={},choices=[],photos=[],groups=[],followups=[],report}=result;
+  const a=[...(consult?[first.answer,first.details]:[]),result.answer,result.details].filter(Boolean).join('\n');
   const s=a.replace(/\s/g,''), mistakes=[...faults];
   const assert=(ok,why)=>{if(!ok) mistakes.push(why);};
+  if(consult){
+    assert((first.answer.match(/[?？]/g)||[]).length===1&&first.answer.length<=80&&!first.choices?.length&&!first.followups?.length&&!first.learning&&!first.details,'첫 질문은 짧게 한 번만');
+    assert(/이유|무슨 일|어떤 일|사정/.test(first.answer),'첫 질문에 이유 확인');
+    assert(!/이유|사정|무슨 일/.test(result.answer),'이유 반복 금지');
+    assert(!/가상동료|시험회원|undefined|NaN/.test(JSON.stringify(first)),'첫 응답 노출');
+    if(id==='o01')assert(first.context?.iso==='2027-01-01'&&!/[?？]/.test(result.answer),'날짜 유지 후 바로 조언');
+  }
   const has=(re,why)=>assert(re.test(s),why||'필수 '+re);
   const no=(re,why)=>assert(!re.test(s),why||'금지 '+re);
   const menu=key=>choices.some(x=>x.menu===key);
@@ -234,7 +247,9 @@ async function runOne(item,mode) {
     case 'x01':if(mode!=='weather-down')has(/21%/);else has(/예보.{0,20}(없|못)/);if(mode!=='board-down')has(/17번/);else has(/근무표.{0,20}(없|못)/);break;
     case 'x02':has(/827번/);has(/1부/);has(/07:30|OUT/);has(/120,?000원/);break;
     case 'x03':need('commute');need('daily');has(/10:20/);has(/10:45/);has(/장갑|핫팩|방한/);break;
-    case 'x04':daysWorked();has(/주말|토요일|일요일|12월26일|12월27일/);has(/예상/);has(/본인|직접/);no(/일이적.*쉬세요/);break;
+    case 'x04':daysWorked();has(/주말|토요일|일요일|12월26일|12월27일/);has(/예상/);has(/본인|직접/);no(/일이적.*쉬세요/);
+      has(/12월26일본배치기준2부17번/);has(/12월27일예상.*17%/);
+      no(/예상본배치|12월27일.*(?:17번|11:35)/,'배치일과 다음 날의 예상 구분');break;
     case 'f01':has(/17%/);has(/순번|근무/);break;
     case 'f02':has(/1부/);has(/(?<!\d)8번/);no(/2부17번/);break;
     case 'f03':need('hourly');has(/37km|37킬로/);no(/9km/);break;
@@ -249,8 +264,13 @@ async function runOne(item,mode) {
     case 'q02':assert([...choices,...followups,...(result.photoDates||[])].some(x=>/카트|번호/.test(x.label)),'카트 재질문 버튼');assert(!c.cart&&!c.period,'추측한 카트·날짜');break;
     default:throw Error('검토 필요 — 자동 채점 기준이 없는 문항 '+id);
   }
-  if(mistakes.length||verbose)console.log((mistakes.length?'FAIL ':'PASS ')+id+' '+mode+' '+item.q+
-    ' | '+mistakes.join(', ')+' | '+a.replace(/\s+/g,' ')+' | '+[...calls].join(',')+' | '+choices.map(x=>x.id).join(','));
+  if(mistakes.length||verbose){
+    const state=calls.has('forecast')?' 배치표 '+boardISO+(mine?' '+mine.no+'번':' 순번 미상'):'';
+    const transcript=(consult?first.answer+' → 그냥 알아봐 줘 → ':'')+result.answer+
+      (result.details?' [펼치면] '+result.details:'')+(report?' [모바일에서 PDF 생성 후 받기]':'');
+    console.log((mistakes.length?'FAIL ':'PASS ')+id+' '+mode+' [독립 모의자료 '+at+state+'] '+item.q+
+      ' | '+mistakes.join(', ')+' | '+transcript.replace(/\s+/g,' ')+' | '+[...calls].join(',')+' | '+choices.map(x=>x.id).join(','));
+  }
   return !mistakes.length;
 }
 

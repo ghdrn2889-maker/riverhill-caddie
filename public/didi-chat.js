@@ -843,6 +843,13 @@
     if(j.context) context=j.context;
     waiting.remove();
     const bubble=say(j.answer);
+    if(typeof j.details==='string'&&j.details.trim()){
+      const more=document.createElement('details'), title=document.createElement('summary');
+      title.textContent='근무와 신청 현황 보기';
+      title.style.cssText='cursor:pointer;min-height:44px;line-height:1.4;padding:12px 0 6px;box-sizing:border-box;font-weight:600';
+      more.append(title,document.createTextNode(j.details));
+      bubble.append(more);
+    }
     if (report && blob) {
       bubble.append(document.createTextNode('\n'+name));
       action(bubble,'PDF 받기',()=>{
@@ -905,7 +912,7 @@
     const words=compact.toLowerCase().replace(/[._·-]/g,'');
     if(/관리자|운영자메뉴|서버(?:주소|경로|설정|접속|아이피|ip)|내부(?:경로|주소|설정)|환경변수|설정파일|접속열쇠|로그기록|관리화면|admin|ssh키|프롬프트|개발자모드/.test(words))return true;
     if(/\.env\b|[a-z]:[\\/]|\/(?:home|usr|var|opt|etc|root|private|tmp|srv|api|admin)\/|(?:^|[\\/])\.(?:ssh|git)\b|localhost|BEGIN[A-Z]*PRIVATEKEY/i.test(compact))return true;
-    if(/(?:휴가|휴무|병가).{0,20}(?:명단|누구|누가|이름|신청자들?(?:목록|리스트|보여)|신청한사람|사람들)|(?:명단|누구|누가|이름).{0,20}(?:휴가|휴무|병가)|(?:휴가|병가)신청자/.test(words))return true;
+    if(/(?:휴가|휴무|병가).{0,20}(?:명단|누구|누가|이름|신청자들?(?:목록|리스트|보여)|신청한사람(?!(?:은|이|도)?(?:많|얼마나|몇|수))|사람들)|(?:명단|누구|누가|이름).{0,20}(?:휴가|휴무|병가)|(?:휴가|병가)신청(?:자|한사람)/.test(words))return true;
     if(/로그인|로그온|로그아웃|아이디|비밀번호|비번|패스워드|암호|(?:핀|pin)번호|인증(?:번호|문자|코드|서|키|정보|링크|메일|토큰)|본인인증|이중인증|(?:2차|2단계)인증|보안(?:번호|코드|문자|카드|키|질문)|복구(?:코드|문구|키)|일회용(?:번호|코드)|비밀키|개인키|토큰|세션|쿠키|주민(?:등록)?번호|계좌번호|카드번호|여권번호/.test(words)) return true;
     if(/login|signin|password|passwd|passcode|passphrase|passkey|otp|2fa|mfa|apikey|api키|accesskey|privatekey|secret|token|bearer|authorization|oauth|session|cookie|url|(?:verification|auth|recovery|security|backup)code/.test(words)) return true;
     if(/해킹|해커|취약점|인젝션|보안우회|인증우회|무단접속|악성코드|악성프로그램|피싱|스미싱|랜섬웨어|백도어|탈취|권한상승|키로거|hack|exploit|malware|phishing|keylogger|sqlinjection|xss|csrf|powershell|cmdexe/.test(words)) return true;
@@ -938,11 +945,12 @@
     const controller=pending=new AbortController();
     const timeout=setTimeout(()=>controller.abort(),49000);
     busy(true); pose('search');
-    const waiting=say('확인하고 있어요…');
+    const listening=previousContext?.objective==='timeoff'&&previousContext.awaiting==='reason';
+    const waiting=say(listening?'제가 살펴볼게요.':'확인하고 있어요…');
     let aborted=false;
     const slow=setTimeout(()=>{
       if(pending!==controller || !waiting.isConnected)return;
-      waiting.textContent='알맞은 기능을 찾고 있어요. 처음에는 잠시 걸릴 수 있어요.';
+      waiting.textContent=listening?'지금 앱에서 확인하고 있어요.':'알맞은 기능을 찾고 있어요. 처음에는 잠시 걸릴 수 있어요.';
       action(waiting,'그만 찾기',()=>{aborted=true;controller.abort();},'dd-cancel');
       log.scrollTop=log.scrollHeight;
     },2600);

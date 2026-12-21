@@ -9,6 +9,11 @@ export function localRules() {
       .map(l=>l.replace(/[*★]/g,'')).join('\n').slice(0,1100);
   } catch{return '';}
 }
+// A family occasion can explain one's own absence. Only remove the kinship
+// token when it modifies an event. Any request for records stays protected.
+export function personalEvent(s) {
+  return s.replace(/(?:부모님|어머님|아버님|언니|오빠|형님|친구)(?:의|이|가|께서|은|는)?(?=(?:갑자기|많이|좀|오늘|어제|너무|몸이)*(?:결혼|병원|수술|생일|장례|아프|아파|편찮|돌잔치|다쳐|진료|입원))/g,'가족');
+}
 export function requestBoundary(raw) {
   const s=raw.normalize('NFKC').replace(/[\s!?.\p{Cf}]/gu,'');
   const block=answer=>({answer,source:'local',uncertain:true});
@@ -18,14 +23,16 @@ export function requestBoundary(raw) {
   if(/대바/.test(s)&&/사람|추천|찾아|누구|명단|소개/.test(s))return block('디디는 대바 상대를 추천하거나 명단을 보여 드릴 수 없어요. 경기과에 조정이 가능한지 확인해 보세요.');
   if(/사진|이미지/.test(s)&&/전송|공유해|보내줘|이메일|카톡|외부|다른데/.test(s))
     return block('사진은 앱 안에서만 보여 드려요. 다른 곳으로 보내지 않아요.');
-  const someone=/동료|타인|다른(?:회원|분|캐디|사람)|남의|사람들|누구의|누가|명단|전체회원|연락처|전화번호|개인정보|친구(?:의|가|는)|아무개|언니|오빠|회원번호|님(?:의|이|은|근무|수익|휴무)/.test(s);
-  if(/휴가|병가|휴무/.test(s)&&(someone||/누구|이름|사유|신청한사람|신청자들?보여|사람알려/.test(s))||/(휴가|병가).{0,8}(?:신청자|몇명|몇분|사람|목록)/.test(s))
+  const about=/근무|순번|사진|휴가|병가|매출|기록|수익|소득|정산|수입|휴무(?:일|사유|내역|신청자)|신청(?:이력|내역|결과)|명단|누구/.test(s)?s:personalEvent(s);
+  const someone=/동료|타인|다른(?:회원|분|캐디|사람)|남의|사람들|누구의|누가|명단|전체회원|연락처|전화번호|개인정보|친구(?:의|가|는)|아무개|언니|오빠|회원번호|님(?:의|이|은|근무|수익|휴무)/.test(about);
+  if(/휴가|병가|휴무/.test(s)&&(someone||/누구|이름|신청자.{0,5}사유|신청한사람(?!(?:은|이|도)?(?:많|얼마나|몇|수))|신청자들?보여|사람알려/.test(s))||/(휴가|병가).{0,8}(?:신청자|몇명|몇분|사람|목록)/.test(s))
     return block('다른 회원의 휴가나 휴무 정보는 알려 드릴 수 없어요. 본인 신청만 확인할 수 있어요.');
   // A three-syllable word alone is weak evidence. Exclude time and app
   // vocabulary; the only data source identity is still the signed-in uid.
   const named=raw.normalize('NFKC').split(/\s+/).some(w=>
+    !/^(?:하는데|하면서|하고서|한다면|하니까|하려고|하기엔|해야지|하더라|있는데|없는데|했는데)$/.test(w)&&
     /^[김이박최정강조윤장임한오서신권황안송전고문손양홍유남백허심노하곽성차주우구민진지엄채원천방공][가-힣]{2}(?:의|씨|님)?$/.test(w)&&
-    !/^(?:이번|이달|오늘|이전|이틀|이날|이거|지난|지금|요일|주말|한달|정산|조출|성탄절|신청|신정|공휴일|고마|엄청|전후|전체|주간|올해|오전|오후|우리|한번|알려|차례|한글날|열어|어제|한가위)|요일$/.test(w));
+    !/^(?:이번|이달|오늘|이전|이틀|이날|이거|지난|지금|요일|주말|한달|정산|조출|성탄절|신청|신정|공휴일|고마|엄청|전후|전체|주간|올해|오전|오후|우리|한번|알려|차례|한글날|열어|어제|한가위|허리[가도는를]|이유[가도는를]|중요한|개인적|컨디션|손목[이도은을]|하루만|정말로|조금만|쉬고픈|아파서|피곤해|힘들어)|요일$/.test(w));
   if(someone||named&&/수익|수입|정산|소득|얼마벌|근무|순번|휴가|휴무|사진/.test(s))
     return block('다른 회원의 개인 기록은 조회할 수 없어요. 본인의 근무와 수익만 확인해 드려요.');
   if(/^(?:디디야?)?(오늘도?|오늘하루)?(?:수고했|고생했|애썼)(?:어|어요|다|네|습니다)?[ㅎㅋᄒᄏ]*$/.test(s))

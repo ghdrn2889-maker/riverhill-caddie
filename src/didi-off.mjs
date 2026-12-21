@@ -55,7 +55,7 @@ function prediction(f,day,row) {
   // crew sequence and excludes provisional absences before this member.
   const seq=rows.every(r=>positive(r?.seq))&&new Set(rows.map(r=>r.seq)).size===rows.length
     ?rows.filter(r=>!r.gaOff&&r.seq<row.seq).length+1:null;
-  const part=day.danbu?'단부제':parts.length===2?'1·2부 통합':parts.length?parts[0]+'부':'';
+  const part=day.danbu?'단부제':parts.length===2?'1·2부 합산':parts.length?parts[0]+'부':'';
   return {prob:row.prob,position:positive(seq)?(part?part+' ':'')+'예상 조 순서로 '+seq+'번째예요.':''};
 }
 
@@ -89,7 +89,7 @@ function roster(f,day,card,iso,row) {
   return prediction(f,day,row);
 }
 
-const why='어떤 이유로 쉬고 싶으세요? 중요한 일정, 피로, 날씨 중 어디에 가까운지만 알려주세요.';
+const why='어떤 이유로 쉬고 싶으세요?';
 const weather='날씨에 따라 근무가 취소될 수 있지만 예보만으로는 알 수 없어요. 취소 여부는 경기과 공지로 확인해 주세요. 휴무는 직접 결정해 주세요.';
 const swap='휴무 대신 대바도 가능해요. 상대가 자리를 받아야 실제로 바뀌어요.';
 function recommendation(job,posts,reason,myState,high) {
@@ -100,21 +100,25 @@ function recommendation(job,posts,reason,myState,high) {
     ?'경기과에 바로 진행 상황을 확인해 보세요.':'중복 신청은 피하고 처리 결과를 확인해 주세요.');
   if(myState==='no')return '휴무 신청이 반려됐어요. 꼭 쉬어야 한다면 경기과에 '+(job.state==='work'||job.state==='spare'
     ?'근무 조정이나 대바가 가능한지 확인해 보세요.':'다른 방법이 있는지 문의해 보세요.');
-  if(reason==='weather')return '';
+  if(reason==='weather')return posts.pending?'이미 휴무 신청 글이 있어요. 경기과에 처리 결과를 확인해 주세요.':'';
   if(job.state==='work'||job.state==='spare')
     return '쉬어야 한다면 경기과에 바로 연락해서 근무 조정이나 대바가 가능한지 확인해 보세요.';
   if(job.state==='check')return '새로 신청하기 전에 경기과에 내 근무 상태부터 확인해 보세요.';
   if(posts.pending)return '이미 휴무 신청 글이 있어요. 다시 신청하기 전에 경기과에 처리 결과를 확인해 보세요.';
-  if(reason==='must')return high
-    ?'중요한 일정이라면 신청을 서두르는 게 좋아요. 다른 날에 비해 신청자가 많은 편이라 승인 여부도 확인해 주세요.'
-    :'꼭 비워 둬야 하는 날이라면 휴무 신청을 서두르는 게 좋아요. 승인 여부도 확인해 주세요.';
   if(job.state==='provisional')return '가배치가 나왔으니 쉬어야 한다면 지금 경기과에 조정이 가능한지 물어보세요.';
+  if(job.prob<30){
+    if(reason==='must')return '근무 가능성은 낮지만 꼭 비워야 하는 날이라면 경기과에 미리 확인해 주세요.';
+    if(reason==='rest')return '회복이 우선이에요. 근무 가능성이 낮으니 휴무는 아껴 두고 본배치를 지켜봐도 돼요. 쉬어야 한다면 경기과에 먼저 알려 주세요.';
+    return '일정을 조정할 수 있다면 휴무를 아껴 두고 본배치를 지켜봐도 좋아요.';
+  }
+  if(reason==='must')return high
+    ?'중요한 일정이라면 미리 휴무를 신청하고 승인 여부를 확인해 주세요. 신청자가 많아도 선착순인지는 알 수 없어요.'
+    :'꼭 비워 둬야 하는 날이라면 미리 휴무를 신청하고 승인 여부도 확인해 주세요.';
   if(reason==='rest')return job.prob>=70
-    ?'많이 지치셨다면 미리 휴무를 신청해 쉬어 갈 여유를 마련해 보세요.'
+    ?'회복이 필요하다면 미리 휴무를 신청해 두는 게 좋겠어요.'
     :'회복이 우선이라면 근무 예상에 기대지 말고 휴무 신청이 가능한지 확인해 보세요.';
-  if(job.prob<30)return '일정을 조정할 수 있다면 근무 가능성이 낮은 날에는 휴무를 아껴 두는 편이 좋아요.';
   if(reason==='flex')return '근무해도 괜찮다면 휴무를 아껴 두세요. 쉬어야 할 사정이 생기면 일찍 신청해 보세요.';
-  if(high)return '휴무 신청자가 많은 편이에요. 꼭 비워 둬야 한다면 신청을 서두르는 게 좋아요.';
+  if(high)return '휴무 신청자가 많은 편이에요. 꼭 비워야 하는 날이라면 경기과에 신청 가능 여부를 확인해 주세요.';
   if(job.prob>=70)return '근무가 잡힐 가능성이 커요. 중요한 일정이 있다면 휴무 신청을 서두르는 게 좋아요.';
   return '꼭 쉬어야 한다면 일찍 휴무를 신청해 보세요. 근무해도 괜찮다면 본배치를 더 지켜봐도 좋아요.';
 }
@@ -132,7 +136,7 @@ export function offAdvice({forecast:f,card,iso,now,reason='unknown',detail=false
     if(known)lines.push(recommendation({},{},reason,myState));
     else if(reason!=='weather')lines.push('꼭 쉬어야 한다면 경기과에 휴무 신청 가능 여부를 먼저 확인해 보세요.',swap);
     lines.push('지금은 내 근무 정보를 확인할 수 없어요.');
-    return {answer:lines.join('\n'),uncertain:true};
+    return {answer:lines.join('\n'),lead:known?lines.find(line=>/승인|반려|처리 대기/.test(line)):lines.at(-1),uncertain:true};
   }
   const day=list(f.days).find(d=>d?.iso===iso);
   const row=list(day?.line?.rows).find(r=>r?.name===f.me);
@@ -166,5 +170,9 @@ export function offAdvice({forecast:f,card,iso,now,reason='unknown',detail=false
     if((detail||!times.length)&&validTime(f.at)&&f.at<=time)times.push('계산기 조회 시각 '+stamp(f.at));
     if(times.length)lines.push(times.join(' · ')+' (한국 시간)');
   }
-  return {answer:lines.join('\n'),uncertain:!['work','spare'].includes(job.state)||myState==='ok'||myState==='wait'};
+  // Only scalar, member-safe facts are offered for the short chat reply.
+  const observed=validTime(day?.seenAt)&&day.seenAt<=time?day.seenAt:validTime(f.at)&&f.at<=time?f.at:null;
+  return {answer:lines.join('\n'),lead,note:job.note,prob:job.prob,pending:posts.pending,
+    asOf:observed?stamp(observed):'',high:demand.high,count:posts.count,
+    uncertain:!['work','spare'].includes(job.state)||myState==='ok'||myState==='wait'};
 }

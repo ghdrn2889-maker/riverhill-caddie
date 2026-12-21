@@ -29,7 +29,7 @@ test('예상 조 순서는 가능성순 배열에 의존하지 않고 가배치�
   const before=structuredClone(day);
   const r=ask({reason:'flex'});
   assert.match(r.answer,/^[^\n]*아껴/);
-  assert.match(r.answer,/1·2부 통합 예상 조 순서로 2번째/);
+  assert.match(r.answer,/1·2부 합산 예상 조 순서로 2번째/);
   assert.match(r.answer,/12%/);
   assert.match(r.answer,/휴무 신청자는 1명/);
   assert.doesNotMatch(r.answer,/74번|19번째|91%/);
@@ -47,11 +47,12 @@ test('같은 가능성이라도 일정의 중요도와 피로, 해당 날짜의 
   const {ask,forecast,mine}=fixture(0);
   assert.match(ask().answer,/아껴/);
   assert.match(ask().answer,/^어떤 이유로 쉬고 싶으세요\?[\s\S]*대바/);
-  assert.match(ask({reason:'must'}).answer,/서두르/);
+  assert.match(ask({reason:'must'}).answer,/낮지만.*경기과에 미리 확인/);
+  assert.doesNotMatch(ask({reason:'rest'}).answer,/신청해|신청을 서두/);
   assert.match(ask({reason:'rest'}).answer,/회복/);
   mine.prob=87;
   assert.match(ask().answer,/서두르/);
-  assert.match(ask({reason:'rest'}).answer,/지치셨다면/);
+  assert.match(ask({reason:'rest'}).answer,/회복이 필요하다면 미리 휴무를 신청/);
   forecast.wx={'2026-12-22':{pop:95,code:75}};
   assert.match(ask({reason:'weather'}).answer,/예보는 아직/);
   forecast.wx[iso]={pop:70,code:61};
@@ -77,7 +78,8 @@ test('휴무 신청자는 같은 계산기의 다른 미래 날짜 중 살아 �
     sample('2026-12-22',19),sample('2026-12-23',3),sample('2026-12-24',0),
     {iso:'2026-12-27',applies:[{...leave,cancelled:now}]},{iso:'2026-12-28'});
   const advice=ask({reason:'must',detail:true}).answer;
-  assert.match(advice,/서두르[\s\S]*신청자는 6명[\s\S]*다른 날짜 2일[\s\S]*평균은 2.5명[\s\S]*평균보다 신청자가 많아요/);
+  assert.match(advice,/경기과에 미리 확인[\s\S]*신청자는 6명[\s\S]*다른 날짜 2일[\s\S]*평균은 2.5명[\s\S]*평균보다 신청자가 많아요/);
+  assert.doesNotMatch(advice,/서두르|신청해 두/);
   assert.match(advice,/계산기 조회 시각 12월 21일 00:10/);
   assert.match(ask({reason:'flex'}).answer,/^[^\n]*아껴/);
   assert.doesNotMatch(ask({myState:'wait',reason:'must'}).answer,/서두르/);
