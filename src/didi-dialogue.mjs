@@ -84,6 +84,15 @@ export function createDialogue(windows){
     for(const [id,room] of rooms)if(room.uid===uid)remove(id,false);
     windows?.clear(uid);
   }
+  // One-turn offer, independent of the conversation frames and trend store.
+  // Consume it on any new question, including an unrelated or refused turn.
+  function takeContacts(uid,id,now){
+    const room=rooms.get(id);
+    if(!room||room.uid!==uid||room.expires<=now)return;
+    const selection=room.selection;
+    delete room.selection;
+    return selection;
+  }
   function open(uid,context,now) {
     const key=context?.thread;
     let room=rooms.get(key);
@@ -104,7 +113,7 @@ export function createDialogue(windows){
     const active=expired?undefined:context;
     const state={history,active,expired,picks:room?.picks||[],previousTone:room?.tone,
       personal:room?.personal,lastPrompt:room?.promptInfo,agent:room?.agent};
-    function remember(out) {
+    function remember(out,selection) {
       const next=frame(out.context);
       if(!next&&!room&&!state.keep)return out;
       if(room&&rooms.get(key)!==room)return out; // closed during an async lookup
@@ -120,14 +129,14 @@ export function createDialogue(windows){
       if(room?.agent?.trend||state.agent?.trend)windows?.save(uid,id,now+life,state.agent);
       const timer=setTimeout(()=>remove(id),life);
       timer.unref?.();
-      rooms.set(id,{uid,frames,picks,expires:now+life,timer,tone:state.tone,
+      rooms.set(id,{uid,frames,picks,selection,expires:now+life,timer,tone:state.tone,
         personal:state.personal,promptInfo:state.promptInfo,agent:state.agent});
       const current=out.context||active;
       return current?{...out,context:{...current,thread:id}}:out;
     }
     return {state,remember};
   }
-  return {open,close,logout};
+  return {open,close,logout,takeContacts};
 }
 
 function prompt(state,frames,correction=false,mode='vague') {

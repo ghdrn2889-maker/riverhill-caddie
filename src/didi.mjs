@@ -5,6 +5,7 @@ import {styleRequest,styleReply} from './didi-style.mjs';
 import {socialTurn} from './didi-persona.mjs';
 import {agentTurn} from './didi-agent.mjs';
 import {swapTurn} from './didi-daba.mjs';
+import {contactRequest,contactCards,offerContacts} from './didi-swap-contacts.mjs';
 import {guideMap} from './didi-guide-map.mjs';
 import {dayView} from './didi-day-view.mjs';
 import { interpret } from './didi-intent.mjs';
@@ -269,11 +270,22 @@ export function didiChat(dataSources, voice) {
     if (typeof input !== 'string'||input.length>160) return res.sendStatus(400);
     const raw=normalizeDidiInput(input);
     if (!raw.trim() || raw.length > 160) return res.sendStatus(400);
-    const refusal=requestBoundary(raw);
-    if(refusal)return res.json(refusal);
+    const uid=req.user.id, now=(dataSources.now||Date.now)();
+    if(!Number.isSafeInteger(uid)||uid<1)return res.sendStatus(403);
+    const previousContacts=dialogue.takeContacts?.(uid,incoming?.thread,now);
+    const directory=['member','admin'].includes(req.user.role)?dataSources.swapDirectory:null;
     const sensitiveReply=()=>res.json({source:'local',uncertain:true,
       answer:'로그인 정보나 보안 관련 내용은 AI로 보내지 않아요. 민감한 내용을 빼고 다시 물어보세요.'});
-    if(sensitiveInput(raw)||input!==raw&&sensitiveInput(input))return sensitiveReply();
+    if(sensitiveInput(raw)||input!==raw&&sensitiveInput(input)){
+      const refusal=requestBoundary(raw);
+      return refusal?res.json(refusal):sensitiveReply();
+    }
+    const contact=typeof directory==='function'?contactRequest(raw,previousContacts,now):null;
+    if(contact?.reply&&!contact.retry)return res.json(contact.reply);
+    if(!contact?.names&&!contact?.retry){
+      const refusal=requestBoundary(contact?.combined||raw);
+      if(refusal)return res.json(refusal);
+    }
     try {
       const done=dataSources.lab?.busy();
       if(done){res.once?.('finish',done);res.once?.('close',done);}
@@ -284,9 +296,14 @@ export function didiChat(dataSources, voice) {
         attempted=true;
         return voice(options);
       };
-      const uid = req.user.id, now = (dataSources.now || Date.now)();
-      if (!Number.isSafeInteger(uid) || uid < 1) return res.sendStatus(403);
       const {state,remember}=dialogue.open(uid,incoming,now);
+      if(contact?.names||contact?.retry){
+        const iso=previousContacts.iso;
+        state.agentTurn=true;
+        const result=contact.reply||contactCards(directory,contact.names);
+        return res.json(remember({...result,context:{intent:'work',iso,period:iso}},
+          {...previousContacts,pending:false}));
+      }
       const deps=turnData(dataSources);
       const adaptation=adaptDialogue(state,req.user.role!=='tester'?deps.learning?.adaptive:undefined,uid);
       const guide=guideMap(raw,req.body.menus);
@@ -294,11 +311,23 @@ export function didiChat(dataSources, voice) {
         delete state.personal.lastLesson;
         return res.json(remember(guide));
       }
-      const swap=await swapTurn({question:raw,uid,role:req.user.role,state,deps,now});
+      let contacts;
+      const swap=await swapTurn({question:contact?.combined||raw,uid,role:req.user.role,state,deps,now,
+        onSelection:directory?(names,iso)=>{contacts=offerContacts(names,iso,now);}:undefined});
       if(swap){
         delete state.personal.lastLesson;
-        return res.json(remember(swap));
+        if(contacts&&contact?.combined){
+          const cards=contactCards(directory,contacts.selection.names);
+          if(cards.swapContacts)swap.swapContacts=cards.swapContacts;
+          else {
+            swap.answer+='\n'+cards.answer;
+            if(swap.presentation)swap.presentation.summary+=' '+cards.answer;
+          }
+          contacts.selection.pending=false;
+        }else if(contacts)swap.contactOffer=contacts.offer;
+        return res.json(remember(swap,contacts?.selection));
       }
+      if(contact?.combined)return res.json({source:'local',answer:'어느 날 대바할지 알려주시면 후보와 연락처를 같이 살펴볼게요.'});
       const social=socialTurn(raw,state.active,adaptation.style);
       if(social?.reply){
         delete state.personal.lastLesson;

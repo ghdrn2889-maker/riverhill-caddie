@@ -103,14 +103,14 @@ function boardResult(f,day,allows,now,limit,more,commute) {
     if(!result.length)return reply(mine+' 배치표 글에서 근무 자리를 내놓은 분이 있는지 먼저 살펴보세요.');
     return {...reply(mine+' 근무를 원하시면 같은 부에서 근무가 잡힌 분께 여쭤보세요.\n'+
       result.map(r=>r.name+'님 · 배치 '+r.no+'번').join('\n')+'\n대바 의사는 아직 몰라요. 서로 동의해야 바뀌어요.'),details:swapSteps,
-      presentation:boardView(day,part,mine,result,b.cut,more)};
+      selected:result.map(r=>r.name),presentation:boardView(day,part,mine,result,b.cut,more)};
   }
   if(!result.length)return reply(mine+' 지금은 더 뒤쪽에서 대바를 권할 만한 자리가 없어요.');
   return {...reply('쉬고 싶으시면 본배치에서 뒤쪽 스페어인 '+result[0].name+'님께 먼저 여쭤보세요.\n'+
     result.map(r=>r.name+'님 · 스페어 '+(r.no-b.cut)+'번 (배치 '+r.no+'번)').join('\n')+
     '\n예약이 늘면 근무할 수도 있어요. '+confirmed),
     details:[mine,ad?'본배치 뒤 예약이 '+ad+'팀 더 늘었어요.':'',swapSteps].filter(Boolean).join('\n'),
-    presentation:boardView(day,part,mine,result,b.cut,more)};
+    selected:result.map(r=>r.name),presentation:boardView(day,part,mine,result,b.cut,more)};
 }
 
 // Match the calculator's *positions* separately from its probability-sorted
@@ -161,7 +161,7 @@ function estimateResult(f,day,allows,booked,limit,more,sparesOnly) {
     return {...reply(prefix+' 일을 더 원하시면 근무 가능성이 높은 쪽부터 여쭤보세요.\n'+
       top.map(p=>p.name+'님 · '+p.prob+'%').join('\n')+'\n본배치에서 달라질 수 있어요. 상대 의사는 직접 확인해 주세요.'),
       details:'순번 계산기에서 근무가 예상되고 캐디님보다 가능성이 높은 자리예요.\n'+swapSteps,
-      presentation:estimateView(day,basis,own,top,more)};
+      selected:top.map(r=>r.name),presentation:estimateView(day,basis,own,top,more)};
   }
   const ranked=options.filter(x=>x.rank);
   const picks=(ranked.length?ranked:options)
@@ -173,7 +173,7 @@ function estimateResult(f,day,allows,booked,limit,more,sparesOnly) {
     basis+' 근무 가능성 · 캐디님 '+own+'%\n'+text+'\n본배치에서 달라질 수 있어요. '+confirmed),
     details:[basis+'으로 캐디님보다 근무 가능성이 낮고 50% 미만인 자리부터 살폈어요.',
       '표시된 값은 그 자리에서 일할 가능성이에요. 상대가 대바에 응할 확률은 아니에요.',swapSteps].join('\n'),
-    presentation:estimateView(day,basis,own,picks,more,ranked.length>0)};
+    selected:picks.map(r=>r.name),presentation:estimateView(day,basis,own,picks,more,ranked.length>0)};
 }
 
 function rememberedDate(state,s) {
@@ -189,7 +189,7 @@ function rememberedDate(state,s) {
   return ['work','off','weather'].includes(prior?.kind)&&validDay(prior.date)?prior.date:undefined;
 }
 
-export async function swapTurn({question,uid,role,state,deps,now}){
+export async function swapTurn({question,uid,role,state,deps,now,onSelection}){
   const s=question.replace(/[\s?!,…]/g,'').replace(/[.]+$/,'');
   const prev=state.agent?.current==='swap'?state.agent.swap:null;
   const swap=/대바|대기바꿈|대기바꾸|대기를?바꿀|자리(?:를)?(?:바꿀|맞바꾸|바꾸고|교환)/.test(s);
@@ -239,7 +239,8 @@ export async function swapTurn({question,uid,role,state,deps,now}){
     const actual=iso===f.boardISO||day.isBoard;
     const allows=permitted(day,deps.swapSafety(iso,{takeWork:more&&!actual&&!!day.line?.gaOrder}),me);
     if(!allows)return finish(reply(unavailable));
-    const out=actual?boardResult(f,day,allows,now,limit,more,deps.commute):estimateResult(f,day,allows,booked,limit,more,sparesOnly);
+    const {selected,...out}=actual?boardResult(f,day,allows,now,limit,more,deps.commute):estimateResult(f,day,allows,booked,limit,more,sparesOnly);
+    if(selected)onSelection?.(selected,iso);
     if(out.details){
       const qualify=text=>(third&&!actual?'겨울 통합 순번일 때의 예상이에요.\n':'')+text+
         (day.shifted&&!actual?' 시간표가 바뀐 날이라 오차가 클 수 있어요.':'');

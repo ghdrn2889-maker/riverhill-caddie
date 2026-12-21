@@ -127,6 +127,32 @@ body.on-didi.no-top main{display:flex;flex-direction:column;max-width:none;overf
 }
 
 #didi-chat .dd-action,#dd-viewer .dd-action{display:block;width:100%;margin-top:.7rem;padding:.75rem .9rem;border:none;border-radius:.85rem;background:#096248;color:white;font:inherit;font-weight:700;cursor:pointer;min-height:3rem}
+#didi-chat .dd-contact-offer,#didi-chat .dd-contact-actions{display:flex;flex-wrap:wrap;gap:.52rem}
+#didi-chat .dd-contact-offer{margin-top:1rem}
+#didi-chat .dd-contact-offer+.dd-v-card{margin-top:1rem}
+#didi-chat .dd-contact-offer p{width:100%;font-weight:620;text-wrap:pretty}
+#didi-chat .dd-contact-offer button,#didi-chat .dd-contact-actions a{
+  flex:1 1 7rem;display:flex;justify-content:center;align-items:center;gap:.38rem;
+  padding:.58rem .35rem;min-height:46px;margin:0;border-radius:.85rem;text-decoration:none;
+  color:#125641;background:#f2f8f5;border:1px solid #cfe4da;font-size:1rem;font-weight:700;
+  line-height:1.4;touch-action:manipulation;box-sizing:border-box}
+#didi-chat .dd-contact-offer button:first-of-type,#didi-chat .dd-contact-actions a:first-child{
+  color:white;background:var(--accent);border-color:var(--accent)}
+#didi-chat .dd-contacts{display:grid;grid-template-columns:1fr auto;align-items:center;
+  margin-top:.85rem;padding:.35rem .9rem 0;border:1px solid #dce8e2;border-radius:1.2rem;background:#fff;
+  box-shadow:0 3px 13px #144d3e08;font-variant-numeric:tabular-nums}
+#didi-chat .dd-contacts h3{margin:0;color:var(--ink);font-size:1.1rem}
+#didi-chat .dd-contact-hide{min-height:44px;width:auto;padding:.3rem .4rem;margin:0 -.4rem 0 0;
+  color:var(--accent);background:none;font-size:1rem;font-weight:640}
+#didi-chat .dd-contact-row{grid-column:1/-1;display:flex;align-items:baseline;justify-content:space-between;
+  flex-wrap:wrap;gap:.15rem .55rem;padding:.76rem 0;border-top:1px solid var(--rule)}
+#didi-chat .dd-contact-phone{font-weight:650;letter-spacing:0;user-select:text;-webkit-user-select:text}
+#didi-chat .dd-contact-hidden,#didi-chat .dd-contact-missing{color:var(--muted);font-size:1rem}
+#didi-chat .dd-contact-hidden{margin-top:.65rem}
+#didi-chat .dd-contact-actions{width:100%;margin-top:.4rem}
+#didi-chat .dd-contact-actions svg{flex:none;width:1.14rem;height:1.14rem;stroke:currentColor;
+  stroke-width:1.85;stroke-linecap:round;stroke-linejoin:round;fill:none}
+#didi-chat :is(.dd-contacts,.dd-contact-offer) :is(button,a):focus-visible{outline:3px solid #236bb4;outline-offset:2px}
 #didi-chat .dd-pics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.45rem}
 #didi-chat .dd-dates{display:flex;flex-wrap:wrap;gap:.4rem;margin:.65rem 0 .2rem}
 #didi-chat .dd-dates button{margin:0;min-height:2.9rem;flex:1 1 8rem;background:#eef6ee;border:1px solid #9fcab1;color:#164537;padding:.55rem;font-size:.93rem}

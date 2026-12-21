@@ -69,6 +69,7 @@ import { collectPartRosters, buildCrossPartSwaps, swapBare, cellOwnerSub } from 
 import { useClaudeReader, claudeMonitorParts, claudeDutyList, claudeHeadcount, claudeBoardParts, claudeBoardDate, claudeBoardDanbu, claudeBoardCrewAll, teeGaps, nameCheckBoard } from './boardreader.mjs';
 import { didiHandler, didiChat } from './didi.mjs';
 import { createSwapSafety } from './didi-daba-safety.mjs';
+import { createSwapDirectory } from './didi-swap-contacts.mjs';
 import { createDidiVoice } from './didi-ai.mjs';
 import { createLab } from './didi-v2-lab.mjs';
 import { createWindowStore } from './didi-window.mjs';
@@ -1169,6 +1170,7 @@ const didiLab=createLab({db:didiDB,canPractice:didiChecks.allowed,
   idle:()=>!mainReadActive()&&!_auditBusy&&!recheckBusy});
 const didiData = {
   swapSafety:createSwapSafety({official:OFFICIAL_ROSTER, retired:OFFICIAL_RETIRED, loadJSON, swapsOfDay, readParts}),
+  swapDirectory:createSwapDirectory({official:OFFICIAL_ROSTER, retired:OFFICIAL_RETIRED, loadJSON}),
   dialogue:didiDialogue,
   lab:didiLab,
   hold:didiChecks.hold,

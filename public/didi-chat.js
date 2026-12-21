@@ -1200,6 +1200,76 @@
     pose('ready');
     return true;
   }
+  // Directory entries belong to the current recommendation only. Neither
+  // the offer nor the links put names or phone numbers in another request.
+  function contactOffer(bubble,offer){
+    if(!Number.isInteger(offer?.count)||offer.count<1||offer.count>3||
+       typeof offer.prompt!=='string'||!offer.prompt.trim()||offer.prompt.length>100)return;
+    const panel=document.createElement('section'), prompt=document.createElement('p');
+    panel.className='dd-contact-offer';
+    prompt.textContent=offer.prompt;
+    panel.append(prompt);
+    const choose=q=>{
+      if(panel.isConnected&&log.lastElementChild===bubble)ask(q);
+    };
+    action(panel,'연락처 보기',()=>choose('추천한 분들 연락처 보여줘'),'dd-ask');
+    action(panel,'괜찮아요',()=>choose('아니 괜찮아'),'dd-ask');
+    bubble.append(panel);
+    // On a short screen put the question just below the summary, so the
+    // controls are reachable without scrolling through a long chart.
+    if(bubble.offsetHeight+32>log.clientHeight)bubble.querySelector('.dd-v-card')?.before(panel);
+  }
+  function hideContacts(panel,focus=false){
+    const note=document.createElement('p');
+    note.className='dd-contact-hidden';
+    note.textContent='연락처를 숨겼어요.';
+    panel.replaceWith(note);
+    if(focus){note.tabIndex=-1;note.focus({preventScroll:true});}
+  }
+  function contactCards(bubble,entries){
+    if(!Array.isArray(entries)||!entries.length||entries.length>3||
+       !entries.every(x=>typeof x?.name==='string'&&/^[가-힣]{2,4}$/.test(x.name)))return;
+    const panel=document.createElement('section'), heading=document.createElement('h3');
+    panel.className='dd-contacts';
+    panel.setAttribute('aria-label','대바 연락처');
+    heading.textContent='대바 연락처';
+    panel.append(heading);
+    action(panel,'번호 숨기기',()=>hideContacts(panel,true),'dd-contact-hide');
+    for(const {name,phone} of entries){
+      const row=document.createElement('div'), who=document.createElement('strong'), number=document.createElement('span');
+      row.className='dd-contact-row';
+      who.textContent=name+'님';
+      row.append(who,number);
+      panel.append(row);
+      if(typeof phone!=='string'||!/^01[016789]\d{7,8}$/.test(phone)){
+        number.className='dd-contact-missing';
+        number.textContent='등록된 번호가 없어요.';
+        continue;
+      }
+      number.className='dd-contact-phone';
+      number.textContent=phone.slice(0,3)+'-'+phone.slice(3,-4)+'-'+phone.slice(-4);
+      const actions=document.createElement('div');
+      actions.className='dd-contact-actions';
+      for(const [scheme,label,path] of [
+        ['tel','전화하기','M6.5 3H9l1.5 4.8-2.2 1.5a14 14 0 0 0 6.4 6.4l1.5-2.2L21 15v2.5a3 3 0 0 1-3.3 3A16 16 0 0 1 3.5 6.3 3 3 0 0 1 6.5 3Z'],
+        ['sms','문자 보내기','M6 4h12a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H9l-5 3v-4a3 3 0 0 1-1-2V7a3 3 0 0 1 3-3ZM8 9h8m-8 4h5']
+      ]){
+        const link=document.createElement('a');
+        link.href=scheme+':'+phone;
+        link.setAttribute('aria-label',name+'님께 '+label);
+        const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+        const glyph=document.createElementNS(svg.namespaceURI,'path');
+        glyph.setAttribute('d',path);
+        svg.setAttribute('viewBox','0 0 24 24');
+        svg.setAttribute('aria-hidden','true');
+        svg.append(glyph);
+        link.append(svg,document.createTextNode(label));
+        actions.append(link);
+      }
+      row.append(actions);
+    }
+    bubble.append(panel);
+  }
   async function deliver(j,controller,waiting,q,reconsider,previousContext) {
     if (j.lookup) {
       const selected=findGuides(q);
@@ -1232,6 +1302,10 @@
         if(j.presentation&&presenter)presenter.render(bubble,j,q,log);
         else if(j.visual&&!j.uncertain&&presenter?.preference(q)!=='plain')visualCard(bubble,j,q);
       }catch{bubble.textContent=j.answer;bubble.classList.remove('dd-visual');}
+    }
+    if(j.source==='local'){
+      if(j.swapContacts)contactCards(bubble,j.swapContacts);
+      else if(j.contactOffer)contactOffer(bubble,j.contactOffer);
     }
     let choiceTarget=bubble;
     if(typeof j.details==='string'&&j.details.trim()){
@@ -1330,8 +1404,15 @@
   }
   async function ask(raw,reconsider=false,previousContext=context) {
     const q=raw.trim();
-    if(!pageActive()||pending)return;
-    if(sensitiveInput(q)) {
+    if(!pageActive()||pending||!q)return;
+    const sensitive=sensitiveInput(q);
+    if(!sensitive&&!reconsider&&switchLastView(q))return;
+    // Locally blocked input never reaches the server. Clear the pending
+    // offer there too, so a later "yes" cannot accidentally reveal numbers.
+    if(sensitive&&log.querySelector('.dd-contact-offer,.dd-contacts'))forgetThread();
+    log.querySelectorAll('.dd-contact-offer').forEach(panel=>panel.remove());
+    log.querySelectorAll('.dd-contacts').forEach(panel=>hideContacts(panel));
+    if(sensitive) {
       field.value='';
       fitText();
       say(/휴가|병가|휴무/.test(q)?'다른 회원의 휴가·휴무 명단은 조회하거나 전송하지 않아요.':
@@ -1339,8 +1420,6 @@
       pose('unsure');
       return;
     }
-    if(!q)return;
-    if(!reconsider&&switchLastView(q))return;
     startTalking();
     say(q,true); field.value='';
     const controller=pending=new AbortController();
