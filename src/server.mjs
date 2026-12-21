@@ -1172,6 +1172,7 @@ app.get('/api/forecast/me', async (req, res) => {
     const out = forecastFor(String(prof.board_name || ''), { labelToISO: worklog.labelToISO, wx });
     if (out && req.user.role === 'admin') out.admin = true;   // 그달 휴무·조출 한도 적는 칸
     if (out) out.wx = wx;
+    if (out) out.commute = Number(prof.commute_min) || 0;   // 브리핑 '집에서 출발' 시각(12/21)
     res.set('Cache-Control', 'no-store').json(out);
   } catch (e) { console.error('[순번 계산기] 회원 화면 오류:', e.message); res.json({ ok: false }); }
 });
@@ -4230,75 +4231,132 @@ console.log(SETTLE_NOTIFY_ON
   ? `💰 근무 마침 알림: 마지막 티오프 + ${wd.ROUND_MIN}분에 회원당 하루 1회 (${SETTLE_GRACE_MIN}분 지나면 생략)`
   : '💰 근무 마침 알림: 꺼짐(SETTLE_NOTIFY=0)');
 
-// ── 브리핑 알림(12/20 사용자 "저녁·새벽") ── 누르면 앱이 홈보다 먼저 브리핑을 띄운다(/?brief=1).
-//  저녁 '내일 브리핑': 다음 날 배치표는 보통 전날 16~18시대에 올라온다(11/15~12/20 실측). 그 배치표가 들어오고
-//   판독이 다 끝나도록 15분 기다린 뒤 한 번. 21시까지 안 오면 예상 기준으로 그때 한 번.
-//  새벽 '오늘 브리핑': 06:30(BRIEF_DAWN). 그사이 변동이 있었으면 그것까지. 09시 넘어 발견하면 그날은 건너뛴다.
+// ── 브리핑 알림 네 판(12/21 사용자) ── 누르면 앱이 홈보다 먼저 브리핑을 띄운다(/?brief=1). 화면(fc.js briefEd)과 같은 판 가르기.
+//  ① 아침 6:30(BRIEF_DAWN) '오늘 브리핑' — 오늘 일정 구조. 09시 넘어 발견하면 그날은 건너뛴다.
+//     1부 근무로 내 백대기가 6:30과 30분 안이면 아침·백대기를 한 장으로 합쳐 한 번만(12/21 사용자 — 겹치는 시간대 보고 뒤 결정).
+//  ② 내 백대기 시각(티오프-50분) '내일 브리핑' — 내일 예상 근무 환경. 오늘 근무가 없거나 스페어면 정오 정각.
+//  ③ 내일 가배치가 들어오면(판독이 부마다 끝나도록 10분 뒤) '가배치 브리핑' — 내일 근무 환경 중심.
+//  ④ 내일 본배치가 들어오면(15분 뒤) '본배치 브리핑' — 번호·티오프·출발 시각까지.
+//  ⑤ 오늘 스페어에서 근무로 올라가면 바로 '근무로 올라갔어요'(화면은 오늘 근무로 바뀐다).
+//  뒤 판이 이미 나왔으면 앞 판은 건너뛴다(가배치가 백대기보다 먼저 왔으면 가배치 브리핑만). 회원마다 판마다 한 번.
 //  ★참고용 어림 — 근무 기록·수입·배치표에 안 들어간다. 회원 알림 '관리자만 받기'면 그 명단만 받는다(pushReachable).
 const BRIEF_NOTIFY_ON = !['0', 'false', 'no'].includes(String(process.env.BRIEF_NOTIFY ?? '').toLowerCase());
 const hhmm = (s, d) => { const m = String(s || d).match(/^(\d{1,2}):?(\d{2})$/) || String(d).match(/^(\d{1,2}):?(\d{2})$/); return +m[1] * 60 + +m[2]; };
 const BRIEF_DAWN_MIN = hhmm(process.env.BRIEF_DAWN, '06:30');
-const BRIEF_EVE_LAST = hhmm(process.env.BRIEF_EVE_LAST, '21:00');
+const BRIEF_NOON_MIN = 12 * 60, BRIEF_MERGE_MIN = 30, BRIEF_LAST_MIN = 22 * 60 + 30;
 const BRIEF_WX = { sun: '맑음', part: '구름 조금', cloud: '흐림', fog: '안개', rain: '비', snow: '눈', storm: '뇌우' };
 const briefWxKind = (c) => c <= 1 ? 'sun' : c === 2 ? 'part' : c === 3 ? 'cloud' : c === 45 || c === 48 ? 'fog' : (c >= 71 && c <= 77) || c === 85 || c === 86 ? 'snow' : c >= 95 ? 'storm' : (c >= 51 && c <= 67) || (c >= 80 && c <= 82) ? 'rain' : 'cloud';
-let _briefBoardSeen = { iso: '', at: 0 };
-// 한 사람 몫 한 줄 — 화면의 브리핑 띠와 같은 셈(fc.js briefLine)
-function briefLineFor(out, iso) {
-  const d = (out && out.days || []).find((x) => x.iso >= iso);
+const bMin = (t) => { const m = String(t || '').match(/(\d{1,2}):(\d{2})/); return m ? +m[1] * 60 + +m[2] : null; };
+const bHM = (n) => { n = ((n % 1440) + 1440) % 1440; return `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`; };
+let _briefSeen = { board: { iso: '', at: 0 } };
+function briefKind(d) {
   if (!d) return '';
-  const bits = [];
-  if (d.isBoard && out.mine) {
-    const m = out.mine;
-    bits.push(m.work ? `${d.danbu ? '단부제 ' : m.part ? `${m.part}부 ` : ''}${m.no}번 근무${m.tee ? `, ${m.tee} 티오프` : ''}` : `스페어 ${Math.max(1, m.no - m.cut)}번`);
-  } else if (!d.isBoard && d.line && Array.isArray(d.line.rows)) {
-    const r = d.line.rows.find((x) => x.name === out.me);
-    if (r && r.gaOff) bits.push(String(r.gaOff));
-    else if (r && r.prob != null) bits.push(`근무 가능성 ${r.prob}%`);
+  if (d.danbu) return '단부제';
+  const ks = Object.keys(d.teams || {}).filter((q) => q === '1' || q === '2');
+  return ks.length === 2 ? '1·2부' : ks.length === 1 ? `${ks[0]}부만` : '';
+}
+// 줄 날(본배치 전) 내 자리 — 화면 myOf와 같은 셈
+function briefMine(out, d) {
+  if (!d || !d.line || !Array.isArray(d.line.rows)) return null;
+  let n = 0, hit = null;
+  for (const r of d.line.rows) { if (hit) break; if (r.name === out.me) hit = r; else if (!r.gaOff) n++; }
+  if (!hit) return null;
+  if (hit.gaOff) return { off: String(hit.gaOff) };
+  return { pos: d.line.gaOrder && (hit.gaPos || (hit.gaAt && hit.gaAt[0] && hit.gaAt[0][1])) || n + 1, prob: hit.prob, ga: !!d.line.gaOrder };
+}
+function briefTimes(out, tee) {
+  const t = bMin(tee); if (t == null) return null;
+  const c = Number(out.commute) || 0;
+  return { tee: bHM(t), sb: bHM(t - 50), lv: c > 0 ? bHM(t - 60 - c) : '' };
+}
+function briefWx(out, iso) { const w = out.wx && out.wx[iso]; return w ? `${BRIEF_WX[briefWxKind(w.code)]}, 최저 ${w.lo}°` : ''; }
+// 판 가르기 — 화면과 같은 순서(본배치 > 가배치 > 백대기 > 아침)
+function briefPick(out, today, tomorrow, nowMin) {
+  const day = (iso) => (out.days || []).find((x) => x.iso === iso) || null;
+  const dT = day(today), dN = day(tomorrow);
+  const sb = out.boardISO === today && out.mine && out.mine.work && bMin(out.mine.tee) != null ? bMin(out.mine.tee) - 50 : null;
+  if (out.boardISO === tomorrow && dN) return { ed: 'main', d: dN };
+  if (dN && dN.line && dN.line.gaOrder) return { ed: 'ga', d: dN, at: dN.line.gaOrder.at };
+  if (dN && nowMin >= (sb != null ? sb : BRIEF_NOON_MIN)) return { ed: 'standby', d: dN };
+  if (dT && nowMin >= BRIEF_DAWN_MIN && nowMin < 9 * 60) return { ed: sb != null && sb - BRIEF_DAWN_MIN <= BRIEF_MERGE_MIN ? 'merge' : 'dawn', d: dT };
+  return null;
+}
+function briefMsg(out, P) {
+  const d = P.d, K = briefKind(d), bits = [];
+  if (P.ed === 'main' || P.ed === 'dawn' || P.ed === 'merge') {
+    const when = P.ed === 'main' ? '내일' : '오늘', m = out.mine;
+    if (d.isBoard && m) {
+      const T = m.work ? briefTimes(out, m.tee) : null, pl = K === '1·2부' && m.part ? `${m.part}부 ` : '';
+      bits.push(m.work ? `${when} ${K ? K + ' ' : ''}${pl}${m.no}번 근무${T ? `, ${T.tee} 티오프` : ''}` : `${when} 스페어 ${Math.max(1, m.no - m.cut)}번`);
+      if (T && T.lv) bits.push(`집에서 ${T.lv} 출발`);
+    } else bits.push(`${when}${K ? ' ' + K + ' 날' : ''}`);
+    const w = briefWx(out, d.iso); if (w) bits.push(w);
+    const title = P.ed === 'main' ? '본배치 브리핑 도착' : '오늘 브리핑 도착';
+    return { title, body: bits.join('. ') };
   }
-  const w = out.wx && out.wx[d.iso];
-  if (w) bits.push(`${BRIEF_WX[briefWxKind(w.code)]}, 최저 ${w.lo}°`);
-  return bits.join('. ');
+  const m = briefMine(out, d);
+  if (m && m.off) bits.push(`내일 가배치 근무표에 ${m.off}`);
+  else if (m) bits.push(`내일${K ? ' ' + K : ''}, ${m.ga ? `가배치 ${m.pos}번, ` : ''}근무 가능성 ${m.prob}%`);
+  else bits.push(`내일${K ? ' ' + K + ' 날' : ''}`);
+  const w = briefWx(out, d.iso); if (w) bits.push(w);
+  return { title: P.ed === 'ga' ? '가배치 브리핑 도착' : '내일 브리핑 도착', body: bits.join('. ') };
 }
 async function checkBriefNotices() {
   if (!BRIEF_NOTIFY_ON) return;
   try {
     const kst = new Date(Date.now() + 9 * 3600 * 1000);
     const nowMin = kst.getUTCHours() * 60 + kst.getUTCMinutes();
+    if (nowMin >= BRIEF_LAST_MIN) return;
     const today = todayISOKST();
     const tomorrow = new Date(Date.parse(today + 'T12:00:00Z') + 864e5).toISOString().slice(0, 10);
-    let edition = '', iso = '', when = '';
-    if (nowMin >= BRIEF_DAWN_MIN && nowMin < 9 * 60) { edition = 'dawn'; iso = today; when = '오늘'; }
-    else if (nowMin >= 15 * 60 && nowMin < 21 * 60 + 30) {
-      // 내일 배치표가 들어왔나 — 들어온 걸 처음 본 때부터 15분(판독이 부마다 이어서 끝나도록)
-      const probe = forecastFor('', { labelToISO: worklog.labelToISO });
-      if (probe && probe.boardISO === tomorrow) { if (_briefBoardSeen.iso !== tomorrow) _briefBoardSeen = { iso: tomorrow, at: Date.now() }; }
-      const ready = _briefBoardSeen.iso === tomorrow && Date.now() - _briefBoardSeen.at >= 15 * 60 * 1000;
-      if (!ready && nowMin < BRIEF_EVE_LAST) return;
-      edition = 'eve'; iso = tomorrow; when = '내일';
-    } else return;
-    const key = `${edition}:${iso}`;
+    // 내일 본배치가 들어온 걸 처음 본 때부터 15분(판독이 부마다 이어서 끝나도록)
+    const probe = forecastFor('', { labelToISO: worklog.labelToISO });
+    if (probe && probe.boardISO === tomorrow && _briefSeen.board.iso !== tomorrow) _briefSeen.board = { iso: tomorrow, at: Date.now() };
+    const boardReady = _briefSeen.board.iso === tomorrow && Date.now() - _briefSeen.board.at >= 15 * 60 * 1000;
     const wx = await weather.getDaily().catch(() => null);
     let sent = 0;
     for (const mem of activeMembers()) {
       try {
         if (!mem.board_name || !pushReachable(mem.id)) continue;
-        const store = loadUserJSON(mem.id, 'brief-notify.json', {});
-        if (store[edition] === key) continue;
+        const prof = getProfile(mem.id) || {};
         const out = forecastFor(String(mem.board_name), { labelToISO: worklog.labelToISO, wx });
-        if (out) out.wx = wx;
-        const line = briefLineFor(out, iso);
-        await broadcast({ title: `${when} 브리핑 도착`, body: line ? `${line}. 눌러서 자세히 보기` : '근무·날씨·쉬어 갈 날을 한눈에 보세요.',
-          url: '/?brief=1', level: 'normal', bypassQuiet: true }, mem.id);
-        saveUserJSON(mem.id, 'brief-notify.json', { ...store, [edition]: key, at: Date.now() });
-        sent++;
+        if (!out) continue;
+        out.wx = wx; out.commute = Number(prof.commute_min) || 0;
+        const store = loadUserJSON(mem.id, 'brief-notify.json', {});
+        const keys = Array.isArray(store.keys) ? store.keys : [];
+        const push = async (key, msg) => {
+          await broadcast({ title: msg.title, body: `${msg.body}. 눌러서 자세히 보기`, url: '/?brief=1', level: 'normal', bypassQuiet: true }, mem.id);
+          keys.push(key); sent++;
+        };
+        // ⑤ 스페어 → 근무(오늘 본배치일 때만 셀 수 있다)
+        const nowWork = out.boardISO === today && out.mine ? (out.mine.work ? 'w' : 's') : '';
+        if (nowWork === 'w' && store.today && store.today.iso === today && store.today.st === 's' && !keys.includes(`up:${today}`)) {
+          const m = out.mine, T = briefTimes(out, m.tee);
+          await push(`up:${today}`, { title: '근무로 올라갔어요', body: `오늘 스페어에서 ${m.no}번 근무로 올라갔어요${T ? `. ${T.tee} 티오프, 백대기 ${T.sb}` : ''}` });
+        }
+        const P = briefPick(out, today, tomorrow, nowMin);
+        if (P) {
+          const key = P.ed === 'ga' ? `ga:${P.d.iso}:${P.at}` : `${P.ed === 'merge' ? 'dawn' : P.ed}:${P.d.iso}`;
+          const due = P.ed === 'main' ? boardReady : P.ed === 'ga' ? Date.now() - Number(P.at || 0) >= 10 * 60 * 1000 : true;
+          // 뒤 판을 이미 받았으면 앞 판은 안 보낸다(가배치 받은 뒤 '내일 브리핑' 따위)
+          const later = (k) => keys.some((x) => x.startsWith(k + ':' + P.d.iso));
+          const stale = (P.ed === 'standby' && (later('ga') || later('main'))) || (P.ed === 'ga' && later('main'));
+          if (due && !stale && !keys.includes(key)) {
+            await push(key, briefMsg(out, P));
+            if (P.ed === 'merge') keys.push(`standby:${tomorrow}`);   // 합친 판에 내일 것도 들었다 — 백대기 때 또 안 보냄
+          }
+        }
+        const next = { ...store, keys: keys.slice(-30), today: nowWork ? { iso: today, st: nowWork } : store.today, at: Date.now() };
+        delete next.dawn; delete next.eve;
+        if (JSON.stringify(next) !== JSON.stringify(store)) saveUserJSON(mem.id, 'brief-notify.json', next);
       } catch (e) { console.error(`[브리핑 알림] 회원${mem.id} 오류:`, e.message); }
     }
-    if (sent) console.log(`📋 [브리핑 알림] ${when}(${iso}) ${sent}명 발송`);
+    if (sent) console.log(`📋 [브리핑 알림] ${sent}건 발송`);
   } catch (e) { console.error('브리핑 알림 오류:', e.message); }
 }
-setInterval(checkBriefNotices, 5 * 60 * 1000);
+setInterval(checkBriefNotices, 2 * 60 * 1000);   // 백대기 시각·스페어 승격을 늦지 않게 2분마다
 setTimeout(checkBriefNotices, 90 * 1000);
-console.log(BRIEF_NOTIFY_ON ? `📋 브리핑 알림: 새벽 ${Math.floor(BRIEF_DAWN_MIN / 60)}:${String(BRIEF_DAWN_MIN % 60).padStart(2, '0')} 오늘 · 저녁 내일 배치표 들어오고 15분 뒤(늦어도 ${Math.floor(BRIEF_EVE_LAST / 60)}시)` : '📋 브리핑 알림: 꺼짐(BRIEF_NOTIFY=0)');
+console.log(BRIEF_NOTIFY_ON ? `📋 브리핑 알림: 아침 ${bHM(BRIEF_DAWN_MIN)} · 내 백대기(없으면 정오) 내일 · 가배치 10분 뒤 · 본배치 15분 뒤 · 스페어→근무 즉시` : '📋 브리핑 알림: 꺼짐(BRIEF_NOTIFY=0)');
 
 // ── 아침 정정 대기열 flush ── 밤(조용시간) 동안 쌓인 회원 정정 알림을 아침 시각(기본 8시)에 한꺼번에 발송.
 //  칠판(단일 진실원) 변동·야간 판독 교정이 새벽에 회원을 깨우지 않고 humane한 시각에 도착하게 한다.
