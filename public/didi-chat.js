@@ -910,6 +910,211 @@
     bubble.append(details);
   }
   const pdfRequest=(period,options)=>period+' 수익 PDF'+(options.exp?' 지출 포함':' 지출 제외')+(options.tip?' 팁 포함':' 팁 제외');
+  // View changes stay inside this answer. The server returns the same full
+  // text for older clients. Never turn generated prose or markup into data.
+  const chartLabels={income:'총수입',expenses:'지출',net:'순수익'};
+  const numeric=n=>Number.isSafeInteger(n)&&n>=0;
+  function validVisual(v) {
+    if(!v||!Array.isArray(v.rows)||v.rows.length<2||v.rows.length>24)return false;
+    const rows=v.rows;
+    if(!rows.every(r=>typeof r?.month==='string'&&/^20\d\d-(0[1-9]|1[0-2])$/.test(r.month))||
+      new Set(rows.map(r=>r.month)).size!==rows.length)return false;
+    if(v.kind==='comparison'||v.kind==='trend'){
+      const trend=v.kind==='trend';
+      if(trend&&(rows.length>12||typeof v.summary!=='string'||!v.summary||v.summary.length>800||
+         rows.some((r,i)=>i&&r.month<=rows[i-1].month)))return false;
+      return (trend||rows.length===2)&&typeof v.metric==='string'&&Object.hasOwn(chartLabels,v.metric)&&
+        rows.filter(r=>r.amount!==null).length>=2&&rows.every(r=>trend&&r.amount===null||
+          Number.isSafeInteger(r.amount)&&(v.metric==='net'||r.amount>=0));
+    }
+    if(v.kind!=='workload'||![v.period,v.summary,v.unit,v.days,v.note,v.assumption].every(x=>typeof x==='string'&&x.length<400)||
+       !v.summary||!v.period||!numeric(v.total)||!rows.every((r,i)=>
+          (!i||r.month>rows[i-1].month)&&numeric(r.teams)&&(r.expected===undefined||numeric(r.expected))&&
+          (v.amount===null?r.amount===null:numeric(r.amount))&&
+          (r.cap===undefined||numeric(r.cap)&&r.cap>=r.teams)&&
+          (v.days?numeric(r.days):r.days===undefined)))return false;
+    return rows.reduce((n,r)=>n+r.teams,0)===v.total&&
+      (v.amount===null||numeric(v.amount)&&rows.reduce((n,r)=>n+r.amount,0)===v.amount);
+  }
+  function preferredView(question){
+    const q=question.replace(/\s/g,'');
+    if(/(?<!목|일정|배치|정산|시간)표(?:로|를|형태|만|보기|보여)|도표|테이블/.test(q))return 'table';
+    return /(?:금액|수입|수익|원화)(?:을|만|으로|기준으로)?(?:그래프|차트)/.test(q)?'amount':'teams';
+  }
+  function visualCard(bubble,j,q) {
+    const v=j.visual;
+    if(!validVisual(v))return;
+    const plan=v.kind==='workload',rows=v.rows;
+    const hasPay=!plan||v.amount!==null,hasEstimate=plan&&rows.some(row=>row.cap!==0&&row.expected!==undefined);
+    const multiYear=rows[0].month.slice(0,4)!==rows.at(-1).month.slice(0,4);
+    const fmt=n=>n.toLocaleString('ko-KR');
+    const label=row=>(multiYear?row.month.slice(2,4)+'년 ':'')+(+row.month.slice(5))+'월';
+    const monthName=row=>(+row.month.slice(0,4))+'년 '+(+row.month.slice(5))+'월';
+    const element=(tag,cls='',text)=>{
+      const el=document.createElement(tag);
+      if(cls)el.className='dd-v-'+cls;
+      if(text!=null)el.textContent=text;
+      return el;
+    };
+    const card=element('section','card');
+    const title=plan?'월별 근무 목표':chartLabels[v.metric]+(v.kind==='trend'?' 추이':' 비교');
+    card.setAttribute('aria-label',title);
+    if(plan){
+      const lead=element('div','lead');
+      lead.append(element('span','period',v.period),element('b','amount',v.summary));
+      if(v.unit||v.days)lead.append(element('span','unit',[v.unit,v.days].filter(Boolean).join('\n')));
+      card.append(lead);
+    }else{
+      card.append(element('div','lead',v.kind==='trend'?v.summary:j.answer));
+    }
+    const controls=element('div','controls');
+    controls.setAttribute('role','group');
+    controls.setAttribute('aria-label',title+' 보기 방식');
+    const body=element('div','content');
+    const modes=plan?[['teams','팀 수'],...(hasPay?[['amount','금액']]:[]),['table','표 보기']]:
+      [['amount','그래프'],['table','표 보기']];
+    const list=element('div','list');
+    const small=(text,cls='hint')=>element('div',cls,text);
+    const note=(r,teams)=>[
+      r.cap===0?'제외':r.cap!==undefined?'최대 '+fmt(r.cap)+'팀':'',
+      teams&&r.days!==undefined?r.days+'일':'',
+    ].filter(Boolean).join(' · ');
+    function graph(teams) {
+      const values=rows.flatMap(r=>teams?[r.teams,r.expected??0]:r.amount===null?[]:[r.amount]);
+      const low=Math.min(0,...values),high=Math.max(0,...values);
+      const range=high-low||1;
+      const pos=n=>100*(n-low)/range;
+      const heading=element('div','legend');
+      heading.append(element('b','',teams?'월별 목표 팀 수':plan?'월별 목표 금액':chartLabels[v.metric]));
+      if(teams&&hasEstimate)heading.append(element('span','key','과거 기준 예상'));
+      list.replaceChildren(heading);
+      for(const r of rows){
+        const n=teams?r.teams:r.amount;
+        const item=element('div','item');
+        const text=element('span','month',label(r));
+        text.setAttribute('aria-label',monthName(r));
+        const track=element('span','track');
+        track.setAttribute('aria-hidden','true');
+        if(n===null){
+          track.classList.add('dd-v-empty');
+          item.append(text,track,element('span','value','기록 없음'));
+          list.append(item);
+          continue;
+        }
+        const bar=element('span',n<0?'loss':'fill');
+        bar.style.left=pos(Math.min(n,0))+'%';
+        bar.style.width=(100*Math.abs(n)/range)+'%';
+        track.append(bar);
+        if(low<0){
+          const zero=element('span','zero');
+          zero.style.left=pos(0)+'%';
+          track.append(zero);
+        }
+        const value=element('b','value',fmt(n)+(teams?'팀':'원'));
+        item.append(text,track,value);
+        if(teams&&r.expected!==undefined&&r.cap!==0){
+          const mark=element('span','mark');
+          mark.style.left=pos(r.expected)+'%';
+          track.append(mark);
+        }
+        const caption=note(r,teams);
+        const foot=element('div','foot');
+        if(caption)foot.append(small(caption,'limit'));
+        if(teams&&r.expected!==undefined&&r.cap!==0){
+          const shortfall=r.teams-r.expected;
+          foot.append(small('예상 '+fmt(r.expected)+'팀'+(shortfall>0?' · '+fmt(shortfall)+'팀 부족':''),'estimate'));
+        }
+        if(foot.children.length)item.append(foot);
+        if(r.cap===0)item.classList.add('dd-v-off');
+        list.append(item);
+      }
+      return list;
+    }
+    function table(){
+      const table=element('table','table');
+      table.setAttribute('aria-label',title+' 표');
+      const columns=['월',...(plan?['목표',...(hasEstimate?['예상']:[])]:[]),...(hasPay?[plan?'목표액(원)':chartLabels[v.metric]+'(원)']:[])];
+      const header=table.createTHead().insertRow();
+      for(const name of columns){
+        const th=element('th','',name);
+        th.scope='col';
+        header.append(th);
+      }
+      const tb=table.createTBody();
+      const row=(section,r)=>{
+        const line=section.insertRow();
+        const head=element('th','',r?label(r):'합계');
+        if(r)head.setAttribute('aria-label',monthName(r));
+        head.scope='row';
+        line.append(head);
+        const value=(n,unit='')=>{
+          const cell=line.insertCell();
+          cell.textContent=n==null?'—':fmt(n)+unit;
+          if(n==null)cell.setAttribute('aria-label','기록 부족');
+          return cell;
+        };
+        if(plan){
+          const goal=value(r?r.teams:v.total,'팀');
+          if(r&&note(r,true))goal.append(element('span','sub',note(r,true)));
+          if(hasEstimate){
+            if(r?.cap===0)line.insertCell().textContent='제외';
+            else value(r?r.expected:rows.every(x=>x.expected!==undefined||x.cap===0)?
+              rows.reduce((a,b)=>a+(b.cap===0?0:b.expected),0):null,'팀');
+          }
+        }
+        if(hasPay)value(r?r.amount:v.amount);
+      };
+      for(const r of rows)row(tb,r);
+      if(plan)row(table.createTFoot());
+      return table;
+    }
+    const buttons=new Map();
+    function show(mode){
+      if(!buttons.has(mode))mode=modes[0][0];
+      const content=mode==='table'?table():graph(mode==='teams');
+      for(const [key,button] of buttons)button.setAttribute('aria-pressed',String(mode===key));
+      body.replaceChildren(content);
+      if(mode==='table'&&hasEstimate&&rows.some(r=>r.expected===undefined))body.append(small('— 표시는 예상에 쓸 개인 기록이 부족한 달이에요.'));
+      if(mode==='table'&&!plan&&rows.some(r=>r.amount===null))body.append(small('— 표시는 해당 월의 정산 기록이 없다는 뜻이에요.'));
+      if(mode==='amount'&&plan)body.append(small('목표 팀 수에 팀당 금액을 적용한 값이에요.'));
+    }
+    for(const [key,name] of modes){
+      const button=element('button','mode',name);
+      button.type='button';
+      button.dataset.view=key;
+      button.setAttribute('aria-label',key==='table'?name:plan?name+' 그래프':name);
+      button.onclick=()=>{
+        const anchor=controls.getBoundingClientRect().top;
+        show(key);
+        log.scrollTop+=controls.getBoundingClientRect().top-anchor;
+      };
+      controls.append(button);
+      buttons.set(key,button);
+    }
+    card.append(controls,body);
+    if(plan&&v.assumption)card.append(small(v.assumption,'assumption'));
+    if(plan&&v.note)card.append(small(v.note));
+    show(preferredView(q));
+    bubble.replaceChildren(card);
+    bubble.classList.add('dd-visual');
+  }
+  // Pure display requests work offline without resending the prior data.
+  // Never switch a stale chart after the conversation changes topic.
+  function switchLastView(q) {
+    const s=q.replace(/[\s!?.~,]/g,'');
+    const m=s.match(/^(?:디디야?|그럼|이거|이걸|그러면|그거|그걸|이번엔|다시|앞내용|방금거|같은내용)*(표|도표|테이블|팀수|금액|그래프|차트|막대그래프)(?:형태|기준|으로|로|를|을|도|만|그래프|차트|다시|보기|보여|바꿔|전환|그려|정리|해|줘|줄래|주세요|볼래|봐|요)*$/);
+    if(!m)return false;
+    const bubble=log.lastElementChild;
+    if(!bubble?.classList.contains('dd-visual'))return false;
+    const mode=/표|테이블/.test(m[1])?'table':m[1]==='금액'?'amount':m[1]==='팀수'?'teams':null;
+    const button=bubble.querySelector(mode?'[data-view="'+mode+'"]':'[data-view]');
+    if(!button)return false;
+    button.click();
+    field.value='';
+    log.scrollTop+=bubble.getBoundingClientRect().top-log.getBoundingClientRect().top-8;
+    pose('ready');
+    return true;
+  }
   async function deliver(j,controller,waiting,q,reconsider,previousContext) {
     if (j.lookup) {
       const selected=findGuides(q);
@@ -936,12 +1141,16 @@
     if(j.context) context=j.context;
     waiting.remove();
     const bubble=say(j.answer);
+    if(j.visual&&!j.uncertain&&!j.lookup&&!report){
+      try{visualCard(bubble,j,q);}catch{/* Keep the complete text on older devices. */}
+    }
     let choiceTarget=bubble;
     if(typeof j.details==='string'&&j.details.trim()){
       const more=document.createElement('details'), title=document.createElement('summary');
       title.textContent=['자세히 보기','판단 근거 보기'].includes(j.detailsLabel)?j.detailsLabel:'근무와 신청 현황 보기';
       title.style.cssText='cursor:pointer;min-height:44px;line-height:1.4;padding:12px 0 6px;box-sizing:border-box;font-weight:600';
       more.append(title,document.createTextNode(j.details));
+      if(bubble.classList.contains('dd-visual')&&j.visual.kind==='workload')title.textContent='계산 근거 보기';
       bubble.append(more);
       if(j.detailsLabel==='판단 근거 보기') choiceTarget=more;
     }
@@ -1036,6 +1245,7 @@
       return;
     }
     if(!q || pending) return;
+    if(!reconsider&&switchLastView(q))return;
     log.querySelector('.dd-starters')?.remove();
     say(q,true); field.value='';
     const controller=pending=new AbortController();

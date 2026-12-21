@@ -50,7 +50,7 @@ const matrix=pairs(), self=matrix.filter(x=>x.wrongSelf), other=matrix.filter(x=
 let learning=true;
 if(daily){
   try{
-    const suites=['verified','practice','owner','grounding','photo-scope','capacity','course-history','monthly-dialogue'];
+    const suites=['verified','practice','owner','grounding','photo-scope','capacity','course-history','monthly-dialogue','compare-visual','visual'];
     const filenames=suites.map(key=>fileURLToPath(new URL('../test-didi-'+key+'.mjs',import.meta.url)));
     execFileSync(process.execPath,['--test','--test-concurrency=1',...filenames],{timeout:20000,stdio:'ignore',windowsHide:true});
   }catch{learning=false}

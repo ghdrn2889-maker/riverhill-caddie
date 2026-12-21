@@ -219,7 +219,6 @@ function present(plan,totals,left,result,today){
     season?season.peak+'월부터 성수기, '+(season.low??12)+'월부터 비수기로 잡았어요.':'',
     source,observed?'예상은 개인 기록이 있는 달만 표시했어요. 실제 배치에 따라 달라져요.':'',
     plan.unknown?'신고일 등 실제 기한은 확인하지 않아 목표 달 전체로 나눴어요.':'',
-    long||visible!==rows?rows.map(line).join('\n'):'',
     season&&rows.some(r=>r.expected==null)?courseHistory(rows,today):''
   ].filter(Boolean);
   const followups=[];
@@ -231,10 +230,19 @@ function present(plan,totals,left,result,today){
     {label:'팁 넣고 계산',question:'팁도 포함해서 다시 계산해 줘'});
   if(visible!==rows)followups.push({label:'전체 기간 보기',question:'월별 목표 전체를 다시 보여 줘'});
   const unit=rate?'팀당 약 '+won(rate)+(plan.monthly.rate?' 가정':(tip?' · 팁 포함':' · 팁 제외')+(net?' · 지출 차감':'')):'';
-  return reply([intro,unit,pace?'하루 '+pace+'팀씩 월별 목표를 채우려면 최소 '+countDays+'일이에요.':'',
-    window,info,long?'달별 팀 수와 금액은 자세히 보기에 정리했어요.':visible.map(line).join('\n'),
-    warning,!observed?'개인 기록이 적어 실제로 몇 팀을 뛸지는 아직 예상하기 어려워요.':''].filter(Boolean).join('\n'),
-    {details:explanation.join('\n'),detailsLabel:'자세히 보기',followups});
+  const days=pace?'하루 '+pace+'팀씩 월별 목표를 채우려면 최소 '+countDays+'일이에요.':'';
+  const note=[warning,!observed?'개인 기록이 적어 실제로 몇 팀을 뛸지는 아직 예상하기 어려워요.':''].filter(Boolean).join('\n');
+  // The fallback and the chart share one computation. Do not copy journal
+  // records, ledger rows, question text or the visual into conversation state.
+  const visual=visible.length<2?undefined:{
+    kind:'workload',period:window,summary:intro,unit,days,assumption:info,note,
+    total,amount:result.amount,
+    rows:visible.map(({month,teams,amount,expected,cap})=>({month,teams,amount,
+      ...(expected==null?{}:{expected}),...(cap==null?{}:{cap}),...(pace?{days:Math.ceil(teams/pace)}:{})}))
+  };
+  const details=[...explanation,long||visible!==rows?rows.map(line).join('\n'):''].filter(Boolean).join('\n');
+  return reply([intro,unit,days,window,info,long?'달별 팀 수와 금액은 자세히 보기에 정리했어요.':visible.map(line).join('\n'),note].filter(Boolean).join('\n'),
+    {details,detailsLabel:'자세히 보기',followups,...(visual?{visual}:{})});
 }
 
 export async function monthlyTurn(input){

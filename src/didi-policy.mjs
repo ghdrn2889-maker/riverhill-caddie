@@ -59,6 +59,8 @@ function grammaticalRole(w,index,text){
     return /(?:월|비수기|겨울|월별|달마다|[0-9]\s*팀)/.test(text)&&
       /^(?:시작|인|때|기준|감안|고려|반영|대비|절반|전|후|에|로|라|이|니까|\d+[%월]|$)/.test(right)&&
       !/^(?:씨|님|회원|캐디|근무|수입|소득|수익|기록|정산|순번)/.test(right);
+  if(/^차트[로를]$/.test(w))return /(?:수입|수익|지출|순익|월별|추이|목표|비교|팀\s*수)(?:[을를도만]|으로)?$/.test(left)&&
+    /^(?:보여|정리|만들|그려|부탁|나타내|$)/.test(right);
   // Date/duration + particle, including a choice among future dates.
   if(/^(?:하루|한주|한달|주중|주말|전날|전주|전달)(?:[은는이가에만도씩간과와중]|부터|까지)$/.test(w))return true;
   if(/^전(?:이랑|하고|보다|사진|에는)$/.test(w))
