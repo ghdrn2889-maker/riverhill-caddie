@@ -18,6 +18,7 @@ import { prepareQuestion, turnData, fastFollowup, forecastGoals, forecastTurn, f
 import { calendarQuestion } from './didi-calendar.mjs';
 import { recognizedGoal, timeoffTurn, pendingOff, offDatePair } from './didi-coach.mjs';
 import { sensitiveInput } from './didi-guard.mjs';
+import { readSpelling } from './didi-spelling.mjs';
 import { requestBoundary, normalizeDidiInput } from './didi-policy.mjs';
 import { workGuidance } from './didi-work-guidance.mjs';
 import { usableShift } from './didi-off.mjs';
@@ -268,15 +269,20 @@ export function didiChat(dataSources, voice) {
       return res.json({ok:true});
     }
     if (typeof input !== 'string'||input.length>160) return res.sendStatus(400);
-    const raw=normalizeDidiInput(input);
-    if (!raw.trim() || raw.length > 160) return res.sendStatus(400);
+    const original=normalizeDidiInput(input);
+    if (!original.trim() || original.length > 160) return res.sendStatus(400);
     const uid=req.user.id, now=(dataSources.now||Date.now)();
     if(!Number.isSafeInteger(uid)||uid<1)return res.sendStatus(403);
+    // Resolve keyboard errors once, before selecting any tool. Keep the
+    // unmodified question for the security checks, never for learning.
+    const spelling=readSpelling(original,dataSources.isDidiName);
+    const raw=spelling.text;
+    if(raw.length>160)return res.sendStatus(400);
     const previousContacts=dialogue.takeContacts?.(uid,incoming?.thread,now);
     const directory=['member','admin'].includes(req.user.role)?dataSources.swapDirectory:null;
     const sensitiveReply=()=>res.json({source:'local',uncertain:true,
       answer:'로그인 정보나 보안 관련 내용은 AI로 보내지 않아요. 민감한 내용을 빼고 다시 물어보세요.'});
-    if(sensitiveInput(raw)||input!==raw&&sensitiveInput(input)){
+    if(spelling.sensitive||sensitiveInput(raw)||original!==raw&&sensitiveInput(original)||input!==original&&sensitiveInput(input)){
       const refusal=requestBoundary(raw);
       return refusal?res.json(refusal):sensitiveReply();
     }
@@ -286,6 +292,7 @@ export function didiChat(dataSources, voice) {
       const refusal=requestBoundary(contact?.combined||raw);
       if(refusal)return res.json(refusal);
     }
+    if(spelling.clarify)return res.json(spelling.clarify);
     try {
       const done=dataSources.lab?.busy();
       if(done){res.once?.('finish',done);res.once?.('close',done);}

@@ -1168,7 +1168,9 @@ const didiDialogue=createDialogue(didiWindows);
 setInterval(()=>didiWindows.prune(Date.now()),60000).unref();
 const didiLab=createLab({db:didiDB,canPractice:didiChecks.allowed,
   idle:()=>!mainReadActive()&&!_auditBusy&&!recheckBusy});
+const didiNames=new Set([...OFFICIAL_ROSTER,...OFFICIAL_RETIRED]);
 const didiData = {
+  isDidiName:name=>didiNames.has(name),
   swapSafety:createSwapSafety({official:OFFICIAL_ROSTER, retired:OFFICIAL_RETIRED, loadJSON, swapsOfDay, readParts}),
   swapDirectory:createSwapDirectory({official:OFFICIAL_ROSTER, retired:OFFICIAL_RETIRED, loadJSON}),
   dialogue:didiDialogue,
