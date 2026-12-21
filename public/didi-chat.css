@@ -31,38 +31,41 @@ body.on-didi.no-top main{display:flex;flex-direction:column;max-width:none;overf
 #didi-chat .dd-top button[data-close]{margin-left:-.65rem;color:var(--ink)}
 #didi-chat .dd-top button[data-close] svg{width:26px;height:26px}
 #didi-chat .dd-brand{display:flex;align-items:center;gap:.4rem;flex:auto}
-#didi-chat .dd-brand .dd-face{width:2.85rem;margin:-.18rem 0}
 #didi-chat h1{font-weight:800;font-size:1.32rem;letter-spacing:-.05em;line-height:1.2}
 #didi-chat h1:focus{outline:none}
 #didi-chat .dd-brand span{color:#007052;font-size:.8rem;font-weight:800;letter-spacing:.015em;border-radius:7px;padding:.1rem .38rem;background:#e2f6ef}
 #didi-chat.dd-empty [data-new],#didi-chat:not(.dd-empty) [data-help]{display:none}
 #didi-chat .dd-log{flex:auto;overflow:auto;overscroll-behavior:contain;min-height:0;
   padding:1.35rem var(--gutter) 1rem;scroll-padding-block:1rem;scrollbar-width:thin;scrollbar-color:#c8d7d1 transparent}
-#didi-chat .dd-message{min-width:0;white-space:pre-line;line-height:1.65}
+/* Keep short conversations next to Didi. The automatic margin collapses for long logs. */
+#didi-chat:not(.dd-empty) .dd-log{display:flex;flex-direction:column;padding-bottom:.5rem}
+#didi-chat .dd-message{flex:none;min-width:0;white-space:pre-line;line-height:1.65}
+#didi-chat .dd-log>.dd-message:first-child{margin-top:auto}
 #didi-chat .dd-mine{margin-left:auto;width:fit-content;max-width:87%;max-width:min(87%,34rem);padding:.7em 1.03em;
   background:#e2f5ed;color:#104a39;border-radius:1.35rem 1.35rem .32rem 1.35rem;font-weight:550}
 #didi-chat .dd-reply{margin:1.2rem 0 2rem}
 #didi-chat .dd-reply:last-child{margin-bottom:.65rem}
 #didi-chat .dd-reply::before{display:block;content:"디디";font-size:.94rem;font-weight:780;color:var(--accent);
   line-height:1.4;margin-bottom:.42rem;letter-spacing:-.03em}
-#didi-chat .dd-wait{display:flex;align-items:center;gap:.55rem;color:#35695b;line-height:1.42;
-  font-weight:620;font-size:1rem;min-height:5.3rem}
-#didi-chat .dd-wait:before{display:none}
-#didi-chat .dd-wait .dd-face{width:clamp(4.3rem,21vw,5.4rem);margin:-.45rem .05rem 0 -.3rem;
+#didi-chat .dd-companion{--size:clamp(4.5rem,10.5dvh,5.5rem);
+  display:flex;min-width:0;align-items:center;gap:.6rem}
+#didi-chat:not(.dd-empty) .dd-companion{min-height:var(--size);margin-bottom:.45rem}
+#didi-chat .dd-companion .dd-face{width:var(--size);margin-left:-.32rem;
   background:radial-gradient(ellipse 45% 9% at 50% 95%,#d7eee4,transparent)}
-#didi-chat .dd-dots{display:inline-flex;gap:4px;align-items:center;color:#108060}
+#didi-chat .dd-companion:has(.dd-wait) .dd-quick{display:none}
+#didi-chat .dd-wait{display:flex;align-items:center;min-width:0;flex:1;gap:.45rem;color:#35695b;
+  line-height:1.4;font-weight:620;font-size:1rem}
+#didi-chat .dd-dots{display:inline-flex;flex:none;gap:4px;align-items:center;color:#108060}
 #didi-chat .dd-dots i{width:5px;height:5px;background:currentColor;border-radius:50%;animation:dd-dots .9s ease-in-out infinite}
 #didi-chat .dd-dots i:nth-child(2){animation-delay:.13s}
 #didi-chat .dd-dots i:nth-child(3){animation-delay:.26s}
 @keyframes dd-dots{0%,65%,100%{transform:translateY(1px);opacity:.45}32%{transform:translateY(-4px);opacity:1}}
 #didi-chat .dd-wait[data-stage=idea] span{color:var(--accent);font-size:1.12rem;font-weight:750}
 #didi-chat .dd-wait[data-stage=idea] .dd-dots{visibility:hidden}
-#didi-chat .dd-writing{position:relative}
 #didi-chat .dd-skip,#didi-chat .dd-wait .dd-cancel{flex:none;margin:0 0 0 auto;border:0;padding:0 .35rem;
   font-size:.88rem;line-height:1.35;width:auto;background:none;color:#487468;font-weight:600;white-space:nowrap}
 #didi-chat .dd-skip::after{content:"";display:inline-block;width:.37rem;height:.37rem;border-right:1.7px solid;
   border-top:1.7px solid;transform:translateY(-.08rem) rotate(45deg);margin-left:.35rem}
-#didi-chat .dd-writing>.dd-skip{position:absolute;right:0;top:calc(.65rem - 22px)}
 #didi-chat .dd-future{color:transparent;position:relative}
 #didi-chat .dd-caret::before{content:"";position:absolute;top:.22em;left:.04em;height:.95em;width:.15em;
   border-radius:1em;background:#078462;animation:dd-caret .7s ease-in-out infinite alternate}
@@ -88,7 +91,8 @@ body.on-didi.no-top main{display:flex;flex-direction:column;max-width:none;overf
 #didi-chat .dd-i-rest{background:#fff1d7;color:#995706}
 #didi-chat .dd-i-map{background:#f0eafe;color:#7450b3}
 #didi-chat .dd-dock{padding:.4rem var(--gutter) max(.95rem,env(safe-area-inset-bottom,0px));flex:none;background:white;box-shadow:0 -.55rem 1rem #ffffffd9}
-#didi-chat .dd-quick{display:flex;gap:.45rem;overflow-x:auto;scrollbar-width:none;scroll-snap-type:x proximity;margin:0 -3px .65rem;padding:3px}
+#didi-chat .dd-quick{display:flex;flex:1;min-width:0;gap:.45rem;overflow-x:auto;scrollbar-width:none;scroll-snap-type:x proximity;margin:0;padding:3px}
+#didi-chat.dd-empty .dd-quick{margin-bottom:.65rem}
 #didi-chat .dd-quick button{flex:none;display:inline-flex;align-items:center;justify-content:center;gap:.35rem;
   border:1px solid #dbe6e1;background:white;border-radius:1.65rem;min-height:44px;font-size:.975rem;color:#234e41;
   padding:.35rem .78rem;width:auto;margin:0;scroll-snap-align:start;white-space:nowrap;font-weight:600}
@@ -123,6 +127,9 @@ body.on-didi.no-top main{display:flex;flex-direction:column;max-width:none;overf
 }
 @media(max-width:365px){
   #didi-chat{--gutter:.85rem}
+  #didi-chat .dd-companion{--size:4.15rem;gap:.35rem}
+  #didi-chat .dd-wait{font-size:.93rem;gap:.35rem}
+  #didi-chat .dd-quick button{font-size:.91rem;padding-inline:.6rem;gap:.28rem}
   #didi-chat .dd-starters button{gap:.5rem;font-size:1rem}
   #didi-chat .dd-hero .dd-face{right:3%}
   #didi-chat .dd-welcome{padding-left:5%}
@@ -136,11 +143,19 @@ body.on-didi.no-top main{display:flex;flex-direction:column;max-width:none;overf
   #didi-chat .dd-starters button{padding-block:.52rem}
 }
 @media(max-height:540px){
-  #didi-chat .dd-quick{display:none}
+  #didi-chat.dd-empty .dd-quick{display:none}
+  #didi-chat .dd-companion{--size:3.4rem}
   #didi-chat .dd-top{padding-block:.16rem}
   #didi-chat .dd-dock{padding-block:.2rem}
 }
-#didi-chat:has(textarea:focus).dd-keyboard .dd-quick{display:none}
+#didi-chat.dd-keyboard.dd-empty .dd-quick{display:none}
+#didi-chat.dd-keyboard .dd-companion{--size:3.5rem}
+#didi-chat.dd-keyboard .dd-dock{padding-block:.2rem}
+#didi-chat.dd-keyboard form textarea{max-height:5rem}
+@media(max-height:350px){
+  #didi-chat form textarea{max-height:3.5rem}
+  #didi-chat .dd-companion{--size:3.1rem}
+}
 @media(prefers-reduced-motion:reduce){
   #didi-chat .dd-dots i,#didi-chat .dd-caret::before,#view-didi{animation:none!important}
 }
@@ -185,7 +200,7 @@ body.on-didi.no-top main{display:flex;flex-direction:column;max-width:none;overf
 #dd-viewer::backdrop{background:#102c27c9}
 #dd-viewer img{display:block;max-width:88vw;max-height:74dvh;object-fit:contain}
 @media(prefers-reduced-motion:no-preference){
-
+  #didi-chat .dd-writing{animation:dd-in .18s ease-out}
   #didi-launch{animation:dd-in .22s ease-out}
 }
 

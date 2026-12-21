@@ -167,46 +167,49 @@
       const hello=wave ? (still?1:1-ease((phase-1.78)/.38)) : 0;
       const lift=wave ? hello+ease((phase-5.62)/.38)*(1-hello) : 0;
       const listen=state==='listen', query=state==='search', joy=state==='ready', puzzled=state==='unsure';
-      const thinking=state==='think', idea=state==='idea';
+      const thinking=state==='think', idea=state==='idea', talking=state==='talk';
+      const nod=talking&&!still?sin(t*8.4):0;
       const glance=thinking?sin(t*5-.2):0;
       const pop=idea&&!still?sin(PI*clamp((t-.045)/.32)):0;
       const jumping=joy && !still && t<landing+.32;
       const hop=jump(jumping?t:3);
       const {h,stretch,flare,impact,air}=hop;
-      const breath=still?0:sin(2.65*t);
+      const breath=still?0:sin((listen?1.8:2.65)*t);
       const wag=sin(10*PI*phase/3-.55);
       const rock=sin(5*PI*phase/3-.5);
       const qpos=time=>sin(PI*.5*cos(PI*(time-.19)/1.42));
       const q=thinking?-.96+.05*glance:puzzled?(still?1:qpos(t)):0;
       const tip=puzzled?(still?1:qpos(t-.13)):0;
       const pan=query ? (still?0:sin(2.9*t-.4)):0;
-      const tilt=thinking ? -5-9*glance : idea ? 5*pop : listen ? -8+2*sin(2.6*t) : query ? -3+pan*5 :
+      const tilt=thinking ? -5-9*glance : idea ? 5*pop : talking ? 4+3*nod : listen ? -5+2*breath : query ? -3+pan*5 :
         joy ? (jumping ? sin(2*PI*(t-launch)/period)*2.4 : 0) :
         puzzled ? 10*tip : mix(breath,3+rock*2.7,lift);
       const down=[24+breath*1.6,12+breath,98];
       const up=[6-2*flare,-16-7*flare,99+3*flare];
-      const left=joy ? up : thinking ? [10-5*glance,-11-7*glance,95] : listen ? [4,-11+1.7*breath,94] :
+      const left=joy ? up : thinking ? [10-5*glance,-11-7*glance,95] : listen ? [12,-5+2.2*breath,95] :
         query ? [19,8,94] : puzzled ? [19+tip*8,5+tip*10,95] :
         [mix(down[0],7+wag*7,lift),mix(down[1],-17+12*wag,lift),mix(97,102+rock*1.4,lift)];
-      const right=joy||idea ? up : query ? [19,8,94] : puzzled ? [19-tip*8,5-tip*10,95] : down;
+      const right=joy||idea ? up : talking ? [3+5*nod,-16-5*nod,99] :
+        query ? [19,8,94] : puzzled ? [19-tip*8,5-tip*10,95] : down;
       const delayed=jumping ? jump(Math.max(0,t-.05)).stretch : 0;
       const settle=joy ? ease((t-landing-.32)/.25) : 1;
       const blink=still ? 0 : Math.max(0,1-Math.abs(t%4.1-2.53)/.092);
       return {
         a:left[0],s:left[1],r:left[2],b:right[0],z:right[1],w:right[2],
-        tilt,h:h+18*pop,air:air+.55*pop,flare,impact,stretch:stretch+.007*breath*settle+.055*pop,
+        tilt,h:h+18*pop,air:air+.55*pop,flare,impact,stretch:stretch+(listen ? .015 : .007)*breath*settle+.055*pop,
         shift:wave ? rock*1.6*lift : puzzled ? 2*tip : query ? pan*1.8 : 0,
         leaf:3.7*sin(3.9*t)-tilt*.43+delayed*51+air*6,
         blade:2.6*sin(4.5*t-.75)-stretch*25,
         bag:7+1.9*sin(2.65*t-.72)-tilt*.33+delayed*22+flare*3,
-        gazeX:query ? 5 : thinking ? -5*glance : puzzled ? 4*q : listen ? -1.4 : 0,
-        gazeY:puzzled||thinking ? -5 : query ? -1 : -breath*.6*settle,
-        happy:+(joy||idea), smile:joy||idea ? 1 : lift, round:+(listen||puzzled||thinking),blink,
+        gazeX:query ? 5 : thinking ? -5*glance : puzzled ? 4*q : talking ? 3 : listen ? 1.6+breath : 0,
+        gazeY:puzzled||thinking ? -5 : talking ? -3 : query ? -1 : -breath*.6*settle,
+        happy:+(joy||idea), smile:joy||idea ? 1 : talking ? .5+.38*sin(19*t) : listen ? .24 : lift,
+        round:+(puzzled||thinking),blink,
         bulb:idea?1+.17*pop:0, rays:idea?ease((t-.09)/.13):0,
         grip:+query, pan,q,question:+(puzzled||thinking), waveLines:lift*ease((-wag+.9)/1.75),
         tap:lift*ease((rock+.1)/1.1),
         sheen:joy ? flare : 0, badge:joy ? (still ? 1 : ease((t-.13)/.2)) : 0,
-        signal:+listen, ripple:still ? .4 : (1-cos(2*PI*t/1.35))*.5
+        signal:+talking, ripple:still ? .4 : (1-cos(2*PI*t/1.35))*.5
       };
     }
 
@@ -298,7 +301,7 @@
       last=now;
     }
     function tick(now){
-      const idle=state==='wave' && (now-start)%6000>2250 && (now-start)%6000<5500;
+      const idle=state==='listen'||state==='wave' && (now-start)%6000>2250 && (now-start)%6000<5500;
       if(now-last>=(idle?32:15))paint(now);
       frame=requestAnimationFrame(tick);
     }
@@ -318,7 +321,7 @@
     paint(start);
     return next=>{
       if(next==='listen' && state==='listen')return;
-      previous=next==='think'?null:current;
+      previous=current;
       state=next;start=performance.now();
       paint(start);
       refresh();
@@ -349,25 +352,33 @@
   const icon=key=>'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="'+paths[key]+'"/></svg>';
   box.innerHTML=`<header class="dd-top">
     <button type="button" data-close aria-label="홈으로">${icon('back')}</button>
-    <div class="dd-brand"><i class="dd-face" aria-hidden="true"></i><h1 id="dd-title" tabindex="-1">디디</h1><span>AI</span></div>
+    <div class="dd-brand"><h1 id="dd-title" tabindex="-1">디디</h1><span>AI</span></div>
     <button type="button" data-new>${icon('compose')}새 대화</button>
     <button type="button" data-help>${icon('help')}도움말</button>
   </header>
   <section class="dd-log" role="log" aria-label="디디와 대화" aria-live="polite" aria-relevant="additions"></section>
   <div class="dd-dock">
-    <section class="dd-quick" aria-label="빠른 질문"></section>
+    <div class="dd-companion">
+      <i class="dd-face" aria-hidden="true"></i>
+      <section class="dd-quick" aria-label="빠른 질문"></section>
+    </div>
     <form><textarea rows="1" aria-label="디디에게 질문" placeholder="디디에게 물어보세요" maxlength="160" autocomplete="off" enterkeyhint="send" required></textarea><button aria-label="보내기" type="submit">${icon('send')}</button></form>
   </div>`;
   page.append(box);
-  const get=s=>box.querySelector(s), log=get('.dd-log'), field=get('textarea'), face=get('.dd-face'),brand=get('.dd-brand');
+  const get=s=>box.querySelector(s), log=get('.dd-log'), field=get('textarea'), face=get('.dd-face'), companion=get('.dd-companion');
   mountDidi(launch.querySelector('.dd-face'),'wave');
-  const pose=mountDidi(face,'listen');
+  const animateFace=mountDidi(face,'listen');
   const motion=matchMedia('(prefers-reduced-motion: reduce)');
-  const assistant=document.createElement('i');
-  assistant.className='dd-face';
-  assistant.setAttribute('aria-hidden','true');
-  const act=mountDidi(assistant,'think');
   const instant=()=>motion.matches||document.hidden;
+  let settle;
+  function pose(next){
+    clearTimeout(settle);
+    face.dataset.pose=next;
+    animateFace(next);
+    if(next==='ready'||next==='unsure'){
+      settle=setTimeout(()=>pose('listen'),next==='ready'?2240:1500);
+    }
+  }
   let finishTyping;
   let context, pending;
   function fitText(){
@@ -390,7 +401,7 @@
   });
   function startTalking(){
     if(!box.classList.contains('dd-empty'))return;
-    brand.prepend(face);
+    companion.prepend(face);
     box.classList.remove('dd-empty');
     log.replaceChildren();
   }
@@ -413,24 +424,30 @@
     button.setAttribute('aria-label','애니메이션 건너뛰고 답변 바로 보기');
     return button;
   }
-  // The request runs in parallel. Reuse one rig, even across new chats.
-  function replyActivity(controller,listening) {
-    const row=say('');
-    row.classList.add('dd-wait');
-    row.setAttribute('aria-label','디디가 답변을 준비하고 있어요');
+  // Only the status belongs to a request. The character remains beside the composer.
+  function statusLine(){
+    const row=document.createElement('div');
+    row.className='dd-wait';
     const label=document.createElement('span'),dots=document.createElement('i');
+    label.setAttribute('role','status');
     dots.className='dd-dots';
     dots.setAttribute('aria-hidden','true');
     dots.innerHTML='<i></i><i></i><i></i>';
     const skip=skipButton();
+    row.append(label,dots,skip);
+    companion.querySelector('.dd-wait')?.remove();
+    companion.append(row);
+    return {row,label,skip};
+  }
+  function replyActivity(controller,listening) {
+    const {row,label,skip}=statusLine();
     skip.hidden=true;
-    row.append(assistant,label,dots,skip);
     let skipped=instant(),searchTimer,timer,release,report=false,cancel;
     const start=performance.now();
     function stage(state,text){
       row.dataset.stage=state;
       label.textContent=text;
-      act(state);
+      pose(state);
     }
     function search(){
       stage('search',report?'PDF 만드는 중':'살펴보는 중');
@@ -451,7 +468,6 @@
       stage('think',listening?'제가 살펴볼게요':'생각하는 중');
       searchTimer=setTimeout(search,400);
     }
-    log.scrollTop=log.scrollHeight;
     skip.onclick=fast;
     controller.signal.addEventListener('abort',fast);
     document.addEventListener('visibilitychange',fast);
@@ -462,9 +478,7 @@
         if(row.dataset.stage==='search')search();
       },
       slow(stop){
-        const follow=atEnd();
         cancel=action(row,'그만 찾기',stop,'dd-cancel');
-        if(follow)log.scrollTop=log.scrollHeight;
       },
       async ready(unsure){
         cancel?.remove();
@@ -502,7 +516,10 @@
   }
   // Animate only the prose, keeping card layout, controls, and links live.
   function revealReply(bubble,animate){
-    const done=()=>bubble.removeAttribute('aria-busy');
+    function done(){
+      bubble.removeAttribute('aria-busy');
+      pose('listen');
+    }
     if(!animate||instant())return done();
     const summary=bubble.querySelector('.dd-v-summary,.dd-v-lead');
     const nodes=[];
@@ -519,15 +536,18 @@
       wrap.append(ink,tail);node.replaceWith(wrap);
       return {node,wrap,ink,tail};
     });
-    const skip=skipButton();
+    const {row,label,skip}=statusLine();
+    row.dataset.stage='typing';
+    label.textContent='답변하는 중';
+    pose('talk');
     bubble.classList.add('dd-writing');
-    bubble.append(skip);
+    skip.onclick=finish;
     const start=performance.now(),step=Math.min(33,1750/ends.length);
     let frame,last=-1;
     function finish(){
       cancelAnimationFrame(frame);
       for(const {node,wrap} of parts)wrap.replaceWith(node);
-      skip.remove();
+      row.remove();
       bubble.classList.remove('dd-writing');
       bubble.removeEventListener('click',finish,true);
       document.removeEventListener('visibilitychange',finish);
@@ -1545,11 +1565,8 @@
     if(j.learning) addFeedback(bubble,j.learning,j.context||previousContext||null);
     if(follow){
       const readFromTop=j.photos?.length||j.photoDates?.length||j.choices?.length||j.followups?.length||bubble.offsetHeight>log.clientHeight;
-      // Leave room for the full touch target, including the log's scroll padding.
-      const inset=animate?Math.ceil(parseFloat(getComputedStyle(log).fontSize)+14):8;
-      log.scrollTop=readFromTop?log.scrollTop+bubble.getBoundingClientRect().top-log.getBoundingClientRect().top-inset:log.scrollHeight;
+      log.scrollTop=readFromTop?log.scrollTop+bubble.getBoundingClientRect().top-log.getBoundingClientRect().top-8:log.scrollHeight;
     }
-    pose(unsure?'unsure':'ready');
     revealReply(bubble,animate&&follow);
   }
   // Run locally before echoing a question, starting a request or offering a
@@ -1614,7 +1631,7 @@
     say(q,true); field.value='';
     const controller=pending=new AbortController();
     const timeout=setTimeout(()=>controller.abort(),49000);
-    busy(true); pose('listen');
+    busy(true);
     const listening=previousContext?.objective==='timeoff'&&previousContext.awaiting==='reason';
     const waiting=replyActivity(controller,listening);
     let aborted=false;
@@ -1656,7 +1673,9 @@
     pending?.abort(); pending=null;
     while(layers.length)layers.pop().close();
     forgetThread();
-    brand.prepend(face);
+    clearTimeout(settle);
+    companion.querySelector('.dd-wait')?.remove();
+    companion.prepend(face);
     log.replaceChildren();
     field.value=''; busy(false);
   }
@@ -1726,6 +1745,7 @@
   });
   page.addEventListener('didi-view',()=>{
     if(pageActive()){
+      syncKeyboard();
       welcome();get('#dd-title').focus({preventScroll:true});
     } else {
       resetPage();

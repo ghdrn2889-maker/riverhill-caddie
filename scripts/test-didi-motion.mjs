@@ -39,8 +39,8 @@ function activity(reduced=false){
   const document=Object.assign(new EventTarget(),{createElement:()=>({setAttribute(){}})});
   const controller=new AbortController();
   const setup=runInNewContext(source.slice(source.indexOf('function replyActivity('),source.indexOf('const segmenter='))+'replyActivity',{
-    say:()=>row,instant:()=>reduced,document,assistant:{},motion:new EventTarget(),log:{},
-    skipButton:()=>button={},act:state=>stages.push(state),
+    instant:()=>reduced,document,motion:new EventTarget(),
+    statusLine:()=>({row,label:{},skip:button={}}),pose:state=>stages.push(state),
     performance:{now:()=>now},
     setTimeout(fn,ms){timers.set(++next,{at:now+ms,fn});return next;},
     clearTimeout(id){timers.delete(id);}
@@ -97,5 +97,41 @@ test('skip, leaving chat, hiding tab and reduced motion bypass all remaining del
     await advance(3000);
     assert.equal(stages.includes('idea'),false);
     assert.equal(timers.size,0);
+  }
+});
+
+test('finishing a request only removes its status, never Didi or the next reply',()=>{
+  const face={},quick={},children=[face,quick];
+  const companion={
+    querySelector:()=>children.find(c=>c.className==='dd-wait'),
+    append:row=>children.push(row)
+  };
+  const document={createElement:()=>({
+    append(){},setAttribute(){},
+    remove(){const i=children.indexOf(this);if(i>=0)children.splice(i,1);}
+  })};
+  const create=runInNewContext(source.slice(source.indexOf('function skipButton('),source.indexOf('function replyActivity('))+'statusLine',{document,companion});
+  const wait=create(),typing=create();
+  wait.row.remove();
+  assert.deepEqual(children,[face,quick,typing.row]);
+  typing.row.remove();
+  assert.deepEqual(children,[face,quick]);
+});
+
+test('a brief reaction settles into listening without interrupting a new question',()=>{
+  let timer;
+  const face={dataset:{}};
+  const pose=runInNewContext(source.slice(source.indexOf('let settle;'),source.indexOf('let finishTyping;'))+'pose',{
+    face,animateFace(){},clearTimeout(){timer=null;},setTimeout(fn){timer=fn;return 1;}
+  });
+  for(const state of ['unsure','ready']){
+    pose(state);
+    assert.equal(face.dataset.pose,state);
+    timer();
+    assert.equal(face.dataset.pose,'listen');
+    pose(state);
+    pose('think');
+    assert.equal(timer,null);
+    assert.equal(face.dataset.pose,'think');
   }
 });
