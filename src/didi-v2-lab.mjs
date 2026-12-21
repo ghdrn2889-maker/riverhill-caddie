@@ -34,11 +34,13 @@ export function recipe(topic,issue,seed=0){
 export async function propose(topic,issue,signal,send=fetch){
   if(!valid(topic,issue)||signal?.aborted)return;
   const format={type:'object',additionalProperties:false,required:Object.keys(choices),
-    properties:Object.fromEntries(Object.entries({...choices,change:changes(topic)}).map(([key,values])=>[key,{type:'string',enum:values}]))};
-  const prompt='캐디 비서의 모의 대화 한 건을 설계하세요. 과제 '+topics[topic]+', 문제 유형 '+issues[issue]+
+    properties:Object.fromEntries(Object.entries({...choices,change:changes(topic),tool:[tools[topic]]}).map(([key,values])=>[key,{type:'string',enum:values}]))};
+  // The aggregate has already identified the affected reader. The model
+  // designs the conversational challenge, it cannot change the subject.
+  const prompt='캐디 비서의 모의 대화 한 건을 설계하세요. 과제 '+topics[topic]+' ('+tools[topic]+'), 문제 유형 '+issues[issue]+
     '. change는 날짜 정정(date), 주제 전환(topic), 재질문(repeat)'+
     (topic==='money'?', 가정(simulate), 원인(explain), 평균(rate)':'')+
-    ' 중 하나. voice는 현장 말투(field), 존댓말(polite), 줄임말(short) 중 하나. tool은 과제를 해결할 기능 하나. JSON만 출력하세요.';
+    ' 중 문제를 드러내기 좋은 한 가지. voice는 현장 말투(field), 존댓말(polite), 줄임말(short) 중 하나. 주어진 과제의 기능을 유지하세요. JSON만 출력하세요.';
   const res=await send('http://127.0.0.1:11434/api/generate',{method:'POST',redirect:'error',
     signal,headers:{'content-type':'application/json'},body:JSON.stringify({
       model:'qwen2.5vl:7b',stream:false,keep_alive:'1m',format,prompt,options:{num_predict:64,temperature:0.4}
