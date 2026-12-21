@@ -762,8 +762,12 @@
         + '<button type="button" data-pk="' + e(g) + '" data-d="1" aria-label="' + e(g) + ' 한 명 더"' + (c < L.length ? '' : ' disabled') + '>+</button></span></div>'
         + (/휴가|병가/.test(g) ? '' : plPeople(L, g)) + '</div>';
     }).join('');
-    var ctlBox = P.ga ? '' : '<div class="fc-plc"><div class="fc-lh"><b>신청자 명단 반영하기</b>' + (touched ? '<button type="button" class="fc-rst" data-preset="1">초기화</button>' : '<span>내 폰에만 저장</span>') + '</div>'
-      + (ctl || '<p class="fc-empty">이날 휴무·조출 신청 글이 아직 없어요.</p>') + '</div>';
+    // 신청자 명단 반영하기는 접었다 펼친다(12/21 사용자) — 처음엔 접힘, 펼친 상태는 이 폰에 기억
+    var po = plOpen();
+    var ctlBox = P.ga ? '' : '<div class="fc-plc' + (po ? ' open' : '') + '"><div class="fc-lh"><button type="button" class="fc-plx" data-plx="1" aria-expanded="' + po + '" aria-controls="fcPlBody">'
+      + '<b>신청자 명단 반영하기</b><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>'
+      + (touched ? '<button type="button" class="fc-rst" data-preset="1">초기화</button>' : '<span>내 폰에만 저장</span>') + '</div>'
+      + '<div id="fcPlBody"' + (po ? '' : ' hidden') + '>' + (ctl || '<p class="fc-empty">이날 휴무·조출 신청 글이 아직 없어요.</p>') + '</div></div>';
     // 지금 찬 티오프 칸을 순번 1번부터 시각 순으로(12/21 사용자) — 단부제는 1·2부 칸을 한 줄로
     var TE = d.tees || null, teeList = function (p) {
       if (!TE) return null;
@@ -784,10 +788,14 @@
     var tw = P.twice ? '<p class="fc-tagnote">가용 인원을 한 바퀴 다 돌고도 자리가 ' + P.twice + '개 남아, 그날 첫 주자부터 다시 채웠어요(\'한 번 더\' 칸).</p>' : '';
     var sp = P.spare.length ? '<div class="fc-lh"><b>스페어</b><span>다음 차례</span></div><ol class="fc-grid">' + P.spare.map(function (r, i) {
       return '<li class="fc-tl s' + (r.name === J.me ? ' me' : '') + '"><s>' + (i + 1) + (r.jo ? ' <span>' + r.jo + '조</span>' : '') + '</s><b>' + e(r.name) + '</b><em>스페어</em></li>'; }).join('') + '</ol>' : '';
-    var offB = Object.keys(P.off).length ? '<div class="fc-ploff"><b>근무표</b>' + Object.keys(P.off).map(function (g) { return /휴가|병가/.test(g) ? '<p><span>' + e(g) + ' ' + P.off[g].length + '명</span></p>' : '<p><span>' + e(g) + ' ' + P.off[g].length + '</span>' + P.off[g].map(e).join(' · ') + '</p>'; }).join('') + '</div>' : '';
-    return lmBar + ctlBox + '<div class="fc-plb">' + bd + tw + (P.spare.length ? sp : '<div class="fc-lh"><b>스페어</b><span>없음 · 가용 인원 모두 근무</span></div>') + offB + '</div>';
+    return lmBar + ctlBox + '<div class="fc-plb">' + bd + tw + (P.spare.length ? sp : '<div class="fc-lh"><b>스페어</b><span>없음 · 가용 인원 모두 근무</span></div>') + '</div>';
   }
+  function plOpen() { try { return localStorage.getItem('fcPlOpen') === '1'; } catch (x) { return false; } }
   function planBind(root) {
+    root.querySelectorAll('[data-plx]').forEach(function (b) { b.addEventListener('click', function () {
+      var on = !plOpen(); try { localStorage.setItem('fcPlOpen', on ? '1' : '0'); } catch (x) { /* 저장 못 해도 이번엔 펼친다 */ }
+      var box = b.closest('.fc-plc'), body = box && box.querySelector('#fcPlBody');
+      if (box) box.classList.toggle('open', on); if (body) body.hidden = !on; b.setAttribute('aria-expanded', String(on)); }); });
     root.querySelectorAll('[data-lm]').forEach(function (b) { b.addEventListener('click', function () { LM = b.getAttribute('data-lm'); PREV = {}; render(true); }); });
     var d = J.days.filter(function (x) { return x.iso === SEL; })[0]; if (!d) return;
     root.querySelectorAll('[data-pk]').forEach(function (b) { b.addEventListener('click', function () {
