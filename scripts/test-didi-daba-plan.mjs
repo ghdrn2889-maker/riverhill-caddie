@@ -53,6 +53,28 @@ test('단부제와 두 부의 조출·찾근·후출 배치, 선착순과 취소
   }
 });
 
+test('1·2부는 찾근과 조출을 각각 6명까지 받고 다음 날 순번도 계산기와 일치', () => {
+  const jo = names.slice(21,27);
+  for (const count of [2,3,4,5,6,7]) {
+    const requests = names.slice(14,14+count);
+    const applies = [
+      ...jo.map((name,i) => ({name,kind:'조출',order:i})),
+      ...requests.map((name,i) => ({name,kind:'찾근',order:i+6}))
+    ].reverse();
+    const f = forecast(day(first,12,2,{danbu:false,applies}),day(second,1,1));
+    const accepted = requests.slice(0,6);
+    const regular = 14 - jo.length - accepted.length;
+    for (const booked of [false,true]) {
+      const p = parity(f,first,booked);
+      assert.deepEqual(p.assigned.slice(0,accepted.length),accepted);
+      assert.ok(jo.every(name => p.assigned.includes(name)));
+      const start = regular + Number(booked);
+      assert.deepEqual(p.spare,names.slice(start,start+6));
+      assert.deepEqual(parity(f,second,booked).assigned[0],names[regular]);
+    }
+  }
+});
+
 test('두 바퀴 근무와 다음 날 출발점, 시계열 끝에서 다시 처음으로', () => {
   const f = forecast(day(first,19,13),day(second,22));
   assert.deepEqual(parity(f).spare,[]);

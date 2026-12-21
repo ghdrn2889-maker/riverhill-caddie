@@ -59,15 +59,19 @@ function rotation(day, names, ptr, counts) {
     if (!isName(a?.name)) return null;
     off.add(a.name);
   }
-  // Acceptance limits apply before removing absences.
-  const early = (group, n) => [...picks.get(group)].slice(0,n).filter(name => !off.has(name));
-  // Single shift has a common six-seat queue. For equal order keys,
+  // Two shifts allow six per group. A single shift shares six slots
+  // across both groups. For equal order keys,
   // preserve the calculator's 조출-then-찾근 stable tie break.
+  const earlyLimit = 6;
   const single = day.danbu && ['조출','찾근'].flatMap(kind =>
     [...picks.get(kind)].map(name => ({kind, order:firstOrder.get(kind+name)}))
-  ).sort((a,b)=>a.order-b.order).slice(0,6);
-  const cap = (kind,regular) => single ? single.filter(x=>x.kind===kind).length : regular;
-  const jo = early('조출',cap('조출',6)), ch = early('찾근',cap('찾근',2));
+  ).sort((a,b)=>a.order-b.order).slice(0,earlyLimit);
+  const early = kind => {
+    const cap = single ? single.filter(x=>x.kind===kind).length : earlyLimit;
+    // Acceptance limits apply before removing absences.
+    return [...picks.get(kind)].slice(0,cap).filter(name => !off.has(name));
+  };
+  const jo = early('조출'), ch = early('찾근');
   const skip = new Set([...off, ...jo, ...ch]);
   const late = [...picks.get('후출')].filter(name => !skip.has(name));
   for (const name of late) skip.add(name);
