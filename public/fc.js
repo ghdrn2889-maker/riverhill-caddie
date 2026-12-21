@@ -561,7 +561,7 @@
     Object.keys(off).forEach(function (n) { cnt[off[n]] = (cnt[off[n]] || 0) + 1; });
     Object.keys(tag).forEach(function (n) { cnt[tag[n]] = (cnt[tag[n]] || 0) + 1; });
     var isOff = function (f) { return f === '휴무' || f === '휴가' || f === '병가'; };
-    return { cnt: cnt, ok: function (a) { var f = famOf(a.group || a.kind); return isOff(f) ? !!off[a.name] : tag[a.name] === f; } };
+    return { cnt: cnt, off: off, tag: tag, ok: function (a) { var f = famOf(a.group || a.kind); return isOff(f) ? !!off[a.name] : tag[a.name] === f; } };
   }
   function apBand(d) {
     var all = d.applies || [], A = all.filter(function (a) { return !a.cancelled && !a.cancelOnly; });
@@ -605,11 +605,18 @@
       var L = A.slice();
       if (k) L = L.filter(function (a) { return famOf(a.group || a.kind) === k; });
       L.sort(function (x, y) { return (GR.ok(y) ? 1 : 0) - (GR.ok(x) ? 1 : 0) || (x.order || 0) - (y.order || 0); });
-      var hit = L.filter(GR.ok).length, extra = k ? (GR.cnt[k] || 0) - hit : 0;
-      body = '<div class="fc-apl ga">' + (L.length ? '<ol>' + L.map(function (a, i) { var me = a.name === J.me, ok = GR.ok(a);
-          return '<li class="' + (ok ? 'ok' : 'no') + (me ? ' me' : '') + '"><b>' + (i + 1) + '</b><span class="n">' + e(a.name) + '</span><span class="t">' + (ok ? '반영' : '반려') + '</span><u class="ap ' + kcOf(a.kind) + '">' + e(kShort(a.kind)) + '</u></li>'; }).join('') + '</ol>'
-        : '<p class="fc-apt-e">' + (k ? e(k) + ' 신청 글은 없었어요.' : '신청 글이 없었어요.') + '</p>')
-        + (extra > 0 ? '<p class="fc-apt-e">카페 신청 글 없이 가배치에 오른 사람 ' + extra + '명</p>' : '')
+      // 카페 글 없이 경기과로 바로 내서 가배치에 오른 사람도 이름으로(12/21 사용자 — 휴무 6인데 1명만 보임).
+      //  휴가·병가는 이름을 띄우지 않고 수만(휴가 명단 비공개 원칙).
+      var mine = {}; A.forEach(function (a) { mine[a.name + '|' + famOf(a.group || a.kind)] = 1; });
+      var X = [], addX = function (m) { Object.keys(m).forEach(function (n) { var f = m[n];
+        if (f === '휴가' || f === '병가' || (k && f !== k) || mine[n + '|' + f]) return; X.push({ name: n, f: f }); }); };
+      addX(GR.off); addX(GR.tag);
+      X.sort(function (x, y) { return AP_ORDER.indexOf(x.f) - AP_ORDER.indexOf(y.f); });
+      var row = function (i, cls, name, w, t, kind) { return '<li class="' + cls + (name === J.me ? ' me' : '') + '"><b>' + i + '</b><span class="n">' + e(name) + '</span><span class="w">' + w + '</span><span class="t">' + t + '</span><u class="ap ' + kcOf(kind) + '">' + e(kShort(kind)) + '</u></li>'; };
+      var li = L.map(function (a, i) { var ok = GR.ok(a); return row(i + 1, ok ? 'ok' : 'no', a.name, md(a.at), ok ? '반영' : '반려', a.kind); })
+        .concat(X.map(function (x, i) { return row(L.length + i + 1, 'ok ex', x.name, '카페 글 없음', '반영', x.f); }));
+      body = '<div class="fc-apl ga">' + (li.length ? '<ol>' + li.join('') + '</ol>'
+        : '<p class="fc-apt-e">' + (k ? e(k) + ' 신청도, 가배치 반영도 없었어요.' : '신청 글이 없었어요.') + '</p>')
         + monthLine(d) + '</div>';
     }
     return '<section class="fc-apb' + (APOPEN ? ' open' : '') + '" aria-label="' + e(d.label) + ' 가배치 반영 ' + tot + '명">'

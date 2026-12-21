@@ -723,6 +723,8 @@
 .fc-apl li u.ap.k-hu { background:#ecf3fe; color:#3d6fd8; }
 .fc-apl li.me .n { color:#0c8a63; }
 /* 가배치 날 — 신청자마다 반영·반려(12/21) */
+.fc-apl.ga li { grid-template-columns:24px minmax(0,1fr) auto auto auto; }
+.fc-apl.ga li .w { font-size:12px; color:var(--dim); font-variant-numeric:tabular-nums; white-space:nowrap; }
 .fc-apl.ga li .t { font-weight:600; }
 .fc-apl.ga li.ok .t { color:#0c8a63; }
 .fc-apl.ga li.no .n, .fc-apl.ga li.no .t { color:var(--dim); }
