@@ -1,6 +1,7 @@
 import { kst } from './didi-ai.mjs';
 import { validPeriod } from './didi-dates.mjs';
-import { normalizeDidiInput, requestBoundary } from './didi-policy.mjs';
+import {trendScope} from './didi-trend-request.mjs';
+import {monthlyHistory} from './didi-history.mjs';
 import { label, month as offsetMonth } from './didi-target-data.mjs';
 
 const labels={net:'순수익',income:'총수입',expenses:'등록한 지출'};
@@ -98,36 +99,26 @@ export async function compareIncome({deps,uid,now,months,metric}){
     details:[breakdown(a,b,metric),...lines,metric!=='expenses'?'확정 수입이 있는 날 · '+pair.map((m,i)=>names[i]+' '+m.paidDays+'일').join(' / '):''].filter(Boolean).join('\n')};
 }
 
-// Only a standalone retrospective chart can open several months of records.
-// Consume one metric and one window, declining requests with any unmatched
-// constraints, other dates, names, negations, write actions or mixed topics.
-function trendScope(question){
-  if(typeof question!=='string'||question.length>160)return;
-  const text=normalizeDidiInput(question);
-  const s=text.replace(/\s/g,'').replace(/^디디야?[,，]?/,'').replace(/[.!?~…]+$/,'');
-  if(!/최근|지난|월별|달별|다달이/.test(s)||requestBoundary(text))return;
-  const period=s.match(/(최근|지난)(\d+|세|석|네|넉|다섯|여섯|일곱|여덟|아홉|열두|열한|열)(?:개월|달)(?:간|동안)?/);
-  if(!period&&!/월별|달별|다달이/.test(s))return;
-  const term=s.match(/순수익|순이익|순익|순수입|실수입|등록한지출|지출|경비|쓴돈|총수익|총수입|수익|수입|번돈/);
-  if(!term)return;
-  const rest=s.replace(term[0],'').replace(period?.[0]??'','')
-    .replace(/월별|달별|다달이|추이|흐름|변화|비교|막대그래프|그래프|차트|시각화|표형태|표로/g,'')
-    .replace(/내가|나의|내|제가|저의|제|본인|으로|로|은|는|을|를|의|좀|한눈에|보기쉽게|보기좋게|한번|,|，/g,'');
-  if(!/^(?:보여|그려|나타내|정리해|만들어|알려|해|부탁해|보고싶어)?(?:줘|주세요|줄래|줄수있어|줄수있을까)?요?$/.test(rest))return;
-  const word=period?.[2];
-  const count=word?({세:3,석:3,네:4,넉:4,다섯:5,여섯:6,일곱:7,여덟:8,아홉:9,열:10,열한:11,열두:12}[word]??Number(word)):6;
-  if(count<3)return;
-  const metric=/^순|실수입/.test(term[0])?'net':/지출|경비|쓴돈/.test(term[0])?'expenses':'income';
-  return {metric,count,includeCurrent:period?.[1]==='최근'};
-}
-
-export async function incomeTrend({question,deps,uid,now}){
-  const scope=trendScope(question);
-  if(!scope||!Number.isSafeInteger(uid)||uid<1||!Number.isFinite(now)||
+export async function incomeTrend({question,deps,uid,now,previous,rememberTrend}){
+  if(!Number.isSafeInteger(uid)||uid<1||!Number.isFinite(now)||
     !Number.isFinite(new Date(now+32400000).getTime()))return;
-  const {metric,count,includeCurrent}=scope;
-  if(count>12)return unsure('월별 추이는 한 번에 3~12개월까지 볼 수 있어요. 몇 개월로 볼까요?');
-  const today=kst(now),last=offsetMonth(today,includeCurrent?0:-1);
+  const today=kst(now),scope=trendScope(question,today,previous);
+  if(!scope)return;
+  const {metric,count,includeCurrent,from,until,tip}=scope;
+  if(until){
+    // Discover the earliest matching month from the same authenticated
+    // snapshot as the totals. Do not guess a start date or query per year.
+    let result;
+    try{
+      result=monthlyHistory(await deps.ledger.summary({},uid),{metric,today,from,until,tip});
+    }catch{/* An unavailable ledger must not show up as zero earnings. */}
+    if(!result||result.error)return unsure('정산 내역을 확인하지 못해 추이를 만들지 못했어요.');
+    if(!result.rows.length)return unsure('이 기간에 확인할 수 있는 정산 기록이 없어요.');
+    rememberTrend?.({...scope,from:result.rows[0].month});
+    return presentTrend(result.rows,today,scope);
+  }
+  if(count>12)return unsure('최근 몇 개월을 지정할 때는 3~12개월을 볼 수 있어요. 전체 기록은 “지금까지 월별로”라고 말씀해 주세요.');
+  const last=offsetMonth(today,includeCurrent?0:-1);
   const months=Array.from({length:count},(_,i)=>offsetMonth(last,1+i-count));
   if(!months.every(validPeriod))return;
   const rows=[];
@@ -140,17 +131,24 @@ export async function incomeTrend({question,deps,uid,now}){
       data=summarize(await deps.ledger.summary(span(month),uid),month,end,metric);
     }catch{/* A failed read is not a month without records. */}
     if(!data)return unsure(label(month)+' 정산 내역을 확인하지 못해 추이를 만들지 못했어요.');
-    rows.push({month,amount:data.empty?null:data[metric]});
+    rows.push({month,amount:data.empty?null:data[metric]-(!tip&&metric!=='expenses'?data.tips:0)});
   }
+  rememberTrend?.(scope);
+  return presentTrend(rows,today,scope);
+}
+
+function presentTrend(rows,today,{metric,tip,count}){
+  const last=rows.at(-1).month,includeCurrent=last===today.slice(0,7);
   const known=rows.filter(r=>r.amount!==null);
-  const period=label(months[0])+' ~ '+label(last);
+  const period=rows.length===1?label(last):label(rows[0].month)+' ~ '+label(last);
   const basis=includeCurrent?'\n이번 달은 오늘 '+Number(today.slice(8))+'일까지의 기록만 담았어요.':'';
   const sum=known.reduce((total,row)=>total+BigInt(row.amount),0n);
-  const total=known.length>=2?'\n기록이 있는 '+known.length+'개월 합계는 '+sum.toLocaleString('ko-KR')+'원이에요.':'';
-  const summary=period+' · '+labels[metric]+basis+total;
+  const total=known.length>=2?'\n기록이 있는 '+known.length+'개월 합계는 '+sum.toLocaleString('ko-KR')+'원이에요.':
+    !count&&known.length===1?'\n정산 기록이 있는 '+label(known[0].month)+' 금액은 '+won(known[0].amount)+'이에요.':'';
+  const summary=period+' · '+labels[metric]+(tip||metric==='expenses'?'':' (팁 제외)')+basis+total;
   if(!known.length)return unsure(summary+'\n이 기간에 확인할 수 있는 정산 기록이 없어요.');
   const lines=rows.map(r=>label(r.month)+' · '+(r.amount===null?'기록 없음':won(r.amount)));
   const answer=[summary,...lines].join('\n');
-  if(known.length<2)return unsure(answer+'\n추이를 보려면 두 달 이상의 기록이 필요해요.');
+  if(count&&known.length<2)return unsure(answer+'\n추이를 보려면 두 달 이상의 기록이 필요해요.');
   return {...reply(answer),visual:{kind:'trend',metric,rows,summary}};
 }

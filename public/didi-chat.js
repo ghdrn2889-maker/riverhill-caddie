@@ -915,16 +915,16 @@
   const chartLabels={income:'총수입',expenses:'지출',net:'순수익'};
   const numeric=n=>Number.isSafeInteger(n)&&n>=0;
   function validVisual(v) {
-    if(!v||!Array.isArray(v.rows)||v.rows.length<2||v.rows.length>24)return false;
-    const rows=v.rows;
-    if(!rows.every(r=>typeof r?.month==='string'&&/^20\d\d-(0[1-9]|1[0-2])$/.test(r.month))||
-      new Set(rows.map(r=>r.month)).size!==rows.length)return false;
-    if(v.kind==='comparison'||v.kind==='trend'){
-      const trend=v.kind==='trend';
-      if(trend&&(rows.length>12||typeof v.summary!=='string'||!v.summary||v.summary.length>800||
+    if(!Array.isArray(v?.rows))return false;
+    const rows=v.rows,trend=v.kind==='trend';
+    if(rows.length<(trend?1:2)||rows.length>(trend?1200:24))return false;
+    for(const r of rows)if(typeof r?.month!=='string'||!/^20\d\d-(0[1-9]|1[0-2])$/.test(r.month))return false;
+    if(new Set(rows.map(r=>r.month)).size!==rows.length)return false;
+    if(v.kind==='comparison'||trend){
+      if(trend&&(typeof v.summary!=='string'||!v.summary||v.summary.length>800||
          rows.some((r,i)=>i&&r.month<=rows[i-1].month)))return false;
       return (trend||rows.length===2)&&typeof v.metric==='string'&&Object.hasOwn(chartLabels,v.metric)&&
-        rows.filter(r=>r.amount!==null).length>=2&&rows.every(r=>trend&&r.amount===null||
+        rows.some(r=>r.amount!==null)&&rows.every(r=>trend&&r.amount===null||
           Number.isSafeInteger(r.amount)&&(v.metric==='net'||r.amount>=0));
     }
     if(v.kind!=='workload'||![v.period,v.summary,v.unit,v.days,v.note,v.assumption].every(x=>typeof x==='string'&&x.length<400)||
@@ -945,6 +945,7 @@
     const v=j.visual;
     if(!validVisual(v))return;
     const plan=v.kind==='workload',rows=v.rows;
+    let visible=rows;
     const hasPay=!plan||v.amount!==null,hasEstimate=plan&&rows.some(row=>row.cap!==0&&row.expected!==undefined);
     const multiYear=rows[0].month.slice(0,4)!==rows.at(-1).month.slice(0,4);
     const fmt=n=>n.toLocaleString('ko-KR');
@@ -980,6 +981,7 @@
       teams&&r.days!==undefined?r.days+'일':'',
     ].filter(Boolean).join(' · ');
     function graph(teams) {
+      // Keep the same scale for every page, including months with losses.
       const values=rows.flatMap(r=>teams?[r.teams,r.expected??0]:r.amount===null?[]:[r.amount]);
       const low=Math.min(0,...values),high=Math.max(0,...values);
       const range=high-low||1;
@@ -988,7 +990,7 @@
       heading.append(element('b','',teams?'월별 목표 팀 수':plan?'월별 목표 금액':chartLabels[v.metric]));
       if(teams&&hasEstimate)heading.append(element('span','key','과거 기준 예상'));
       list.replaceChildren(heading);
-      for(const r of rows){
+      for(const r of visible){
         const n=teams?r.teams:r.amount;
         const item=element('div','item');
         const text=element('span','month',label(r));
@@ -1064,37 +1066,63 @@
         }
         if(hasPay)value(r?r.amount:v.amount);
       };
-      for(const r of rows)row(tb,r);
+      for(const r of visible)row(tb,r);
       if(plan)row(table.createTFoot());
       return table;
     }
     const buttons=new Map();
-    function show(mode){
-      if(!buttons.has(mode))mode=modes[0][0];
+    let mode=preferredView(q);
+    function show(view){
+      const anchor=controls.isConnected?controls.getBoundingClientRect().top:null;
+      mode=buttons.has(view)?view:modes[0][0];
       const content=mode==='table'?table():graph(mode==='teams');
       for(const [key,button] of buttons)button.setAttribute('aria-pressed',String(mode===key));
       body.replaceChildren(content);
-      if(mode==='table'&&hasEstimate&&rows.some(r=>r.expected===undefined))body.append(small('— 표시는 예상에 쓸 개인 기록이 부족한 달이에요.'));
-      if(mode==='table'&&!plan&&rows.some(r=>r.amount===null))body.append(small('— 표시는 해당 월의 정산 기록이 없다는 뜻이에요.'));
+      if(mode==='table'&&hasEstimate&&visible.some(r=>r.expected===undefined))body.append(small('— 표시는 예상에 쓸 개인 기록이 부족한 달이에요.'));
+      if(mode==='table'&&!plan&&visible.some(r=>r.amount===null))body.append(small('— 표시는 해당 월의 정산 기록이 없다는 뜻이에요.'));
       if(mode==='amount'&&plan)body.append(small('목표 팀 수에 팀당 금액을 적용한 값이에요.'));
+      if(anchor!==null)log.scrollTop+=controls.getBoundingClientRect().top-anchor;
     }
     for(const [key,name] of modes){
       const button=element('button','mode',name);
       button.type='button';
       button.dataset.view=key;
       button.setAttribute('aria-label',key==='table'?name:plan?name+' 그래프':name);
-      button.onclick=()=>{
-        const anchor=controls.getBoundingClientRect().top;
-        show(key);
-        log.scrollTop+=controls.getBoundingClientRect().top-anchor;
-      };
+      button.onclick=()=>show(key);
       controls.append(button);
       buttons.set(key,button);
     }
-    card.append(controls,body);
+    card.append(controls);
+    const pageSize=12;
+    if(v.kind==='trend'&&rows.length>pageSize){
+      const pager=element('div','pager'),range=element('span','range');
+      pager.setAttribute('role','group');
+      pager.setAttribute('aria-label',title+' 기간 이동');
+      range.setAttribute('role','status');
+      range.setAttribute('aria-atomic','true');
+      const earlier=element('button','step','이전'),later=element('button','step','다음');
+      earlier.type=later.type='button';
+      let end=rows.length;
+      function page(next){
+        end=next;
+        const start=Math.max(0,end-pageSize);
+        visible=rows.slice(start,end);
+        earlier.disabled=start===0;
+        later.disabled=end===rows.length;
+        earlier.setAttribute('aria-label',start?'이전 '+Math.min(pageSize,start)+'개월 보기':'이전 기간 없음');
+        later.setAttribute('aria-label',later.disabled?'다음 기간 없음':'다음 '+pageSize+'개월 보기');
+        range.textContent=monthName(visible[0])+(visible.length>1?' ~ '+monthName(visible.at(-1)):'');
+        show(mode);
+      }
+      earlier.onclick=()=>page(end-pageSize);
+      later.onclick=()=>page(end+pageSize);
+      pager.append(earlier,range,later);
+      card.append(pager);
+      page(end);
+    }else show(mode);
+    card.append(body);
     if(plan&&v.assumption)card.append(small(v.assumption,'assumption'));
     if(plan&&v.note)card.append(small(v.note));
-    show(preferredView(q));
     bubble.replaceChildren(card);
     bubble.classList.add('dd-visual');
   }

@@ -144,16 +144,10 @@ export async function agentTurn(input){
     if(/그만|잊어|초기화/.test(s))state.agent=undefined;
     return;
   }
-  // Carry an aggregate time window, never past amounts or records. A new
-  // date, an additional subject or any modifier must go through normal routing.
-  const trendBack=memory?.current==='trend'&&memory.trend&&
-    s.match(/^(?:그럼|그러면|이번엔|같은기간|같은기간으로|그기간)*(수입|수익|총수입|순수익|순익|지출|경비)(?:은|는|도|로|으로|만|을|를|그래프|표|다시|보여줘|봐줘|알려줘|부탁해|요)*$/);
-  const trend=await incomeTrend({...input,question:trendBack?
-    (memory.trend.current?'최근':'지난')+memory.trend.count+'개월 '+trendBack[1]+' 추이':question});
-  if(trend){
-    if(trend.visual)store(state,'trend',{count:trend.visual.rows.length,current:trend.visual.rows.at(-1).month===today.slice(0,7)});
-    return annotate(trend,'monthly',null);
-  }
+  // Remember filters only. Each new turn reads a fresh personal ledger.
+  const trend=await incomeTrend({...input,previous:memory?.current==='trend'?memory.trend:undefined,
+    rememberTrend:filters=>store(state,'trend',filters)});
+  if(trend)return annotate(trend,'monthly',null);
   // Resolve a user-supplied goal before interpreting "더 벌" as a
   // two-month comparison or treating a deadline as a date to look up.
   let proposed;

@@ -5,8 +5,22 @@ import {runInNewContext} from 'node:vm';
 import {didiChat} from '../src/didi.mjs';
 
 const source=readFileSync(new URL('../public/didi-chat.js',import.meta.url),'utf8');
-const client=source.slice(source.indexOf('const chartLabels='),source.indexOf('function visualCard('));
-const {validVisual,preferredView}=runInNewContext(client+'\n;({validVisual,preferredView})');
+const client=source.slice(source.indexOf('const chartLabels='),source.indexOf('function switchLastView('));
+// Only the DOM primitives used by the card. Exercise the actual paging and view handlers offline.
+function element(tag){
+  return {tag,children:[],style:{},dataset:{},classList:{add(){}},attributes:{},
+    append(...items){this.children.push(...items);},
+    replaceChildren(...items){this.children=items;},
+    setAttribute(name,value){this.attributes[name]=value;},
+    getBoundingClientRect(){return {top:0};},
+    child(type){const node=element(type);this.append(node);return node;},
+    createTHead(){return this.child('thead');},createTBody(){return this.child('tbody');},
+    insertRow(){return this.child('tr');},insertCell(){return this.child('td');},
+    find(name){return this.children.find(n=>n.className==='dd-v-'+name||n.tag===name);},
+  };
+}
+const {validVisual,preferredView,visualCard}=runInNewContext(client+'\n;({validVisual,preferredView,visualCard})',
+  {document:{createElement:element},log:{scrollTop:0}});
 const rows=[2,4].flatMap(month=>['01','12','22'].map(d=>({date:'2026-0'+month+'-'+d,parts:['1'],tip:0,revenue:150000,memo:'기밀내용'})));
 function converse(){
   const handler=didiChat({now:()=>Date.parse('2026-12-21T05:00Z'),
@@ -72,7 +86,68 @@ test('유효하지 않은 수치와 화면 명령은 그리지 않는다. 음수
   assert.equal(validVisual({...c,metric:'income'}),false);
   const t={...c,kind:'trend',summary:'추이',rows:[c.rows[1],{month:'2026-12',amount:null},{month:'2027-01',amount:250000}]};
   assert.ok(validVisual(t));
-  assert.equal(validVisual({...t,rows:t.rows.slice(0,2)}),false);
+  assert.ok(validVisual({...t,rows:t.rows.slice(0,2)}));
+  assert.ok(validVisual({...t,rows:[c.rows[0]]}));
+  for(const bad of [{...p,total:3,rows:[p.rows[0]]},{...c,rows:[c.rows[0]]},{...c,rows:t.rows.slice(0,2)},
+    {...t,rows:[]},{...t,rows:[t.rows[1]]},{...t,rows:c.rows},{...t,rows:[c.rows[0],c.rows[0]]},
+    {...t,rows:[{month:'2026-12',amount:0.2}]}])assert.equal(validVisual(bad),false);
+});
+test('정산 추이는 한 달부터 1,200개월까지 지원하며 짧은 기간에는 페이지 이동이 없다',()=>{
+  const rows=Array.from({length:1200},(_,i)=>({
+    month:(2000+Math.floor(i/12))+'-'+String(1+i%12).padStart(2,'0'),amount:i?null:0,
+  }));
+  const visual={kind:'trend',metric:'income',summary:'합계 0원',rows};
+  assert.ok(validVisual(visual));
+  assert.equal(validVisual({...visual,rows:[...rows,{month:'2100-01',amount:0}]}),false);
+  assert.equal(validVisual({...visual,rows:rows.slice(1)}),false);
+  for(const count of [1,12]){
+    const bubble=element('p');
+    visualCard(bubble,{visual:{...visual,rows:rows.slice(0,count)}},'그래프');
+    const card=bubble.find('card');
+    assert.equal(card.find('pager'),undefined);
+    const list=card.find('content').find('list');
+    assert.equal(list.children.length,count+1);
+    assert.equal(list.find('item').find('value').textContent,'0원');
+  }
+});
+test('최근 12개월부터 앞뒤로 이동해도 전체 합계와 축이 고정되고 표와 그래프의 기간이 일치한다',()=>{
+  const rows=Array.from({length:25},(_,i)=>({
+    month:(2024+Math.floor(i/12))+'-'+String(1+i%12).padStart(2,'0'),amount:i===0?200:i===3?null:100,
+  }));
+  const visual={kind:'trend',metric:'net',summary:'24개월 합계는 2,500원이에요.',rows};
+  const bubble=element('p');
+  visualCard(bubble,{visual},'그래프로 보여줘');
+  const card=bubble.find('card'),body=card.find('content');
+  const [graph,table]=card.find('controls').children;
+  const [prev,status,next]=card.find('pager').children;
+  assert.equal(status.attributes.role,'status');
+  assert.equal(status.textContent,'2025년 2월 ~ 2026년 1월');
+  assert.equal(next.disabled,true);
+  assert.equal(body.find('list').find('item').find('track').find('fill').style.width,'50%');
+  prev.onclick();
+  assert.equal(status.textContent,'2024년 2월 ~ 2025년 1월');
+  assert.equal(prev.disabled,false);
+  assert.equal(next.disabled,false);
+  const labels=body.find('list').children.slice(1).map(item=>item.find('month').textContent);
+  assert.equal(labels.length,12);
+  table.onclick();
+  const lines=()=>body.find('table').find('tbody').children;
+  assert.deepEqual(lines().map(line=>line.find('th').textContent),labels);
+  assert.equal(lines()[2].find('td').textContent,'—');
+  assert.ok(body.find('hint'));
+  prev.onclick();
+  assert.equal(status.textContent,'2024년 1월');
+  assert.equal(prev.disabled,true);
+  assert.equal(lines().length,1);
+  assert.equal(lines()[0].find('td').textContent,'200');
+  assert.equal(body.find('hint'),undefined);
+  graph.onclick();
+  assert.equal(body.find('list').find('item').find('track').find('fill').style.width,'100%');
+  next.onclick();
+  next.onclick();
+  assert.equal(next.disabled,true);
+  assert.equal(status.textContent,'2025년 2월 ~ 2026년 1월');
+  assert.equal(card.find('lead').textContent,visual.summary);
 });
 test('그래프로 요청한 기간은 지표를 바꿔도 그대로이며 월간 추이 뒤 대화에 개인 수치가 전달되지 않는다',async()=>{
   let context;
