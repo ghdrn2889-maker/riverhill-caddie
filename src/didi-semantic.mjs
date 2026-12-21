@@ -2,6 +2,7 @@ import { catalog, menuIds, menuTitles, planSpec, validTools } from './didi-catal
 import { dateFollowup } from './didi-dates.mjs';
 import { createHmac, randomBytes } from 'node:crypto';
 import { localRules } from './didi-policy.mjs';
+import { modelSocialReply } from './didi-persona.mjs';
 
 // Process-local only. The caches contain bounded lists of known labels, never
 // answers, documents, dates, questions, member data or app records.
@@ -26,6 +27,7 @@ const safeContext=context=>{
   return [...new Set(last)].slice(0,5).join(',')||'없음';
 };
 const topicFor={
+  introduce_assistant:'비서소개',assistant_name:'비서이름',assistant_identity:'비서정체',greeting:'첫인사',
   timeoff:'휴무판단',prepare:'출근준비',review:'정산점검',
   work_order:'순번배치',
   ahead:'앞사람',
@@ -74,6 +76,7 @@ export function serviceHandbook() {
 }
 const localInstruction=`You classify a user's goals for a golf course caddie mobile app. The user speaks Korean. Do not answer or execute. Output JSON topics, a list of 1 to 5 English labels which represent requested app services. Use semantic understanding. Avoid anything not asked for.
 work_order: shift assignment, ahead: people waiting in front, wait_teams: additional bookings, leave: when to leave, weather: forecast, clothes: what to wear/pack, rain: umbrella, wind.
+For conversation with the AI assistant 디디, use introduce_assistant for a self-introduction, assistant_name for how to address Didi, assistant_identity for whether Didi is AI, and greeting for a greeting. These are not requests to edit a record or look up another person. For a real app task with a greeting select the task.
 work_history: past work days or count or tee/course, special_duty: 당번 or 벌당, journal_note: saved memo, equipment_check: was equipment checked, returned or charged, mileage: driving log.
 income_goal: monthly goal, shift_income: breakdown by shift, income: gross earnings, expenses: spending, net_income: what's left after expenses, exclude_tip, pdf: print proof of earnings for tax, document or report. new_expense: only adding expenses.
 cart_number: which vehicle I drove (호차 means cart number), cart, clubs, photos, compare: compare before and after pictures. Select subject as well when asked.
@@ -242,6 +245,10 @@ export async function selectServices({deps,uid,question,context,menus,ai,signal,
   if(!Array.isArray(topics)||!topics.length||signal?.aborted) return null;
   if(topics.includes('다른회원')||topics.includes('실제변경'))
     return {reply:{answer:'본인 기록만 조회할 수 있어요. 변경이나 제출은 해당 화면에서 직접 확인해 주세요.',uncertain:true,source:'local'}};
+  const social=modelSocialReply(topics,question);
+  if(social)return {reply:social};
+  topics=topics.filter(t=>!['비서소개','비서이름','비서정체','첫인사'].includes(t));
+  if(!topics.length)return null;
   // In the catalogue "leave" means departing for work. A model label
   // alone is insufficient evidence of a commute during a day-off query.
   const s=question.replace(/\s/g,'');

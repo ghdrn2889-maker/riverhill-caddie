@@ -61,7 +61,7 @@ test('기능 안내는 간단히 물어봐도 주요 기능을 말하고 예문�
   const body='근무 순번, 날씨, 휴무, 사진, 수익 PDF를 도와드려요.';
   const example='“내일 몇 번이야?”처럼 편하게 물어보세요.';
   const out={capabilities:true,answer:[intro,body,example].join('\n')};
-  assert.deepEqual(styleReply(out,'brief'),{capabilities:true,answer:body,details:example,detailsLabel:'자세히 보기'});
+  assert.deepEqual(styleReply(out,'brief'),{capabilities:true,answer:'디디가 '+body,details:example,detailsLabel:'자세히 보기'});
   const warm=styleReply(out,'warm').answer;
   assert.ok(warm!==out.answer&&warm.includes(body)&&warm.endsWith(example));
 });

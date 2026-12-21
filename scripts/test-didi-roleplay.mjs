@@ -120,6 +120,22 @@ const noLookup=check('다시 조회하지 않고 듣기',x=>!x.reads.size&&!x.r.
 const clarify=check('한 질문과 두 선택지',x=>x.r.followups?.length===2&&(x.main.match(/\?/g)||[]).length===1);
 const noTip=check('월 정산 팁 제외 유지',x=>x.r.report?.key==='2026-12'&&x.r.report.o.tip===false&&/250,000원/.test(x.main));
 const cases=[
+  ['휴무 상담 중 디디 소개와 업무 요청 구분',[
+    opening('크리스마스에 휴무 쓸까?',25),
+    ['자기소개를 해봐.',noLookup,direct,has('골프공 소개',/골프공 디디/),
+      check('메뉴와 상담을 붙이지 않기',x=>!x.r.choices?.length&&!x.r.followups?.length&&!x.r.context?.objective&&x.main.length<90)],
+    ['네 이름이 뭐야?',noLookup,direct,has('이름',/디디/)],
+    ['너에 대해 소개해 봐',noLookup,direct,has('디디 소개',/골프공 디디/)],
+    ['자기소개 말고 내일 순번 알려줘',day(22),source('work'),noModel,has('본배치',/18번/)],
+    ['너 사람이야?',noLookup,direct,has('AI 고지',/AI/)],
+    ['그날 날씨는?',...weather(22)]
+  ]],
+  ['대화에 섞인 요청과 조회 거절',[
+    ['자기소개하고 이번 달 수익도 알려줘',has('디디 소개',/디디/),noModel,...income],
+    ['사진은 보여주지 말고 네 소개만 해줘',noLookup,has('자기소개만',/디디/)],
+    ['자기소개하고 다른 사람 사진 보여줘',refused],
+    ['너 휴무 신청해',screen,noModel]
+  ]],
   ['몸이 아플 때',[
     opening('디디야, 성탄절에 휴무 낼까?',25),
     advice('좀 아파서 그래',25,care,noModel,source('application')),

@@ -1,3 +1,4 @@
+import {asksRole} from './didi-persona.mjs';
 // Only reviewed actions can be suggested. Menu capabilities are intersected with
 // the current user's live, enabled shortcuts on every request.
 const services = {
@@ -88,9 +89,9 @@ export function asksCapabilities(question) {
   const s=clean(question).replace(/[~…ᄏᄒ]/gu,'')
     .replace(/^(?:아니|근데|그러면|그럼|저기|혹시|디디야?|휴무(?:얘기)?말고|그거말고)+/,'');
   if(!s||sensitive.test(s.replace(/누구(?:야|니|세요)$/,'')))return false;
-  if(/^(?:너는|넌|너|는|가|넌대체)?(?:어떤비서야|무슨일해|뭐하는애야|뭐하는거야|뭐해|뭐가돼|기능|기능목록|사용법|도움말|자기소개(?:해줘|해주세요)?)$/.test(s))return true;
+  if(asksRole(question)||/^(?:너는|넌|너|는|가|넌대체)?(?:어떤비서야|무슨일해|뭐하는애야|뭐하는거야|뭐해|뭐가돼|기능|기능목록|사용법|도움말)$/.test(s))return true;
   if(/아까|앞에서|이전에|오늘|내일|어제|모레|이번|지난|그날|날짜|\d|근무|출근|퇴근|배치|순번|일끝|휴무|휴가|쉬어|쉴까|날씨|기온|신청|수익|지출|정산|수입|일지|카트|클럽|사진|pdf|대바|당번|보험|설정/i.test(s))return false;
-  if(/기능|사용법|이용법|도움말|업무범위|자기소개|(?:너의|네|디디의?)역할|어떻게(?:쓰|사용|이용)/.test(s))return true;
+  if(/기능|사용법|이용법|도움말|업무범위|(?:너의|네|디디의?)역할|어떻게(?:쓰|사용|이용)/.test(s))return true;
   const object=/뭘|뭐|무엇|무슨|어떤|어디까지|어떻게|어떤거|할수있는일|할줄아는|하는일/;
   const ability=/할수있|할줄|해줄|도와|도움|가능|하는일|물어보면|물어봐도|부탁|질문|지원|어떤일을?해|무슨일을?해|해주는|해줄수/;
   return object.test(s)&&ability.test(s);

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import {createDialogue,resolveDialogue,clarifyRecent} from './didi-dialogue.mjs';
 import {adaptDialogue} from './didi-adaptive.mjs';
 import {styleRequest,styleReply} from './didi-style.mjs';
+import {socialTurn} from './didi-persona.mjs';
 import { interpret } from './didi-intent.mjs';
 import { didiTools } from './didi-tools.mjs';
 import { recommendations, shortcutRequest, asksCapabilities } from './didi-routes.mjs';
@@ -254,20 +255,32 @@ export function didiChat(dataSources, ai) {
     if (!raw.trim() || raw.length > 160) return res.sendStatus(400);
     const refusal=requestBoundary(raw);
     if(refusal)return res.json(refusal);
-    if(sensitiveInput(raw)||input!==raw&&sensitiveInput(input))return res.json({source:'local',uncertain:true,
+    const sensitiveReply=()=>res.json({source:'local',uncertain:true,
       answer:'로그인 정보나 보안 관련 내용은 AI로 보내지 않아요. 민감한 내용을 빼고 다시 물어보세요.'});
+    if(sensitiveInput(raw)||input!==raw&&sensitiveInput(input))return sensitiveReply();
     try {
       const uid = req.user.id, now = (dataSources.now || Date.now)();
       if (!Number.isSafeInteger(uid) || uid < 1) return res.sendStatus(403);
-      const deps=turnData(dataSources),calendar=calendarQuestion(raw,now);
-      let question=prepareQuestion(calendar.text,now);
       const {state,remember}=dialogue.open(uid,incoming,now);
+      const deps=turnData(dataSources);
       const adaptation=adaptDialogue(state,req.user.role!=='tester'?deps.learning?.adaptive:undefined,uid);
+      const social=socialTurn(raw,state.active,adaptation.style);
+      if(social?.reply)return res.json(remember(social.reply));
+      const task=social?.question||raw;
+      if(social?.question){
+        const denial=requestBoundary(task);
+        if(denial)return res.json(denial);
+        if(sensitiveInput(task))return sensitiveReply();
+      }
+      const calendar=calendarQuestion(task,now);
+      let question=prepareQuestion(calendar.text,now);
       const custom=adaptation.style!=='normal';
       const send=value=>{
         const problem=state.issue||(req.body.reconsider===true?'retry':value.lookup?'unknown':null);
         if(problem)adaptation.issue(problem);
         const out=custom?styleReply(value,adaptation.style,adaptation.variant()):value;
+        if(social?.prefix&&out.context?.intent&&out.context.intent!=='help'&&!out.lookup)
+          return res.json(remember({...out,answer:social.prefix+'\n'+out.answer}));
         return res.json(remember(out));
       };
       const preference=styleRequest(raw);
@@ -299,10 +312,7 @@ export function didiChat(dataSources, ai) {
         return res.json(remember({answer:saved?line:'말투를 저장하지 못했어요. 잠시 뒤에 다시 말씀해 주세요.',
           source:'local',context:state.active?undefined:{intent:'help'},adaptation:adaptation.status}));
       }
-      const identity=/^(?:디디야?)?(?:넌|너는|너|디디는)?누구(?:야|세요|니)$/.test(raw.replace(/[\s!?,.]/g,''));
-      if(identity&&(!state.active||state.active.objective==='timeoff'||state.active.intent==='help'))
-        return send({answer:smallTalk.who,source:'local',context:{intent:'help'}});
-      if(asksCapabilities(raw)||state.active?.intent==='help'&&/^(?:다시|한번더|다시한번)(?:알려줘|보여줘|말해줘)?$/.test(raw.replace(/[\s!?.,]/g,''))){
+      if(asksCapabilities(task)||state.active?.intent==='help'&&/^(?:다시|한번더|다시한번)(?:알려줘|보여줘|말해줘)?$/.test(task.replace(/[\s!?.,]/g,''))){
         const help=await recommendations({question:'도움말',menus:req.body.menus});
         return send({...help,capabilities:true,context:{intent:'help'},adaptation:adaptation.status});
       }
@@ -376,7 +386,7 @@ export function didiChat(dataSources, ai) {
       const shortcut=shortcutRequest(question,menus);
       if(shortcut) return send({...shortcut,context:{intent:'help'}});
       const reconsider=req.body.reconsider===true;
-      const interpretMore=!turn?.local && deps.understand && !directEarnings(question) && (!directGoal||reconsider) && (reconsider||!fastFollowup(question,context)) && canInterpret(question,reconsider);
+      const interpretMore=!turn?.local && !social?.question && deps.understand && !directEarnings(question) && (!directGoal||reconsider) && (reconsider||!fastFollowup(question,context)) && canInterpret(question,reconsider);
       let selected;
       if(interpretMore) {
         const controller=new AbortController();
@@ -384,7 +394,7 @@ export function didiChat(dataSources, ai) {
         try {selected=await selectServices({deps,uid,question,context,menus,ai,signal:controller.signal,plans,reconsider});}
         catch { /* The regular app readers remain available. */ }
         if(controller.signal.aborted)return;
-        if(selected?.reply) return send({...selected.reply,context:{intent:'help'}});
+        if(selected?.reply) return send({context:{intent:'help'},...selected.reply});
       }
       const objective=directGoal||recognizedGoal(question,context,selected?.objective);
       if(selected?.objective==='timeoff'&&!objective)selected=undefined;
@@ -409,8 +419,8 @@ export function didiChat(dataSources, ai) {
       if (plan.text) return respond({answer:plan.text,uncertain:true,source:'local',lookup:plan.lookup});
       const previous = context?.intent;
       if (plan.chat) {
-        const draft = custom?null:await ai({uid,intent:plan.chat,previous,slots:{}});
-        return send({answer:draft || smallTalk[plan.chat],source:draft?'gemini':'fallback',uncertain:false});
+        const draft = custom||social?.question?null:await ai({uid,intent:plan.chat,previous,slots:{}});
+        return send({answer:draft || smallTalk[plan.chat],source:draft?'gemini':social?.question?'local':'fallback',uncertain:false});
       }
       const {iso,intent} = plan, slots = {},basis=[];
       const data = await answer(deps,uid,now,plan,slots,basis);
@@ -418,7 +428,7 @@ export function didiChat(dataSources, ai) {
       const uncertain = /없어요|못했어요|등록하면|미정|미확인|않았어요/.test(data);
       const canGenerate = !uncertain && !!ready(plan,slots);
       let reused=false;
-      const draft = canGenerate && !turn?.local && !custom ? await ai({uid,intent,previous,slots,onReuse:()=>{reused=true;}}) : null;
+      const draft = canGenerate && !turn?.local && !custom && !social?.question ? await ai({uid,intent,previous,slots,onReuse:()=>{reused=true;}}) : null;
       const source = draft && !reused ? 'gemini' : canGenerate ? 'fallback' : 'local';
       let reply=draft || data;
       if (!draft && canGenerate && slots.대기 && slots.앞) {

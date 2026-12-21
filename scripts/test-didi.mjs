@@ -86,11 +86,16 @@ assigned=true;no=3;
 returned='[출발]로 준비해요. [배치], [근무]이고 [티]예요.';
 await ask('그럼 집에서 언제 나가?',/08:51 출발/,'gemini');
 returned='전 노란 가방을 멘 골프공 디디예요!';
-await ask('디디야 넌 누구야?',/골프공 디디/,'gemini');
+await ask('디디야 넌 누구야?',/골프공 디디/,'local');
+assert.equal(calls,7);
+// The voice adapter remains usable, but introductions no longer spend quota.
+assert.match(await ai({uid:7,intent:'who',previous:'leave',slots:{}}),/골프공 디디/);
 returned='많이 애쓰셨어요. 제 노란 가방에 걱정을 잠시 내려놔요! 💚';
 await ask('나 오늘 너무 힘들어',/노란 가방/,'gemini');
 returned='반가워요! 골프공 디디예요. 뭘 도와드릴까요?';
-await ask('안녕',/골프공 디디/,'gemini');
+await ask('안녕',/디디/,'local');
+assert.equal(calls,9);
+assert.match(await ai({uid:7,intent:'hello',previous:'cheer',slots:{}}),/골프공 디디/);
 await ask('뭐 입고 갈까?',/핫팩/,'fallback');
 await ask('01055555555',/물어보세요/);
 await ask('내 순번 알려줘',/3번/,'fallback');

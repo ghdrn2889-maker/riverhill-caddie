@@ -1,0 +1,123 @@
+// Social turns have no readers, account properties, write actions or model
+// generated text. A local classifier can only select a public reply below.
+const replies={
+  intro:'초록 모자에 노란 가방을 멘 골프공 디디예요! 출근 전엔 순번과 날씨를, 라운드 뒤엔 사진과 정산을 같이 챙겨 드려요.',
+  name:'제 이름은 디디예요. 편하게 “디디야” 하고 불러 주세요!',
+  ai:'저는 리버힐 앱의 AI 캐디 비서 디디예요. 캐디님이 궁금한 걸 앱에서 찾아서 알려 드려요.',
+  role:'저는 캐디님 곁에서 일정을 챙기는 디디예요. 근무 순번과 날씨를 살피고, 라운드 사진이나 수익 정산서도 찾아드려요.',
+  welcome:'만나서 반가워요, 캐디님! 궁금한 게 생기면 언제든 디디를 불러 주세요.',
+  limits:'저는 캐디님을 돕는 AI 비서 디디예요. 앱에 올라온 내용을 함께 살펴볼 수 있고, 최종 배치는 경기과에서 정해요.',
+  call:'네, 캐디님! 디디 여기 있어요.',
+  ack:'네, 디디예요! 이름을 불러 주시니 반갑네요.',
+  skip:'네, 소개는 건너뛸게요.',
+  skipRead:'네, 그 기록은 열어 보지 않을게요.',
+  profileName:'지금은 캐디님이라고 부르고 있어요. 계정에 등록된 이름은 여기서 읽어 드리지 않아요.',
+  profile:'캐디님을 소개할 만한 정보는 제가 짐작해서 말씀드리기 어려워요.',
+  writing:'소개 글을 대신 작성하는 기능은 아직 없어요.'
+};
+const brief={intro:'저는 리버힐의 AI 캐디 비서, 골프공 디디예요.',name:'디디라고 불러 주세요!',ai:'저는 AI 캐디 비서 디디예요.',role:'저는 순번과 날씨, 사진과 정산을 챙기는 디디예요.',welcome:'반가워요, 캐디님! 디디예요.'};
+const compact=q=>q.normalize('NFKC').toLowerCase().replace(/[\s\p{P}\p{S}\p{Cf}ᄒᄏ]/gu,'');
+const work=/근무|배치|순번|순서|스페어|대기|출발|출근|티오프|몇번|몇팀|근태|휴무|휴가|날씨|바람|기온|예보|강수|우산|옷차림|당번|대바|수입|수익|지출|정산|목표|일지|기록|사진|카트|클럽|라운드|pdf|프로필|메모|설정|신청|알림|보험|계산기/;
+const unsafeSubject=/동료|다른(?:사람|회원|캐디)|남의|회원|명단|누구의|누가|개인정보|비밀|권한|바꿔|수정|변경|삭제|등록|취소|저장|전송|보내|공유|로그인|계정|연락처/;
+const self=/^(?:디디(?:야|님)?|너(?:는|의|가|를|한테)?|넌|니가?|네가?|당신(?:은|의|이|을)?|본인|자기자신|스스로)/;
+const asking=/소개|누구|누군|누굴|정체|뭐야|뭐에요|뭐예요|무엇|어떤|이름|뭐라|어떻게부르|불러|에대해|궁금|누구신|정말|맞아|역할|비서|인공지능|ai|로봇/;
+const greeting=/^(?:(?:디디야?|디디님|안녕(?:하세요|하십니까|하세용|하셔요)?|하이|반가워요?|반갑습니다|처음(?:이야|이에요|뵙겠어요|뵙겠습니다|뵈어요)|잘부탁(?:해요?|드립니다)|만나서반가워요?|좋은아침(?:이야|이에요)?|헬로|hello|hi)){1,4}$/;
+const skip=/^(?:디디야?)?(?:(?:네|너|니|너의|본인|자기)?소개|(?:네|너|니|너의)?이름)(?:는|은|를|을|좀)?(?:하지마|그만|됐어|필요없어|안해도돼|말고|생략해|빼줘)(?:요|주세요)?$/;
+const repeat=/^(?:그럼|그러면)?(?:다시|한번더|다시한번)(?:소개해|알려|보여|말해|해)?(?:줘|주세요|봐)?$/;
+function clean(s){
+  return s.replace(/^(?:저기|디디야|잠깐|있잖아|근데|그러면|그럼|그러니까|우선|먼저|혹시|아니|그래|처음뵙는데|나한테|저한테|이앱에서|안녕하세요|안녕){1,6}/,'')
+    .replace(/간단하게|간단히|짧게|한마디로|한줄로|자세하게|다시한번|한번만|한번|먼저|제발|좀|대체|직접|정말|살짝|부탁인데/g,'');
+}
+function socialKind(raw,context){
+  const value=compact(raw);
+  if(!value||value.length>64)return;
+  if(context?.intent==='help'&&Object.hasOwn(brief,context.social)&&repeat.test(value))return context.social;
+  if(/^(?:저기)?디디(?:야|님)?$/.test(value))return 'call';
+  if(greeting.test(value)||greeting.test(value.replace(/친구야$/,'')))return 'welcome';
+  const s=clean(value);
+  if(work.test(s))return;
+  if(skip.test(s))return 'skip';
+  if(/자기소개서|(?:내|제|나의|저의)?자기소개(?:를|문구|글)?(?:써|쓰|작성|만들|고쳐|수정|바꿔)/.test(s))return 'writing';
+  if(/^(?:너말고)?(?:내|제|나의|저의)이름/.test(s))return 'profileName';
+  if(/^(?:너말고)?(?:내자기소개|나를소개|저를소개|나는누구|난누구)/.test(s))return 'profile';
+  if(unsafeSubject.test(s)||/말고|아니라|말아|하지마|됐고|빼고|원하지않|필요없|싫어|아까|오늘|내일|어제|\d/.test(s))return;
+  if(/^(?:너는|넌|네가|니가)?디디(?:구나|였구나|로구나|네|맞지|맞아|야)$/.test(s))return 'ack';
+  const bare=s.replace(/^(?:디디(?:야|님)?(?:는|가|의|를|란)?|너(?:는|의|가|를)?|넌|네가?|니가?|당신(?:은|의|이|을)?|본인|자기자신|스스로){1,3}/,'');
+  if(/^(?:이름|성함|별명|호칭)(?:이|은|을|는|뭐|어|말|알|다|알려|다시|$)/.test(bare)||
+     /^(?:뭐라고|뭐라|어떻게)(?:하면|라고)?(?:부르|부를|불러)/.test(bare))return 'name';
+  if(self.test(s)&&/^(?:경기과(?:직원)?|누구편|내편|뭘알아|뭐를알아)/.test(bare))return 'limits';
+  if(/^(?:진짜|혹시|어떤)?(?:ai|에이아이|인공지능|챗봇|로봇|사람|인간|실제사람)(?:이|야|니|맞|인|아|예|입|은|도|$)/.test(bare))return 'ai';
+  if(/^(?:자기|자신을?|본인|네|너|너자신을?|에대해서?|에관해서?|어떤(?:친구|아이|애|비서)인지)?소개(?:를|좀|나|부터|만|도|해|하|부탁|시켜|$)/.test(bare)||
+     /^(?:누구(?:야|니|세요|신|십|예|에|냐|인|지|셔|$)|누군(?:지|데|가)|누굴까|정체|어떤(?:친구|존재|아이|애|캐릭터)|무슨(?:친구|캐릭터))/.test(bare)||
+     self.test(s)&&/^(?:에대해|에관해|뭐야|뭐니|뭐예요|뭐에요|뭐지|궁금해|알고싶|소개|어떤아이)/.test(bare))return 'intro';
+  if(/^(?:무슨|어떤|뭐|뭘|무엇을?)(?:일을?)?하는(?:애|친구|아이|비서|캐릭터|거)/.test(bare)||
+     /^(?:무슨|어떤)역할/.test(bare))return 'role';
+  if(/^인사(?:를)?(?:해|하|부탁|나눠|드려|$)/.test(bare))return 'welcome';
+}
+export function socialReply(kind,{short=false,warm=false}={}){
+  if(!Object.hasOwn(replies,kind))return;
+  const answer=short&&brief[kind]||warm&&kind==='intro'&&
+    '반가워요, 캐디님! 노란 가방을 멘 골프공 디디가 순번부터 라운드 사진까지 옆에서 챙겨 드릴게요.'||replies[kind];
+  return {answer,source:'local',context:{intent:'help',social:kind}};
+}
+
+// Split only a complete conversational lead-in and a concrete read request.
+// Never drop any material from the security check or treat arbitrary text
+// before a comma as permission to access records.
+function separate(raw){
+  const s=compact(raw);
+  if(!work.test(s)||unsafeSubject.test(s))return;
+  const text=raw.replace(/^\s*(?:디디야|디디님|안녕하세요|안녕)[\s,，!]+(?=.{0,40}(?:소개|이름|누구|역할))/u,'');
+  const split=text.match(/^(.{1,65}?)(?:\s*(하지\s*말고|말고|는\s*됐고|은\s*됐고|는\s*빼고|[?!.,！？]+|해\s*주고|하고|그리고|해\s*보고|해\s*봐서))\s*[,，]?\s*(?:그리고\s*)?(.+)$/u);
+  if(!split||!work.test(compact(split[3])))return;
+  const lead=split[1].replace(/(?:를|을|는|은|설명)\s*$/,'').trim();
+  const kind=socialKind(lead);
+  if(!['name','intro','ai','role','welcome'].includes(kind)&&!asksRole(lead))return;
+  return {question:split[3],prefix:/말고|됐고|빼고/.test(compact(split[2]))?'':brief[kind]||brief.role};
+}
+export function asksRole(raw){
+  const s=clean(compact(raw));
+  return !work.test(s)&&!unsafeSubject.test(s)&&/^(?:디디(?:의|는|가)?|네|너의|넌|너는|니|당신의)?(?:역할|어떤비서|무슨일을?해|할수있는일|할수있는건)/.test(s);
+}
+// "사진 말고 소개" and "소개 말고 사진" have opposite scopes.
+function declinedRead(s){
+  const negative=s.match(/(?:(?:보여|알려|읽어|말해|꺼내|찾아|공개해|조회해|열어|만들어|뽑아)(?:주|보)?|(?:공개|조회|확인|검색|출력|생성)하|만들|뽑)지(?:마|말)|필요없|말고|됐고/);
+  if(!negative||!work.test(s.slice(0,negative.index)))return;
+  const after=s.slice(negative.index+negative[0].length).replace(/^(?:고|어요|주세요|대신){1,2}/,'');
+  const kind=socialKind(after);
+  if(kind)return kind;
+  if(/지마|지말/.test(negative[0])&&!work.test(after)){
+    const lead=socialKind(s.split(work)[0]);
+    return Object.hasOwn(brief,lead)?lead:'skipRead';
+  }
+}
+function howTo(s){
+  if(!/(?:는법|는방법|사용법|어떻게(?:뽑|만들|받|보|비교)|기능(?:도|이|은)?있|기능중에?.+있)/.test(s))return;
+  if(/(?:수익|수입|정산|pdf|피디에프)/.test(s)&&/pdf|피디에프|출력|뽑|인쇄/.test(s))
+    return '네, 수익을 PDF로 받을 수 있어요. “지난달 수익 PDF 뽑아 줘”처럼 원하는 달을 말씀해 주세요.';
+  if(/사진/.test(s))return '날짜와 함께 “어제 카트 전후 사진 비교해 줘”라고 말씀해 보세요. 날짜가 생각나지 않으면 카트 번호로도 찾을 수 있어요.';
+}
+export function socialTurn(raw,context,style){
+  const s=compact(raw);
+  const declined=declinedRead(s);
+  if(declined)return {reply:socialReply(declined,{short:style==='brief',warm:style==='warm'})};
+  const mixed=separate(raw);
+  const guide=howTo(compact(mixed?.question||raw));
+  if(guide)return {reply:{answer:(mixed?.prefix?mixed.prefix+'\n':'')+guide,source:'local',context:{intent:'help'}}};
+  if(mixed)return mixed;
+  const kind=socialKind(raw,context);
+  if(kind)return {reply:socialReply(kind,{short:style==='brief'||/짧게|한줄로|한마디로/.test(s),warm:style==='warm'})};
+  // A greeting with a second thought isn't a request for a welcome.
+  const rest=raw.replace(/^\s*(?:디디야[\s,!]*)?(?:안녕하세요|안녕|하이|반가워요?)[\s,!，.]+/,'').trim();
+  if(rest&&rest!==raw.trim())return {question:rest};
+}
+
+// Novel phrasing can also come from the loopback model. It cannot attach
+// tools, query state or override an explicit work/third-party topic.
+export function modelSocialReply(topics,raw){
+  const s=compact(raw);
+  if(!s||work.test(s)||unsafeSubject.test(s)||/말고|하지마|됐어|자기소개서|내이름|나를|저를|제이름/.test(s))return;
+  const kind=({'비서소개':'intro','비서이름':'name','비서정체':'ai','첫인사':'welcome'})[topics[0]];
+  if(!kind||topics.length!==1||!(self.test(s)||asking.test(s)||greeting.test(s)))return;
+  return socialReply(kind);
+}

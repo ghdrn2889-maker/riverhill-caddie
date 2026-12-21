@@ -41,7 +41,7 @@ export function styleReply(out,style,previousVariant=0){
   if(out.capabilities===true){
     const [intro,body,example,...rest]=answer.split('\n');
     if(intro!=='저는 캐디님 곁에서 일정을 챙기는 디디예요!'||!body||!/^“.+”처럼 편하게 물어보세요\.$/.test(example)||rest.length)return out;
-    if(!warm)return {...out,answer:body,details:example,detailsLabel:'자세히 보기'};
+    if(!warm)return {...out,answer:'디디가 '+body,details:example,detailsLabel:'자세히 보기'};
     const hello=pick('네! 캐디님 곁에서 일정을 챙기는 디디예요!',
       '헤헤, 제 소개를 해 드릴게요. 캐디님 일정을 챙기는 디디예요!',
       '저는 캐디님 곁에서 일정을 챙기는 작은 골프공, 디디예요!');

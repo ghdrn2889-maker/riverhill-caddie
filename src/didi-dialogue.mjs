@@ -186,6 +186,13 @@ export function resolveDialogue(state,q,now) {
     }
     if(yes.test(s)||first.test(s)||second.test(s))return prompt(state,picks);
   }else if(/^(?:첫|두)번째이야기로돌아가자$/.test(s))return prompt(state,h);
+  // Small talk pauses the task, but "what should I wear?" and "that day"
+  // can still refer to the last shift. Never restore a form or a report.
+  if(ctx?.intent==='help'&&ctx.social&&recent?.date?.length===10&&!cue&&
+     (/그날|같은날|그때/.test(s)||['work','weather'].includes(recent.kind)&&/뭐입|옷차림|우산|뭘챙/.test(s))&&
+     !/오늘|내일|모레|어제|\d+[월일]|이번주|다음주|지난주/.test(s)){
+    return {context:{intent:'work',iso:recent.date},question:q,local:true};
+  }
   // Pause the old task after help, except for named returns or a choice.
   if(ctx?.intent==='help'&&h.length&&!cue&&!/이야기로돌아가자$/.test(s))
     return resolveDialogue({...state,history:[],picks:[]},q,now);
