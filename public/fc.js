@@ -751,16 +751,26 @@
     }).join('');
     var ctlBox = P.ga ? '' : '<div class="fc-plc"><div class="fc-lh"><b>받아 줄 사람 정하기</b>' + (touched ? '<button type="button" class="fc-rst" data-preset="1">처음대로</button>' : '<span>내 폰에만 저장</span>') + '</div>'
       + (ctl || '<p class="fc-empty">이날 휴무·조출 신청 글이 아직 없어요.</p>') + '</div>';
+    // 지금 찬 티오프 칸을 순번 1번부터 시각 순으로(12/21 사용자) — 단부제는 1·2부 칸을 한 줄로
+    var TE = d.tees || null, teeList = function (p) {
+      if (!TE) return null;
+      if (p === '단부제') return (TE['1'] || []).concat(TE['2'] || []).sort();
+      return TE[p.charAt(0)] || [];
+    };
     var bd = P.parts.map(function (pt) {
-      var h = pt.rows.map(function (r, i) { var mine = r.name === J.me;
-        return '<li class="fc-tl w' + (mine ? ' me' : '') + '"><s>' + (i + 1) + (r.jo ? ' <span>' + r.jo + '조</span>' : '') + '</s><b>' + e(r.name) + '</b>' + (r.tag ? '<em class="tg">' + e(kShort(r.tag)) + '</em>' : r.again ? '<em class="tg">한 번 더</em>' : '<em>줄</em>') + '</li>'; }).join('');
+      var tl = teeList(pt.p);
+      var h = pt.rows.map(function (r, i) { var mine = r.name === J.me, no = r.pos || i + 1;
+        var tt = tl ? (tl[no - 1] ? '<em>' + e(tl[no - 1].split(' ')[0]) + '</em>' : '<em>예약 전</em>') : '<em>줄</em>';
+        var tz = tl && tl[no - 1] ? ' ' + e(tl[no - 1].split(' ')[0]) : '';   // 배지 칸도 그 시각에 나간다
+        return '<li class="fc-tl w' + (mine ? ' me' : '') + '"><s>' + (i + 1) + (r.jo ? ' <span>' + r.jo + '조</span>' : '') + '</s><b>' + e(r.name) + '</b>' + (r.tag ? '<em class="tg">' + e(kShort(r.tag)) + tz + '</em>' : r.again ? '<em class="tg">한 번 더' + tz + '</em>' : tt) + '</li>'; }).join('');
       return '<div class="fc-lh fc-ph p' + (pt.p === '단부제' ? 'd' : pt.p.charAt(0)) + '"><b>' + e(pt.p) + ' ' + pt.n + '팀</b><span>' + (pt.rows.length < pt.n ? '사람이 ' + (pt.n - pt.rows.length) + '명 모자라요' : bk ? '지금 예약 그대로' : '어림 팀 수 그대로') + '</span></div><ol class="fc-grid">' + h + '</ol>';
     }).join('');
+    var teeNote = TE ? '<p class="fc-tagnote">티오프는 지금 예약된 칸을 시각 순으로 1번부터 붙인 어림이에요. 중간 시각에 예약이 더 들어오면 그 뒤 번호 시각이 밀려요. \'예약 전\'은 아직 안 찬 자리예요.</p>' : '';
     var tw = P.twice ? '<p class="fc-tagnote">가용 인원을 한 바퀴 다 돌고도 자리가 ' + P.twice + '개 남아, 그날 첫 주자부터 다시 채웠어요(\'한 번 더\' 칸).</p>' : '';
     var sp = P.spare.length ? '<div class="fc-lh"><b>스페어</b><span>다음 차례</span></div><ol class="fc-grid">' + P.spare.map(function (r, i) {
       return '<li class="fc-tl s' + (r.name === J.me ? ' me' : '') + '"><s>' + (i + 1) + (r.jo ? ' <span>' + r.jo + '조</span>' : '') + '</s><b>' + e(r.name) + '</b><em>스페어</em></li>'; }).join('') + '</ol>' : '';
     var offB = Object.keys(P.off).length ? '<div class="fc-ploff"><b>근무표</b>' + Object.keys(P.off).map(function (g) { return /휴가|병가/.test(g) ? '<p><span>' + e(g) + ' ' + P.off[g].length + '명</span></p>' : '<p><span>' + e(g) + ' ' + P.off[g].length + '</span>' + P.off[g].map(e).join(' · ') + '</p>'; }).join('') + '</div>' : '';
-    return lmBar + ctlBox + '<div class="fc-plb">' + bd + tw + (P.spare.length ? sp : '<div class="fc-lh"><b>스페어</b><span>없음 · 가용 인원 모두 근무</span></div>') + offB + '</div>';
+    return lmBar + ctlBox + '<div class="fc-plb">' + bd + teeNote + tw + (P.spare.length ? sp : '<div class="fc-lh"><b>스페어</b><span>없음 · 가용 인원 모두 근무</span></div>') + offB + '</div>';
   }
   function planBind(root) {
     root.querySelectorAll('[data-lm]').forEach(function (b) { b.addEventListener('click', function () { LM = b.getAttribute('data-lm'); PREV = {}; render(true); }); });

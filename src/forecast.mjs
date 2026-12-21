@@ -708,6 +708,21 @@ export function forecastFor(me, { labelToISO = () => '', now = Date.now(), wx = 
       else if (x.thin) teams[p] = { booked: x.booked, why: '견줄 지난 날이 모자람' };
     }
     const day = { iso: d.iso, label: d.label, danbu, frame: d.frame || '', isBoard: d.iso === f.boardISO, seenAt: d.seenAt || 0, teams };
+    // 지금 찬 티오프 칸(12/21 사용자 "배치표 계산기에 예약된 티오프 시각을 어림해서") — 부마다 시각 순, 같은 시각이면 OUT 먼저.
+    //  배치표 계산기가 순번 1번부터 차례로 붙인다. ★참고 어림 — 근무 기록·수입·배치표 판정에는 안 닿는다.
+    if (!day.isBoard) {
+      try {
+        const sn = loadSnapshot(d0.ymd);
+        if (sn && sn.byPart) {
+          const tees = {};
+          for (const p of ['1', '2']) {
+            const a = (sn.byPart[p] || []).slice().sort((x, y) => x.mins - y.mins || (x.course === 'OUT' ? -1 : y.course === 'OUT' ? 1 : 0));
+            if (a.length) tees[p] = a.map((x) => `${x.time} ${x.course}`);
+          }
+          if (Object.keys(tees).length) day.tees = tees;
+        }
+      } catch { /* 시각 없이도 배치표는 그린다 */ }
+    }
     if (d.shifted && !day.isBoard) day.shifted = d.shifted;
     if (wxAdj) { day.wxAdj = wxAdj; const l0 = lineDay(d0); if (!l0.why) wxAdj.pred0 = l0.pred; }   // 화면 '날씨 반영' 표시 + 날씨 없이 본 예상
     // 예약 흐름(12/20 사용자) — 그날 찬 칸 수가 바뀐 순간들 [시각, 1부, 2부]. 겨울 틀로 바꾼 뒤부터(그 전은 여름표로 센 숫자).
