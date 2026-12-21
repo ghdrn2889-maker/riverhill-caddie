@@ -761,11 +761,11 @@
     var bd = P.parts.map(function (pt) {
       var tl = teeList(pt.p);
       var h = pt.rows.map(function (r, i) { var mine = r.name === J.me, no = r.pos || i + 1;
-        // 시각 + 코스(12/21 사용자). 두 칸씩 놓이는 폰 폭에 맞게 코스는 작게, 배지 칸은 이름 밑 줄에
+        // 시각 + 코스(12/21 사용자). 시각은 모든 칸 오른쪽 끝, 코스는 고정 폭 칸이라 숫자가 위아래로 맞는다
         var t0 = tl && tl[no - 1] ? tl[no - 1].split(' ') : null;
-        var tt = tl ? (t0 ? '<em>' + e(t0[0]) + (t0[1] ? ' <small>' + e(t0[1]) + '</small>' : '') + '</em>' : '<em>예약 전</em>') : '<em>줄</em>';
-        var tz = t0 ? '<u class="te">' + e(t0.join(' ')) + '</u>' : '';   // 배지 칸도 그 시각에 나간다
-        return '<li class="fc-tl w' + (mine ? ' me' : '') + '"><s>' + (i + 1) + (r.jo ? ' <span>' + r.jo + '조</span>' : '') + '</s><b>' + e(r.name) + '</b>' + (r.tag ? '<em class="tg">' + e(kShort(r.tag)) + '</em>' + tz : r.again ? '<em class="tg">한 번 더</em>' + tz : tt) + '</li>'; }).join('');
+        var tt = tl ? (t0 ? '<em class="tt"><span>' + e(t0[0]) + '</span><small>' + e(t0[1] || '') + '</small></em>' : '<em>예약 전</em>') : '<em>줄</em>';
+        var bg = r.tag ? kShort(r.tag) : r.again ? '한 번 더' : '';   // 상태(조출·찾근·한 번 더)는 이름 옆 배지
+        return '<li class="fc-tl w' + (mine ? ' me' : '') + '"><s>' + (i + 1) + (r.jo ? ' <span>' + r.jo + '조</span>' : '') + '</s><b>' + e(r.name) + (bg ? '<span class="fc-bdg">' + e(bg) + '</span>' : '') + '</b>' + tt + '</li>'; }).join('');
       return '<div class="fc-lh fc-ph p' + (pt.p === '단부제' ? 'd' : pt.p.charAt(0)) + '"><b>' + e(pt.p) + ' ' + pt.n + '팀</b><span>' + (pt.rows.length < pt.n ? '사람이 ' + (pt.n - pt.rows.length) + '명 모자라요' : bk ? '지금 예약 그대로' : '어림 팀 수 그대로') + '</span></div><ol class="fc-grid">' + h + '</ol>';
     }).join('');
     var teeNote = TE ? '<p class="fc-tagnote">티오프는 지금 예약된 칸을 시각 순으로 1번부터 붙인 어림이에요. 중간 시각에 예약이 더 들어오면 그 뒤 번호 시각이 밀려요. \'예약 전\'은 아직 안 찬 자리예요.</p>' : '';
