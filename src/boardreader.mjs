@@ -69,7 +69,7 @@ const _bareNameOf = (cell) => {
 };
 // 셀에서 주인(맨앞 이름)과 대체자(대바) 추출 — crossparts.cellOwnerSub와 동일 규칙(순환 import 회피용 복제).
 //  "차은경(1,3)구경은"→{owner:차은경,sub:구경은}, "남재권(정민철)"→{owner:남재권,sub:정민철}, "우겸조(54)"→{sub:''}.
-const _SUB_TAGWORDS = new Set(['조출', '프조', '당조', '포찾', '후출', '찾근', '조퇴', '반차', '오전', '오후', '대기', '스페어', '정출', '선발', '당번', '프리', '벌당', '배치', '콜', '정근', '휴무', '휴가', '병가', '연차', '월차', '격리', '마감', '대리', '주임', '마샬']);
+const _SUB_TAGWORDS = new Set(['조출', '프조', '포조', '당조', '포찾', '후출', '찾근', '조퇴', '반차', '오전', '오후', '대기', '스페어', '정출', '선발', '당번', '프리', '벌당', '배치', '콜', '정근', '휴무', '휴가', '병가', '연차', '월차', '격리', '마감', '대리', '주임', '마샬']);
 function _ownerSubOf(cell) {
   const s = String(cell || '');
   const om = s.match(/^([가-힣]{2,4})/); if (!om) return { owner: '', sub: '' };
@@ -886,7 +886,7 @@ export function purgeCrossPartContamination(parts) {
 
 // 조편성 근무칸이 '근무'인가(근태 아님) — 애매이름 티브레이크의 '오늘 근무자' 판정.
 // ★벌당 추가 — 빠져 있어 벌당 근무자가 '오늘 근무자 집합'에서 통째로 누락됐다(애매이름 티브레이크 근거 손실).
-const _WORK_DUTY_RE = /1부|2부|3부|1,3|2,3|54|조출|프조|당조|포찾|후출|찾근|정출|선발|당번|벌당|배치|마감|대리|주임|마샬|프리|콜|정근/;
+const _WORK_DUTY_RE = /1부|2부|3부|1,3|2,3|54|조출|프조|포조|당조|포찾|후출|찾근|정출|선발|당번|벌당|배치|마감|대리|주임|마샬|프리|콜|정근/;
 
 // ★애매 오독 티브레이크 — 스냅이 '유일하지 않다'며 포기한 순번 이름을, '오늘 근무자'에 유일하게 있는
 //  정본 근접후보로 확정(이수련↔이수현/이승현/박수현). 안전: 평범한 2~4한글 셀만·정본 아님·후보 근무자 유일·중복금지.
@@ -1668,7 +1668,7 @@ export function parseCell(cell) {
   const isNum = /^[\d,.]+$/.test(inner);
   if (tail && /[가-힣]/.test(tail)) return { name: tail, holder: tail.replace(/\s/g, ''), duty: isNum ? inner : '', cross: isNum };
   if (isNum) return { name: base, holder: base.replace(/\s/g, ''), duty: inner, cross: true };
-  if (/^(찾근|조출|프조|당조|포찾|후출|정출|선발|당번|프리|벌당|배치|콜|정근|휴무|휴가|병가|연차|반차|월차|격리)$/.test(inner)) return { name: base, holder: base.replace(/\s/g, ''), duty: inner, cross: false };
+  if (/^(찾근|조출|프조|포조|당조|포찾|후출|정출|선발|당번|프리|벌당|배치|콜|정근|휴무|휴가|병가|연차|반차|월차|격리)$/.test(inner)) return { name: base, holder: base.replace(/\s/g, ''), duty: inner, cross: false };
   return { name: inner || base, holder: (inner || base).replace(/\s/g, ''), duty: '', cross: false };
 }
 
@@ -1894,7 +1894,7 @@ const _cellNames = (cell) => {
   const out = [];
   for (const t of s.split(/[()]/)) {
     const n = t.replace(/[\d,.]+/g, '');
-    if (n && /^[가-힣]{2,4}$/.test(n) && !/^(찾근|조출|프조|당조|포찾|후출|정출|선발|당번|프리|벌당|배치|정근|중복|휴무|휴가|병가|연차|반차|월차|격리)$/.test(n)) out.push(n);
+    if (n && /^[가-힣]{2,4}$/.test(n) && !/^(찾근|조출|프조|포조|당조|포찾|후출|정출|선발|당번|프리|벌당|배치|정근|중복|휴무|휴가|병가|연차|반차|월차|격리)$/.test(n)) out.push(n);
   }
   // "차은경(1,3)구경은"처럼 괄호 뒤에 붙은 대체자도 위 split이 잡는다.
   return out;

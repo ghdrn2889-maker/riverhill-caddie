@@ -482,7 +482,7 @@
       if (L0.gaOrder) live = [];
       var ap = gt || live.map(function (a) {
         // 색(12/20 사용자): 조출 계열(조출·프조·당조) 분홍 / 찾근 계열(찾근·포찾·당찾) 녹차 / 후출 파랑 / 휴무 주황
-        var kc = /휴무/.test(a.kind) ? 'k-off' : /조출|프조|당조/.test(a.kind) ? 'k-jo' : /찾/.test(a.kind) ? 'k-ch' : /후출/.test(a.kind) ? 'k-hu' : 'k-etc';
+        var kc = /휴무/.test(a.kind) ? 'k-off' : /조출|프조|포조|당조/.test(a.kind) ? 'k-jo' : /찾/.test(a.kind) ? 'k-ch' : /후출/.test(a.kind) ? 'k-hu' : 'k-etc';
         return '<u class="ap ' + kc + (a.cancelled || a.cancelOnly ? ' x' : '') + '">' + e(kShort(a.kind)) + (a.cancelled || a.cancelOnly ? ' 취소' : ' 신청') + '</u>';
       }).join('');
       if (!ap) ap = '<u class="ap lv ' + band(r.prob) + '">' + word(r.prob) + '</u>';   // 신청 없는 사람 = 그날 단계 말(12/19 사용자)
@@ -549,10 +549,10 @@
   var APOPEN = false;
   // 글자 줄임(12/20 사용자 — '프리휴무 신청'이 배지에서 잘림)
   function kShort(k) { return k === '프리휴무' ? '프휴' : k; }
-  function kcOf(k) { return /휴무/.test(k) ? 'k-off' : /조출|프조|당조/.test(k) ? 'k-jo' : /찾/.test(k) ? 'k-ch' : /후출/.test(k) ? 'k-hu' : 'k-etc'; }
+  function kcOf(k) { return /휴무/.test(k) ? 'k-off' : /조출|프조|포조|당조/.test(k) ? 'k-jo' : /찾/.test(k) ? 'k-ch' : /후출/.test(k) ? 'k-hu' : 'k-etc'; }
   // ★가배치가 나온 날(12/21 사용자) — 결과가 발표됐으니 누가 언제 냈는지는 기록(d.applies)으로만 두고,
   //  화면엔 신청자마다 반영·반려만. 위 칸·머리는 가배치에 실제로 반영된 수(카페 글 없이 경기과로 낸 사람도 들어 있다).
-  function famOf(k) { return /휴가/.test(k) ? '휴가' : /병가/.test(k) ? '병가' : /휴무/.test(k) ? '휴무' : /조출|프조|당조/.test(k) ? '조출' : /찾/.test(k) ? '찾근' : /후출/.test(k) ? '후출' : k; }
+  function famOf(k) { return /휴가/.test(k) ? '휴가' : /병가/.test(k) ? '병가' : /휴무/.test(k) ? '휴무' : /조출|프조|포조|당조/.test(k) ? '조출' : /찾/.test(k) ? '찾근' : /후출/.test(k) ? '후출' : k; }
   function gaResult(d) {
     if (!d.line || !d.line.gaOrder) return null;
     var off = {}, tag = {}, cnt = {};

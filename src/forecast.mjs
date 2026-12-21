@@ -196,7 +196,7 @@ function scoreTable(H) {
 }
 
 // ── 배치표 칸 읽기: "A(B)" = A 자리에 B가 나온다(대바), "A(조출)" = A의 근무 표시 ─────────
-const TAG_RE = /^(찾근|조출|프조|당조|포찾|후출|정출|선발|당번|프리|벌당|배치|콜|정근|휴무|휴가|병가|연차|반차|월차|격리|마감|54|\d\s*,\s*\d|[123]\s*부)$/;
+const TAG_RE = /^(찾근|조출|프조|포조|당조|포찾|후출|정출|선발|당번|프리|벌당|배치|콜|정근|휴무|휴가|병가|연차|반차|월차|격리|마감|54|\d\s*,\s*\d|[123]\s*부)$/;
 // ── 회원이 앱에 적은 대바(순번 고치기, data/self-swaps) — 전체 배치표(app.js swapView)와 같은 규칙으로 칸을 고쳐 쓴다(12/20 사용자) ──
 //  적은 사람(name)은 to 자리로, 상대(partner)는 from 자리로. 칸은 '자리 주인(나오는 사람)'. 떠난 자리를 아무도 안 채웠으면 '확인 필요'.
 //  ★계산기 화면 참고용 — 배치표 정본·근무 기록·알림에는 안 닿는다.
@@ -248,7 +248,7 @@ function applications(boardISO, views) {
     for (const r of entry.roleList || []) add(String(r.role || ''), String(r.name || ''));
   }
   const ORDER = ['휴무', '휴가', '연차', '병가', '격리', '조출', '후출', '찾근', '정출', '선발', '프리', '당번', '벌당', '배치'];
-  const KIND = (k) => (/휴무|휴가|연차|병가|격리|월차|반차/.test(k) ? 'off' : /조출|프조|당조|포찾|후출|찾근|정출/.test(k) ? 'early' : /선발|프리/.test(k) ? 'lead' : 'duty');
+  const KIND = (k) => (/휴무|휴가|연차|병가|격리|월차|반차/.test(k) ? 'off' : /조출|프조|포조|당조|포찾|후출|찾근|정출/.test(k) ? 'early' : /선발|프리/.test(k) ? 'lead' : 'duty');
   const list = [...groups.entries()].map(([k, names]) => ({ kind: k, cls: KIND(k), names }));
   list.sort((a, b) => ((ORDER.indexOf(a.kind) + 1) || 99) - ((ORDER.indexOf(b.kind) + 1) || 99));
   // crew = 그날 배치표의 조편성표(1조→4조 차례 그대로, 이름→그날 상태). 줄 셈의 뼈대다.
@@ -379,7 +379,7 @@ function myDaysAhead({ parts, days, me, apps, boardISO }) {
   const rows = pt.rows;
   // ★조출·프조·당조는 그날만 앞으로 불려 나온 것 — 다음 날은 원래 자기 조 자리로 돌아간다(12/17 사용자 확인).
   //  그래서 '일한 사람(줄 끝으로)'이 아니라 휴무처럼 예전 줄의 제자리에 끼워 넣는다. 다른 배지는 여전히 셈 밖.
-  const BACK_TAGS = new Set(['조출', '프조', '당조', '포찾', '당번']);   // 포찾도 같다(12/17 사용자)
+  const BACK_TAGS = new Set(['조출', '프조', '포조', '당조', '포찾', '당번']);   // 포찾도 같다(12/17 사용자)
   // ★54·2,3·1,3(두 부 이상 도는 날)도 그날만 조출처럼 예외 — 다음 날은 원래 순번으로 돌아간다(12/17 사용자)
   const isBack = (t) => BACK_TAGS.has(t) || /^54$/.test(String(t)) || /^\d\s*,\s*\d$/.test(String(t));
   // ★당번은 그날 근무를 안 한다 — 차례를 안 쓰고 그대로 유지(12/17 사용자). 대개 줄에 없고 근무표에만 있어 휴무처럼 제자리로 돌린다.
@@ -899,7 +899,7 @@ function gaBadgesFor(iso, parts) {
 // ── 가배치 차례로 다시 세기(12/21 사용자) ──
 //  가배치 칸 = '이름', '이름(조출)', '자리주인(나오는사람)' 꼴. 판독기 parseCell 과 같은 규칙(무거운 판독기 모듈은 안 부른다).
 const GA_OFF = /휴무|휴가|병가|격리|연차|반차|월차/;
-const GA_TAG = /^(찾근|조출|프조|당조|포찾|당찾|후출|정출|선발)$/;
+const GA_TAG = /^(찾근|조출|프조|포조|당조|포찾|당찾|후출|정출|선발)$/;
 function gaCell(cell) {
   const s = String(cell || '').trim();
   const m = s.match(/^(.*?)\s*\(([^)]*)\)\s*(.*)$/);
@@ -908,7 +908,7 @@ function gaCell(cell) {
   const isNum = /^[\d,.]+$/.test(inner);
   if (tail && /[가-힣]/.test(tail)) return { name: tail.replace(/\s/g, ''), duty: isNum ? inner : '' };
   if (isNum) return { name: base.replace(/\s/g, ''), duty: inner };
-  if (/^(찾근|조출|프조|당조|포찾|후출|정출|선발|당번|프리|벌당|배치|콜|정근|휴무|휴가|병가|연차|반차|월차|격리)$/.test(inner)) return { name: base.replace(/\s/g, ''), duty: inner };
+  if (/^(찾근|조출|프조|포조|당조|포찾|후출|정출|선발|당번|프리|벌당|배치|콜|정근|휴무|휴가|병가|연차|반차|월차|격리)$/.test(inner)) return { name: base.replace(/\s/g, ''), duty: inner };
   return { name: (inner || base).replace(/\s/g, ''), duty: '' };
 }
 // 부마다 같은 지난 날에서 함께 뽑은 팀 수 배열(jointDraw 와 같은 짝맞춤, 합 대신 부별로)

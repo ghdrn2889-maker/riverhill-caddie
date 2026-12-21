@@ -19,7 +19,7 @@ const KINDS = [
   ['당조', /당번\s*조출|당조/],
   ['당찾', /당번\s*찾근/],
   ['포찾', /(?:포인트|[Pp])\s*찾근|포찾/],
-  ['프조', /(?:프리|포인트|[Pp])\s*조출|프조/],
+  ['프조', /(?:프리|포인트|[Pp])\s*조출|프조|포조/],
   ['프리휴무', /(?:포인트\s*)?프리\s*휴무/],
   ['조출', /조출/],
   ['후출', /후출/],
@@ -184,7 +184,7 @@ export function appliesFor(iso) {
 //  한 달에 쓸 수 있는 개수는 달마다 바뀌어 관리자가 적는다(apply-quota.json).
 export function kindGroup(kind) {
   if (/휴무/.test(kind)) return '휴무';
-  if (/조출|당조|프조/.test(kind)) return '조출';
+  if (/조출|당조|프조|포조/.test(kind)) return '조출';
   if (/찾|포찾/.test(kind)) return '찾근';
   return kind;
 }

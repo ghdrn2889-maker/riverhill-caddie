@@ -73,7 +73,7 @@ export function recordDayStaff({ labelToISO = () => '', now = Date.now() } = {})
 //  12/21 단부제 5팀: 조출 신청 6명 중 글 먼저 올린 3명만 받아 줄에 1팀이 남았다. 계산기는 신청 글 수를 다 받는다고 셌다.
 //  이름은 남기지 않는다 — 글 올린 차례대로 받았으면 1, 못 받았으면 0(예: '111000'), 그날 그 칸 전체 수, 그날 팀 수만.
 //  받았는지는 근무표 칸(crewAll)으로, 없으면 순번 칸 배지로 본다. 휴무는 근무표가 있을 때만 센다.
-const GOT_GROUP = (t) => { t = String(t || ''); return /휴무|프리/.test(t) ? '휴무' : /조출|프조|당조/.test(t) ? '조출' : /찾/.test(t) ? '찾근' : ''; };
+const GOT_GROUP = (t) => { t = String(t || ''); return /휴무|프리/.test(t) ? '휴무' : /조출|프조|포조|당조/.test(t) ? '조출' : /찾/.test(t) ? '찾근' : ''; };
 export function applyTally(iso, crew, tags, parts) {
   const ap = appliesFor(iso);
   if (!ap.length) return null;
