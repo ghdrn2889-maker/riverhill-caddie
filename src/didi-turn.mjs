@@ -24,21 +24,37 @@ export function prepareQuestion(text, now) {
     (v,old,i,source)=>old.includes('월')&&old.includes('일')&&/^\d{1,2}일/.test(source.slice(i+v.length))?old.split('월')[0]+'월 ':'');
 }
 
+// The booking timetable may be missing or older than the board. Use the
+// posted format only for its own date, never to infer the crew mix.
+function withBoardFormat(f,lookup) {
+  const iso=f?.boardISO;
+  const day=iso&&Array.isArray(f.days)&&f.days.find(d=>d?.iso===iso);
+  if(!day)return f;
+  const multiple=['1','2','3'].filter(p=>f.board?.[p]?.rows?.length).length>1;
+  let single=!!day.danbu&&!multiple;
+  try { single ||= !!lookup?.(iso); } catch { /* Use the available tables. */ }
+  if(single===!!day.danbu)return f;
+  return {...f,days:f.days.map(d=>d===day?{...day,danbu:single}:d)};
+}
+
 // Never memoize a record across requests. A multi-reader turn can reuse one
 // immutable snapshot even when several tools ask for it with equal arguments.
 export function turnData(deps) {
-  const read=(owner,name)=>{
+  const read=(owner,name,project=x=>x)=>{
     if(typeof owner?.[name]!=='function')return owner?.[name];
     const hits=new Map();
     return (...args)=>{
       const key=JSON.stringify(args);
-      if(!hits.has(key)) hits.set(key,owner[name](...args));
+      if(!hits.has(key)) hits.set(key,project(owner[name](...args)));
       return hits.get(key);
     };
   };
   const view=(owner,names)=>owner&&Object.create(owner,Object.fromEntries(names.map(n=>[n,{value:read(owner,n)}])));
-  const data=view(deps,['rounds','getProfile','forecastFor','provisionalCardFor','dutyForToday']);
+  const data=view(deps,['rounds','getProfile','provisionalCardFor','dutyForToday']);
+  const danbuPartOn=read(deps,'danbuPartOn');
   return Object.defineProperties(data,{
+    danbuPartOn:{value:danbuPartOn},
+    forecastFor:{value:read(deps,'forecastFor',f=>withBoardFormat(f,danbuPartOn))},
     cartcheck:{value:view(deps.cartcheck,['photoHistory','getDay'])},
     ledger:{value:view(deps.ledger,['summary'])},
     journal:{value:view(deps.journal,['listJournal'])},

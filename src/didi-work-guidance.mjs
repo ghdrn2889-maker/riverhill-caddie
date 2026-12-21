@@ -20,6 +20,7 @@ function specialist(s,ctx) {
   if(/(?:몇시|언제|시간|시각).*(?:끝나|끝날|마쳐|마치|종료|퇴근)|(?:끝나는|마치는|마칠|마쳐|종료|퇴근).*(?:시각|시간|언제|몇시)|쉬는시간|휴식시간|얼마나쉴/.test(s))return 'end';
   if(/(?:예약|부킹).*(?:몇팀|팀수|현황|상황|잡혔|잡혀|얼마|들어왔|많아)|(?:몇팀|팀수).*(?:예약|부킹)|예상팀수|총몇팀|몇팀(?:이야|이니|인가요|이에요|이지)?$|(?:오늘|내일|모레|그날|일)은?일이?많(?:아|을까|나요)$/.test(s)&&
     !/더|추가|필요|몇팀.*내차례/.test(s))return 'bookings';
+  if(/단부제/.test(s)&&/통합순번/.test(s))return 'shape';
   if(/(?:3부반|삼부반).*(?:하우스|[12]부|조출|포조|순번|통합)|통합순번/.test(s))return 'third';
   if(/(?:몇|한|두|세|[123])탕|(?:두|세)부(?:뛰|돌|근무|야|인가)|몇부(?:나|를)?(?:뛰|돌|일했|근무했)|(?:18|36|54)홀(?:이야|뛰|돌|근무)/.test(s))return 'rounds';
   if(/단부제|두부제|몇부제|1[·,]2부(?:날|야|제)/.test(s))return 'shape';
@@ -137,6 +138,7 @@ export async function workGuidance({deps,uid,question,context,now,menus,answer})
   // member's place. Read the real position too, never infer it from "단부제".
   const requested=forecastGoals(s);
   const order=kind==='shape'&&!/빼고|말고|필요없|지마|지말|안봐|안보|생략|그만|누구|다른|동료|이름|명단/.test(s)&&
+    (!/통합순번/.test(s)||/내순번|내가|몇번|몇번째|스페어/.test(s))&&
     /순번|(?:내|제|근무)(?:차례|순서|자리|배치)|몇(?:번|째|번째|순위)|스페어/.test(s);
   if(kind==='end'&&/앞부|앞팀|다른부|쉬는시간|휴식시간/.test(s))return {answer:endRule,uncertain:false};
   if(kind==='placement')return {answer:postOrder,uncertain:false};
@@ -166,7 +168,7 @@ export async function workGuidance({deps,uid,question,context,now,menus,answer})
   if(!iso)iso=kind==='final'&&validPeriod(f?.boardISO)&&f.boardISO.length===10?f.boardISO:
     ['rounds','final','dutyFee','end'].includes(kind)?today:kst(now,1);
   const day=Array.isArray(f?.days)?f.days.find(d=>d?.iso===iso):null;
-  const single=!!(day?.danbu||deps.danbuPartOn?.(iso)||card?.date===iso&&card.part==='단부제');
+  const single=!!(day?.danbu||deps.danbuPartOn?.(iso)||f?.boardISO!==iso&&card?.date===iso&&card.part==='단부제');
   const third=kind==='third'||profile?.caddie_type==='part3'||!profile?.caddie_type&&String(profile?.part)==='3';
   const ids=[kind==='rounds'?'journal':kind==='dutyFee'?'duty':'work'];
   if(kind==='dutyFee') {
@@ -178,7 +180,10 @@ export async function workGuidance({deps,uid,question,context,now,menus,answer})
   else if(kind==='rounds')lines.push(roundCount(deps,uid,iso,today,now,f,name,single));
   else if(!forecastWindow(now,iso).work&&!(kind==='shape'&&single))lines.push('순번 계산기는 오늘부터 11일 뒤까지 볼 수 있어요. 이 날짜의 자료는 확인할 수 없어요.');
   else if(kind==='bookings')lines.push(bookings(f,day,iso,part,single,now));
-  else if(kind==='shape')lines.push(shape(f,day,iso,single,today));
+  else if(kind==='shape'){
+    lines.push(shape(f,day,iso,single,today));
+    if(/통합순번/.test(s))lines.push('운영하는 부의 수만으로 통합 순번인지 알 수는 없어요.');
+  }
   else if(kind==='final') {
     const m=f?.boardISO===iso&&name?f.mine:null;
     if(m&&count(m.no)&&m.no>0&&boardSeat(f,String(m.part),name))lines.push('본배치 기준 '+(single?'단부제 ':shifts.includes(String(m.part))?m.part+'부 ':'')+m.no+'번'+(m.work?'에 근무가 잡혀 있어요.':'이에요.'));

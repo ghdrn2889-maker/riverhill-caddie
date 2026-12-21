@@ -78,16 +78,21 @@ function dataFor(f,d,card,name,today,now){
   if(final){
     if(!['work','spare'].includes(job.state)||!['1','2'].includes(String(f.mine?.part)))return;
     const m=f.mine,b=f.board?.[m.part],gap=job.spare;
+    // roster checks the member and cell when rows exist. A missing or
+    // ambiguous row must not become evidence of a call from standby.
+    const seats=list(b?.rows).filter(r=>r?.no===m.no);
+    if(seats.length!==1||seats[0].work!==m.work||b.cut!==m.cut)return;
     const added=num(b?.added?.n)&&(!b.added.at||b.added.at<=now)?b.added.n:0;
     // The only board where a day's aggregate can be compared with one
     // spare line is a single shift. A new booking isn't an official call.
     const net=d.danbu?dayNetHistory(iso,m.cut,today,gap||null):null;
     let note=dayName(iso)+' '+job.note,brief=note;
     if(gap){
-      note=dayName(iso)+' 본배치는 '+m.no+'번, 스페어 '+gap+'번이에요. '+m.cut+'번까지 배정돼 순번이 그대로라면 '+gap+'팀이 더 필요해요.';
+      const seat=dayName(iso)+' 본배치 기준 '+job.seat[1]+', 스페어 '+gap+'번이에요.';
+      note=seat+'\n'+m.cut+'번까지 배정돼 순번이 그대로라면 '+gap+'팀이 더 필요해요.';
       if(added)note+=' 예약은 '+added+'팀 늘어 '+(gap>added?'그대로 반영되면 '+(gap-added)+'팀이 더 필요해요.':'반영되면 내 차례까지 닿아요.')+' 경기과 공지를 확인해 주세요.';
       if(net?.median!=null)note+=' 비슷한 날의 변동 공지 '+net.n+'건 중 '+gap+'팀 이상 늘어난 경우는 '+(net.atLeast?net.atLeast+'건이었어요.':'없었어요.');
-      brief=dayName(iso)+'은 스페어 '+gap+'번이라 '+(added?
+      brief=seat+' '+(added?
         '예약 순증 '+added+'팀이 반영되면 '+(gap>added?(gap-added)+'팀 더 필요해요.':'내 차례에 닿아요.'):
         '현재 순번대로라면 '+gap+'팀이 더 필요해요.');
     }
@@ -126,12 +131,15 @@ function reasoning(d){
   return lines.join(' ');
 }
 const notice='당추와 취소가 함께 반영된 하루 전체 순변동이에요. 공지가 확인된 날만 비교했어요.';
-function detail(d){
+function historyDetail(d){
   const h=d.net,extra=hasNet(d)?' (배치 '+d.base+'팀 ±'+h.band+'팀, 최소 '+sign(h.min)+' ~ 최대 '+sign(h.max)+')':'';
+  return historyFor(d)+extra;
+}
+function detail(d){
   const facts=d.final?d.note:dayName(d.iso)+' · '+(d.ga?'가배치 ':'')+d.pos+' · 근무 예상 '+d.prob+'%\n'+reasoning(d)+
     (d.wx?' 날씨가 이미 반영됐어요.':'')+(d.off?' 계산기에서 휴무 비율은 약 '+d.off+'%로 봤어요.':'');
   const stamp=d.asOf?new Date(d.asOf+32400000).toISOString():'';
-  return facts+'\n'+historyFor(d)+extra+(stamp?'\n예약 기준 '+stamp.slice(5,10).replace('-','/')+' '+stamp.slice(11,16)+' (한국 시간)':'');
+  return facts+'\n'+historyDetail(d)+(stamp?'\n예약 기준 '+stamp.slice(5,10).replace('-','/')+' '+stamp.slice(11,16)+' (한국 시간)':'');
 }
 
 function display(ranked,plan){
@@ -203,13 +211,15 @@ export async function workDaysTurn({question,s,previous,state,deps,uid,now,remem
     read(()=>deps.provisionalCardFor?.(name,now))]);
   if(!f||f.ok===false||f.me!==name||!Array.isArray(f.days))return local('지금은 캐디님의 순번 계산기 자료를 확인하기 어려워요.');
   const third=profile.caddie_type==='part3'||!profile.caddie_type&&/^3(?:부)?$/.test(profile.part);
-  if(/^3(?:부)?$/.test(f.part)||third&&(!list(f.ring?.names).includes(name)||
-    !['1','2'].some(p=>list(f.board?.[p]?.rows).some(r=>r.name===name&&!r.unsure&&r.no>0))))
-    return local('3부 근무 가능성은 계산하지 않아요. 겨울 통합 순번 여부를 확인해 주세요.');
+  // The rotation starts *after* the posted board. Neither membership nor
+  // winter operations tell us how a given day's roster was organized.
+  const canPredict=!/^3(?:부)?$/.test(f.part)&&(!third||list(f.ring?.names).includes(name)&&
+    ['1','2'].some(p=>list(f.board?.[p]?.rows).some(r=>r.name===name&&!r.unsure&&r.no>0)));
   const data=[];
   for(const iso of targets){
     const matches=f.days.filter(d=>d?.iso===iso);
-    if(matches.length!==1||third&&!/^(12|01|02)$/.test(iso.slice(5,7)))continue;
+    if(matches.length!==1)continue;
+    if(iso!==f.boardISO&&(!canPredict||third&&!/^(12|01|02)$/.test(iso.slice(5,7))))continue;
     const row=dataFor(f,matches[0],card,name,today,now);
     if(row)data.push(row);
   }
@@ -219,10 +229,13 @@ export async function workDaysTurn({question,s,previous,state,deps,uid,now,remem
   const ranked=future.filter(d=>net?hasNet(d):pct(metric(d))).sort((a,b)=>
     (plan.ascending?1:-1)*(metric(a)-metric(b))||a.iso.localeCompare(b.iso));
   const notes=[];
-  if(third)notes.push('1·2부 통합 순번으로 출근할 때의 예상이에요.');
+  if(!board&&targets.length===1&&targets[0]===f.boardISO)
+    return local('그날 본배치에서 캐디님 순번을 정확히 확인하기 어려워요. 배치표를 한 번 확인해 주세요.');
+  if(!board&&!canPredict)
+    return local('3부 근무 가능성은 계산하지 않아요. 그날 배치표에서 순번을 확인해 주세요.');
   if(board&&plan.need){
     remember({plan,dates:[board.iso],focus:board.iso,...request});
-    return local(board.note,{details:historyFor(board)+' '+notice,detailsLabel:'판단 근거 보기',
+    return local(board.note,{details:board.net?historyDetail(board)+' '+notice:undefined,detailsLabel:'판단 근거 보기',
       context:{intent:'work',iso:board.iso,period:board.iso}});
   }
   if(plan.need&&targets.length===1&&!board&&future.length){
@@ -236,11 +249,13 @@ export async function workDaysTurn({question,s,previous,state,deps,uid,now,remem
     if(net&&future.length)notes.push('비슷한 날의 변동 공지가 5일 미만이거나 하루 전체를 비교할 수 없어 당추 경향을 판단하기 어려워요.');
     else if(!board||targets.length>1)notes.push('요청하신 범위에 비교할 수 있는 '+(plan.booked?'현재 예약 기준 ':'')+'근무 예상이 없어요.');
     if(board||future.length)remember({plan,dates:previous?.dates||[],focus:board?.iso||future[0].iso, ...request});
-    return local(notes.join('\n'),{details:data.map(detail).join('\n\n'),detailsLabel:'판단 근거 보기',
+    const details=board&&!future.length?(!net&&board.net?historyDetail(board)+' '+notice:undefined):data.map(detail).join('\n\n');
+    return local(notes.join('\n'),{details,detailsLabel:'판단 근거 보기',
       ...(board?{context:{intent:'work',iso:board.iso,period:board.iso}}:{})});
   }
   const {shown,presentation}=display(ranked,plan),first=shown[0];
   notes.unshift(summary(ranked,plan));
+  if(third&&!net)notes.push('본배치 전 근무 가능성은 그날 3부반이 하우스와 함께 순번에 설 때의 예상이에요.');
   if(!net&&hasNet(first)){
     const h=first.net,other=shown.find(d=>hasNet(d)&&d.net.median!==h.median);
     if(other&&!focus)notes.push('비슷한 날의 당추와 취소를 합친 중앙값은 '+dayName(first.iso)+' 쪽이 '+sign(h.median)+', '+dayName(other.iso)+' 쪽이 '+sign(other.net.median)+'이었어요.');

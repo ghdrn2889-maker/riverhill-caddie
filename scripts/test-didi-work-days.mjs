@@ -20,7 +20,7 @@ function predicted(d,prob,probB,seq,booked,pred){
     line:{part:'2',parts:['2'],all,cut:pred,cutB:booked,lo:all.lo,hi:all.hi,rows}};
 }
 
-function session(){
+function session(type='house',danbuPartOn=()=>''){
   let context;
   const reads=[];
   const boardRows=roster.map((name,i)=>({name:i===24?me:name,no:i+1,work:i<18,unsure:false}));
@@ -34,7 +34,8 @@ function session(){
     ring:{from:iso(23),part:'2',names:boardRows.map(r=>r.name)},days};
   const handler=didiChat({
     now:()=>now,
-    getProfile:id=>({board_name:id===uid?me:'비공개',part:'2',caddie_type:'house'}),
+    getProfile:id=>({board_name:id===uid?me:'비공개',part:type==='part3'?'3':'2',caddie_type:type}),
+    danbuPartOn,
     weather:{getDaily:()=>({[next]:{code:2,lo:1,hi:8,pop:40}})},
     forecastFor:name=>{reads.push(name);return structuredClone(f);},
     provisionalCardFor:()=>null,requestList:()=>({ok:true,list:[]})
@@ -74,6 +75,85 @@ function ranked(out){
   return table(out).map(row=>[row[0],row.at(-1)]);
 }
 const shown=out=>[out.answer,out.details,JSON.stringify(out.presentation)].filter(Boolean).join('\n');
+const tomorrow='내일 나까지 근무가 올 가능성이 있을까?';
+
+test('단부제 본배치는 소속과 무관하게 같은 자리와 당추 조건으로 답한다',async()=>{
+  for(const type of ['part3','house']){
+    const r=session(type);
+    r.f.board[2].added={n:1,at:now-60_000};
+    for(const q of [tomorrow,'내일 당추 몇 팀 필요해?']){
+      const out=await r.ask(q);
+      assert.match(out.answer,/22일.*본배치.*단부제 25번.*스페어 7번/);
+      assert.match(out.answer,/18번.*7팀.*1팀.*반영되면 6팀/s);
+      assert.doesNotMatch(shown(out),/[12]부|통합|출근.*가정|%/);
+      assert.equal(out.context.iso,next);
+    }
+  }
+});
+
+test('본배치의 단부제 표시가 예약 시간표에서 빠져도 순번과 근무 가능성에 함께 반영한다',async()=>{
+  const r=session('part3',date=>date===next?'2':'');
+  r.day(22).danbu=false;
+  r.f.ring=null;
+  for(const q of [tomorrow,'내일 내 근무 순번은?']){
+    const out=await r.ask(q);
+    assert.match(out.answer,/단부제 .*25번/);
+    assert.doesNotMatch(shown(out),/[12]부|통합/);
+  }
+  assert.doesNotMatch(shown(await r.ask(high)),/\d+%/);
+});
+
+test('실제 배정도 앞날 예측용 조편성표와 독립적이고 불확실한 본배치 자리는 제외한다',async()=>{
+  const r=session('part3');
+  r.f.ring=null;
+  r.f.mine={part:'2',no:4,cut:18,work:true};
+  const rows=r.f.board[2].rows;
+  rows[24].name=rows[3].name;
+  rows[3].name=me;
+  const assigned=await r.ask(tomorrow);
+  assert.match(assigned.answer,/본배치 단부제 4번.*근무/);
+  assert.doesNotMatch(shown(assigned),/통합|예상|스페어/);
+  rows[3].unsure=true;
+  assert.doesNotMatch(shown(await r.ask(tomorrow)),/4번|근무가 잡혀|%/);
+  r.f.board[2].rows=[];
+  assert.doesNotMatch(shown(await r.ask(tomorrow)),/4번|근무가 잡혀|%/);
+});
+
+test('여러 날짜를 비교할 때 본배치와 예상 순번의 근거를 섞지 않는다',async()=>{
+  const r=session('part3');
+  r.day(24).line.parts=['1','2'];
+  const out=await r.ask(high);
+  assert.match(out.answer,/22일.*본배치.*단부제 25번.*스페어 7번/);
+  assert.match(out.answer,/본배치 전.*하우스/);
+  assert.doesNotMatch(shown(out),/[12]부|통합 순번으로/);
+  assert.match(table(out)[0][1],/단부제/);
+  r.day(22).danbu=false;
+  r.f.board[1]={teams:12,cut:12,rows:[],added:{n:9,at:now-60_000}};
+  const two=await r.ask(tomorrow);
+  assert.match(two.answer,/본배치.*2부 25번.*스페어 7번.*7팀/s);
+  assert.doesNotMatch(shown(two),/단부제|통합|9팀|비슷한 날|합산/);
+});
+
+test('단부제와 통합 순번을 함께 되물으면 해당 날짜의 근무 형태부터 설명한다',async()=>{
+  const r=session('part3');
+  await r.ask(tomorrow);
+  const out=await r.ask('내일 단부제인데 1•2부 통합 순번은 아닌데?');
+  assert.match(out.answer,/본배치.*단부제/);
+  assert.doesNotMatch(out.answer,/3부반은 평소|1·2부 통합|통합 순번 기준/);
+});
+
+test('새 본배치가 두 부로 바뀌면 예전 예약표의 단부제와 하루 전체 당추 통계를 쓰지 않는다',async()=>{
+  let marker='2';
+  const r=session('part3',date=>date===next?marker:'');
+  assert.match((await r.ask(tomorrow)).answer,/단부제 25번/);
+  marker='';
+  r.f.board[1]={teams:1,cut:1,rows:[{name:roster[0],no:1,work:true}]};
+  r.day(22).teams[1]={board:1};
+  const out=await r.ask(tomorrow);
+  assert.match(out.answer,/2부 25번.*스페어 7번/);
+  assert.doesNotMatch(shown(out),/단부제|통합|비슷한 날|순변동/);
+  assert.match((await r.ask('내일 단부제야?')).answer,/1·2부가 열려요/);
+});
 
 test('개인 근무 가능성으로 여러 날을 비교하고 본배치 대기를 임의의 확률로 바꾸지 않는다',async()=>{
   const r=session(),out=await r.ask(high);
