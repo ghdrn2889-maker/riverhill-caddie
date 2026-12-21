@@ -13,7 +13,7 @@ const rolling=/(최근|지난|직전|요근래)(\d+|한|두|세|석|네|넉|다�
 const metrics={
   net:/순수익|순이익|순익|순수입|실수입|실수익|실제로남은돈/,
   expenses:/지출|경비|쓴돈|사용한금액|얼마(?:나|씩)?썼|씀씀이/,
-  income:/총수익|총수입|수익|수입|소득|매출|정산금액|정산액|번돈|벌어들|얼마(?:나|씩)?벌|벌었|벌어온|벌었던|벌어본/
+  income:/총수익|총수입|수익|수입|소득|매출|정산금액|정산액|번돈|벌어들|얼마(?:나|씩)?벌|벌었|벌어온|벌었던|벌어본|캐디피/
 };
 // A read of the whole ledger needs a single unambiguous retrospective task.
 // Never silently drop a second service, date, unit, exclusion or write.
@@ -23,6 +23,17 @@ const noOtherPeriod=/크리스마스|성탄절|명절|연휴|새해|추석|설�
 
 function windowFor(s,today){
   const year=+today.slice(0,4),current=today.slice(0,7);
+  // An inclusive period is a continuous series, unlike A월과 B월.
+  const span=s.match(/(?:(20\d\d년|올해|작년|지난해))?(\d{1,2})월(?:부터|에서|~)(20\d\d년|올해|작년|지난해)?(\d{1,2})월(?:까지)?/);
+  if(span&&grouping.test(s)&&!noOtherPeriod.test(s.replace(span[0],''))){
+    const yy=t=>({올해:year,작년:year-1,지난해:year-1}[t]??parseInt(t,10));
+    const endYear=span[3]?yy(span[3]):span[1]?yy(span[1]):year-(+span[4]>+current.slice(5)?1:0);
+    const startYear=span[1]?yy(span[1]):endYear-(+span[2]>+span[4]?1:0);
+    const from=startYear+'-'+pad(+span[2]),until=endYear+'-'+pad(+span[4]);
+    const months=(endYear-startYear)*12+Number(span[4])-Number(span[2])+1;
+    if(validPeriod(from)&&validPeriod(until)&&months>=3&&until<=current)return {from,until};
+    return;
+  }
   const durations=[...s.matchAll(rolling)];
   const named=[...new Set(s.match(years))];
   if(durations.length>1||named.length>1||durations.length&&named.length)return;
@@ -55,14 +66,17 @@ function windowFor(s,today){
 
 export function trendScope(question,today,previous){
   if(typeof question!=='string'||question.length>160)return;
-  const text=normalizeDidiInput(question),s=text.replace(/[\s,.!?~…]/g,'');
+  const text=normalizeDidiInput(question),s=text.replace(/[\s,.!?…]/g,'')
+    .replace(/이번에는/g,'이번엔').replace(/동일한?기간/g,'같은기간').replace(/(개월|달)까지(?=만|표로|그래프)/g,'$1')
+    .replace(/첫(?:수입|소득|수익|캐디피)(?=부터)/g,'첫정산');
   if(!s||otherTask.test(s)||nonRead.test(s)||requestBoundary(text))return;
-  const excluded=/팁(?:은|을|만|도)?(?:빼|뺀|없이|제외)/.test(s);
+  const excluded=/팁(?:은|을|만|도)?(?:빼|뺀|없이|제외)|캐디피만/.test(s);
   const included=/팁(?:은|을|도|까지)?(?:같이|다시)?(?:넣|더해|포함|합쳐)/.test(s);
   if(excluded&&included||/팁/.test(s)&&!included&&!excluded||
     /빼|뺀|제외|없이/.test(s.replace(/팁(?:은|을|만|도)?(?:빼|뺀|없이|제외)/g,'')))return;
   const rest=s.replaceAll(new RegExp(metrics.net,'g'),'');
   const fields=Object.keys(metrics).filter(k=>metrics[k].test(k==='net'?s:rest));
+  if(!fields.length&&/첫(?:수입|소득|수익|캐디피)\s*부터/.test(text))fields.push('income');
   if(fields.length>1)return;
   const window=windowFor(s,today);
   if(!window)return;
@@ -84,7 +98,7 @@ export function trendScope(question,today,previous){
       /^(?:내)?(?:총수익|총수입|순수익|순수입|순이익|순익|수익|수입|실수입|지출|경비|쓴돈)(?:은|는|도|로|으로|만|을|를|보여줘|봐줘|알려줘|부탁해|요)*$/.test(s))))return;
   }
   const metric=fields[0]??previous.metric;
-  const tip=excluded?false:included?true:continuation?previous.tip:true;
+  const tip=excluded||s.includes('캐디피')&&!included?false:included?true:continuation?previous.tip:true;
   const range=period?window:continuation?previous:{count:6,includeCurrent:false};
   return {...range,metric,tip};
 }

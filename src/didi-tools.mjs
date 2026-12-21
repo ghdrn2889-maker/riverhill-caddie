@@ -55,6 +55,9 @@ export function settlementOptions(s,context,selected) {
     else exp??=include;
   }
   if (/캐디피(?:로)?만|기본급만/.test(q)) tip??=false;
+  if(document&&/캐디피|기본급/.test(q)&&!net&&!/지출|비용|경비|팁|수입|수익|전체|부별/.test(q)){
+    tip=false;exp=false;
+  }
   if(/총수입|총수익|총얼마|전부얼마|다합치|합계/.test(q)&&!document&&!net&&!/지출|비용|경비|주유비|기름값|순익/.test(q))exp=false;
   if (net) exp??=true;
   if (prior && optionOnly.test(q) && prior.tip!==prior.exp) {

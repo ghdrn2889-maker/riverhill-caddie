@@ -8,8 +8,10 @@ const newer = /다음(?:거|것|꺼|사진|기록)|그다음|이후(?:거|것|�
 const latest = /최근|최신|마지막|제일나중|제일늦|가장나중/;
 const paired = /전[·/,&와과및이랑하고]*후|비포애프터/;
 const allSides = /전부|모두|전체|둘다|다보여/;
-const pre = /인수|받(?:았)?을때|나갈때|타기전|시작|(?:라운[드딩]|출발|운행|가기|치기|맡기)전|처음(?:이랑|에찍)|전(?=사진|것|꺼|거|만|은|을|도|,|에찍|이랑|$)/;
-const post = /반납|반환|돌려줄때|끝나|끝난|끝에찍|다타고|내릴때|마치|마친|종료|후(?!보)/;
+const handover=/(?:맡|맡아두|맡아놓|건네받|넘겨받|인계받|받)(?:을때|았을때|은(?:때|직후|당시)|았던|을당시|으면서)|(?:맡길|맡긴|맡겼을|맡아둘)때/;
+const handback=/(?:돌려|건네|넘겨)(?:줄때|줬을때|드릴때|드렸을때|(?:준|드린)(?:때|뒤|후|거|것|걸|사진|장면|시점))|되돌려주|찾아갈때/;
+const pre = /인수|나갈때|타기전|시작|(?:라운[드딩]|출발|운행|가기|치기|맡기)전|처음(?:이랑|에찍)|전(?=사진|것|꺼|거|만|은|을|도|,|에찍|이랑|$)/;
+const post = /반납|반환|끝나|끝난|끝에찍|다타고|내릴때|마치|마친|종료|후(?!보)/;
 // Both the archive reader and the multi-tool reader must honor the same
 // explicit selection. A time of day or navigating dates is not a photo leg.
 const legText=s=>s.replace(/\s/g,'').split(/말고|빼고|아니라|아니고/).at(-1)
@@ -17,7 +19,11 @@ const legText=s=>s.replace(/\s/g,'').split(/말고|빼고|아니라|아니고/).
 export function photoSide(s) {
   const text=legText(s);
   if(paired.test(text))return 'all';
-  const before=pre.test(text),after=post.test(text);
+  // Both the handover and return count when joined for comparison. A
+  // narrative lead-in before an explicit return-only request does not.
+  const after=post.test(text.replace(handover,''))||handback.test(text);
+  const before=pre.test(text)||handover.test(text)||
+    (after&&/(?:맡|받)고/.test(text)&&/나란히|비교|둘다|대조|양쪽|붙여서/.test(text)&&!/때만|사진만/.test(text));
   if(before!==after)return before?'before':'after';
   return before||allSides.test(text)?'all':'';
 }

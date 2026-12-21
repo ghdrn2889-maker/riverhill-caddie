@@ -24,8 +24,23 @@ export function guardProposals(interpreter,hold,observe){
     }
     return tags;
   };
-  if(interpreter.plan)guarded.plan=(...args)=>interpreter.plan(...args);
+  if(interpreter.plan)guarded.plan=async (...args)=>{
+    const plan=await interpreter.plan(...args);
+    return heldPlan(plan,hold)?null:plan;
+  };
   return guarded;
+}
+const familyTools={
+  pay:['pay','net','breakdown','goal','review','costs','pdf'],
+  image:['number','carts','clubs','compare'],forecast:['weather','rain','gear','prepare'],
+  roster:['work','ahead','gap','leave','timeoff','prepare'],history:['memo','check','journal','duty','mileage']
+};
+export function heldPlan(plan,hold){
+  if(!plan||!hold)return false;
+  if(['monthly','income_target'].includes(plan.operation)&&hold('pay'))return true;
+  if(['candidate','find_days','save_days','refine_days'].includes(plan.operation)&&hold('roster'))return true;
+  return Object.entries(familyTools).some(([family,ids])=>hold(family)&&
+    Array.isArray(plan.tools)&&plan.tools.some(x=>ids.includes(x)));
 }
 // A change needs evidence in two independent conversations and a clean
 // paired rerun, including a fresh generated set. Failure IDs stay synthetic.

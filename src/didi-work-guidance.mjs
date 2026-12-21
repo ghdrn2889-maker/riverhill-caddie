@@ -133,6 +133,11 @@ export async function workGuidance({deps,uid,question,context,now,menus,answer})
   const s=question.normalize('NFKC').replace(/(\d)\s+(?=[123]부)/g,'$1,').replace(/[\s!?ㅋㅎ]/g,'').replace(/^디디야?/,'');
   const kind=specialist(s,context);
   if(!kind)return null;
+  // A winter format is often just a condition in a question about the
+  // member's place. Read the real position too, never infer it from "단부제".
+  const requested=forecastGoals(s);
+  const order=kind==='shape'&&!/빼고|말고|필요없|지마|지말|안봐|안보|생략|그만|누구|다른|동료|이름|명단/.test(s)&&
+    /순번|(?:내|제|근무)(?:차례|순서|자리|배치)|몇(?:번|째|번째|순위)|스페어/.test(s);
   if(kind==='end'&&/앞부|앞팀|다른부|쉬는시간|휴식시간/.test(s))return {answer:endRule,uncertain:false};
   if(kind==='placement')return {answer:postOrder,uncertain:false};
   const today=kst(now);
@@ -151,7 +156,7 @@ export async function workGuidance({deps,uid,question,context,now,menus,answer})
   let f,card;
   if(kind!=='dutyFee'&&(!iso||forecastWindow(now,iso).work)) {
     let wx=null;
-    if(kind==='bookings'&&(!iso||forecastWindow(now,iso).daily)) {
+    if((kind==='bookings'||order)&&(!iso||forecastWindow(now,iso).daily)) {
       try {wx=await deps.weather?.getDaily();}catch{}
     }
     try {f=deps.forecastFor(name,{labelToISO:deps.labelToISO,now,wx});}catch{}
@@ -180,11 +185,15 @@ export async function workGuidance({deps,uid,question,context,now,menus,answer})
     else lines.push('그날 내 본배치 순번을 지금은 확인할 수 없어요.');
     lines.push('본배치가 기준이지만 당일에도 바뀔 수 있어요.');
   } else lines.push(myPart(f,card,iso,part,name,single,third));
-  const goals=forecastGoals(s).filter(k=>['weather','gear','rain'].includes(k));
+  const goals=requested.filter(k=>['weather','gear','rain'].includes(k));
   if(goals.length&&typeof answer==='function') {
     ids.push(...goals);
     try {lines.push(await answer(deps,uid,now,{iso,goals,wind:/바람|풍속/.test(s)}));}
     catch {lines.push('골프장 예보를 불러오지 못했어요.');}
+  }
+  if(order&&forecastWindow(now,iso).work&&typeof answer==='function'){
+    try{lines.unshift(await answer(deps,uid,now,{iso,intent:'work'}));}
+    catch{lines.unshift('근무 순번을 확인하지 못했어요.');}
   }
   return {answer:label(iso)+'\n'+lines.join('\n'),choices,context:{intent:'bundle',ids,iso,period:iso,guidance:kind,part},
     uncertain:lines.some(x=>/수없어요|수 없어요|못했어요|확인되지|경기과에 확인/.test(x))};

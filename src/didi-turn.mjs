@@ -9,6 +9,9 @@ export function prepareQuestion(text, now) {
   const shift=n=>kst(Date.parse(today),n);
   const days={사흘:3,이틀:2,나흘:4,일주일:7};
   const q=text.normalize('NFKC').trim().replace(/내일\s*모레/g,'모레')
+    // Resolve sky conditions only in a weather question. "하늘" alone may
+    // be a name or the subject of a photograph. Keep all date/owner cues.
+    .replace(/(^|필드|골프장|코스|리버힐|바깥|밖|오늘|내일|모레|그날|같은\s*날|아침|오전|오후|저녁|[0-9]일|요일)(\s*(?:의|쪽|에(?:서|는)?|은|는|도)?\s*)하늘(?:\s*상태)?(?=\s*(?:이|가|은|는|도)?\s*(?:좀\s*)?(?:어때|어떻|어떠|어떨|맑|흐리|흐려|흐린|흐릴|화창|괜찮|개었|개일|쨍쨍|꾸물))/g,'$1$2날씨')
     .replace(/(?:사흘|이틀|나흘|일주일|\d{1,4}\s*일|\d{1,2}\s*주(?:일)?)\s*(?:전(?!체|후|부터|까지|의?날짜)|뒤|후)/g,(v,index,source)=>{
       const prefix=source.slice(0,index).trimEnd();
       if(/(?:\d|월|달|년|[./-])$/.test(prefix))return v;
@@ -38,6 +41,7 @@ export function turnData(deps) {
   return Object.defineProperties(data,{
     cartcheck:{value:view(deps.cartcheck,['photoHistory','getDay'])},
     ledger:{value:view(deps.ledger,['summary'])},
+    journal:{value:view(deps.journal,['listJournal'])},
     weather:{value:view(deps.weather,['getDaily','getHourly'])}
   });
 }

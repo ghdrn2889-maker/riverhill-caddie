@@ -22,6 +22,8 @@ export function normalizeDidiInput(raw) {
     .replace(/[크클]\s*리\s*[스쓰]\s*마\s*[스쓰]/g,'크리스마스')
     .replace(/엑\s*스\s*마\s*스/g,'엑스마스')
     .replace(/성\s*탄\s*([절일])/g,'성탄$1')
+    .replace(/팁\s*(?:을|은|도)?\s*(?:안\s*(?:넣|더하|포함)|(?:넣|더하|포함하)지\s*않)(?:었을\s*때|았을\s*때|으면|는다면|고|고서|아도)?/g,'팁 제외 ')
+    .replace(/팁\s*(?:을|은|도)?\s*(?:안\s*빼|(?:빼|제외하)지\s*않)(?:면|으면|고|는다면)?/g,'팁 포함 ')
     .replace(/휴\s*[뮤므모](?=\s*(?:를|는|로)?\s*(?:쓰|쓸|써|내는|낼|신청|명단|사유|조회|기록|여부))/g,'휴무');
 }
 // The family-name heuristic also matches phrases such as “이상을” and
@@ -36,6 +38,7 @@ function financialWord(w,index,text,amounts){
   // Don't count the sole financial subject “지출이” as both a person
   // and the private record that person supposedly owns.
   if(/^지출[을은이도만]$/.test(w))return !/수익|수입|소득|정산|목표|얼마\s*벌|캐디피/.test(text)||
+    /^(?:많|크|적|늘|줄|높|낮|컸|늘었|불어|커)(?:아|어|었|았|다|지|어서|니까|은|게|서)/.test(after)||
     /^(?:다|전부|모두|먼저)?\s*(?:빼|뺀|떼|제외|제하|제한|포함|차감|공제|비교)/.test(after);
   if(/^(?:이상|이하|이내|정도)(?:으로|[을를은는이가인만도로의])$/.test(w))
     return amounts.some(a=>a.end===before.length)||/얼마(?:나|씩)?$/.test(before);
@@ -55,6 +58,9 @@ function financialWord(w,index,text,amounts){
 function grammaticalRole(w,index,text){
   const left=text.slice(0,index).trimEnd(),right=text.slice(index+w.length).trimStart();
   if(/^(?:씨|님|캐디님|회원|의(?:\s|$))/.test(right))return false;
+  if(/^(?:한팀당|한팀에|하루당)$/.test(w)&&/^(?:평균\s*)?\d+\s*(?:만|천|원)/.test(right))return true;
+  if(/^(?:하루|이틀|한팀|한달)[를을]$/.test(w)&&/^(?:더|덜|추가로|줄여|쉬|일하|뛰|근무)/.test(right))return true;
+  if(/^채워야$/.test(w)&&/목표|얼마|몇\s*팀/.test(left)&&/^(?:했|하|할|해|돼|되)/.test(right))return true;
   // An adverb in "왜 이렇게 수익이 적지?" and a subject in "적은 원인은?"
   // are not owner names. Check the local grammar, preserving every other token.
   if(/수익|수입|순익|지출|캐디피|벌었|번\s*돈/.test(text)){

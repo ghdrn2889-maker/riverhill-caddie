@@ -3,6 +3,7 @@ import { dateFollowup } from './didi-dates.mjs';
 import { createHmac, randomBytes } from 'node:crypto';
 import { localRules } from './didi-policy.mjs';
 import { modelSocialReply } from './didi-persona.mjs';
+import {heldPlan} from './didi-probe.mjs';
 import {agentSchema,agentGuide,amountSchema,amountGuide,validatedPlan} from './didi-planner.mjs';
 
 // Process-local only. The caches contain bounded lists of known labels, never
@@ -290,10 +291,12 @@ export async function selectServices({deps,uid,question,context,menus,ai,signal,
   // The prompt consists solely of reviewed capabilities, concepts and a
   // follow-up flag. Reuse decisions only for exactly the same public prompt.
   const key=spec.prompt;
+  if(deps.hold&&catalog.some(t=>t.evidence.some(tag=>topics.includes(tag))&&heldPlan({tools:[t.id]},deps.hold)))return null;
   const cached=!reconsider&&memo(plans,key,Date.now());
   let chosen=cached;
   if(!cached)try{chosen=await ai({uid,selection,signal});}catch{/* local actions during an outage */}
   if(signal?.aborted) return null;
+  if(heldPlan({tools:chosen},deps.hold))return null;
   const ok=validTools({tools:chosen},spec)&&chosen.every(id=>canUse(id,topics,menus));
   if(Array.isArray(chosen)&&chosen.includes('clarify'))return null;
   if(ok&&!cached)memo(plans,key,Date.now(),chosen);

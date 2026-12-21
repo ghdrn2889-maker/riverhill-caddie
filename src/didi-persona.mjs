@@ -48,7 +48,8 @@ function socialKind(raw,context){
   // Resolve who is being addressed before distinguishing attributes. A
   // user's own introduction followed by "and you?" invites reciprocity.
   if(/^(?:나|저)(?:는|도)?.{1,20}(?:야|예요|이에요|입니다|인데|인데요)(?:너는|넌|디디는|당신은)$/.test(s))return 'intro';
-  const bare=s.replace(/^(?:디디(?:야|님)?(?:는|가|의|를|란|도)?|너(?:는|의|가|를|도|한테)?|넌|네가?|니가?|당신(?:은|의|이|을|도)?|본인|자기자신|스스로){1,3}/,'');
+  const bare=s.replace(/^(?:디디(?:야|님)?(?:는|가|의|를|란|도)?|너(?:는|의|가|를|도|한테)?|넌|네가?|니가?|당신(?:은|의|이|을|도)?|본인|자기자신|스스로){1,3}/,'')
+    .replace(/^부터(?=(?:자기)?소개|인사|이름)/,self.test(s)?'':'부터');
   if(/^(?:이름(?:은|이|의|에)?(?:무슨)?(?:유래|뜻|의미|왜)|왜(?:이름이)?디디)/.test(bare))return 'origin';
   const addressed=self.test(s)||self.test(value);
   if(addressed&&/^(?:성별|남자|여자|남성|여성|소년|소녀)/.test(bare))return 'gender';

@@ -162,7 +162,8 @@ export function resolveRange({question,now=Date.now(),prior,hints}){
   if(bounds.length){
     const [first,last]=[bounds[0],bounds.at(-1)];
     if(bounds.length===1){
-      if(/^(?:부터|~|이후|뒤)/.test(first.suffix))start=first.iso;
+      if(/^(?:지나고|지나서|지난)(?:부터|나서|이후)?/.test(first.suffix))start=shift(first.iso,1);
+      else if(/^(?:부터|~|이후|뒤)/.test(first.suffix))start=first.iso;
       else if(/^까지/.test(first.suffix))end=first.iso;
       else if(/^전/.test(first.suffix))end=shift(first.iso,-1);
       else start=end=first.iso;

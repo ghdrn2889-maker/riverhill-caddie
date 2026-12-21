@@ -51,9 +51,15 @@ let learning=true;
 if(daily){
   try{
     const suites=['verified','practice','owner','grounding','photo-scope','capacity','course-history','monthly-dialogue',
-      'compare-visual','visual','history','history-dialogue','calendar-facts','income-reasons','income-factors'];
+      'compare-visual','visual','history','history-dialogue','calendar-facts','income-reasons','income-factors',
+      'analysis','natural','scenario','v2-lab'];
     const filenames=suites.map(key=>fileURLToPath(new URL('../test-didi-'+key+'.mjs',import.meta.url)));
     execFileSync(process.execPath,['--test','--test-concurrency=1',...filenames],{timeout:20000,stdio:'ignore',windowsHide:true});
+    const evaluator=fileURLToPath(new URL('v2-eval.mjs',import.meta.url));
+    for(const [args,n,min] of [[[],116,115],[['--fresh'],20,20]]){
+      const result=JSON.parse(execFileSync(process.execPath,[evaluator,...args],{timeout:7000,encoding:'utf8'}));
+      if(result.external!==0||result.total.n!==n||result.total.pass<min||result.total.unnecessary||result.total.blockers)learning=false;
+    }
   }catch{learning=false}
 }
 const ok=learning&&!failures.length&&!issues&&!self.length&&!other.length;

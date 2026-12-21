@@ -106,7 +106,8 @@ export function createLearning({db,clock=Date.now,canPractice=()=>true}) {
     }
     if(pending.size>=1024)pending.delete(pending.keys().next().value);
     const ticket=randomUUID(), offered=ids.slice(0,4);
-    pending.set(ticket,{uid,family,shape,initial,expire:now+ttl,options:new Map(offered.map(id=>[id,pick(id)]))});
+    const epoch=adaptive.connect(uid)?.epoch;
+    pending.set(ticket,{uid,family,shape,initial,epoch,expire:now+ttl,options:new Map(offered.map(id=>[id,pick(id)]))});
     return {...result,learning:{ticket,...compact?{compact:true}:{},choices:offered.map(id=>({id,label:paths[id][0]}))}};
   }
   function feedback(req,res) {
@@ -136,6 +137,10 @@ export function createLearning({db,clock=Date.now,canPractice=()=>true}) {
       if(choice!=='yes'&&choice!=='no'&&!row.options.has(choice))return res.sendStatus(400);
       storage().prepare('INSERT INTO didi_preferences(member,family,form,initial,choice,stamp) VALUES(?,?,?,?,?,?) ON CONFLICT(member,family,form,initial) DO UPDATE SET choice=excluded.choice, stamp=excluded.stamp')
         .run(uid,row.family,row.shape,row.initial,choice,now);
+      if(choice==='no'&&row.epoch)try{
+        const member=adaptive.connect(uid);
+        if(member?.epoch===row.epoch)member.record('negative/'+({money:'money',duty:'work',photos:'photo',history:'notes',forecast:'weather'}[row.family]||'other'));
+      }catch{/* Optional opt-in signal. */}
       if(row.lesson&&choice!=='yes')try{
         const {epoch,key,offered}=row.lesson;
         const member=adaptive.connect(uid);

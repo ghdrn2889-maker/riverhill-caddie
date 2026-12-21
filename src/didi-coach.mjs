@@ -231,7 +231,7 @@ function choiceText({a,date,s,reason,status,intro}) {
       '다른 날보다 휴무 신청이 많은 편이에요.';
     return day+reason+' 꼭 쉬셔야 한다면 미리 휴무를 신청해 두세요.';
   }
-  return date+'은 아직 근무가 잡힐지 애매해요. 일정에 여유가 있다면 가배치를 기다려 보셔도 좋겠어요.';
+  return date+'은 아직 근무가 잡힐지 애매해요. 휴무를 꼭 써야 하는 날이 아니라면 가배치를 기다려 보셔도 좋겠어요.';
 }
 
 function decisionText({advice:a,reason,unwellNow,workload,date,status,wx,iso,intro}) {
@@ -311,10 +311,13 @@ export async function timeoffTurn({question,context,now,deps,uid,menus,answer,ra
   if(single&&iso<=today)return {answer:concern+date+'은 '+(iso===today?'앱으로 신청할 수 없어 경기과에 직접 확인해 주세요.':'지난 날짜예요. 근무 일지에서 기록을 확인할 수 있어요.'),context:ctx,uncertain:true};
   const detail=showWork.test(s)||askCount.test(s);
   const answered=carry&&!fresh&&context.awaiting==='reason';
-  // One conversational question before consulting any data source. A
-  // non-answer is valid too. Do not require a private reason or a category.
+  // A repeat or a deliberate handoff from another dated service asks for
+  // the actual decision, even when the new wording is conversational.
+  const revisit=!detail&&single&&prior===iso&&leave.test(s)&&
+    (carry||context?.intent==='weather'||context?.ids?.includes?.('weather'))&&
+    /(?:그날|그때|같은날|이날|해당일|다시|한번더|아까|방금)/.test(compact(raw));
   const lowWork=/일(?:이)?별로없|한가|일(?:이)?적|근무가능성(?:이)?낮/.test(s);
-  const choosing=offChoice(s)||carry&&(offFollow(s)||ifUnwell.test(s))||single&&opinion.test(s)&&
+  const choosing=revisit||offChoice(s)||single&&/(?:쉬|휴무를?내|휴무를?쓰|휴무를?써|휴무를?신청해)(?:어야|야)(?:할까|하나|될까|해|될지)/.test(s)||carry&&(offFollow(s)||ifUnwell.test(s))||single&&opinion.test(s)&&
     (offSubject(s)||carry&&!/비가|예보|날씨|기온/.test(s));
   if((single||lowWork)&&reason==='unknown'&&!answered&&!detail&&!choosing&&!proceed.test(s)&&(!carry||fresh)){
     const head=single?replyName(raw,iso,today)+'에 무슨 일 있으세요?':

@@ -43,6 +43,10 @@ export function groundTurn(question,state,now){
   const mentions=literalDate.exec(s);
   const active=last&&state.active?.intent!=='help'&&last.kind!=='off'&&
     last.date===(state.active?.period||state.active?.iso);
+  if(active&&last.kind==='money'&&/^(?:그럼|그러면)?(?:\d{1,2}월)?\d{1,2}일(?:은|도|에도)?(?:같은(?:조건|기준)(?:으로)?|똑같이|그대로)(?:다시|부탁해|해줘|알려줘|보여줘|요)*$/.test(s)){
+    const date=periodOf(s,today,last.date);
+    if(validPeriod(date)&&date.length===10)return {question:date,context:last.ctx,local:true,expected:date};
+  }
   if(active&&mentions&&dateEdit(s)){
     const forecast=['weather','work'].includes(last.kind);
     const date=forecast?forecastDate(s,today,last.date):periodOf(s,today,last.date);

@@ -8,7 +8,7 @@ export const kst = (time, offset = 0) => new Date(time + 32400000 + 86400000 * o
 
 // Keep just counters. A reservation includes errors/timeouts and survives process restarts.
 // SQLite holds a writer lock through the check and increment. Never hold it across a fetch.
-export function reserve(d, uid, now) {
+export function reserve(d, uid, now, paced=false) {
   const day = kst(now), month = day.slice(0, 7) + '-01';
   d.exec('BEGIN IMMEDIATE');
   try {
@@ -19,7 +19,9 @@ export function reserve(d, uid, now) {
     const counts = d.prepare(`SELECT
       total(calls) AS m, total(calls) FILTER (WHERE day=?) AS d,
       total(calls) FILTER (WHERE day=? AND member=?) AS u FROM didi_ai_counts`).get(day, day, uid);
-    const ok = counts.d < LIMIT.total && counts.u < LIMIT.member && counts.m < LIMIT.month;
+    const remaining=new Date(Date.UTC(+day.slice(0,4),+day.slice(5,7),0)).getUTCDate()-Number(day.slice(8))+1;
+    const daily=paced?Math.min(LIMIT.total,Math.ceil((LIMIT.month-counts.m+counts.d)/remaining)):LIMIT.total;
+    const ok = counts.d < daily && counts.u < LIMIT.member && counts.m < LIMIT.month;
     if (ok) d.prepare(`INSERT INTO didi_ai_counts(day,member,calls) VALUES (?,?,1)
       ON CONFLICT(day,member) DO UPDATE SET calls=calls+1`).run(day, uid);
     d.exec('COMMIT');
@@ -128,15 +130,16 @@ export function renderVoice(text,slots,intent) {
   return line ? fillTemplate(line,slots) : null;
 }
 
-export function createDidiVoice({db,key=process.env.DIDI_GEMINI_API_KEY,send=fetch,clock=Date.now}={}) {
+export function createDidiVoice({db,key=process.env.DIDI_GEMINI_API_KEY,send=fetch,clock=Date.now,plansOnly=false,
+  freeConfirmed=()=>process.env.DIDI_GEMINI_FREE_CONFIRMED==='1'}={}) {
   let pauseUntil=0;
   const inFlight=new Set();
   // One process, one collection of anonymous writing patterns. The keys contain
   // only supported intent/field names and a conversation flag. Values (including
   // concurrent results) never include the member's data or rendered answer.
   const templates=new Map(), pending=new Map();
-  const enabled=()=>key && !/^(0|false|off|no)$/i.test(process.env.DIDI_AI_ENABLED||'');
-  return async ({uid, intent, previous, slots={}, choice, selection, signal, onReuse}) => {
+  const enabled=()=>key && (!plansOnly||freeConfirmed()===true) && !/^(0|false|off|no)$/i.test(process.env.DIDI_AI_ENABLED||'');
+  const request=async ({uid, intent, previous, slots={}, choice, selection, signal, onReuse}) => {
     const now=clock();
     if (!enabled() || signal?.aborted || !Number.isSafeInteger(uid) || uid <= 0) return null;
     const routing=choice && decisionPrompt(choice);
@@ -185,8 +188,8 @@ export function createDidiVoice({db,key=process.env.DIDI_GEMINI_API_KEY,send=fet
     let finish;
     if(shape) pending.set(shape,new Promise(resolve=>{finish=resolve;}));
     try {
-      if (signal?.aborted || !reserve(db(),uid,now)) return null;
-      const timeout=AbortSignal.timeout(5500);
+      if (signal?.aborted || !reserve(db(),uid,now,plansOnly)) return null;
+      const timeout=AbortSignal.timeout(plansOnly?2500:5500);
       const r=await send('https://generativelanguage.googleapis.com/v1beta/models/'+MODEL+':generateContent',{
         method:'POST',redirect:'error',headers:{'content-type':'application/json','x-goog-api-key':key},
         body,signal:signal?AbortSignal.any([signal,timeout]):timeout
@@ -200,6 +203,7 @@ export function createDidiVoice({db,key=process.env.DIDI_GEMINI_API_KEY,send=fet
       const c=raw.candidates?.[0];
       const prose=c?.content?.parts?.filter(p=>!p.thought).map(p=>p.text||'').join('');
       if(spec) {
+        if(timeout.aborted||signal?.aborted||!enabled())return null;
         let result=null;
         try{if(c?.finishReason==='STOP'&&prose?.length<800) result=validTools(JSON.parse(prose),spec);}catch{}
         console.info('[didi] '+MODEL+' plan '+(result?'selected':'rejected')+' tokens='+Number(raw.usageMetadata?.totalTokenCount||0));
@@ -233,5 +237,19 @@ export function createDidiVoice({db,key=process.env.DIDI_GEMINI_API_KEY,send=fet
         finish(templates.get(shape)||null);
       }
     }
+  };
+  if(!plansOnly)return request;
+  // Coalesce identical public plans. Never share a reply or private slot.
+  const plans=new Map();
+  return async ({uid,selection,signal})=>{
+    if(!enabled()||signal?.aborted||!Number.isSafeInteger(uid)||uid<1)return null;
+    const spec=selection&&planSpec(selection);
+    if(!spec)return null;
+    if(!plans.has(spec.prompt)){
+      const pending=request({uid,selection}).finally(()=>plans.delete(spec.prompt));
+      plans.set(spec.prompt,pending);
+    }
+    const ids=await plans.get(spec.prompt);
+    return !signal?.aborted&&enabled()&&ids?[...ids]:null;
   };
 }

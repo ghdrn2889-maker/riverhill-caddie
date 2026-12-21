@@ -237,9 +237,9 @@ function ready(plan, slots) {
     default: return false;
   }
 }
-export function didiChat(dataSources, ai) {
+export function didiChat(dataSources, voice) {
   const plans=new Map();
-  const dialogue=createDialogue();
+  const dialogue=dataSources.dialogue??createDialogue();
   // Keep at most one short-lived comparison per member. Never trust a
   // probability supplied by the browser or store a conversation or reason.
   const forecasts=new Map();
@@ -261,6 +261,15 @@ export function didiChat(dataSources, ai) {
       answer:'로그인 정보나 보안 관련 내용은 AI로 보내지 않아요. 민감한 내용을 빼고 다시 물어보세요.'});
     if(sensitiveInput(raw)||input!==raw&&sensitiveInput(input))return sensitiveReply();
     try {
+      const done=dataSources.lab?.busy();
+      if(done){res.once?.('finish',done);res.once?.('close',done);}
+      // One external proposal at most, even when a reader abstains.
+      let attempted=false;
+      const ai=async options=>{
+        if(attempted||!voice)return null;
+        attempted=true;
+        return voice(options);
+      };
       const uid = req.user.id, now = (dataSources.now || Date.now)();
       if (!Number.isSafeInteger(uid) || uid < 1) return res.sendStatus(403);
       const {state,remember}=dialogue.open(uid,incoming,now);
@@ -271,7 +280,8 @@ export function didiChat(dataSources, ai) {
         delete state.personal.lastLesson;
         return res.json(remember(social.reply));
       }
-      const task=social?.question||raw;
+      const task=(social?.question||raw).replace(/(이번\s*달|이달|금월)\s*(?:들어|시작(?:한\s*날)?부터)?\s*(?:오늘|현재|지금|이제)까지(?=[^?]*(?:번\s*돈|정산|벌|수입|수익|지출|경비))/,'$1')
+        .replace(/벌이(?=[는은가도야?.,!]|$)/g,'수입');
       const compactTask=task.replace(/\s/g,'');
       if(/수입|수익|정산|지출|목표|캐디피|만원|원.*벌/.test(compactTask)&&/(?:보|보여주|알려주|조회하|읽|찾아보|계산하|열어보|불러오|확인하)지(?:는)?(?:마|말)/.test(compactTask))
         return res.json({source:'local',uncertain:true,answer:'네, 정산 기록은 열지 않을게요.'});
@@ -280,7 +290,8 @@ export function didiChat(dataSources, ai) {
         if(denial)return res.json(denial);
         if(sensitiveInput(task))return sensitiveReply();
       }
-      const calendar=calendarQuestion(task,now);
+      const corrected=task.replace(/(?:\d{1,2}월)\s*(?:이?아니라|말고|말구)\s*(?=\d{1,2}월)/g,'');
+      const calendar=calendarQuestion(corrected,now);
       let question=prepareQuestion(calendar.text,now);
       let practice;
       if(['member','admin'].includes(req.user.role)&&deps.learning?.practice){
@@ -291,7 +302,7 @@ export function didiChat(dataSources, ai) {
       let grounding;
       const send=value=>{
         if(!matchesPeriod(value,grounding?.expected)){
-          adaptation.issue('clarify');
+          adaptation.issue('period');
           return res.json(remember({source:'local',uncertain:true,answer:'확인한 기록의 날짜가 달라서 다시 여쭐게요. 어느 날짜로 볼까요?'}));
         }
         const problem=state.issue||(req.body.reconsider===true?'retry':value.lookup?'unknown':null);
@@ -346,7 +357,7 @@ export function didiChat(dataSources, ai) {
       let agent;
       if(!grounding&&!practice?.confirmed&&!practice?.carry&&!explicitPair&&!recap&&process.env.DIDI_AGENT_OFF!=='1'){
         res.once?.('close',()=>agentController.abort());
-        agent=await agentTurn({question:task,state,deps,uid,now,menus:req.body.menus,answer,signal:agentController.signal});
+        agent=await agentTurn({question:corrected,state,deps,uid,now,menus:req.body.menus,answer,signal:agentController.signal});
         if(agentController.signal.aborted)return;
         if(agent?.reply){
           let out=agent.reply;

@@ -227,9 +227,9 @@ function describe({a,peers,calendar,plan,throughDay,current}){
   });
 }
 
-export async function explainMonth({s,today,now,uid,deps,previous,last,remember}){
+export async function explainMonth({s,today,now,uid,deps,previous,last,remember,planOverride}){
   if(!Number.isSafeInteger(uid)||uid<1||!validPeriod(today)||today.length!==10)return;
-  const plan=selection(s,today,previous,last);
+  const plan=planOverride??selection(s,today,previous,last);
   if(!plan)return;
   if(plan.error){
     if(previous)remember({...previous,pendingReason:true});

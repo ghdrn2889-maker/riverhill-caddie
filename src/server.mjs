@@ -69,6 +69,10 @@ import { collectPartRosters, buildCrossPartSwaps, swapBare, cellOwnerSub } from 
 import { useClaudeReader, claudeMonitorParts, claudeDutyList, claudeHeadcount, claudeBoardParts, claudeBoardDate, claudeBoardDanbu, claudeBoardCrewAll, teeGaps, nameCheckBoard } from './boardreader.mjs';
 import { didiHandler, didiChat } from './didi.mjs';
 import { createDidiVoice } from './didi-ai.mjs';
+import { createLab } from './didi-v2-lab.mjs';
+import { createWindowStore } from './didi-window.mjs';
+import { createDialogue } from './didi-dialogue.mjs';
+import { mainReadActive } from './boardreader.mjs';
 import { createInterpreter } from './didi-semantic.mjs';
 import { createLearning } from './didi-learning.mjs';
 import { startDidiChecks } from './didi-self-check.mjs';
@@ -171,7 +175,10 @@ app.get('/api/auth/naver', beginNaverLogin);
 app.get('/api/auth/naver/callback', naverCallback);
 app.get('/api/auth/google', beginGoogleLogin);
 app.get('/api/auth/google/callback', googleCallback);
-app.post('/api/logout', logout);
+app.post('/api/logout', (req,res)=>{
+  if(req.user?.id)didiDialogue.logout(req.user.id);
+  return logout(req,res);
+});
 // ★설치형 PWA 로그인 핸드오프(비로그인 통과 — 게이트 앞에 등록). 앱이 nonce로 시작→폴링→교환.
 app.post('/api/login/start', startLoginHandoff);
 app.get('/api/login/poll', pollLoginHandoffRoute);
@@ -1069,6 +1076,7 @@ app.post('/api/ingest-provisional', (req, res) => {
   }
   console.log(`📋 [가배치] 사진 수신 (${Math.round(buf.length / 1024)}KB, ${source}) — 뒤에서 읽음`);
   ingestProvisional(buf, { source, force })
+    .finally(didiLab.busy())
     .then((r) => { if (r.skipped) console.log(`·  [가배치] 건너뜀 — ${r.why}`); else if (!r.ok) console.warn(`⚠️ [가배치] ${r.why}`); })
     .catch((e) => console.error('[가배치] 판독 오류:', e.message));
   res.json({ ok: true, accepted: true });
@@ -1137,6 +1145,7 @@ app.post('/api/ingest-phone-photo', express.raw({ type: ['image/*', 'application
   }
   console.log(`📋 [가배치] 휴대폰 원본 사진 수신 (${Math.round(buf.length / 1024)}KB${recent ? '' : ', 예고 말 없이 주임님 사진만 옴'}) — 뒤에서 읽음`);
   ingestProvisional(buf, { source: '휴대폰 원본' })
+    .finally(didiLab.busy())
     .then((r) => { if (r.skipped) console.log(`·  [가배치] 건너뜀 — ${r.why}`); else if (!r.ok) console.warn(`⚠️ [가배치] ${r.why}`); else notifyProvisional(r.iso); })
     .catch((e) => console.error('[가배치] 판독 오류:', e.message));
   res.json({ ok: true, used: true });
@@ -1152,7 +1161,15 @@ app.get('/api/provisional', (req, res) => {
 
 const didiChecks=startDidiChecks({directory:DATA_DIR});
 const didiLearning=createLearning({db:didiDB,canPractice:didiChecks.allowed});
+const didiWindows=createWindowStore(didiDB);
+const didiDialogue=createDialogue(didiWindows);
+setInterval(()=>didiWindows.prune(Date.now()),60000).unref();
+const didiLab=createLab({db:didiDB,canPractice:didiChecks.allowed,
+  idle:()=>!mainReadActive()&&!_auditBusy&&!recheckBusy});
 const didiData = {
+  dialogue:didiDialogue,
+  lab:didiLab,
+  hold:didiChecks.hold,
   learning:didiLearning,
   requestList:(name,month)=>reqReady()?listMine(name,month):null,
   understand:guardProposals(createInterpreter(),didiChecks.hold),
@@ -1163,7 +1180,7 @@ const didiData = {
     || (tee ? commuteInfo(tee, minutes) : null)
 };
 app.get('/api/didi/me', requireAuth, didiHandler(didiData));
-app.post('/api/didi/chat', requireAuth, didiChat(didiData, createDidiVoice({db:didiDB})));
+app.post('/api/didi/chat', requireAuth, didiChat(didiData, createDidiVoice({db:didiDB,plansOnly:true})));
 app.post('/api/didi/feedback', requireAuth, didiLearning.feedback);
 
 // 순번 계산기(회원 메뉴) — 예약 수로 앞으로 며칠 내 차례를 어림한다. 참고용, 근무 기록·알림과 무관.
@@ -1740,7 +1757,7 @@ app.post('/api/ledger/scan', async (req, res) => {
   console.log(`🧾 [scan] 요청 도달 uid=${req.user?.id ?? '?'} imageLen=${(image || '').length}`);
   if (!image) return res.status(400).json({ ok: false, error: 'no image' });
   try {
-    let parsed = await analyzeReceiptLocal(image);
+    let parsed = await analyzeReceiptLocal(image).finally(didiLab.busy());
     let source = parsed ? 'local' : null;
     const fbOn = ['1', 'true', 'yes'].includes(String(process.env.LEDGER_SCAN_GEMINI_FALLBACK || '').toLowerCase());
     if (!parsed && fbOn) { parsed = await analyzeReceipt(image); source = parsed ? 'gemini' : null; }

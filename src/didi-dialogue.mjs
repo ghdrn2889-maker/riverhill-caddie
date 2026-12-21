@@ -68,18 +68,35 @@ function frame(c) {
   }
   return {kind,date,ctx};
 }
-export function createDialogue(){
+export function createDialogue(windows){
   const rooms=new Map();
-  function remove(id){
+  function remove(id,purge=true){
+    const room=rooms.get(id);
+    if(purge&&room?.agent?.trend)windows?.remove(room.uid,id);
     clearTimeout(rooms.get(id)?.timer);
     rooms.delete(id);
   }
   function close(uid,id){
     if(rooms.get(id)?.uid===uid)remove(id);
+    else windows?.remove(uid,id);
+  }
+  function logout(uid){
+    for(const [id,room] of rooms)if(room.uid===uid)remove(id,false);
+    windows?.clear(uid);
   }
   function open(uid,context,now) {
     const key=context?.thread;
     let room=rooms.get(key);
+    windows?.prune(now);
+    if(!room&&key){
+      room=windows?.load(uid,key,now);
+      if(room){
+        if(rooms.size>=512)remove(rooms.keys().next().value);
+        room.timer=setTimeout(()=>remove(key),room.expires-now);
+        room.timer.unref?.();
+        rooms.set(key,room);
+      }
+    }
     if(room?.uid!==uid)room=null;
     if(room&&room.expires<=now){remove(key);room=null;}
     const expired=!!key&&!room;
@@ -99,7 +116,8 @@ export function createDialogue(){
       }
       const picks=state.choices||[];
       if(state.agent&&!state.agentTurn&&!state.keep)state.agent={...state.agent,current:null};
-      if(room)remove(id);
+      if(room)remove(id,false);
+      if(room?.agent?.trend||state.agent?.trend)windows?.save(uid,id,now+life,state.agent);
       const timer=setTimeout(()=>remove(id),life);
       timer.unref?.();
       rooms.set(id,{uid,frames,picks,expires:now+life,timer,tone:state.tone,
@@ -109,7 +127,7 @@ export function createDialogue(){
     }
     return {state,remember};
   }
-  return {open,close};
+  return {open,close,logout};
 }
 
 function prompt(state,frames,correction=false,mode='vague') {

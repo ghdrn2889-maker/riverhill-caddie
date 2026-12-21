@@ -6,6 +6,7 @@ import {resolveRange,rangeSignal} from './didi-range.mjs';
 import {recommendDays} from './didi-candidates.mjs';
 import {compareIncome,incomeTrend} from './didi-income-compare.mjs';
 import {explainMonth} from './didi-income-reasons.mjs';
+import {runAnalysis} from './didi-analysis.mjs';
 import {targetTurn} from './didi-income-target.mjs';
 import {multiPeriod} from './didi-multi-period.mjs';
 
@@ -139,7 +140,7 @@ function pickQuestion(s,days){
 }
 export async function agentTurn(input){
   const {state,question,now,menus,deps,uid,signal}=input;
-  const s=tidy(question),today=kst(now),memory=state.agent;
+  const s=tidy(question.replace(/많이\s*번\s*달/g,'많이 벌었던 달')),today=kst(now),memory=state.agent;
   if(!s||state.expired&&/그날|그거|아까|후보/.test(s))return;
   if(forget.test(s)){
     if(/그만|잊어|초기화/.test(s))state.agent=undefined;
@@ -148,6 +149,10 @@ export async function agentTurn(input){
   // Remember filters only. Each new turn reads a fresh personal ledger.
   const previous=memory?.current==='trend'?memory.trend:undefined;
   const last=state.history[0];
+  const analysis=await runAnalysis({...input,s,today,previous,
+    last:state.active?.period===last?.date&&state.active?.intent!=='help'?last:undefined,
+    remember:filters=>store(state,'trend',filters)});
+  if(analysis)return annotate(analysis,'monthly',null);
   const reason=await explainMonth({s,today,now,uid,deps,previous,
     last:state.active?.period===last?.date?last:undefined,remember:filters=>store(state,'trend',filters)});
   if(reason)return annotate(reason,'monthly',null);
