@@ -1306,6 +1306,18 @@ async function _readBoardByClaude(imageOrUrl, { known = confirmedCaddies(), summ
     for (const k of Object.keys(reusableParts)) delete reusableParts[k];
     cuts = { ...summaryCuts };
   }
+  // ★단부제 이름 맞추기(12/21 사용자 "대바했는데 왜 반영이 안 돼") — 띠 색은 1부인데 판독은 티오프 시각으로 2부로 옮겨 기억한다.
+  //  그래서 다음 판독(댓글 대바 때마다)은 '1부 기억'을 못 찾아 같은 그림을 3분 넘게 통째로 다시 읽었다(댓글→반영 5분).
+  //  띠 하나뿐인 단부제 그림이고 기억에도 부가 하나뿐이면, 그 기억을 띠 이름으로 되돌려 붙인다(경계 검사는 아래 그대로).
+  if (plan && isDanbuLayout(px) && px.parts.length === 1) {
+    const from = String(px.parts[0].part), mem = Object.keys(plan.entry.parts || {});
+    const to = mem.length === 1 ? mem[0] : '';
+    if (to && to !== from && reusableParts[to] && !reusableParts[from]) {
+      reusableParts[from] = reusableParts[to]; delete reusableParts[to];
+      plan = { ...plan, entry: { ...plan.entry, bounds: (plan.entry.bounds || []).map((b) => (String(b.part) === to ? { ...b, part: Number(from) } : b)) } };
+      console.log(`[증분] 단부제 — 기억한 ${to}부 판독을 띠 이름 ${from}부로 맞춰 다시 씀`);
+    }
+  }
   // ★기억해 둔 판독이 다른 경계로 자른 것이면 쓰지 않는다 — 11/23: 예전 눈대중 경계(2부 0.47~)로 읽은
   //  '2부 앞 25칸 빈' 결과를 그림이 같다는 이유로 계속 재사용했다. 색 띠가 정답 경계다.
   if (plan && px.parts.length) {
