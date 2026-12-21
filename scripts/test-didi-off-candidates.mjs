@@ -139,7 +139,7 @@ test('겨울 단부제만으로 3부반이 통합 순번이라고 가정하지 �
   f.sources.provisionalCardFor=()=>({date:date(22),pos:4,part:'단부제'});
   const conditional=await f.run();
   assert.deepEqual(conditional.dates,[date(23)]);
-  assert.match(conditional.reply.answer,/통합 순번.*선다고 보고/);
+  assert.match(conditional.reply.answer,/통합 순번이라면/);
   f.day(23).teams={'3':{booked:11}};
   assert.deepEqual((await f.run()).dates,[]);
 });
@@ -150,7 +150,8 @@ test('목록 조회 실패를 빈 장부로 처리하지 않고 신청 흔적은
   f.day(25).applies.push({kind:'휴무',name});
   const x=await f.run();
   assert.deepEqual(x.dates,[date(28)]);
-  assert.match(x.reply.answer,/신청 상태를 확인하지 못해 근무 예상만 비교/);
+  assert.match(x.reply.answer,/신청 내역은 확인하지 못했어요/);
+  assert.ok(x.reply.answer.length<85);
   assert.doesNotMatch(x.reply.answer,/신청하세요|추천해|서두/);
 });
 test('연속 휴무는 구간 전체를 비교하고 제외된 날을 건너뛰어 붙이지 않는다',async()=>{

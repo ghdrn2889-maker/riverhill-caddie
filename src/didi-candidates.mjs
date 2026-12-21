@@ -59,7 +59,7 @@ export async function recommendDays({deps,uid,now,plan}){
   // an authoritative remaining leave balance. The limit is a result count.
   const quota=plan?.checkQuota===true?'이번 달 남은 휴무 횟수는 확인되지 않아요. ':'';
   let conditional=false;
-  const result=(answer,details,chosen)=>response(quota+(conditional&&details?'통합 순번에 선다고 보고 비교했어요. ':'')+answer,
+  const result=(answer,details,chosen)=>response(quota+(conditional&&details?'통합 순번이라면 ':'')+answer,
     conditional&&details?details+'\n본인 순번이 있는 계산기 기준이에요. 날짜별 통합 여부는 경기과에 확인해 주세요.':details,chosen);
   const {goal,start,end,weekdays=[0,1,2,3,4,5,6],excluded=[],limit=2,consecutive=false}=plan||{};
   if(!Number.isSafeInteger(uid)||uid<1||!Number.isFinite(now)||
@@ -153,7 +153,7 @@ export async function recommendDays({deps,uid,now,plan}){
   const details=[span+' 중 '+available.length+'일을 비교했어요.',
     notes.length?'제외한 날 · '+notes.join(' · '):''];
   if(!chosen.length){
-    const reason=!available.length?'배치와 신청 내역을 확인해 보니 지금은 비교할 만한 날이 없어요.':
+    const reason=!available.length?'지금은 비교할 만한 날이 없어요.':
       block&&pool.length?'조건에 맞는 날이 '+limit+'일 연속으로 이어지지는 않아요.':
       use?'근무 가능성이 높은 날을 찾지 못했어요. 날짜가 자유로우시면 휴무는 아껴 두셔도 좋아요.':
       '근무 가능성이 낮은 날은 아직 없어요. 꼭 쉬셔야 한다면 미리 경기과에 확인해 주세요.';
@@ -161,14 +161,15 @@ export async function recommendDays({deps,uid,now,plan}){
   }
   const incomplete=chosen.some(x=>requests.missing.has(month(x.iso)));
   const names=chosen.map(x=>label(x.iso)).join(', ');
-  const intro=alternative?'지금은 휴무를 꼭 써야 할 만큼 근무 가능성이 높은 날은 없어요.':
-    middle?(use?'근무 가능성 70% 이상인 날은 없어요.':'근무 가능성 30% 미만인 날은 없어요.'):'';
+  const intro=middle?(use?'근무 가능성 70% 이상인 날은 없어요.':'근무 가능성 30% 미만인 날은 없어요.'):'';
   let suggestion;
-  if(middle)suggestion='참고로 그중 '+(use?'높은':'낮은')+' 쪽은 '+names+'이에요. 휴무를 쓸지는 조금 더 지켜보셔도 돼요.';
-  else if(incomplete)suggestion='근무 가능성이 '+(use?'높은':'낮은')+' 날은 '+names+'이에요.';
-  else if(use)suggestion='꼭 쉬고 싶으시면 '+names+' 쪽이 좋아 보여요. 출근하면 일이 잡힐 가능성이 높은 날이에요.';
-  else suggestion='휴무를 아끼시려면 '+names+' 쪽을 눈여겨보세요. 근무 가능성은 낮지만 본배치에서 바뀔 수 있어요.';
-  const caution=incomplete?'신청 상태를 확인하지 못해 근무 예상만 비교했어요.':'';
+  if(middle)suggestion='그중 '+(use?'높은':'낮은')+' 쪽은 '+names+'이에요. 조금 더 지켜봐도 좋겠어요.';
+  else if(alternative)suggestion=names+'엔 일이 잡힐 가능성이 낮아 휴무를 아끼셔도 좋겠어요.';
+  else if(incomplete&&use)suggestion=names+'에 일이 잡힐 가능성이 높아요.';
+  else if(use)suggestion=names+'에 일이 잡힐 가능성이 높아요. 꼭 쉬셔야 한다면 미리 휴무를 생각해 보세요.';
+  else suggestion=names+'엔 근무 가능성이 낮아 휴무를 아끼셔도 좋겠어요. 본배치에서 바뀔 수 있어요.';
+  const caution=incomplete?'신청 내역은 확인하지 못했어요.':'';
+  if(alternative)details.push('근무 가능성이 70% 이상인 날이 없어 30% 미만인 날을 찾아봤어요.');
   for(const d of chosen){
     details.push(label(d.iso)+' · 근무 예상 '+d.prob+'%'+(d.count>0?' · 카페 휴무 신청 '+d.count+'명':'')+
       (d.asOf?'\n'+d.source+' 기준 '+d.asOf+' (한국 시간)':''));

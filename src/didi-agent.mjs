@@ -73,8 +73,8 @@ async function explainDay({deps,uid,now,menus},days,index,openForm=false){
   if(!Number.isFinite(prob))return local(label+(/배치 발표/.test(current.reply.details||'')?'은 그사이 배치가 발표돼서 후보에서 뺐어요.':'은 현재 같은 조건의 후보로 확인되지 않아요.'),{
     uncertain:true,details:current.reply.details||current.reply.answer,detailsLabel:'변경된 조건 보기',
     followups:[{label:'다시 비교',question:'아까 추천한 조건으로 다시 골라줘'}]});
-  const lead=(current.checked.conditional?'통합 순번에 선다고 가정하면 ':'')+
-    (previous!==prob?'아까는 '+previous+'%였는데 지금은 '+prob+'%로 바뀌었어요.':'출근하면 일이 잡힐 가능성이 '+prob+'%로 예상돼요.');
+  const lead=(current.checked.conditional?'통합 순번 기준으로 ':'')+
+    (previous!==prob?'아까는 '+previous+'%였는데 지금은 '+prob+'%로 바뀌었어요.':'근무 가능성이 '+prob+'%로 예상돼요.');
   if(openForm){
     if(previous!==prob||current.checked.pendingCheck)
       return local(label+'은 '+(previous!==prob?lead:'신청 이력을 다시 확인하지 못했어요.')+
@@ -83,11 +83,11 @@ async function explainDay({deps,uid,now,menus},days,index,openForm=false){
     return local(label+'을 생각하시는군요. '+(current.checked.conditional?'먼저 통합 순번인지 확인해 주세요. ':'')+
       '신청 화면에서 날짜를 확인하고 직접 신청해 주세요.',{choices});
   }
-  const reason=current.checked.pendingCheck?'신청 상태는 아직 확인하지 못했어요.':
+  const reason=current.checked.pendingCheck&&prob>=30?'신청 상태는 아직 확인하지 못했어요.':
     days.plan.consecutive&&previous===prob?'연달아 쉴 수 있는 날짜를 기준으로 골랐어요.':
-    prob<30?'일이 적을 수 있어 휴무를 아껴 볼 만해요.':prob>=70?
+    prob<30?'휴무를 아껴 볼 만하지만 본배치에서 바뀔 수 있어요.':prob>=70?
     '꼭 하루를 비워야 한다면 미리 휴무를 생각해 볼 만한 날이에요.':'근무 여부가 애매해서 비교용으로만 보여 드렸어요.';
-  const details=[current.checked.asOf&&'자료 기준 '+current.checked.asOf+' (한국 시간)',
+  const details=[current.checked.pendingCheck&&'신청 내역은 확인하지 못했어요.',current.checked.asOf&&'자료 기준 '+current.checked.asOf+' (한국 시간)',
     current.checked.count>0&&'카페 휴무 신청 '+current.checked.count+'명','실제 근무는 본배치에서 확인해 주세요.'].filter(Boolean).join('\n');
   return local(label+'은 '+lead+' '+reason,{details,detailsLabel:'판단 근거 보기',uncertain:true});
 }
