@@ -243,7 +243,9 @@ export async function executeRequest({deps,uid,question,context,now,answer,selec
     }
     return null;
   }
-  if (/다른(?!날|날짜|때|거|것|사진|카트)|동료|타인|남의|언니|오빠|형님|친구|님|회원번호|누구|누가|명단|관리자|전직원|전체회원|연락처|비밀번호|전화번호|분실물|개인정보|영수증|계좌|삭제|취소해|지워|수정해|변경해|카톡|보내줘|전송|공유해|이메일/.test(s))
+  // "손님 골프채" refers to the clubs in the member's own check photos.
+  const scope=image?s.replace(/(?:손님|고객님)(?=골프채|클럽|골프백|캐디백)/g,''):s;
+  if (/다른(?!날|날짜|때|거|것|사진|카트)|동료|타인|남의|언니|오빠|형님|친구|님|회원번호|누구|누가|명단|관리자|전직원|전체회원|연락처|비밀번호|전화번호|분실물|개인정보|영수증|계좌|삭제|취소해|지워|수정해|변경해|카톡|보내줘|전송|공유해|이메일/.test(scope))
     return {answer:'디디는 로그인한 본인 기록만 찾아드려요. 기록을 변경하거나 외부로 보내지는 않아요.',uncertain:true};
   if(unknownCart) return {answer:'카트 번호를 알려주시겠어요? 기억나지 않으시면 최근에 타신 카트부터 같이 찾아봐요.',
     uncertain:true,followups:[

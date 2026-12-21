@@ -41,6 +41,7 @@ export function requestBoundary(raw) {
   // vocabulary; the only data source identity is still the signed-in uid.
   // “이브에” is a date expression only when attached to a holiday.
   const named=text.split(/\s+/).some((w,i,words)=>
+    !/^(?:정해줘|정해줘요|지난달|정해줄|정해봐|골라줘|주말만|하나만|한가한|이틀만|언제가|언제쯤|한꺼번에|한눈에|비교해|신청한|신청할|포조|포인트조출)$/.test(w)&&
     !(/^이름[이은을도]$/.test(w)&&/^(?:디디(?:야|의)?|너|너의|네|니|당신의)$/.test(words[i-1]))&&
     !(/^이브[에날는도]$/.test(w)&&/(?:크리스마스|엑스마스|성탄절|성탄일|christmas|x-?mas)$/i.test(words[i-1]))&&
     !/^(?:하는데|하면서|하고서|한다면|하니까|하려고|하기엔|해야지|하더라|있는데|없는데|했는데)$/.test(w)&&

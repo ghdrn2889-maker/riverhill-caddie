@@ -3,6 +3,7 @@ import {createDialogue,resolveDialogue,clarifyRecent} from './didi-dialogue.mjs'
 import {adaptDialogue} from './didi-adaptive.mjs';
 import {styleRequest,styleReply} from './didi-style.mjs';
 import {socialTurn} from './didi-persona.mjs';
+import {agentTurn} from './didi-agent.mjs';
 import { interpret } from './didi-intent.mjs';
 import { didiTools } from './didi-tools.mjs';
 import { recommendations, shortcutRequest, asksCapabilities } from './didi-routes.mjs';
@@ -312,14 +313,22 @@ export function didiChat(dataSources, ai) {
         return res.json(remember({answer:saved?line:'말투를 저장하지 못했어요. 잠시 뒤에 다시 말씀해 주세요.',
           source:'local',context:state.active?undefined:{intent:'help'},adaptation:adaptation.status}));
       }
-      if(asksCapabilities(task)||state.active?.intent==='help'&&/^(?:다시|한번더|다시한번)(?:알려줘|보여줘|말해줘)?$/.test(task.replace(/[\s!?.,]/g,''))){
+      if(asksCapabilities(task)||!state.agent?.current&&state.active?.intent==='help'&&/^(?:다시|한번더|다시한번)(?:알려줘|보여줘|말해줘)?$/.test(task.replace(/[\s!?.,]/g,''))){
         const help=await recommendations({question:'도움말',menus:req.body.menus});
         return send({...help,capabilities:true,context:{intent:'help'},adaptation:adaptation.status});
       }
       if(/^(?:아니|이제|그|휴무|얘기|이야기|상담|는|은|잠깐)*(?:그만|그만하자|됐어|다른얘기할게|다른질문할게)(?:요)?$/.test(question.replace(/[\s!?.]/g,'')))
         return send({source:'local',answer:'네, 여기서 멈출게요. 다른 얘기도 편하게 꺼내 주세요.',context:{intent:'help'}});
       const explicitPair=!calendar.unknown&&offDatePair(question,state.active,now);
-      const turn=req.body.reconsider===true||explicitPair||recap?null:resolveDialogue(state,question,now);
+      const agentController=new AbortController();
+      let agent;
+      if(!explicitPair&&!recap&&process.env.DIDI_AGENT_OFF!=='1'){
+        res.once?.('close',()=>agentController.abort());
+        agent=await agentTurn({question:task,state,deps,uid,now,menus:req.body.menus,answer,signal:agentController.signal});
+        if(agentController.signal.aborted)return;
+        if(agent?.reply)return send(agent.reply);
+      }
+      const turn=agent?.question?agent:req.body.reconsider===true||explicitPair||recap?null:resolveDialogue(state,question,now);
       if(turn?.reply)return send({...turn.reply,source:'local'});
       const context=turn?.context||state.active;
       if(turn?.question)question=turn.question;
@@ -386,8 +395,8 @@ export function didiChat(dataSources, ai) {
       const shortcut=shortcutRequest(question,menus);
       if(shortcut) return send({...shortcut,context:{intent:'help'}});
       const reconsider=req.body.reconsider===true;
-      const interpretMore=!turn?.local && !social?.question && deps.understand && !directEarnings(question) && (!directGoal||reconsider) && (reconsider||!fastFollowup(question,context)) && canInterpret(question,reconsider);
-      let selected;
+      const interpretMore=!agent && !turn?.local && !social?.question && deps.understand && !directEarnings(question) && (!directGoal||reconsider) && (reconsider||!fastFollowup(question,context)) && canInterpret(question,reconsider);
+      let selected=agent?.selected;
       if(interpretMore) {
         const controller=new AbortController();
         res.once?.('close',()=>controller.abort());
@@ -396,10 +405,10 @@ export function didiChat(dataSources, ai) {
         if(controller.signal.aborted)return;
         if(selected?.reply) return send({context:{intent:'help'},...selected.reply});
       }
-      const objective=directGoal||recognizedGoal(question,context,selected?.objective);
+      const objective=directGoal||agent?.selected?.objective||recognizedGoal(question,context,selected?.objective);
       if(selected?.objective==='timeoff'&&!objective)selected=undefined;
       if(objective==='timeoff')return await advise();
-      if(objective==='prepare'||objective==='review'){
+      if((objective==='prepare'||objective==='review')&&!agent?.selected){
         const review=objective==='review';
         selected={source:'local',objective,readers:review?['pay','goal']:['work','leave','weather','rain','gear'],subjects:[],expenses:review};
       }

@@ -86,20 +86,24 @@ export function createDialogue(){
     const history=room?.frames||[];
     const active=expired?undefined:context;
     const state={history,active,expired,picks:room?.picks||[],previousTone:room?.tone,
-      personal:room?.personal,lastPrompt:room?.promptInfo};
+      personal:room?.personal,lastPrompt:room?.promptInfo,agent:room?.agent};
     function remember(out) {
       const next=frame(out.context);
       if(!next&&!room&&!state.keep)return out;
       if(room&&rooms.get(key)!==room)return out; // closed during an async lookup
       const id=room?key:randomUUID();
       if(!room&&rooms.size>=512)remove(rooms.keys().next().value);
-      const frames=next?[next,...history.filter(f=>!same(next,f))].slice(0,8):history;
+      let frames=history;
+      for(const item of [...(state.extraFrames||[]).map(frame),next]){
+        if(item)frames=[item,...frames.filter(f=>!same(item,f))].slice(0,8);
+      }
       const picks=state.choices||[];
+      if(state.agent&&!state.agentTurn&&!state.keep)state.agent={...state.agent,current:null};
       if(room)remove(id);
       const timer=setTimeout(()=>remove(id),life);
       timer.unref?.();
       rooms.set(id,{uid,frames,picks,expires:now+life,timer,tone:state.tone,
-        personal:state.personal,promptInfo:state.promptInfo});
+        personal:state.personal,promptInfo:state.promptInfo,agent:state.agent});
       const current=out.context||active;
       return current?{...out,context:{...current,thread:id}}:out;
     }
@@ -230,6 +234,11 @@ export function resolveDialogue(state,q,now) {
   const specific=periodOf(s,today,currentDay);
   const requested=specific!==undefined&&!/그날|그때|같은날|그달/.test(s);
   const day=h.find(f=>f.date?.length===10);
+  // Same-day changes of subject use the existing record reader. A second
+  // interpretation of "카트 것도" can otherwise open the cart menu.
+  if(!cue&&!requested&&recent?.kind==='photo'&&recent.date?.length===10&&
+      /그날|그때|같은날/.test(s)&&['photo','money','notes'].includes(explicit))
+    return {context:recent.ctx,question:q,local:true};
   if(/둘중|두날|두날짜|어느날이|언제가더|어느쪽이|둘을비교/.test(s)&&
       (!explicit||explicit==='off')&&/(?:나아|나을|나은|낫|좋|비교|쉬|쉴|고르|추천|골라|유리)/.test(s)&&!requested){
     const pair=h.filter(f=>f.kind==='off'&&f.date>today).slice(0,2);

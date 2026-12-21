@@ -53,6 +53,9 @@ function fixture(index,status){
     wd:{workDays:(span,u)=>{record('journal',u);return {done:[14,15,17,17,19,20].map(d=>({date:date(d)}))};}},
     ledger:{summary:(span,u)=>{
       record('income',u);
+      if(span.year===2026&&span.month===11)return {workRevenue:400000,tipTotal:50000,expTotal:20000,
+        rows:[{date:'2026-11-11',revenue:200000,tip:30000},{date:'2026-11-25',revenue:200000,tip:20000}],
+        expenses:[{date:'2026-11-12',category:'식대',amount:20000}]};
       if(span.year!==2026||span.month!==12)errors.push('정산 기간');
       return {workRevenue:250000,tipTotal:20000,expTotal:27000,
         rows:[{date:date(19),parts:['1'],revenue:120000,tip:0},{date:date(20),parts:['2'],revenue:130000,tip:20000}],
@@ -120,6 +123,45 @@ const noLookup=check('다시 조회하지 않고 듣기',x=>!x.reads.size&&!x.r.
 const clarify=check('한 질문과 두 선택지',x=>x.r.followups?.length===2&&(x.main.match(/\?/g)||[]).length===1);
 const noTip=check('월 정산 팁 제외 유지',x=>x.r.report?.key==='2026-12'&&x.r.report.o.tip===false&&/250,000원/.test(x.main));
 const cases=[
+  ['날짜를 고르는 일까지 맡긴 뒤 후보와 조건을 바꿈',[
+    ['앞으로 휴무를 쓰면 좋을 날들을 둘러본 뒤 나한테 추천해줘',direct,source('work'),source('application'),
+      has('높은 근무 예상일',/25일.*28일/),check('계획을 실제로 실행',x=>x.r.agent?.operation==='find_days'&&
+        (!local||x.r.agent?.planner==='local-model')&&!x.reads.has('ai'))],
+    ['주말 빼고 다시',direct,has('평일',/25일.*28일/)],
+    ['두 번째는 왜?',direct,has('두 번째 근거',/28일.*77%/)],
+    ['그날 날씨는 어때?',...weather(28)],
+    ['그럼 첫 번째 날은 빼줘',direct,check('제외 유지',x=>x.main.includes('28일')&&!x.main.includes('25일'))],
+    ['그날로 휴무 신청해 줘',screen,noModel,has('대상일',/28일/)]
+  ]],
+  ['휴무를 아끼는 쪽으로 바꾸고 범위 조정',[
+    ['다음 주 평일에 휴무 낼 날을 골라 줘',direct,has('조회 가능 기간',/28일.*1월 1일/)],
+    ['이번엔 휴무를 아끼고 싶어',direct,has('같은 주의 낮은 날',/31일/)],
+    ['이번 주 주말만 볼래',direct,has('주말로 변경',/26일/)],
+    ['그날 순번은?',...work(26)]
+  ]],
+  ['동일 기간 정산 차이, 지출과 월 전체 PDF 구분',[
+    ['지난달보다 이번 달에 덜 남은 이유가 뭐야?',source('income'),direct,has('동일 기간 차이',/33,000원 늘었어요/),
+      has('비교 기준',/21일까지/),has('근거',/지출은 7,000원 늘었어요/)],
+    ['지출만 비교하면?',source('income'),direct,has('지출 차이',/7,000원 늘었어요/)],
+    ['이걸 PDF로 줘',noLookup,check('두 달 선택',x=>x.r.followups?.length===2)],
+    ['이번 달 수익 PDF',...income,check('월 정산 자료',x=>x.r.report?.key==='2026-12')]
+  ]],
+  ['여러 기간을 섞은 요청과 이전 휴무 후보 회상',[
+    ['휴무 쓸 날을 추천해 줘',source('work'),has('첫 후보',/25일/)],
+    ['어제 카트 사진하고 이번 달 수익, 내일 출근 준비까지 알려줘',source('photos'),source('income'),source('weather'),
+      has('카트',/174번 카트/),has('정산',/270,000원/),has('출근',/22일/)],
+    ['아까 추천한 두 번째 후보는 왜?',source('work'),has('회상',/28일.*77%/)]
+  ]],
+  ['사진을 찾은 뒤 같은 날 다른 묶음과 정산으로 전환',[
+    ['0174번 타고 손님 골프채 맡았을 때 사진이랑 나중에 돌려드린 거랑 비교 좀 해줄래?',...album(20,'club')],
+    ['그때 카트 것도 같이 보여줘',...album(20,'cart'),noModel],
+    ['그날 수익은?',source('income'),day(20),has('하루 수입',/150,000원/),noModel]
+  ]],
+  ...(local?[[ '휴무라는 단어 없이 모델이 날짜 선택 의도를 해석',[
+    ['연말 전에 하루 정도 푹 자고 싶은데 네가 날짜 좀 골라 볼래',source('model'),source('work'),
+      check('모델이 날짜 탐색을 선택',x=>x.r.agent?.planner==='local-model'&&x.r.agent.operation==='find_days'),has('하루',/25일/)],
+    ['나한테 일이 제일 덜 잡힐 날로 다시 찾아봐',source('work'),direct,has('낮은 확률로 전환',/26일/)]
+  ]]]:[]),
   ['휴무 상담 중 디디 소개와 업무 요청 구분',[
     opening('크리스마스에 휴무 쓸까?',25),
     ['자기소개를 해봐.',noLookup,direct,has('골프공 소개',/골프공 디디/),

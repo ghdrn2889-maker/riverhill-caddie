@@ -1,0 +1,94 @@
+import { kst } from './didi-ai.mjs';
+import { validPeriod } from './didi-dates.mjs';
+
+const labels={net:'순수익',income:'총수입',expenses:'등록한 지출'};
+const won=n=>n.toLocaleString('ko-KR')+'원';
+const money=n=>Number.isSafeInteger(n)&&n>=0;
+const span=ym=>({year:Number(ym.slice(0,4)),month:Number(ym.slice(5))});
+const lastDay=ym=>new Date(Date.UTC(span(ym).year,span(ym).month,0)).getUTCDate();
+const reply=answer=>({source:'local',context:{intent:'help'},answer});
+const unsure=answer=>({...reply(answer),uncertain:true});
+const categoryNames=['주유','톨비','식대','주차','기타'];
+
+// Use the settled rows (including the historical fee and any reduced rate).
+// Never read a receipt, merchant, note, upcoming shift or projected income.
+function summarize(s,ym,end,metric){
+  if(!s||!Array.isArray(s.rows)||!Array.isArray(s.expenses))return;
+  const inMonth=date=>validPeriod(date)&&date.length===10&&date.slice(0,7)===ym;
+  const inRange=date=>Number(date.slice(8))<=end;
+  let wages=0,tips=0,cost=0,paid=false,spent=false;
+  const categories=new Map();
+  if(metric!=='expenses'){
+    let allWages=0,allTips=0;
+    for(const row of s.rows){
+      if(!inMonth(row?.date)||!money(row.revenue)||!money(row.tip))return;
+      allWages+=row.revenue;allTips+=row.tip;
+      if(!inRange(row.date))continue;
+      paid=true;
+      wages+=row.revenue;tips+=row.tip;
+    }
+    if(!money(allWages+allTips)||s.workRevenue!==allWages||s.tipTotal!==allTips||
+      s.revenueTotal!==undefined&&s.revenueTotal!==allWages+allTips)return;
+  }
+  if(metric!=='income'){
+    let allCosts=0;
+    for(const row of s.expenses){
+      if(!inMonth(row?.date)||!money(row.amount))return;
+      allCosts+=row.amount;
+      if(!inRange(row.date))continue;
+      spent=true;
+      cost+=row.amount;
+      const cat=categoryNames.includes(row.category)?row.category:'기타';
+      categories.set(cat,(categories.get(cat)||0)+row.amount);
+    }
+    if(!money(allCosts)||s.expTotal!==allCosts)return;
+  }
+  if(metric==='net'&&s.netProfit!==undefined&&s.netProfit!==s.workRevenue+s.tipTotal-s.expTotal)return;
+  // An empty month is different from a month with a recorded zero or with
+  // paid shifts but no registered expenses. Do not extrapolate missing pay.
+  const paidDays=new Set(s.rows.filter(r=>inMonth(r?.date)&&inRange(r.date)).map(r=>r.date)).size;
+  const recorded=metric==='expenses'?spent||paidDays>0:paid;
+  if(!recorded)return {empty:true};
+  return {wages,tips,income:wages+tips,expenses:cost,net:wages+tips-cost,categories,paidDays};
+}
+
+const change=n=>n===0?'같아요.':won(Math.abs(n))+(n>0?' 늘었어요.':' 줄었어요.');
+function breakdown(a,b,metric){
+  if(metric==='net')return '총수입은 '+change(a.income-b.income)+' 지출은 '+change(a.expenses-b.expenses);
+  if(metric==='income')return '캐디피는 '+change(a.wages-b.wages)+' 팁은 '+change(a.tips-b.tips);
+  const changes=categoryNames.map(cat=>[cat,(a.categories.get(cat)||0)-(b.categories.get(cat)||0)])
+    .filter(([,diff])=>diff!==0).sort((x,y)=>Math.abs(y[1])-Math.abs(x[1]));
+  return changes.map(([cat,diff])=>cat+' '+change(diff)).join('\n')||'항목별 지출도 같아요.';
+}
+
+export async function compareIncome({deps,uid,now,months,metric}){
+  if(!Number.isSafeInteger(uid)||uid<1||!Number.isFinite(now)||!Number.isFinite(new Date(now+32400000).getTime())||
+    typeof metric!=='string'||!Object.hasOwn(labels,metric)||!Array.isArray(months)||months.length!==2||
+    months[0]===months[1]||![months[0],months[1]].every(m=>validPeriod(m)&&m.length===7))
+    return unsure('비교할 두 달과 정산 항목을 확인해 주세요.');
+  const today=kst(now),current=today.slice(0,7);
+  if(months.some(m=>m>current))return unsure('아직 오지 않은 달은 확정된 정산 내역이 없어 비교하기 어려워요.');
+  const cutoff=months.includes(current)?Math.min(Number(today.slice(8)),...months.map(lastDay)):null;
+  const names=months.map(ym=>(ym.slice(0,4)===today.slice(0,4)?'':ym.slice(0,4)+'년 ')+span(ym).month+'월');
+  const basis=cutoff?'이번 달이 아직 끝나지 않아 두 달 모두 '+(cutoff===1?'1일만':'1일부터 '+cutoff+'일까지')+' 비교했어요.':'';
+  const pair=await Promise.all(months.map(async ym=>{
+    try{return summarize(await deps.ledger.summary(span(ym),uid),ym,cutoff??lastDay(ym),metric);}
+    catch{return undefined;}
+  }));
+  if(pair.some(m=>!m))return unsure('두 달의 정산 내역을 정확히 확인하지 못했어요. 잠시 후 다시 말씀해 주세요.');
+  if(pair.some(m=>m.empty)){
+    const missing=names.filter((_,i)=>pair[i].empty).join('과 ');
+    const period=cutoff?' '+(cutoff===1?'1일':'1~'+cutoff+'일'):'';
+    return unsure(missing+period+'에 '+(metric==='expenses'?'정산 기록':'확정된 수입 기록')+'이 없어 비교하기 어려워요.');
+  }
+  const [a,b]=pair,diff=a[metric]-b[metric],title=labels[metric];
+  if(!Number.isSafeInteger(diff))return unsure('정산 금액을 확인하기 어려워 비교를 멈췄어요.');
+  const lead=diff===0?names.join('과 ')+'의 '+title+'은 '+won(a[metric])+'으로 같아요.':
+    names[0]+' '+title+'은 '+names[1]+'보다 '+change(diff);
+  const lines=pair.map((m,i)=>names[i]+' · '+(metric==='net'?
+    '총수입 '+won(m.income)+' − 지출 '+won(m.expenses)+' = 순수익 '+won(m.net):
+    metric==='income'?'캐디피 '+won(m.wages)+' + 팁 '+won(m.tips)+' = 총수입 '+won(m.income):
+    '등록한 지출 '+won(m.expenses)));
+  return {...reply([lead,basis].filter(Boolean).join('\n')),detailsLabel:'두 달 비교 내역',
+    details:[breakdown(a,b,metric),...lines,metric!=='expenses'?'확정 수입이 있는 날 · '+pair.map((m,i)=>names[i]+' '+m.paidDays+'일').join(' / '):''].filter(Boolean).join('\n')};
+}

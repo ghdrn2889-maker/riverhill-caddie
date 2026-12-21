@@ -3,6 +3,7 @@ import { dateFollowup } from './didi-dates.mjs';
 import { createHmac, randomBytes } from 'node:crypto';
 import { localRules } from './didi-policy.mjs';
 import { modelSocialReply } from './didi-persona.mjs';
+import {agentSchema,agentGuide,validatedPlan} from './didi-planner.mjs';
 
 // Process-local only. The caches contain bounded lists of known labels, never
 // answers, documents, dates, questions, member data or app records.
@@ -154,13 +155,13 @@ export function createInterpreter({send=fetch,clock=Date.now}={}) {
       finish(true); // Expired, disconnected and cooldown requests fall through.
     }
   }
-  return async ({uid,question,context,signal,reconsider,menus})=>{
+  const interpret=async ({uid,question,context,signal,reconsider,menus},planning=false,summary='')=>{
     const now=clock();
     if(!Number.isSafeInteger(uid)||uid<1||signal?.aborted)return null;
     const local=question.normalize('NFKC').replace(/[\u0000-\u001f]/g,' ').replace(/\d+/g,'#').slice(0,180);
     const prompt='사용 가능한 화면: '+menuIds(menus).map(k=>menuTitles[k]).join(',')+'\n이전 기능: '+safeContext(context)+'\n현재 질문: '+JSON.stringify(local);
     const key=createHmac('sha256',salt).update(uid+'\n'+prompt).digest('hex');
-    const prior=!reconsider&&memo(labels,key,now);
+    const prior=!planning&&!reconsider&&memo(labels,key,now);
     if(prior)return prior;
     if(now<until||active.has(uid)||waiting.has(uid)||waiting.size>=queueSize)return null;
     for(const [k,v] of recent) if(now-v.start>=60000) recent.delete(k);
@@ -174,16 +175,17 @@ export function createInterpreter({send=fetch,clock=Date.now}={}) {
       const rate=recent.get(uid);
       if(!rate||started-rate.start>=60000)recent.set(uid,{start:started,count:1});
       else rate.count++;
-      const timer=AbortSignal.timeout(34000);
+      const timer=AbortSignal.timeout(planning?9000:34000);
       const combined=signal?AbortSignal.any([signal,timer]):timer;
       const r=await send(endpoint,{method:'POST',redirect:'error',
         headers:{'content-type':'application/json'},signal:combined,
-        body:JSON.stringify({model:'qwen2.5vl:7b',stream:false,keep_alive:'20m',format,
-          options:{temperature:0,num_predict:100},system:handbook,
-          prompt})});
+        body:JSON.stringify({model:'qwen2.5vl:7b',stream:false,keep_alive:'20m',format:planning?agentSchema:format,
+          options:{temperature:0,num_predict:planning?150:100},system:planning?agentGuide:handbook,
+          prompt:planning?'Conversation state: '+summary+'\n'+prompt:prompt})});
       if(!r.ok) throw Error('interpreter unavailable');
       const data=await r.json();
       if(combined.aborted||typeof data.response!=='string'||data.response.length>600) return null;
+      if(planning)return validatedPlan(JSON.parse(data.response));
       const {topics}=JSON.parse(data.response);
       if(!Array.isArray(topics)||!topics.length||topics.length>12||!topics.every(x=>tags.includes(x)))return null;
       const refined=await refine(topics,local,send,combined);
@@ -194,6 +196,10 @@ export function createInterpreter({send=fetch,clock=Date.now}={}) {
     } catch {if(!signal?.aborted) until=clock()+15000;return null;}
     finally{release(uid);}
   };
+  // Both routes share the same local queue, cancellation and per-user budget.
+  const understand=input=>interpret(input);
+  understand.plan=(input,summary)=>interpret(input,true,summary);
+  return understand;
 }
 
 const menuEvidence={board:'순번배치',cart:'카트',worklog:'근무기록',settle:'번돈',notifications:'알림',calc:'계산기',
