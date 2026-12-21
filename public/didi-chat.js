@@ -914,6 +914,11 @@
   // View changes stay inside this answer. The server returns the same full
   // text for older clients. Never turn generated prose or markup into data.
   const chartLabels={income:'총수입',expenses:'지출',net:'순수익'};
+  function detailHeading(j){
+    if(['자세히 보기','판단 근거 보기'].includes(j.detailsLabel))return j.detailsLabel;
+    if(['계산 근거','계산 근거 보기'].includes(j.detailsLabel)||j.agent?.operation==='monthly')return '계산 근거 보기';
+    return '근무와 신청 현황 보기';
+  }
   const numeric=n=>Number.isSafeInteger(n)&&n>=0;
   function validVisual(v) {
     if(!Array.isArray(v?.rows))return false;
@@ -1176,7 +1181,7 @@
     let choiceTarget=bubble;
     if(typeof j.details==='string'&&j.details.trim()){
       const more=document.createElement('details'), title=document.createElement('summary');
-      title.textContent=['자세히 보기','판단 근거 보기'].includes(j.detailsLabel)?j.detailsLabel:'근무와 신청 현황 보기';
+      title.textContent=detailHeading(j);
       title.style.cssText='cursor:pointer;min-height:44px;line-height:1.4;padding:12px 0 6px;box-sizing:border-box;font-weight:600';
       more.append(title,document.createTextNode(j.details));
       if(bubble.classList.contains('dd-visual')&&j.visual.kind==='workload')title.textContent='계산 근거 보기';

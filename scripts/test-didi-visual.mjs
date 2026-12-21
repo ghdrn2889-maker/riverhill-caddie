@@ -19,8 +19,15 @@ function element(tag){
     find(name){return this.children.find(n=>n.className==='dd-v-'+name||n.tag===name);},
   };
 }
-const {validVisual,preferredView,visualCard}=runInNewContext(client+'\n;({validVisual,preferredView,visualCard})',
+const {validVisual,preferredView,visualCard,detailHeading}=runInNewContext(client+'\n;({validVisual,preferredView,visualCard,detailHeading})',
   {document:{createElement:element},log:{scrollTop:0}});
+test('monthly calculations are labeled separately from shift requests',()=>{
+  for(const detailsLabel of ['계산 근거 보기','계산 근거',undefined]){
+    assert.equal(detailHeading({detailsLabel,agent:{operation:'monthly'}}),'계산 근거 보기');
+  }
+  assert.equal(detailHeading({detailsLabel:'판단 근거 보기',agent:{operation:'monthly'}}),'판단 근거 보기');
+  assert.equal(detailHeading({detailsLabel:'untrusted text'}),'근무와 신청 현황 보기');
+});
 const rows=[2,4].flatMap(month=>['01','12','22'].map(d=>({date:'2026-0'+month+'-'+d,parts:['1'],tip:0,revenue:150000,memo:'기밀내용'})));
 function converse(){
   const handler=didiChat({now:()=>Date.parse('2026-12-21T05:00Z'),
