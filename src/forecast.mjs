@@ -830,9 +830,15 @@ export function forecastFor(me, { labelToISO = () => '', now = Date.now(), wx = 
         // ★줄을 근무 가능성 순으로 세운다(12/19 사용자 "71번째인데 반반 46%" — 어긋남).
         //  앞날은 출발점이 시뮬마다 달라 고정 차례로 센 '몇 번째'와 섞어 센 '%'가 따로 놀았다(줄 끝 사람이 사실은 맨 앞이 되는 경우가 섞임).
         //  가능성 순으로 세우면 '몇 번째'와 '%'가 같은 셈에서 나와 앞일수록 가능성이 높다. 내일(출발점 하나)은 원래 차례와 거의 같다.
+        // ★가배치가 들어온 날은 가배치 차례로 다시 센다(12/21 사용자 "가배치가 반영되면 그 시점부터 근무 확률을 다시").
+        //  조편성표 고리 어림 대신 가배치에 실제로 선 자리(휴무·대바·조출이 이미 반영된 줄)로, 그 부 최종 팀 수가 그 자리까지 오는지 센다.
+        //  팀 수 흔들림(예상 분포·날씨 반영)은 그대로. 이름이 줄과 잘 안 맞으면(판독 흐림) 예전 어림 그대로 둔다.
+        const gaR = gaRecount(d.iso, x, d, wxAdj ? d0 : null, rows, st, rnd, N);
+        if (gaR) { rows.length = 0; rows.push(...gaR.rows); }
         rows.sort((p, q) => q.prob - p.prob);
         day.line = { part: x.parts.join('+'), parts: x.parts, all: { pred: x.pred, lo: x.lo, hi: x.hi, booked: x.booked }, tagged: gB != null ? gB : bS ? st.tagged : Math.round(tR.mean * 10) / 10, tagGa: gB != null ? 1 : 0, tagJo: tR.jo, tagCh: tR.ch, tagFar: tR.far ? 1 : 0, badgeHist: !!bS, cut: visCut(reach(x.pred)), lo: visCut(reach(x.lo)), hi: visCut(reach(x.hi)), teams: usedOf(x.pred), cutB: hasB ? visCut(reach(x.booked)) : null,
           offPct: Math.round(qOff * 100), leaveN: lvE ? Math.round(lvE * L) : 0, offBy: offS.by, offN: offS.n, gaOff: rows.filter((r) => r.gaOff).length, gaCarry: day.ga && day.ga.carry ? 1 : 0, rows };
+        if (gaR) Object.assign(day.line, { cut: gaR.cut, lo: gaR.lo, hi: gaR.hi, cutB: hasB ? gaR.cutB : null, offPct: 0, leaveN: 0, gaCarry: 0, gaOrder: { at: gaR.at } });
         mp = (mp + reach(x.pred)) % L;
       }
     } else if (!day.isBoard && stopped) day.stop = stopped;
@@ -885,5 +891,96 @@ function gaBadgesFor(iso, parts) {
     for (const c of pd.roster) { const r = readCell(c); if (r.tag && r.tag !== '당번' && !/^[123]부$/.test(r.tag) && !/휴무|휴가|병가|연차|월차|반차|격리/.test(r.tag)) n++; }
   }
   return n;
+}
+// ── 가배치 차례로 다시 세기(12/21 사용자) ──
+//  가배치 칸 = '이름', '이름(조출)', '자리주인(나오는사람)' 꼴. 판독기 parseCell 과 같은 규칙(무거운 판독기 모듈은 안 부른다).
+const GA_OFF = /휴무|휴가|병가|격리|연차|반차|월차/;
+function gaCell(cell) {
+  const s = String(cell || '').trim();
+  const m = s.match(/^(.*?)\s*\(([^)]*)\)\s*(.*)$/);
+  if (!m) return { name: s.replace(/\s/g, ''), duty: '' };
+  const base = m[1].trim(), inner = m[2].trim().replace(/\s/g, ''), tail = m[3].trim();
+  const isNum = /^[\d,.]+$/.test(inner);
+  if (tail && /[가-힣]/.test(tail)) return { name: tail.replace(/\s/g, ''), duty: isNum ? inner : '' };
+  if (isNum) return { name: base.replace(/\s/g, ''), duty: inner };
+  if (/^(찾근|조출|프조|당조|포찾|후출|정출|선발|당번|프리|벌당|배치|콜|정근|휴무|휴가|병가|연차|반차|월차|격리)$/.test(inner)) return { name: base.replace(/\s/g, ''), duty: inner };
+  return { name: (inner || base).replace(/\s/g, ''), duty: '' };
+}
+// 부마다 같은 지난 날에서 함께 뽑은 팀 수 배열(jointDraw 와 같은 짝맞춤, 합 대신 부별로)
+function partsDraw(xs) {
+  const idx = xs.map((x) => new Map((x.rawYmd || []).map((y, i) => [y, i])));
+  const common = xs.length < 2 ? [] : (xs[0].rawYmd || []).filter((y) => idx.every((m) => m.has(y)));
+  if (common.length >= 4) return (rnd) => { const y = common[Math.floor(rnd() * common.length)]; return xs.map((x, k) => x.raw[idx[k].get(y)]); };
+  return (rnd) => xs.map((x) => x.raw[Math.floor(rnd() * x.raw.length)]);
+}
+//  그날 가배치(data/provisional-board.json — 본배치가 들어오면 gaboard 가 지운다)의 줄로 사람마다 근무 가능성을 다시 낸다.
+//  · 그날 줄의 부(1·2부)가 가배치에 다 있으면 부마다: 그 부 최종 팀 수 ≥ 내 자리면 근무. 두 부에 다 적힌 사람은 어느 한 부라도 되면 근무.
+//  · 가배치가 한 장(단부제 등)뿐이면 그날 전체 팀 수로 그 한 줄을 센다. 그 밖엔 null(예전 어림).
+//  · 휴무·휴가 칸은 줄에서 빼 '가배치에서 쉼'으로 남긴다. 이름이 고리 줄과 8할 넘게 맞을 때만 쓴다.
+//  ★참고용 — 근무 기록·수입·알림·배치표 판정에는 안 닿는다.
+function gaRecount(iso, x, d, d0, oldRows, st, _rnd, N) {
+  let j = null;
+  try { j = loadJSON('provisional-board.json', null); } catch { return null; }
+  const v = j && j[iso];
+  if (!v || !v.parts) return null;
+  const has = (p) => v.parts[p] && Array.isArray(v.parts[p].roster) && v.parts[p].roster.length;
+  const avail = Object.keys(v.parts).filter(has);
+  let segs;
+  if (x.parts.every(has)) segs = x.parts.map((p) => ({ cells: v.parts[p].roster, parts: [p] }));
+  else if (avail.length === 1) segs = [{ cells: v.parts[avail[0]].roster, parts: x.parts }];
+  else return null;
+  // 사람마다 [줄 번호, 자리]들 — 첫 등장 차례가 화면 차례
+  const at = new Map(), order = [], offs = new Map(), ring = new Set(st.order);
+  let cellsN = 0, cellsHit = 0;   // 칸마다 센다 — 같은 헛이름이 여러 칸에 찍혀도 한 번으로 묻히지 않게
+  const known = new Set([...ring, ...Object.keys(st.crewStatus || {})]);   // 휴가로 고리에서 빠진 사람도 아는 이름
+  segs.forEach((sg, si) => sg.cells.forEach((c, k) => {
+    const { name, duty } = gaCell(c);
+    if (String(c || '').trim()) { cellsN++; if (known.has(name)) cellsHit++; }
+    if (!name || !/^[가-힣]{2,4}$/.test(name)) return;
+    if (GA_OFF.test(duty)) { if (!at.has(name)) offs.set(name, duty.match(GA_OFF)[0]); return; }
+    if (!at.has(name)) { at.set(name, []); order.push(name); }
+    at.get(name).push([si, k + 1]);
+  }));
+  const hit = order.filter((n) => ring.has(n)).length;
+  if (order.length < 5 || hit < Math.min(20, ring.size * 0.3) || !cellsN || cellsHit / cellsN < 0.8) return null;
+  // 줄마다 팀 수 뽑기 — 부별이면 부마다 짝맞춰, 한 장이면 그날 합
+  const segDraw = (dd) => {
+    if (segs.length === 1) { const ld = lineDay(dd); return ld.why ? null : (rnd) => [ld.draw(rnd)]; }
+    const xs = segs.map((sg) => dd.parts && dd.parts[sg.parts[0]]);
+    return xs.every((y) => y && y.raw && y.raw.length) ? partsDraw(xs) : null;
+  };
+  const segVal = (dd, k) => segs.map((sg) => sg.parts.reduce((a, p) => a + (Number(dd.parts && dd.parts[p] && dd.parts[p][k]) || 0), 0));
+  const count = (draw, seed0) => {
+    const w = new Map(order.map((n) => [n, 0]));
+    if (!draw) return null;
+    let s = seed0; const rnd = () => { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x7fffffff; };
+    for (let i = 0; i < N; i++) { const T = draw(rnd); for (const n of order) if (at.get(n).some(([si, pos]) => pos <= T[si])) w.set(n, w.get(n) + 1); }
+    return w;
+  };
+  const W = count(segDraw(d), 4242);
+  if (!W) return null;
+  const W0 = d0 ? count(segDraw(d0), 4242) : null;
+  const B = segVal(d, 'booked'), hasB = B.some((b) => b > 0);
+  const upTo = (T) => order.filter((n) => at.get(n).some(([si, pos]) => pos <= T[si])).length;
+  const old = new Map(oldRows.map((r) => [r.name, r]));
+  const rows = [];
+  let seq = 0;
+  for (const n of order) {
+    const base = old.get(n) || (ring.has(n) ? { name: n } : null);
+    if (!base) continue;   // 고리 줄에 없는 이름(판독 흐림 등)은 화면에 안 띄운다 — 자리는 센 그대로
+    const r = { ...base, seq: ++seq, prob: Math.round(W.get(n) / N * 100) };
+    delete r.gaOff;
+    if (hasB) r.probB = at.get(n).some(([si, pos]) => pos <= B[si]) ? 100 : 0; else delete r.probB;
+    if (W0) r.prob0 = Math.round(W0.get(n) / N * 100); else delete r.prob0;
+    rows.push(r);
+  }
+  // 가배치에서 쉬는 사람 + 가배치에 없는 고리 사람(맨 뒤, 0%)
+  for (const r of oldRows) {
+    if (at.has(r.name)) continue;
+    const why = offs.get(r.name) || r.gaOff;
+    rows.push(why ? { ...r, seq: ++seq, prob: 0, probB: 0, gaOff: why } : { ...r, seq: ++seq, prob: 0, ...(hasB ? { probB: 0 } : {}) });
+  }
+  const tv = (k) => segVal(d, k);
+  return { rows, at: v.at || 0, cut: upTo(tv('pred')), lo: upTo(tv('lo')), hi: upTo(tv('hi')), cutB: hasB ? upTo(B) : null };
 }
 function nextIso(iso) { if (!iso) return ''; return isoOfMs(Date.parse(`${iso}T12:00:00+09:00`) + 86400e3); }
