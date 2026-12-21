@@ -45,7 +45,31 @@ function financialWord(w,index,text,amounts){
     (/원$/.test(text.slice(a.start,a.end))||/^(?:이상|이하|벌|모으|채우)/.test(after))))return true;
   if(/^(?:(?:하루|한주)[에씩는]|이정도|정확히|최소한)$/.test(w))
     return /^(?:얼마|몇|평균|되면|벌|필요)/.test(after)||amounts.some(a=>a.start===text.length-after.length);
-  return /^(?:남았어|하려면|이라면)$/.test(w)&&/(?:얼마(?:나|씩)?|목표|원(?:으로)?|달성)$/.test(before);
+  return /^(?:남았[어지니나네죠]|남아요|남는지|하려면|이라면)$/.test(w)&&/(?:얼마(?:나|씩)?|목표|원(?:으로)?|달성)$/.test(before);
+}
+
+// Disambiguate a single possible name by its grammatical role. In particular
+// an auxiliary ending after a verb must behave the same with or without a
+// space. Never rewrite the input, waive checks on other words, or use the
+// inferred person as a lookup key. Possessives and titles take precedence.
+function grammaticalRole(w,index,text){
+  const left=text.slice(0,index).trimEnd(),right=text.slice(index+w.length).trimStart();
+  if(/^(?:씨|님|캐디님|회원|의(?:\s|$))/.test(right))return false;
+  // Date/duration + particle, including a choice among future dates.
+  if(/^(?:하루|한주|한달|주중|주말|전날|전주|전달)(?:[은는이가에만도씩간과와중]|부터|까지)$/.test(w))return true;
+  if(/^전(?:이랑|하고|보다|사진|에는)$/.test(w))
+    return /(?:라운드|카트|클럽|골프채|사진)$/.test(left)||/^(?:라운드\s*)?후/.test(right);
+  // A metric can be a subject/object in a comparison, not an owner.
+  if(/^(?:차이|조건|전후)[가를는이을은도만]$/.test(w))
+    return /순번|근무|사진|수입|수익|지출|정산|금액|팁|캐디피|휴무|비교/.test(left);
+  // Require evidence of a predicate before treating a family-name-shaped
+  // word as an auxiliary. "주세요 회원" and "구해줘의" remain protected.
+  if(/^(?:주세요|주실래|주시죠|주셔요|주나요|줄래요|주겠어|주실까)$/.test(w))
+    return /(?:[아어여해려줘봐워내춰]|좀|부탁|[을를])$/.test(left);
+  if(/^하(?:나요|는게|는지|세요|지요|실래)$/.test(w))return /[야게를을고도지면]$/.test(left);
+  if(/^(?:구해줘|구할까|정리해|조회해)$/.test(w))
+    return !!left&&/^(?:$|[.!?,…]|줘|주[세시셔실겠]|줄래|볼래|봐)/.test(right);
+  return false;
 }
 export function requestBoundary(raw) {
   const text=normalizeDidiInput(raw);
@@ -66,12 +90,13 @@ export function requestBoundary(raw) {
   // “이브에” is a date expression only when attached to a holiday.
   const amounts=amountsIn(text).filter(a=>a.value!==null);
   const finance=/수익|수입|정산|소득|얼마벌|목표|지출(?!근(?!거)|발(?!생))|캐디피/.test(s)||amounts.length>0&&/벌|모으|모을/.test(s);
-  const named=[...text.matchAll(/\S+/g)].some(({0:w,index},i,words)=>
+  const named=[...text.matchAll(/[^\s,.!?…]+/g)].some(({0:w,index},i,words)=>
+    /^[김이박최정강조윤장임한오서신권황안송전고문손양홍유남백허심노하곽성차주우구민진지엄채원천방공][가-힣]{2}(?:씨|님)?(?:의|은|는|이|가|도)?$/.test(w)&&
+    !grammaticalRole(w,index,text)&&
     !/^(?:정해줘|정해줘요|지난달|정해줄|정해봐|골라줘|주말만|하나만|한가한|이틀만|언제가|언제쯤|한꺼번에|한눈에|비교해|신청한|신청할|포조|포인트조출)$/.test(w)&&
     !(/^이름[이은을도]$/.test(w)&&/^(?:디디(?:야|의)?|너|너의|네|니|당신의)$/.test(words[i-1]?.[0]))&&
     !(/^이브[에날는도]$/.test(w)&&/(?:크리스마스|엑스마스|성탄절|성탄일|christmas|x-?mas)$/i.test(words[i-1]?.[0]))&&
     !/^(?:하는데|하면서|하고서|한다면|하니까|하려고|하기엔|해야지|하더라|있는데|없는데|했는데)$/.test(w)&&
-    /^[김이박최정강조윤장임한오서신권황안송전고문손양홍유남백허심노하곽성차주우구민진지엄채원천방공][가-힣]{2}(?:씨|님)?(?:의|은|는|이|가|도)?$/.test(w)&&
     !(finance&&financialWord(w,index,text,amounts))&&
     !/^(?:이번|이달|오늘|이전|이틀|이날|이거|지난|지금|요일|주말|한달|정산|조출|성탄절|신청|신정|공휴일|고마|엄청|전후|전체|주간|올해|오전|오후|우리|한번|알려|차례|한글날|열어|어제|한가위|허리[가도는를]|이유[가도는를]|중요한|개인적|컨디션|손목[이도은을]|하루만|정말로|조금만|쉬고픈|아파서|피곤해|힘들어)|요일$/.test(w));
   if(someone||named&&(finance||/근무|순번|몇번|순서|휴가|휴무|사진|카트/.test(s)))

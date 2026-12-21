@@ -1,7 +1,7 @@
 import { kst } from './didi-ai.mjs';
 import { settlement, settlementOptions, repeatSettlementPdf } from './didi-tools.mjs';
 import { validPeriod, periodOf, dateFollowup, mentionsDay } from './didi-dates.mjs';
-import { cartIn, cartPosition, choosePhotoDay, photoOrdinal, resolvePhotoMonth } from './didi-photos.mjs';
+import { cartIn, cartPosition, choosePhotoDay, photoOrdinal, photoPair, photoSide as leg, resolvePhotoMonth } from './didi-photos.mjs';
 import { forecastIds, forecastGoals, inheritedPeriod, forecastTurn, forecastWindow } from './didi-turn.mjs';
 import { dayGallery } from './didi-gallery.mjs';
 import { readRecord } from './didi-records.mjs';
@@ -10,7 +10,7 @@ import { forecastDate } from './didi-coach.mjs';
 // Each reader is explicitly registered. A single utterance can select several.
 // Client context contains filters only. Nothing from it is a record or a tool call.
 const readers=[
-  ['journal','근무일지',/일지|일기|근무(내역|기록|일수|일자|했|상태|한날|한횟수)|몇일일했|며칠(?:이나)?(?:출근|근무|일했)|(?:몇번|얼마나)(?:근무|일했)|라운[드딩](내역|기록)|무슨코스|어느코스|몇부(였|했|뛰|돌)/],
+  ['journal','근무일지',/일지(?!출)|일기|근무(내역|기록|일수|일자|했|상태|한날|한횟수)|몇일일했|며칠(?:이나)?(?:출근|근무|일했)|(?:몇번|얼마나)(?:근무|일했)|라운[드딩](내역|기록)|무슨코스|어느코스|몇부(였|했|뛰|돌)/],
   ['duty','당번',/당번|벌당/],
   ['memo','메모',/메모|기분기록|기분이(어땠|어땟)|남긴글/],
   ['check','점검',/체크리스트|점검|체크상태|체크했|미완료|체크항목|반납(은|을)?(상태|확인|완료|했|됐|처리)|인수(했|상태|확인)|충전(기|했|여부|상태)|고장|이상유무|반납증/],
@@ -34,14 +34,6 @@ function askDate(ids) {
 }
 const validSide=x=>['all','before','after'].includes(x)?x:'all';
 
-function leg(s) {
-  s=s.replace(/(?:그전|이전|이후)(?:거|기록|사진|것)/g,'');
-  const both=/전[·/,&와과및이랑하고]*후/.test(s);
-  const before=/인수|받을때|받았을때|타기전|시작|전(?:사진|것|꺼|거|만|은|을|도|,|에찍|$)/.test(s);
-  const after=/반납|반환|끝나|끝난|마치|종료|내릴때|후(?!보)/.test(s);
-  if(both || before&&after) return 'all';
-  return before?'before':after?'after':/전부|전체|모두|둘다/.test(s)?'all':'';
-}
 function galleryFilters(s,context,repeat,numbers,check,summary) {
   const last=context?.intent==='bundle' && Array.isArray(context.ids) && context.ids.includes('gallery');
   const archive=context?.intent==='photos';
@@ -51,8 +43,9 @@ function galleryFilters(s,context,repeat,numbers,check,summary) {
   const part=s.match(/([123])부(?!별)/)?.[1]||'';
   const cart=cartIn(s);
   const position=cartPosition(s);
-  const tagged=s.split(/(?:말고|빼고|아니라)/).at(-1).replace(/골프채|골프백|캐디백/g,'클럽').replace(/카트기/g,'카트')
+  const normalized=s.replace(/골프채|골프백|캐디백/g,'클럽').replace(/카트기/g,'카트')
     .replace(/(?:라운[드딩]|운행|촬영)(전후|전|후)(카트|클럽)/g,'$2$1사진');
+  const tagged=normalized.split(/말고|빼고|아니라|아니고/).at(-1);
   const mentions=[...tagged.matchAll(/카트|클럽/g)];
   const cuts={};
   for(let i=0;i<mentions.length;i++){
@@ -62,16 +55,24 @@ function galleryFilters(s,context,repeat,numbers,check,summary) {
       !/사진|이미지|인수|반납|전후/.test(tail)) continue;
     cuts[key]=leg(tail)||cuts[key]||'';
   }
+  const side=leg(tagged);
+  // A side-only correction keeps the named subject of the earlier clause.
+  if(!mentions.length && side && tagged!==normalized) {
+    const priorClause=normalized.slice(0,normalized.length-tagged.length).replace(/(?:말고|빼고|아니라|아니고)$/,'');
+    if(leg(priorClause)) {
+      if(priorClause.includes('카트'))cuts.cart=side;
+      if(priorClause.includes('클럽'))cuts.club=side;
+    }
+  }
   const named=allKinds.filter(k=>k in cuts);
   const explicit=/사진|포토|이미지|찍은|촬영|찍었|찍어둔|찍어놓/.test(s);
-  const side=leg(tagged);
   const select=explicit || (!check && !summary && (named.length>0 && (!numbers||!!side)
     || (last && (!!side||part||/^(그럼)?(클럽|카트|골프채)(만|도|은|는)/.test(s)))));
   let subjects=select?(named.length?named:previous.length?previous:allKinds):[];
   if(repeat) subjects=previous;
   if(/인수|반납/.test(s) && !named.length && !repeat && !check) subjects=['cart'];
   if(part && !named.length && !repeat && (last||explicit)) subjects=['club'];
-  if(cart && !named.length && last && !repeat && !/클럽/.test(tagged)) subjects=['cart'];
+  if(cart && !named.length && (last||explicit) && !repeat && !/클럽/.test(tagged)) subjects=['cart'];
   const sides={};
   for(const k of allKinds) sides[k]=repeat?priorSides[k]:cuts[k]||side||'all';
   const keep=repeat || ((last||archive) && !mentionsDay(s) && !numbers);
@@ -141,8 +142,11 @@ export async function executeRequest({deps,uid,question,context,now,answer,selec
   const both=/카트/.test(s)&&/클럽|골프채|골프백|캐디백/.test(s);
   const fromAlbum=previous && context.ids.includes('gallery');
   const filters=galleryFilters(s,context,repeat,numbers,ids.has('check'),summary);
-  const wantsCompare=selected?.compare || /전후(?:사진)?비교|비포애프터/.test(s) || (/전후비교|나란히|비교|대조|양쪽|붙여서/.test(s) &&
-    (image || fromAlbum || context?.intent==='photos') && !/수입|수익|지출/.test(s));
+  // A predicted comparison is only a suggestion. It cannot widen a narrow
+  // request (including different sides requested for carts and clubs).
+  const singleSide=filters.subjects.some(k=>filters.sides[k]!=='all');
+  const wantsCompare=!singleSide && (selected?.compare || /전후(?:사진)?비교|비포애프터/.test(s) || (/전후비교|나란히|비교|대조|양쪽|붙여서/.test(s) &&
+    (image || fromAlbum || context?.intent==='photos') && !/수입|수익|지출/.test(s)));
   if(wantsCompare) {
     const target=/카트|클럽|골프채|골프백|캐디백/.test(s);
     const last=fromAlbum&&Array.isArray(context.subjects)?allKinds.filter(k=>context.subjects.includes(k)):
@@ -207,8 +211,8 @@ export async function executeRequest({deps,uid,question,context,now,answer,selec
       if(safeIds.includes(id))ids.add(id);
     }
     if(selected.numbers) filters.numbers=true;
-    if(selected.subjects.length && !browseFollow && !both && !/말고|빼고|아니라/.test(s) &&
-      (!filters.subjects.length||!/클럽|카트|골프채|골프백|캐디백/.test(s)))filters.subjects=selected.subjects;
+    if(selected.subjects.length && !browseFollow && !both && !/말고|빼고|아니라|아니고/.test(s) &&
+      (!filters.subjects.length||(!filters.cart&&!filters.part&&!/클럽|카트|골프채|골프백|캐디백|인수|반납/.test(s))))filters.subjects=selected.subjects;
     if(selected.numbers&&!selected.subjects.length&&!/사진|찍|촬영/.test(s))filters.subjects=[];
   }
   if(ids.has('pay')&&!settlementOptions(s,context,selected).exp&&/(경비|지출)(?:은|을|도)?(?:제외|빼|없이)/.test(s))ids.delete('costs');
@@ -260,7 +264,8 @@ export async function executeRequest({deps,uid,question,context,now,answer,selec
   // not pair its photos with today's clubs or settlement by default.
   if(position && !period && prior?.length!==10)
     return {...askDate(ids),context:{intent:'bundle',ids:[...ids],...filters}};
-  const compare=!!wantsCompare||/전[·/,&와과및이랑하고]*후/.test(s)||((browseFollow||repeat)&&context?.compare===true);
+  const compare=!filters.subjects.some(k=>filters.sides[k]!=='all') &&
+    (!!wantsCompare||photoPair(s)||((browseFollow||repeat)&&context?.compare===true));
   const search=ids.has('gallery') && !dated && !position && !(sameDay&&!move&&!browsing) &&
     (browsing || (compare && !repeat && prior?.length!==10) || (period&&period.length<10&&filters.subjects.length) ||
       (cartIn(s) && !/그중/.test(s) && (both||changeNo||!fromAlbum||!/만$/.test(s))));

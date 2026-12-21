@@ -25,7 +25,9 @@ export function settlementOptions(s,context,selected) {
   const q=s.normalize('NFKC').toLowerCase().replace(/[\s!?.]/g,'');
   const prior=hasSettlement(context)?context.options:null;
   let tip,exp;
-  const net=/순수입|순수익|순이익|순익|실수입|실수익|남은돈|얼마남|남는돈|얼마나남/.test(q);
+  const document=/pdf|피디에프|피디애프|피뎁|정산서|계산서|문서|인쇄|출력|뽑아|파일/.test(q)||repeatSettlementPdf(q,context);
+  const net=/순수입|순수익|순이익|순익|실수입|실수익|남은돈|얼마남|남는돈|얼마나남/.test(q)||
+    !document&&/손에(?:남|쥐|쥔)|(?:지출|비용|경비)(?:을|를)?(?:빼고|뺀|차감).*(?:수입|수익|순액)/.test(q);
   // Scope each operation to its own noun. In “팁과 지출 빼고” the
   // conjunction shares one operation, unlike “팁 빼고 지출 포함”.
   const fields=[...q.matchAll(/팁|지출|경비|비용/g)];
@@ -52,7 +54,7 @@ export function settlementOptions(s,context,selected) {
     if(isTip) tip??=include;
     else exp??=include;
   }
-  if (/캐디피만|기본급만/.test(q)) tip??=false;
+  if (/캐디피(?:로)?만|기본급만/.test(q)) tip??=false;
   if (net) exp??=true;
   if (prior && optionOnly.test(q) && prior.tip!==prior.exp) {
     if (prior.tip===true) tip=false;

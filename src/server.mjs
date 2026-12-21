@@ -71,6 +71,7 @@ import { didiHandler, didiChat } from './didi.mjs';
 import { createDidiVoice } from './didi-ai.mjs';
 import { createInterpreter } from './didi-semantic.mjs';
 import { createLearning } from './didi-learning.mjs';
+import { startDidiChecks } from './didi-self-check.mjs';
 import { db as didiDB } from './db.mjs';
 import { ingestProvisional, provisionalCardFor, provisionalBoardFor, realBoardFor as provisionalHasRealBoard } from './gaboard.mjs';
 import { forecastFor } from './forecast.mjs';
@@ -1148,7 +1149,8 @@ app.get('/api/provisional', (req, res) => {
   } catch (e) { console.error('[가배치] 카드 오류:', e.message); res.json({ ok: true, card: null }); }
 });
 
-const didiLearning=createLearning({db:didiDB});
+const didiChecks=startDidiChecks({directory:DATA_DIR});
+const didiLearning=createLearning({db:didiDB,canPractice:didiChecks.allowed});
 const didiData = {
   learning:didiLearning,
   requestList:(name,month)=>reqReady()?listMine(name,month):null,

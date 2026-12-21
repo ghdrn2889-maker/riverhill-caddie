@@ -6,9 +6,22 @@ const lostDate = /기억(?:이|은|도|나지|나질|나진|을|하질|하지)*�
 const older = /그전(?:거|꺼|것|날|사진|기록|에탔)|그이전|이전(?:거|꺼|것|사진|날짜|기록)|더(?:옛날|전|오래)|다른날|그전$/;
 const newer = /다음(?:거|것|꺼|사진|기록)|그다음|이후(?:거|것|사진|기록)|더최근/;
 const latest = /최근|최신|마지막|제일나중|제일늦|가장나중/;
-const post = /끝나|끝난|후|반납|반환|다타고|내릴때|내린후|마치고|종료/;
-const pre = /타기전|받을때|받았을때|라운[드딩]전|출발전|운행전|시작|인수|가기전|치기전|전사진|전것|전꺼|^전(?:만|도|은|$)/;
-const allSides = /전후|전부|모두|전체|전이랑후|전과후|둘다|다보여/;
+const paired = /전[·/,&와과및이랑하고]*후|비포애프터/;
+const allSides = /전부|모두|전체|둘다|다보여/;
+const pre = /인수|받(?:았)?을때|나갈때|타기전|시작|(?:라운[드딩]|출발|운행|가기|치기|맡기)전|처음(?:이랑|에찍)|전(?=사진|것|꺼|거|만|은|을|도|,|에찍|이랑|$)/;
+const post = /반납|반환|돌려줄때|끝나|끝난|끝에찍|다타고|내릴때|마치|마친|종료|후(?!보)/;
+// Both the archive reader and the multi-tool reader must honor the same
+// explicit selection. A time of day or navigating dates is not a photo leg.
+const legText=s=>s.replace(/\s/g,'').split(/말고|빼고|아니라|아니고/).at(-1)
+  .replace(/오전|오후|(?:그전|이전|이후)(?:거|기록|사진|것|꺼|날짜)|충전|운전/g,'');
+export function photoSide(s) {
+  const text=legText(s);
+  if(paired.test(text))return 'all';
+  const before=pre.test(text),after=post.test(text);
+  if(before!==after)return before?'before':'after';
+  return before||allSides.test(text)?'all':'';
+}
+export function photoPair(s) { return paired.test(legText(s)); }
 const order = /(?:첫|두|세|네|다섯|여섯|(?<!\d)\d{1,2})번째/;
 export function photoOrdinal(s) {
   const nth=s.replace(/\s/g,'').match(order)?.[0].slice(0,-2);
@@ -42,7 +55,7 @@ export function cartIn(s) {
 }
 
 export function continuesPhotos(s) {
-  return lostDate.test(s)||older.test(s)||newer.test(s)||latest.test(s)||allSides.test(s)||order.test(s)||
+  return lostDate.test(s)||older.test(s)||newer.test(s)||latest.test(s)||allSides.test(s)||photoPair(s)||order.test(s)||
     /(?:아니고|아니라|말고|아니)\d+번|번호가?\d+번|^(\d+월)?\d+일(?:걸로|거|꺼|것|걸|걸보여줘|걸로보여줘)/.test(s)||
     /반납|인수|타기전|받을때|운행|라운[드딩](전|후)|끝나고|찍은|촬영|첫번째|두번째|세번째|다음거|옛날거|이전거/.test(s)||
     /^(?:그럼|아니|그러면|그중에?|그때|그날)?(?:전|후|이전|다음|다시|그때|\d{1,4}(?:번|호차)|\d+월\d+일|\d+일|[123]부)(?:거|꺼|것|사진|만|도|으로|이야|은|는|보여줘|줘|요|였어|말고|\.)*$/.test(s);
@@ -135,11 +148,10 @@ export function findPhotos(deps,uid,s,prior,now,periodOf) {
   const browse=back||forward||latest.test(s)||!!ordinal;
   const forgotNumber=/번호.{0,6}(?:기억|몰라|모르)|번호상관없이|모든카트|카트전부|다른카트/.test(s);
   const cart=forgotNumber?'':explicitNo || (same&&(!dayGiven||dateOnly)?cartNumber(prev.cart):'');
-  const useSide=same && (dateOnly||browse||forget||/그날|그때/.test(s)||!!explicitNo&&!isCart);
+  const useSide=same && (dateOnly||browse||forget||!!explicitNo&&!isCart);
   // "이후 기록" and "그전 사진" navigate days, not before/after legs.
-  const legText=s.replace(older,'').replace(newer,'');
-  const side=allSides.test(legText)?'all':post.test(legText)?'after':pre.test(legText)?'before':
-    useSide && ['before','after'].includes(prev.side)?prev.side:'all';
+  const side=photoSide(s.replace(older,'').replace(newer,''))||
+    (useSide && ['before','after'].includes(prev.side)?prev.side:'all');
   const clearPart=/모든부|전체부|부상관없이|클럽(?:사진)?(?:전부|전체|모두)/.test(s);
   const part=shift || (same && kind==='club' && !clearPart && (!dayGiven||dateOnly) && ['1','2','3'].includes(prev.part)?prev.part:'');
   const topic=kind==='club'?(cart?cart+'번 탄 날의 ':'')+(part?part+'부 ':'')+'클럽':kind==='cart'?(cart?cart+'번 ':'')+'카트':'라운드';
@@ -196,7 +208,7 @@ export function findPhotos(deps,uid,s,prior,now,periodOf) {
     return miss(prefix+' '+topic+which+' 사진을 찾지 못했어요. 보관 기간이 지났거나 저장된 사진이 없을 수 있어요.');
   }
   const move=anchor?(back?'older':forward?'newer':''):'';
-  const selected=exact?found.find(r=>r.day.date===span):ordinal?found[ordinal-1]:pick(found,/전후|전이랑후|전과후/.test(s),move,anchor);
+  const selected=exact?found.find(r=>r.day.date===span):ordinal?found[ordinal-1]:pick(found,photoPair(s),move,anchor);
   if(!selected) {
     const message=exact?dateLabel(span)+'에는 '+topic+which+' 사진이 없어요.':
       back?'보관된 사진 중 더 이전 사진은 없어요.':forward?'더 최근 사진은 없어요.':'그 순서의 사진은 없어요.';

@@ -1,4 +1,4 @@
-// Learn where to offer a repair, or which same-day task to offer next.
+// Learn where to offer a repair, or which same-period task to offer next.
 // No arbitrary text is retained, parsed from an answer or executed. The
 // question for a button is built anew from app phrases and THIS turn's date.
 import {lessons} from './didi-evidence.mjs';
@@ -6,21 +6,25 @@ import {periodOf,validPeriod} from './didi-dates.mjs';
 import {kst} from './didi-ai.mjs';
 
 const known=id=>Object.hasOwn(lessons,id);
-const duty=['work','prepare','leave','find_days','save_days','weather'];
+const duty=['work','prepare','leave','find_days','save_days','weather','ahead','gap','duty'];
 const weather=['weather','gear','rain','prepare','leave'];
-const photo=['number','carts','clubs','compare','journal'];
-const money=['pay','net','costs','pdf','monthly'];
-const allowed={duty,forecast:weather,photos:photo,money,history:['journal','number','work'],general:['work','weather','prepare']};
-const byDay=['work','weather','gear','rain','leave','prepare'];
-const archive=['journal','pay','net','costs','carts','clubs','compare','number'];
+const photo=['number','carts','clubs','compare','journal','check'];
+const money=['pay','net','costs','pdf','monthly','breakdown','goal','review'];
+const allowed={duty,forecast:weather,photos:photo,money,history:['journal','number','work','duty','check','mileage'],general:['work','weather','prepare']};
+const byDay=['work','weather','gear','rain','leave','prepare','ahead','gap'];
+const archive=['journal','pay','net','costs','carts','clubs','compare','number','breakdown','check','duty'];
+const byMonth=['journal','duty','mileage','pay','net','costs','breakdown','pdf','goal','review'];
+const byYear=byMonth.filter(id=>id!=='goal'&&id!=='review');
 const special=['find_days','save_days','monthly'];
 const explicit=/^(?:디디야?)?(?:그게|그런게|그건|응그게|아그게|내말은|내가말한건)?(?:아니(?:야|요|고|라|라니까|에요)?(?!면)|잘못알아|잘못이해|말한건|다른뜻)|말한거야|말한거예요|뜻이었어|뜻이었어요/;
 const stop=/명단|신청자|아프|병원|병가|개인사정|메모|대바|가족|수술|건강|몸살|우울|등록해|수정해|공유해|전송|신청해|취소해|삭제|잊어|그만|초기화|기억하지마/;
-const point=/그날|같은날|그때|해당일/;
+const point=/그날|같은날|그때|해당일|이날/;
+const reference={day:point,month:/그달|같은달|해당월/,year:/그해|같은해|해당연도/};
+const sameLabel={day:'같은 날 ',month:'같은 달 ',year:'같은 해 '};
 const validDate=d=>validPeriod(d)&&d.length===10;
 function categoryOf(q,initial,category){
   if(['find_days','save_days'].includes(initial))return 'duty';
-  if(initial==='monthly')return 'money';
+  if(['monthly','income_target'].includes(initial))return 'money';
   if(initial==='unknown'){
     // Coarse, reviewed meaning labels only. No hashes, substrings or word
     // vectors from a question are stored. A wholly ungrounded guess is local.
@@ -32,7 +36,8 @@ function categoryOf(q,initial,category){
   return category(q,initial);
 }
 const topic={duty:'off',forecast:'weather',photos:'photo',money:'money',history:'notes',general:'other'};
-const timeName=iso=>Number(iso.slice(5,7))+'월'+(iso.length===10?' '+Number(iso.slice(8))+'일':'');
+const issueTopic=(family,id)=>family==='duty'&&['work','ahead','gap','prepare','leave','duty'].includes(id)?'work':topic[family];
+const timeName=iso=>iso.length===4?iso+'년':Number(iso.slice(5,7))+'월'+(iso.length===10?' '+Number(iso.slice(8))+'일':'');
 function note(session,evidence,key,choice,offered=''){
   if(!key||!known(choice)&&choice!=='none'||choice===offered)return;
   const prior=session.get(key);
@@ -50,9 +55,9 @@ function suggest(session,evidence,key){
 function safeOptions(family,scope,initial,when,today){
   return allowed[family].filter(id=>{
     if(id===initial)return false;
-    if(special.includes(id))return scope!=='day'&&(id!=='monthly'||scope!=='month');
-    if(scope==='span'||scope==='month'&&!money.includes(id))return false;
-    if(scope==='day'&&(id==='pdf'||when<today&&byDay.includes(id)||when>today&&archive.includes(id)))return false;
+    if(special.includes(id))return scope==='open'||scope==='span';
+    if(scope==='span'||scope==='month'&&!byMonth.includes(id)||scope==='year'&&!byYear.includes(id))return false;
+    if(scope==='day'&&(!byDay.includes(id)&&!archive.includes(id)||when<today&&byDay.includes(id)||when>today&&archive.includes(id)))return false;
     return true;
   });
 }
@@ -99,29 +104,40 @@ export function createPractice({target,paths,category,form}){
         const initial=out.lookup?'unknown':target(out);
         if(initial!=='unknown'&&!known(initial))return out;
         const current=out.context?.period||out.context?.iso;
-        const iso=validPeriod(current)?current:validPeriod(period)?period:undefined;
+        // The target deadline can be far in the future. It is never the day
+        // for a follow-up ledger lookup. Do not carry the target as a date.
+        const iso=initial==='income_target'?undefined:validPeriod(current)?current:validPeriod(period)?period:undefined;
         const family=categoryOf(q,initial,category),shape=form(q);
-        const scope=iso?.length===10?'day':iso?.length===7?'month':
+        const scope=initial==='income_target'?'open':iso?.length===10?'day':iso?.length===7?'month':iso?.length===4?'year':
           /이번주|다음주|주말|앞으로|기간|언제|평일/.test(q)||special.includes(initial)?'span':'open';
         const key=['repair',family,shape,scope,initial].join('/');
         const choices=safeOptions(family,scope,initial,iso,today);
         const concrete=repeatable(out,initial);
-        const linked=prev&&validDate(iso)&&prev.iso===iso;
+        const linked=prev&&validPeriod(iso)&&prev.iso===iso;
+        // Within two minutes an unresolved question, or a retry of the same
+        // task and period, signals friction. It cannot label the next tool
+        // correct or change a suggestion. No question text or date is saved.
+        if(prev&&prev.retryUntil>=now&&prev.key===key&&!state.lastPrompt&&
+            (prev.unresolved&&out.lookup||linked&&/다시|한번더|틀렸|그게아니/.test(q))){
+          adaptation.issue('repeat',issueTopic(family,initial));
+        }
         if(prev&&concrete&&!state.lastPrompt){
           if(corrected&&prev.choices.includes(initial)&&(!prev.iso||prev.iso===iso)){
             note(session,evidence,prev.key,initial,prev.applied===prev.key?prev.offered:'');
-            adaptation.issue('correction',topic[prev.family]);
-          }else if(!corrected&&linked&&point.test(q)&&prev.nextOptions.includes(initial)){
+            adaptation.issue('correction',issueTopic(prev.family,prev.initial));
+          }else if(!corrected&&linked&&reference[scope]?.test(q)&&prev.nextOptions.includes(initial)){
             // Suggestions are rendered with an explicit date, never this
             // anaphoric form. Do not train on accepting our own recommendation.
             note(session,evidence,prev.next,initial,prev.applied===prev.next?prev.offered:'');
           }
         }
         if(corrected)return out;
-        const nextOptions=concrete&&validDate(iso)?(byDay.includes(initial)?byDay:archive.includes(initial)?archive:[])
-          .filter(id=>id!==initial):[];
+        const supported=scope==='day'?(byDay.includes(initial)?byDay:archive):
+          scope==='month'?byMonth:scope==='year'?byYear:[];
+        const nextOptions=concrete&&supported.includes(initial)?supported.filter(id=>id!==initial):[];
         const next=nextOptions.length?['next',family,shape,scope,initial].join('/'):undefined;
-        const pending={key,iso,choices,family,next,nextOptions,unresolved:!!out.lookup,until:now+5*60000};
+        const pending={key,iso,choices,family,initial,next,nextOptions,unresolved:!!out.lookup,
+          retryUntil:now+2*60000,until:now+5*60000};
         local.lastLesson=pending;
         if(out.lookup&&!state.active?.thread){
           state.keep=true;
@@ -136,7 +152,7 @@ export function createPractice({target,paths,category,form}){
           if(!nextOptions.includes(id))return out;
         }
         const prompt=toQuestion(id,iso,paths);
-        const label=lessons[id],when=validPeriod(iso)&&iso.length>=7?timeName(iso)+' ':'';
+        const label=lessons[id],when=validPeriod(iso)?timeName(iso)+' ':'';
         const lookup=out.lookup===true;
         const confirm=lookup&&['weather','work'].includes(id)&&validDate(iso)&&!out.choices?.length;
         Object.assign(pending,{offered:id,applied,confirm:confirm?id:undefined});
@@ -144,7 +160,7 @@ export function createPractice({target,paths,category,form}){
           !(applied===next&&id==='pay'&&f.label==='수익 확인'));
         return {...out,...lookup?{recovery:true,answer:confirm?'혹시 '+when+label+(id==='work'?'을':'를')+' 살펴볼까요?':
           '혹시 '+when+label+' 말씀이세요? 맞으면 아래에서 골라 주세요.'}:{},
-          followups:[{label:(applied===next?'같은 날 ':'혹시 ')+label+(applied===next?'':'?'),question:prompt},...extra].slice(0,5)};
+          followups:[{label:(applied===next?sameLabel[scope]:'혹시 ')+label+(applied===next?'':'?'),question:prompt},...extra].slice(0,5)};
       }};
   };
 }

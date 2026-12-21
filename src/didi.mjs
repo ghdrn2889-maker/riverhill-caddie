@@ -18,6 +18,7 @@ import { requestBoundary, normalizeDidiInput } from './didi-policy.mjs';
 import { workGuidance } from './didi-work-guidance.mjs';
 import { usableShift } from './didi-off.mjs';
 import { validPeriod, dateFollowup } from './didi-dates.mjs';
+import {groundTurn,matchesPeriod,boundedRead} from './didi-grounding.mjs';
 
 const positive = n => Number.isInteger(n) && n > 0;
 function duty(f, card, iso, intent, commute, minutes, slots) {
@@ -287,7 +288,12 @@ export function didiChat(dataSources, ai) {
         catch{/* Optional, never required to read a record. */}
       }
       const custom=adaptation.style!=='normal';
+      let grounding;
       const send=value=>{
+        if(!matchesPeriod(value,grounding?.expected)){
+          adaptation.issue('clarify');
+          return res.json(remember({source:'local',uncertain:true,answer:'확인한 기록의 날짜가 달라서 다시 여쭐게요. 어느 날짜로 볼까요?'}));
+        }
         const problem=state.issue||(req.body.reconsider===true?'retry':value.lookup?'unknown':null);
         if(problem)adaptation.issue(problem);
         try{if(practice)value=practice.finish(value);}catch{/* Keep the original reply. */}
@@ -332,9 +338,13 @@ export function didiChat(dataSources, ai) {
       if(/^(?:아니|이제|그|휴무|얘기|이야기|상담|는|은|잠깐)*(?:그만|그만하자|됐어|다른얘기할게|다른질문할게)(?:요)?$/.test(question.replace(/[\s!?.]/g,'')))
         return send({source:'local',answer:'네, 여기서 멈출게요. 다른 얘기도 편하게 꺼내 주세요.',context:{intent:'help'}});
       const explicitPair=!calendar.unknown&&offDatePair(question,state.active,now);
+      if(!calendar.unknown&&!explicitPair&&!recap&&!practice?.confirmed&&!practice?.carry&&req.body.reconsider!==true){
+        grounding=groundTurn(question,state,now);
+        if(grounding?.correction)state.issue='correction';
+      }
       const agentController=new AbortController();
       let agent;
-      if(!practice?.confirmed&&!practice?.carry&&!explicitPair&&!recap&&process.env.DIDI_AGENT_OFF!=='1'){
+      if(!grounding&&!practice?.confirmed&&!practice?.carry&&!explicitPair&&!recap&&process.env.DIDI_AGENT_OFF!=='1'){
         res.once?.('close',()=>agentController.abort());
         agent=await agentTurn({question:task,state,deps,uid,now,menus:req.body.menus,answer,signal:agentController.signal});
         if(agentController.signal.aborted)return;
@@ -346,8 +356,8 @@ export function didiChat(dataSources, ai) {
           return send(out);
         }
       }
-      const turn=practice?.confirmed||practice?.carry?{question:practice.confirmed||practice.carry,context:{intent:'help'},local:true}:
-        agent?.question?agent:req.body.reconsider===true||explicitPair||recap?null:resolveDialogue(state,question,now);
+      const turn=grounding||(practice?.confirmed||practice?.carry?{question:practice.confirmed||practice.carry,context:{intent:'help'},local:true}:
+        agent?.question?agent:req.body.reconsider===true||explicitPair||recap?null:resolveDialogue(state,question,now));
       if(turn?.reply)return send({...turn.reply,source:'local'});
       const context=turn?.context||state.active;
       if(turn?.question)question=turn.question;
@@ -414,7 +424,7 @@ export function didiChat(dataSources, ai) {
       const shortcut=shortcutRequest(question,menus);
       if(shortcut) return send({...shortcut,context:{intent:'help'}});
       const reconsider=req.body.reconsider===true;
-      const interpretMore=!agent && !turn?.local && !social?.question && deps.understand && !directEarnings(question) && (!directGoal||reconsider) && (reconsider||!fastFollowup(question,context)) && canInterpret(question,reconsider);
+      const interpretMore=!agent && !turn?.local && !social?.question && deps.understand && !directEarnings(question) && (!directGoal||reconsider) && (reconsider||!boundedRead(question)&&!fastFollowup(question,context)) && canInterpret(question,reconsider);
       let selected=agent?.selected;
       if(interpretMore) {
         const controller=new AbortController();

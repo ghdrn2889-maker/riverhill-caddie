@@ -17,7 +17,7 @@ export function prepareQuestion(text, now) {
       return ' '+shift(v.endsWith('전')?-count:count)+' ';
     });
   // A replacement is a new filter, not a request to edit a stored record.
-  return q.replace(/((?:\d{1,2}월\s*)?\d{1,2}일|어제|오늘|내일|모레|이번\s*달|지난\s*달|\d{1,2}월|\d{1,4}번(?:\s*카트)?|[123]부)\s*(?:이?아니라|말고|이?아니고)\s*(?=(?:\d|어제|오늘|내일|모레|이번\s*달|지난\s*달|저번\s*달))/g,
+  return q.replace(/((?:\d{1,2}월\s*)?\d{1,2}일|어제|오늘|내일|모레|이번\s*달|지난\s*달|\d{1,2}월|\d{1,4}번(?:\s*카트)?|[123]부)\s*(?:(?:이\s*)?아니(?:라|고)|말고)\s*(?=(?:\d|어제|오늘|내일|모레|이번\s*달|지난\s*달|저번\s*달))/g,
     (v,old,i,source)=>old.includes('월')&&old.includes('일')&&/^\d{1,2}일/.test(source.slice(i+v.length))?old.split('월')[0]+'월 ':'');
 }
 
@@ -61,7 +61,8 @@ export function forecastGoals(s) {
   if(/몇팀.*(?:더|들어|늘|추가)|(?:더|추가|예약).*몇팀/.test(s)) ids.push('gap');
   if(departureQuestion.test(s)) ids.push('leave');
   if(/날씨|기온|기상|예보|강수|바람|풍속|몇도|비올|비가올|눈올|춥|추울|추워|덥|더울|더워|쌀쌀|한파|안개|[비눈](?:는|가|이|도)?(?:오|와|올|온대|온다고|내려|내린대)|우천|휴장/.test(s)) ids.push('weather');
-  if(/옷차림|준비물|뭐입|복장|패딩|외투|핫팩|입을까|옷은|장갑/.test(s)) ids.push('gear');
+  if(!ids.includes('weather')&&/[비눈]소식/.test(s)) ids.push('weather');
+  if(/옷차림|준비물|뭐입|복장|패딩|외투|핫팩|입을까|입을옷|옷은|장갑/.test(s)) ids.push('gear');
   if(/우산|우비/.test(s)) ids.push('rain');
   return ids;
 }

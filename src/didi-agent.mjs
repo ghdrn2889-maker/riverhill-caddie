@@ -214,7 +214,10 @@ export async function agentTurn(input){
   if(signal?.aborted)return;
   const operation=model?.operation;
   if(operation==='deny')return {reply:local('본인 자료만 살펴볼 수 있어요. 신청과 변경은 해당 화면에서 직접 확인해 주세요.',{uncertain:true})};
-  if(comparePay||monthBack||operation==='monthly'&&(finance||book)&&!photo.test(s)){
+  // A single stated month without a comparison cue must not turn into
+  // a comparison with the previous month based on a model guess.
+  if(comparePay||monthBack||operation==='monthly'&&(finance||book)&&!photo.test(s)&&
+    (words.length>1||/월별|두달|달간|달마다|달사이|전월대비/.test(s))){
     if(!book&&!words.length&&!/월별|두달|달간|달마다|달사이/.test(s))return;
     const months=getMonths(words,today,monthBack?ledger.months:null);
     if(!months)return {reply:local('비교할 달을 두 개만 골라 주세요. 예를 들면 “11월과 12월 수입 비교”처럼요.')};

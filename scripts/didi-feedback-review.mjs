@@ -5,10 +5,10 @@ import { DatabaseSync } from 'node:sqlite';
 import { catalog } from '../src/didi-catalog.mjs';
 import { pathToFileURL } from 'node:url';
 import {reviewAdaptation} from '../src/didi-adaptive.mjs';
-import {reviewEvidence} from '../src/didi-evidence.mjs';
+import {reviewEvidence,lessons} from '../src/didi-evidence.mjs';
 
-const names={...Object.fromEntries(catalog.map(t=>[t.id,t.title])),find_days:'휴무 쓸 날',save_days:'휴무 아낄 날',
-  candidate:'후보 설명',monthly:'두 달 비교',multi_period:'여러 기간 묶기'};
+const names={...lessons,...Object.fromEntries(catalog.map(t=>[t.id,t.title])),
+  candidate:'후보 설명',multi_period:'여러 기간 묶기'};
 const families={duty:'배치와 휴무',forecast:'날씨',money:'수익',photos:'사진',history:'일지',general:'기타'};
 const types={decide:'판단',document:'자료 받기',time:'시각',explain:'이유',compare:'비교',read:'조회'};
 export function reviewCorrections(db,now=Date.now()) {

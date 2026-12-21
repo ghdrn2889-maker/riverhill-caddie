@@ -6,23 +6,14 @@ import {validPeriod} from './didi-dates.mjs';
 import {catalog} from './didi-catalog.mjs';
 import {createAdaptiveStore} from './didi-adaptive.mjs';
 import {createPractice} from './didi-practice.mjs';
+import {lessonRoutes} from './didi-evidence.mjs';
 const paths={
-  find_days:['휴무 쓸 날','휴무를 쓰면 좋을 날을 골라줘'],save_days:['휴무 아낄 날','휴무를 아낄 날을 찾아줘'],
-  monthly:['두 달 정산 비교','지난달과 이번 달 순수익을 비교해 줘'],
-  work:['근무 순번','내 근무 순번 알려줘'],timeoff:['휴무 신청 판단','휴무 신청을 하면 좋을까?'],
-  leave:['출발 시간','출발 시간 알려줘'],weather:['날씨','골프장 날씨 알려줘'],
-  prepare:['출근 준비','출근 준비 어떻게 할까?'],gear:['옷차림','옷차림 알려줘'],
-  rain:['우산 여부','우산 챙길까?'],duty:['당번','당번 알려줘'],journal:['근무일지','근무일지 알려줘'],
-  check:['반납 점검','반납 점검 상태 알려줘'],memo:['내 메모','일지 메모 알려줘'],
-  number:['카트 번호','내 카트 번호 알려줘'],compare:['전후 사진 비교','카트와 클럽 전후 사진 비교'],
-  carts:['카트 사진','카트 사진 보여줘'],clubs:['클럽 사진','클럽 사진 보여줘'],
-  pay:['총수입','수익 알려줘'],net:['순수익','순수익 알려줘'],costs:['지출','지출 내역 알려줘'],
-  pdf:['수익 PDF','수익 PDF 뽑아줘'],goal:['목표 달성률','목표 달성률 알려줘'],
-  review:['월 정산 점검','수입 목표 달성할 수 있을까?'],breakdown:['부별 캐디피','부별 캐디피 보여줘'],
-  mileage:['운행 거리','운행 거리 알려줘']
+  ...lessonRoutes,
+  // Consultations and personal memos stay outside implicit learning.
+  timeoff:['휴무 신청 판단','휴무 신청을 하면 좋을까?'],memo:['내 메모','일지 메모 알려줘']
 };
 const groups={
-  duty:['timeoff','work','prepare','leave','weather','duty','journal'],
+  duty:['timeoff','work','prepare','leave','weather','duty','journal','ahead','gap'],
   forecast:['weather','prepare','gear','rain','leave','timeoff'],
   photos:['compare','carts','clubs','number','check','journal'],
   history:['journal','memo','check','mileage','duty','work'],
@@ -52,7 +43,7 @@ function target(result) {
   }
   if(c?.intent==='ledger'||c?.ids?.includes('pay'))return c.options?.exp?'net':'pay';
   const id=c?.intent==='bundle'?c.ids?.[0]:c?.intent;
-  return Object.hasOwn(paths,id)?id:({both:'work',ahead:'work',gap:'work',why:'work',wind:'weather'})[id];
+  return Object.hasOwn(paths,id)?id:({both:'work',why:'work',wind:'weather'})[id];
 }
 const enabled=new Set(catalog.map(t=>t.id));
 const alternatives={
@@ -63,7 +54,7 @@ const alternatives={
 };
 const participate=createPractice({target,paths,category,form});
 const ttl=15*60000,retention=90*86400000;
-export function createLearning({db,clock=Date.now}) {
+export function createLearning({db,clock=Date.now,canPractice=()=>true}) {
   let initialized=false;
   const pending=new Map();
   function storage(){
@@ -157,6 +148,10 @@ export function createLearning({db,clock=Date.now}) {
     }catch{return res.sendStatus(503);}
   }
   function practice(input){
+    if(!canPractice()){
+      if(input.state.personal)delete input.state.personal.lastLesson;
+      return;
+    }
     const step=participate(input);
     if(!step)return;
     return {...step,finish(out){

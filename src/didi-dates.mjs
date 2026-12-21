@@ -53,7 +53,9 @@ function calendarDate(s,today,prev,pastDays) {
 
 export function periodOf(s,today,prior,pastDays=0) {
   const prev=validPeriod(prior)?prior:null;
-  // "목표까지" marks a financial target, not the end of a date range.
+  // Additive 까지 attached to an income component is not a calendar boundary.
+  s=s.replace(/(팁|캐디피|지출|경비|수당|수수료|보너스|기름값)까지/g,'$1포함')
+    .replace(/이날(?!짜)/g,'그날');
   if(/부터|까지|주일|지난주|이번주|다음주|주말|최근|분기|상반기|하반기|요일|\d+개월|[~～]/.test(s.replace(/목표(?:금액|액)?까지/g,'목표'))) return null;
   const t=s.replace(/그날짜/g,'그날')
     .replace(/(?<!\d)(20\d\d)(\d\d)(\d\d)(?!\d)/g,'$1년$2월$3일')

@@ -5,13 +5,15 @@ import {initEvidence,evidenceFor} from './didi-evidence.mjs';
 const days=86400000, keep=90*days;
 const topics=['off','work','weather','photo','money','notes'];
 const modes=['back','vague','repair'];
-const problems=['unknown','retry','correction','clarify','brief','warm','normal'];
+const problems=['unknown','retry','repeat','correction','clarify','brief','warm','normal'];
 const styles=['brief','warm','normal'];
 const validPair=key=>{
+  if(typeof key!=='string')return false;
   const [mode,a,b,...rest]=key.split('/');
   return !rest.length&&modes.includes(mode)&&topics.includes(a)&&topics.includes(b)&&a!==b;
 };
 const validIssue=key=>{
+  if(typeof key!=='string')return false;
   const [problem,topic,...rest]=key.split('/');
   return !rest.length&&problems.includes(problem)&&(topic==='other'||topics.includes(topic));
 };
@@ -85,7 +87,8 @@ export function createAdaptiveStore({storage,clock=Date.now,disabled=process.env
       if(!epoch||!(validPair(pattern)||validIssue(pattern))||![0,1].includes(choice))return;
       // A turn started before revocation cannot recreate the profile or vote.
       const now=clock();
-      const result=d.prepare('INSERT INTO didi_signals(member,pattern,choice,applied,stamp) SELECT member,?,?,?,? FROM didi_adaptation WHERE member=? AND epoch=? AND stamp>?')
+      const result=d.prepare('INSERT INTO didi_signals(member,pattern,choice,applied,stamp) SELECT a.member,?,?,?,? FROM didi_adaptation a JOIN users u ON a.member=u.id '+
+        "WHERE a.member=? AND a.epoch=? AND a.stamp>? AND u.status='active' AND u.role IN ('member','admin')")
         .run(pattern,choice,Number(applied===true),now,uid,epoch,now-keep);
       if(!result.changes)return;
       if(validPair(pattern))d.prepare('UPDATE didi_adaptation SET stamp=? WHERE member=? AND epoch=?').run(now,uid,epoch);
@@ -118,7 +121,7 @@ export function adaptDialogue(state,store,uid){
   state.personal=local;
   if(epoch)local.style=member.style;
   const issue=(code,subject)=>{
-    const topic=subject||(state.agent?.current==='days'?'off':state.agent?.current==='money'?'money':state.history[0]?.kind||'other');
+    const topic=subject||(state.agent?.current==='days'?'off':['money','target'].includes(state.agent?.current)?'money':state.history[0]?.kind||'other');
     try{member?.record(code+'/'+topic);}catch{}
   };
   state.rank=(picks,mode)=>{
@@ -167,7 +170,7 @@ export function adaptDialogue(state,store,uid){
 export function reviewAdaptation(d,now=Date.now()){
   if(!d.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='didi_signals'").get())return [];
   const names={off:'휴무',work:'순번',weather:'날씨',photo:'사진',money:'정산',notes:'일지',other:'기타',
-    back:'이전 이야기',vague:'모호한 지시',repair:'선택 정정',unknown:'의도 미확인',retry:'재해석 요청',correction:'정정',clarify:'되묻기',
+    back:'이전 이야기',vague:'모호한 지시',repair:'선택 정정',unknown:'의도 미확인',retry:'재해석 요청',repeat:'같은 조건으로 재질문',correction:'정정',clarify:'되묻기',
     warm:'다정한 말투 요청',brief:'짧은 말투 요청',normal:'기본 말투 요청'};
   const keys=d.prepare('SELECT s.pattern,count(DISTINCT s.member) AS n FROM didi_signals s '+live+' '+active+
     ' WHERE s.stamp>? AND a.stamp>? GROUP BY s.pattern HAVING count(DISTINCT s.member)>=3 ORDER BY n DESC').all(now-keep,now-keep);
