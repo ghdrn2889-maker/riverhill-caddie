@@ -19,6 +19,8 @@ function room({calendar=true}={}){
   for(const date of days('2026-08',7).slice(2))
     entries.push({date,kind:'off',offType:'sick',memo:'병가사유원문'});
   entries.push({date:'2026-08-08',kind:'off',offType:'sick',excluded:true});
+  entries.push({date:'2026-08-09',kind:'off',offType:'off',duty:{kind:'당번'}},
+    {date:'2026-08-10',kind:'off'});
   const reads=[],others=[];
   const read=(kind,records)=>({year,month}={},owner)=>{
     reads.push({kind,owner});
@@ -131,6 +133,15 @@ test('달력이 없어도 정산 근무량은 설명하며 병가나 휴무를 �
   explanation(r);
   assert.match(r.body,/2(?:일|팀)/);
   assert.doesNotMatch(r.body,/병가.{0,10}\d+일|휴무.{0,10}\d+일|병가 때문/);
+});
+
+test('달력상 휴무와 당번이 겹쳐도 휴무 수는 달력과 일치하고 겹친 횟수를 구분한다',async()=>{
+  const ask=await chart();
+  const result=await ask(question);
+  assert.match(result.details,/휴무 2일\(당번·벌당 1일 포함\)/);
+  const rest=await ask('그때 휴무는 며칠이었어?');
+  assert.match(rest.answer,/휴무 2일\(당번·벌당 1일 포함\)/);
+  assert.deepEqual(rest.tools,['calendar']);
 });
 
 test('월별 기록 공백은 수입 0원이나 병가로 추정하지 않는다',async()=>{

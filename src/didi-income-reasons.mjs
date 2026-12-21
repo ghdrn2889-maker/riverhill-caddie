@@ -157,14 +157,18 @@ function mainDifference(a,peers,metric){
   return parts.sort((a,b)=>Math.abs(b.delta)-Math.abs(a.delta))[0]?.text;
 }
 
+function calendarCount(c,k,title){
+  const extra=k==='off'?[c.dutyOff&&'당번·벌당 '+c.dutyOff+'일',c.closedOff&&'휴장 '+c.closedOff+'일'].filter(Boolean):[];
+  return title+' '+c[k]+'일'+(extra.length?'('+extra.join(', ')+' 포함)':'');
+}
 function attendanceNote(c,peers,wantsCalendar){
   if(!c)return '그달 근무와 휴무 기록은 달력에서 확인하지 못했어요.';
   const kinds=Object.keys(calendarKinds).filter(k=>c[k]);
-  const list=kinds.map(k=>calendarKinds[k]+' '+c[k]+'일');
+  const list=kinds.map(k=>calendarCount(c,k,calendarKinds[k]));
   if(wantsCalendar&&!list.length)return '달력에 마친 근무는 '+c.worked+'일이고, 따로 표시된 병가나 휴무는 없어요.';
   if(!list.length)return '';
   const salient=kinds.find(k=>peers.length>=2&&c[k]-mean(peers,k)>=1);
-  if(salient)return '달력에는 '+calendarKinds[salient]+' '+c[salient]+'일이 기록돼 있어요. 다른 달은 평균 '+num(mean(peers,salient))+'일이에요.';
+  if(salient)return '달력에는 '+calendarCount(c,salient,calendarKinds[salient])+'이 기록돼 있어요. 다른 달은 평균 '+num(mean(peers,salient))+'일이에요.';
   return '달력에는 '+list.slice(0,2).join(', ')+'이 기록돼 있어요.';
 }
 
@@ -173,7 +177,7 @@ function calendarAnswer(s,calendar,target,throughDay){
   if(!c)return ask(label(target)+' 달력에 확인할 수 있는 근태 기록이 없어요.');
   const keys={...calendarKinds,worked:'마친 근무'};
   const wanted=Object.entries(keys).filter(([k,v])=>s.includes(v)||k==='worked'&&/근무|일했/.test(s));
-  const lines=(wanted.length?wanted:Object.entries(keys)).map(([k,v])=>c[k]?v+' '+c[k]+'일':v+' 기록 없음');
+  const lines=(wanted.length?wanted:Object.entries(keys)).map(([k,v])=>c[k]?calendarCount(c,k,v):v+' 기록 없음');
   return reply(label(target)+(throughDay<31?' '+throughDay+'일까지':'')+' 달력 기준이에요.\n'+lines.join(' · ')+
     (/때문/.test(s)?'\n그중 실제로 몇 팀을 더 맡을 수 있었을지는 기록만으로 알기 어려워요.':''));
 }
@@ -188,7 +192,7 @@ function describe({a,peers,calendar,plan,throughDay,current}){
   if(metric!=='expenses'){
     facts.push('캐디피가 잡힌 근무 '+a.days+'일'+(a.teams!==null?' · '+a.teams+'팀':'')+(a.front?' · 전반 정산 '+a.front+'팀':''));
     facts.push('캐디피 '+won(a.wages)+(tip?' · 팁 '+won(a.tips):''));
-    if(c)facts.push('달력에 마친 근무 '+c.worked+'일 · '+Object.entries(calendarKinds).map(([k,name])=>name+' '+c[k]+'일').join(' · '));
+    if(c)facts.push('달력에 마친 근무 '+c.worked+'일 · '+Object.entries(calendarKinds).map(([k,name])=>calendarCount(c,k,name)).join(' · '));
   }
   if(metric!=='income')facts.push('등록한 지출 '+won(a.costs));
   const enough=peers.length>=2;

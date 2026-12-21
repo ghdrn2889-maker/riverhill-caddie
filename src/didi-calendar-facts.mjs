@@ -3,16 +3,13 @@ import {kst} from './didi-ai.mjs';
 
 const month=m=>validPeriod(m)&&m.length===7;
 
-// Use the same completed-work test as the calendar and settlement screen.
-// Duty without a round often has an "off" roster entry. It isn't a day off.
-function category(day,wd,now){
-  if(day.excluded||day.offReason==='removed')return;
-  if(wd.isWorkDay(day))return wd.isWorkDone(day,now)?'worked':undefined;
-  if(day.duty?.kind||day.offReason==='closed')return;
+// Match renderJournalCal. Duty is a separate role, so the calendar can
+// show a roster day off and a duty on the very same date.
+function category(day){
   if(day.kind==='spare')return 'spare';
-  if(day.kind!=='off')return;
+  if(day.kind!=='off'||day.excluded)return;
   if(day.offType==='sick'||day.offType==='vacation')return day.offType;
-  if(!day.offType||day.offType==='off')return 'off';
+  return 'off';
 }
 
 // A missing month means no usable attendance evidence. Never infer days off
@@ -40,10 +37,13 @@ export async function calendarFacts({deps,uid,from,until,today,now,throughDay=31
       // The journal has a single final status per date, even on two rounds.
       if(seen.has(date))return new Map();
       seen.add(date);
-      const kind=category(day,deps.wd,clock);
-      if(!kind)continue;
+      const kind=category(day),worked=deps.wd.isWorkDay(day)&&deps.wd.isWorkDone(day,clock);
+      if(!kind&&!worked)continue;
       const row=facts.get(key)??{sick:0,off:0,vacation:0,spare:0,worked:0,recorded:0};
-      row[kind]++;
+      if(worked)row.worked++;
+      if(kind)row[kind]++;
+      if(kind==='off'&&day.duty?.kind)row.dutyOff=(row.dutyOff??0)+1;
+      if(kind==='off'&&day.offReason==='closed')row.closedOff=(row.closedOff??0)+1;
       row.recorded++;
       facts.set(key,row);
     }

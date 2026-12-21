@@ -36,7 +36,7 @@ test('근무 달력은 본인 일지를 한 번만 읽고 분류별 날짜 수�
   assert.deepEqual(reads,[[{},uid]]);
   assert.deepEqual(days,before);
   assert.deepEqual([...facts],[
-    ['2026-08',{sick:2,off:1,vacation:1,spare:1,worked:1,recorded:6}],
+    ['2026-08',{sick:2,off:3,dutyOff:1,closedOff:1,vacation:1,spare:1,worked:1,recorded:8}],
     ['2026-09',{sick:0,off:0,vacation:0,spare:0,worked:1,recorded:1}]
   ]);
   days.find(d=>d.date===today).stampedAt=now;
@@ -48,7 +48,7 @@ test('근무 달력은 본인 일지를 한 번만 읽고 분류별 날짜 수�
 test('당번만 있거나 메모만 있는 달, 비어 있거나 불완전한 일지에는 추정치를 넣지 않는다',async()=>{
   const off={date:'2026-08-11',kind:'off'};
   for(const input of [undefined,{},[],[{date:'2026-08-01',memo:'휴가'}],
-    [{...off,duty:{kind:'당번'}}],[off,{date:'2026-08-32'}],[off,{...off,kind:'work'}]])
+    [{date:'2026-08-11',duty:{kind:'당번'}}],[off,{date:'2026-08-32'}],[off,{...off,kind:'work'}]])
     assert.equal((await fixture(input).get()).size,0);
   const deps={wd,journal:{listJournal(){throw Error('unavailable')}}};
   assert.equal((await calendarFacts({...opts,deps})).size,0);
