@@ -4,6 +4,7 @@ import {validPeriod,periodOf,mentionsDay} from './didi-dates.mjs';
 import {validatedPlan} from './didi-planner.mjs';
 import {resolveRange,rangeSignal} from './didi-range.mjs';
 import {recommendDays} from './didi-candidates.mjs';
+import {workDaysTurn} from './didi-work-days.mjs';
 import {compareIncome,incomeTrend} from './didi-income-compare.mjs';
 import {explainMonth} from './didi-income-reasons.mjs';
 import {runAnalysis} from './didi-analysis.mjs';
@@ -171,6 +172,20 @@ export async function agentTurn(input){
     const context=incomeOnly&&previous?.options?.exp?
       {...previous,options:{...previous.options,exp:false}}:previous;
     return {question,context,local:true};
+  }
+  // Rank dates before a single-day reader defaults to tomorrow. This
+  // task never starts a leave application or reuses a leave recommendation.
+  if(!skip.test(s)&&!photo.test(s)&&!money.test(s)){
+    if(memory?.current==='workDays'&&ordinal.test(s)&&!mentionsDay(s)&&
+       /날씨|우산|강수|비가|비올|바람|기온|옷|추울|비오|순번|준비|몇번|출발|티오프/.test(s)&&!/당추|일할|확률이높/.test(s)){
+      const prev=memory.workDays,iso=prev.dates[indexOf(s,prev)];
+      if(!iso)return {reply:local('앞서 보여드린 날짜 중에서 골라 주세요.')};
+      store(state,'workDays',{...prev,focus:iso});
+      return {question:iso+' '+s.replace(ordinal,'').replace(/그날|그때|그중|아까|후보/g,''),context:{intent:'work',iso},local:true};
+    }
+    const work=await workDaysTurn({...input,s,previous:memory?.current==='workDays'?memory.workDays:undefined,
+      remember:filters=>store(state,'workDays',filters)});
+    if(work)return annotate(work,'work_days',null);
   }
   // Remember filters only. Each new turn reads a fresh personal ledger.
   const previous=memory?.current==='trend'?memory.trend:undefined;

@@ -71,7 +71,7 @@ function prediction(f,day,row,card) {
     seat:positive(seq)?['예상 순번',(part?part+' ':'')+seq+'번째']:null};
 }
 
-function roster(f,day,card,iso,row) {
+export function roster(f,day,card,iso,row) {
   if(f.boardISO===iso||day?.isBoard) {
     const m=f.boardISO===iso?f.mine:null;
     const entries=list(f.board?.[m?.part]?.rows);

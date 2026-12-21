@@ -41,6 +41,39 @@ const label = (ymd) => `${+ymd.slice(4, 6)}/${+ymd.slice(6, 8)}(${WD[wdOf(ymd)]}
 const teamsOf = (v) => (v && (v.f != null ? v.f : v.b != null ? v.b : null));
 const q = (arr, p) => { const b = arr.slice().sort((x, y) => x - y); return b[Math.min(b.length - 1, Math.floor(p * b.length))]; };
 
+// 본배치(b)와 당일 수정 공지(f)를 둘 다 본 날의 골프장 전체 순변동.
+// 추가와 취소가 섞여 있고 공지가 없는 날도 많으므로 당추 확률이나 부별 근무선으로 쓰지 않는다.
+const validYmd = (k) => {
+  if (!/^\d{8}$/.test(k)) return false;
+  const t = msOf(k);
+  return Number.isFinite(t) && ymdOf(t) === k;
+};
+const season = (k) => Math.floor((+k.slice(4, 6) % 12) / 3);
+export function dayNetHistory(iso, teams, today, needed = null, data = days()) {
+  const validIso = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && validYmd(s.replaceAll('-', ''));
+  if (!validIso(iso) || !validIso(today) || !Number.isSafeInteger(teams) || teams < 1 ||
+      (needed !== null && (!Number.isSafeInteger(needed) || needed < 1)) ||
+      !data || typeof data !== 'object' || Array.isArray(data)) return null;
+  const target = iso.replaceAll('-', ''), before = (iso < today ? iso : today).replaceAll('-', '');
+  const band = Math.max(5, Math.round(teams * 0.30)), we = isWeekend(target), period = season(target);
+  const change = [];
+  let total = 0;
+  for (const [k, v] of Object.entries(data)) {
+    if (k >= before || !v || v.x || !Number.isSafeInteger(v.b) || v.b < 1 || Math.abs(v.b - teams) > band ||
+        season(k) !== period || !validYmd(k) || isWeekend(k) !== we || isBridge(k)) continue;
+    total++;
+    // 누락된 수정 공지를 '변화 없음'으로 채우지 않는다. 실제 0팀 공지는 포함한다.
+    if (Number.isSafeInteger(v.f) && v.f >= 0) change.push(v.f - v.b);
+  }
+  change.sort((a, b) => a - b);
+  const n = change.length, quantile = (p) => n >= 5 ? change[Math.min(n - 1, Math.floor(p * n))] : null;
+  const median = n < 5 ? null : (change[Math.floor((n - 1) / 2)] + change[Math.floor(n / 2)]) / 2;
+  return { total, n, median, lo: quantile(0.25), hi: quantile(0.75),
+    min: quantile(0), max: quantile(1), down: change.filter((x) => x < 0).length,
+    atLeast: needed === null ? null : change.filter((x) => x >= needed).length,
+    more: change.filter((x) => x >= 2).length, band };
+}
+
 // ymd(YYYYMMDD) 기준 — 작년·재작년 같은 요일(364·728일 전) + 지난 해들 이 무렵(±7일) 같은 평일/주말 평균
 export function pastYears(ymd) {
   const D = days(); if (!ymd || !Object.keys(D).length) return null;

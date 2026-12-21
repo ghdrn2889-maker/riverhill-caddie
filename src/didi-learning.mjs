@@ -32,7 +32,7 @@ function category(s,chosen) {
   return Object.keys(groups).find(k=>groups[k].includes(chosen))||'general';
 }
 function target(result) {
-  if(['find_days','save_days','monthly','income_target','candidate','multi_period'].includes(result.agent?.operation))return result.agent.operation;
+  if(['find_days','save_days','work_days','monthly','income_target','candidate','multi_period'].includes(result.agent?.operation))return result.agent.operation;
   const c=result.context;
   if(c?.objective&&Object.hasOwn(paths,c.objective))return c.objective;
   if(result.report)return 'pdf';
@@ -47,6 +47,7 @@ function target(result) {
 }
 const enabled=new Set(catalog.map(t=>t.id));
 const alternatives={
+  work_days:['work','gap','weather'],
   find_days:['save_days','work','weather'],save_days:['find_days','work','weather'],
   candidate:['find_days','save_days'],monthly:['net','pay','costs','pdf'],
   income_target:['goal','pay','net','monthly'],
