@@ -55,6 +55,10 @@ function financialWord(w,index,text,amounts){
 function grammaticalRole(w,index,text){
   const left=text.slice(0,index).trimEnd(),right=text.slice(index+w.length).trimStart();
   if(/^(?:씨|님|캐디님|회원|의(?:\s|$))/.test(right))return false;
+  if(/^성수기(?:는|가|의|도)?$/.test(w))
+    return /(?:월|비수기|겨울|월별|달마다|[0-9]\s*팀)/.test(text)&&
+      /^(?:시작|인|때|기준|감안|고려|반영|대비|절반|전|후|에|로|라|이|니까|\d+[%월]|$)/.test(right)&&
+      !/^(?:씨|님|회원|캐디|근무|수입|소득|수익|기록|정산|순번)/.test(right);
   // Date/duration + particle, including a choice among future dates.
   if(/^(?:하루|한주|한달|주중|주말|전날|전주|전달)(?:[은는이가에만도씩간과와중]|부터|까지)$/.test(w))return true;
   if(/^전(?:이랑|하고|보다|사진|에는)$/.test(w))
