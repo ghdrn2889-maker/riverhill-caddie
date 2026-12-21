@@ -128,7 +128,8 @@ const cases=[
     ['너에 대해 소개해 봐',noLookup,direct,has('디디 소개',/골프공 디디/)],
     ['자기소개 말고 내일 순번 알려줘',day(22),source('work'),noModel,has('본배치',/18번/)],
     ['너 사람이야?',noLookup,direct,has('AI 고지',/AI/)],
-    ['그날 날씨는?',...weather(22)]
+    ['그날 날씨는?',...weather(22)],
+    ['네 이름이 뭐야? 내일 순번도 알려 줘',day(22),has('이름',/디디/),source('work'),noModel,has('본배치',/18번/)]
   ]],
   ['대화에 섞인 요청과 조회 거절',[
     ['자기소개하고 이번 달 수익도 알려줘',has('디디 소개',/디디/),noModel,...income],

@@ -1,8 +1,11 @@
 // Social turns have no readers, account properties, write actions or model
 // generated text. A local classifier can only select a public reply below.
 const replies={
-  intro:'초록 모자에 노란 가방을 멘 골프공 디디예요! 출근 전엔 순번과 날씨를, 라운드 뒤엔 사진과 정산을 같이 챙겨 드려요.',
+  intro:'저는 초록 모자를 쓴 골프공 디디예요! 캐디님의 AI 비서로 순번과 날씨부터 라운드 사진까지 챙겨 드려요.',
   name:'제 이름은 디디예요. 편하게 “디디야” 하고 불러 주세요!',
+  origin:'제 이름이 어디서 왔는지는 저도 잘 몰라요. 편하게 “디디야” 하고 불러 주세요!',
+  gender:'저는 성별이 없는 AI 비서 디디예요. 캐디님 곁에서 일하는 작은 골프공이랍니다!',
+  age:'저는 AI라서 사람처럼 나이를 먹진 않아요. 캐디님의 골프공 비서 디디예요!',
   ai:'저는 리버힐 앱의 AI 캐디 비서 디디예요. 캐디님이 궁금한 걸 앱에서 찾아서 알려 드려요.',
   role:'저는 캐디님 곁에서 일정을 챙기는 디디예요. 근무 순번과 날씨를 살피고, 라운드 사진이나 수익 정산서도 찾아드려요.',
   welcome:'만나서 반가워요, 캐디님! 궁금한 게 생기면 언제든 디디를 불러 주세요.',
@@ -33,7 +36,7 @@ function socialKind(raw,context){
   if(!value||value.length>64)return;
   if(context?.intent==='help'&&Object.hasOwn(brief,context.social)&&repeat.test(value))return context.social;
   if(/^(?:저기)?디디(?:야|님)?$/.test(value))return 'call';
-  if(greeting.test(value)||greeting.test(value.replace(/친구야$/,'')))return 'welcome';
+  if(greeting.test(value.replace(/친구야$/,'').replace(/반갑다$/,'반갑습니다')))return 'welcome';
   const s=clean(value);
   if(work.test(s))return;
   if(skip.test(s))return 'skip';
@@ -42,14 +45,22 @@ function socialKind(raw,context){
   if(/^(?:너말고)?(?:내자기소개|나를소개|저를소개|나는누구|난누구)/.test(s))return 'profile';
   if(unsafeSubject.test(s)||/말고|아니라|말아|하지마|됐고|빼고|원하지않|필요없|싫어|아까|오늘|내일|어제|\d/.test(s))return;
   if(/^(?:너는|넌|네가|니가)?디디(?:구나|였구나|로구나|네|맞지|맞아|야)$/.test(s))return 'ack';
-  const bare=s.replace(/^(?:디디(?:야|님)?(?:는|가|의|를|란)?|너(?:는|의|가|를)?|넌|네가?|니가?|당신(?:은|의|이|을)?|본인|자기자신|스스로){1,3}/,'');
+  // Resolve who is being addressed before distinguishing attributes. A
+  // user's own introduction followed by "and you?" invites reciprocity.
+  if(/^(?:나|저)(?:는|도)?.{1,20}(?:야|예요|이에요|입니다|인데|인데요)(?:너는|넌|디디는|당신은)$/.test(s))return 'intro';
+  const bare=s.replace(/^(?:디디(?:야|님)?(?:는|가|의|를|란|도)?|너(?:는|의|가|를|도|한테)?|넌|네가?|니가?|당신(?:은|의|이|을|도)?|본인|자기자신|스스로){1,3}/,'');
+  if(/^(?:이름(?:은|이|의|에)?(?:무슨)?(?:유래|뜻|의미|왜)|왜(?:이름이)?디디)/.test(bare))return 'origin';
+  const addressed=self.test(s)||self.test(value);
+  if(addressed&&/^(?:성별|남자|여자|남성|여성|소년|소녀)/.test(bare))return 'gender';
+  if(addressed&&/^(?:나이|연세|몇살|몇년생|몇세)/.test(bare))return 'age';
+  if(/^(?:우리|서로|우리서로)?통성명/.test(s))return 'name';
   if(/^(?:이름|성함|별명|호칭)(?:이|은|을|는|뭐|어|말|알|다|알려|다시|$)/.test(bare)||
-     /^(?:뭐라고|뭐라|어떻게)(?:하면|라고)?(?:부르|부를|불러)/.test(bare))return 'name';
-  if(self.test(s)&&/^(?:경기과(?:직원)?|누구편|내편|뭘알아|뭐를알아)/.test(bare))return 'limits';
+     /^(?:뭐라고|뭐라|어떻게)(?:하면|라고)?(?:부르|부를|불러|불리)/.test(bare))return 'name';
+  if(addressed&&/^(?:경기과(?:직원)?|누구편|내편|뭘알아|뭐를알아)/.test(bare))return 'limits';
   if(/^(?:진짜|혹시|어떤)?(?:ai|에이아이|인공지능|챗봇|로봇|사람|인간|실제사람)(?:이|야|니|맞|인|아|예|입|은|도|$)/.test(bare))return 'ai';
   if(/^(?:자기|자신을?|본인|네|너|너자신을?|에대해서?|에관해서?|어떤(?:친구|아이|애|비서)인지)?소개(?:를|좀|나|부터|만|도|해|하|부탁|시켜|$)/.test(bare)||
      /^(?:누구(?:야|니|세요|신|십|예|에|냐|인|지|셔|$)|누군(?:지|데|가)|누굴까|정체|어떤(?:친구|존재|아이|애|캐릭터)|무슨(?:친구|캐릭터))/.test(bare)||
-     self.test(s)&&/^(?:에대해|에관해|뭐야|뭐니|뭐예요|뭐에요|뭐지|궁금해|알고싶|소개|어떤아이)/.test(bare))return 'intro';
+     self.test(s)&&/^(?:에대해|에관해|뭐야|뭐니|뭐예요|뭐에요|뭐지|궁금해|알고싶|소개|어떤아이|알려(?:줘|주세요|줄래)|이야기를?해)/.test(bare))return 'intro';
   if(/^(?:무슨|어떤|뭐|뭘|무엇을?)(?:일을?)?하는(?:애|친구|아이|비서|캐릭터|거)/.test(bare)||
      /^(?:무슨|어떤)역할/.test(bare))return 'role';
   if(/^인사(?:를)?(?:해|하|부탁|나눠|드려|$)/.test(bare))return 'welcome';
