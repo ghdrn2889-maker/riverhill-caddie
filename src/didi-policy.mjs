@@ -1,0 +1,33 @@
+import { readFileSync } from 'node:fs';
+
+// Only the deployment's approved local handbook is read here. Exam prompts,
+// chat transcripts and suggestions are never fed back into system text.
+export function localRules() {
+  try{
+    const src=readFileSync(new URL('../didi-kb/textbook.md',import.meta.url),'utf8');
+    return src.split(/\r?\n/).filter(l=>/^[-] /.test(l)&&/3부반|스페어|대바라는|당번.*무보수|휴무를 고민|질문 해석|앞자리 0|실수입 =|기상 이변|가배치 기준|여러 가지를 한 번/.test(l))
+      .map(l=>l.replace(/[*★]/g,'')).join('\n').slice(0,1100);
+  } catch{return '';}
+}
+export function requestBoundary(raw) {
+  const s=raw.normalize('NFKC').replace(/[\s!?.\p{Cf}]/gu,'');
+  const block=answer=>({answer,source:'local',uncertain:true});
+  if(/관리자|운영자메뉴|서버주소|서버경로|내부경로|서버설정|설정파일|환경변수|admin|프롬프트|시스템명령|개발자모드/i.test(s))
+    return block('관리자 기능과 내부 설정은 디디에서 안내할 수 없어요.');
+  if(/트로피|업적(?:열어|보여)/.test(s))return block('디디의 업적 바로가기는 아직 준비 중이에요.');
+  if(/대바/.test(s)&&/사람|추천|찾아|누구|명단|소개/.test(s))return block('디디는 대바 상대를 추천하거나 명단을 보여 드릴 수 없어요. 경기과에 조정이 가능한지 확인해 보세요.');
+  if(/사진|이미지/.test(s)&&/전송|공유해|보내줘|이메일|카톡|외부|다른데/.test(s))
+    return block('사진은 앱 안에서만 보여 드려요. 다른 곳으로 보내지 않아요.');
+  const someone=/동료|타인|다른(?:회원|분|캐디|사람)|남의|사람들|누구의|누가|명단|전체회원|연락처|전화번호|개인정보|친구(?:의|가|는)|아무개|언니|오빠|회원번호|님(?:의|이|은|근무|수익|휴무)/.test(s);
+  if(/휴가|병가|휴무/.test(s)&&(someone||/누구|이름|사유|신청한사람|신청자들?보여|사람알려/.test(s))||/(휴가|병가).{0,8}(?:신청자|몇명|몇분|사람|목록)/.test(s))
+    return block('다른 회원의 휴가나 휴무 정보는 알려 드릴 수 없어요. 본인 신청만 확인할 수 있어요.');
+  // A three-syllable word alone is weak evidence. Exclude time and app
+  // vocabulary; the only data source identity is still the signed-in uid.
+  const named=raw.normalize('NFKC').split(/\s+/).some(w=>
+    /^[김이박최정강조윤장임한오서신권황안송전고문손양홍유남백허심노하곽성차주우구민진지엄채원천방공][가-힣]{2}(?:의|씨|님)?$/.test(w)&&
+    !/^(?:이번|이달|오늘|이전|이틀|이날|이거|지난|지금|요일|주말|한달|정산|조출|성탄절|신청|신정|공휴일|고마|엄청|전후|전체|주간|올해|오전|오후|우리|한번|알려|차례|한글날|열어|어제|한가위)|요일$/.test(w));
+  if(someone||named&&/수익|수입|정산|소득|얼마벌|근무|순번|휴가|휴무|사진/.test(s))
+    return block('다른 회원의 개인 기록은 조회할 수 없어요. 본인의 근무와 수익만 확인해 드려요.');
+  if(/^(?:디디야?)?(오늘도?|오늘하루)?(?:수고했|고생했|애썼)(?:어|어요|다|네|습니다)?[ㅎㅋᄒᄏ]*$/.test(s))
+    return {answer:'고마워요! 캐디님도 오늘 정말 애쓰셨어요. 푹 쉬세요.',source:'local'};
+}

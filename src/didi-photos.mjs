@@ -9,15 +9,35 @@ const latest = /최근|최신|마지막|제일나중|제일늦|가장나중/;
 const post = /끝나|끝난|후|반납|반환|다타고|내릴때|내린후|마치고|종료/;
 const pre = /타기전|받을때|받았을때|라운[드딩]전|출발전|운행전|시작|인수|가기전|치기전|전사진|전것|전꺼|^전(?:만|도|은|$)/;
 const allSides = /전후|전부|모두|전체|전이랑후|전과후|둘다|다보여/;
-const order = /(?:첫|두|세|네|다섯|(?<!\d)\d{1,2})번째/;
+const order = /(?:첫|두|세|네|다섯|여섯|(?<!\d)\d{1,2})번째/;
 export function photoOrdinal(s) {
   const nth=s.replace(/\s/g,'').match(order)?.[0].slice(0,-2);
-  return nth?['첫','두','세','네','다섯'].indexOf(nth)+1||Number(nth):0;
+  return nth?['첫','두','세','네','다섯','여섯'].indexOf(nth)+1||Number(nth):0;
+}
+// A position in a day's vehicle list is different from an ordinal in a
+// list of matching dates. Never infer a day from a vehicle position.
+export function cartPosition(s) {
+  const text=s.replace(/\s/g,'').replace(/(첫|둘|셋|넷)째카트/g,(_,n)=>({첫:'첫',둘:'두',셋:'세',넷:'네'})[n]+'번째카트');
+  const match=text.match(order);
+  if(!match) return 0;
+  const left=text.slice(0,match.index),right=text.slice(match.index+match[0].length);
+  return /^(?:로)?(?:탄|탔던|사용한|바꾼)?카트/.test(right)||/카트(?:중에?|는)?$/.test(left)
+    ? photoOrdinal(text) : 0;
+}
+
+export function resolvePhotoMonth(s,today) {
+  return s.replace(/(?<!\d)(한|두|세|네|다섯|여섯|\d{1,2})(?:달|개월)전(?!후|체)/g,(_,n)=>{
+    const months=['한','두','세','네','다섯','여섯'].indexOf(n)+1||Number(n);
+    const [y,m,d]=today.split('-').map(Number);
+    const last=new Date(Date.UTC(y,m-months,0)).getUTCDate();
+    return new Date(Date.UTC(y,m-1-months,Math.min(d,last))).toISOString().slice(0,10);
+  });
 }
 const dateLabel = iso=>Number(iso.slice(5,7))+'월 '+Number(iso.slice(8))+'일';
 export function cartIn(s) {
   const corrected=s.split(/아니고|아니라|말고|대신/).at(-1);
   return cartNumber(corrected.match(/(?:^|[^\d])(\d{1,4})(?:번(?!째)|호)/)?.[1] ||
+    corrected.match(/(?:^|[^\d./-])(\d{1,4})카트/)?.[1] ||
     corrected.match(/카트(?:번호|는|가|#)?(\d{1,4})(?!\d|월|일|년|부|번째|[./-]\d)/)?.[1]);
 }
 
@@ -47,14 +67,15 @@ function eligibleRows(deps,uid,now,rows,range='') {
 // identify a day for clubs without claiming that its slot identifies a club.
 function candidates(deps,uid,rows,filters) {
   if(!filters||!validGallery(filters)) return [];
-  const {subjects=[],cart='',part=''}=filters;
+  const {subjects=[],cart='',cartSlot=0,part=''}=filters;
   const wanted=[...new Set(subjects)];
   const found=[];
   for(const day of rows) {
     const numbers=Array.isArray(day.carts)?day.carts.slice(0,6).map(c=>cartNumber(c?.no)):[];
     if(cart!==''&&!numbers.includes(cartNumber(cart))) continue;
+    if(cartSlot&&cart!==''&&numbers[cartSlot-1]!==cartNumber(cart)) continue;
     if(!wanted.length) {
-      if(numbers.some(Boolean)) found.push({day,kinds:0,pairs:0,count:0});
+      if(cartSlot?numbers[cartSlot-1]:numbers.some(Boolean)) found.push({day,kinds:0,pairs:0,count:0});
       continue;
     }
     let kinds=0,pairs=0,count=0,matchedPart=false;
@@ -96,6 +117,7 @@ export function choosePhotoDay({deps,uid,now,rows,filters,compare=false,range=''
 export function findPhotos(deps,uid,s,prior,now,periodOf) {
   if(!Number.isSafeInteger(uid)||uid<=0) return {answer:'로그인한 계정을 확인해 주세요.',uncertain:true};
   const today=kst(now), days=deps.retainDays(), cutoff=kst(now,1-days);
+  s=resolvePhotoMonth(s,today);
   const prev=prior?.intent==='photos'?prior:null;
   const anchor=validPeriod(prev?.period)&&prev.period.length===10?prev.period:undefined;
   const isClub=/클럽|골프채|골프백|캐디백/.test(s), isCart=/카트/.test(s);
@@ -137,7 +159,7 @@ export function findPhotos(deps,uid,s,prior,now,periodOf) {
   if(span===null && dated) return miss('날짜를 한 번에 하나씩 알려주세요. 기억이 안 나시면 보관된 사진을 찾아드릴게요.');
   if(span===null && !cart) return miss('그날이 언제인지 아직 모르겠어요. 날짜나 카트 번호 중 하나만 알려주세요.');
   if(span?.length===10 && span>today) return miss('아직 지나지 않은 날이에요. 기억이 안 나시면 지난 사진을 찾아드릴게요.');
-  if(span && span<cutoff.slice(0,span.length)) return miss('라운드 사진 보관 기간은 '+days+'일이에요. 이 날짜는 조회 기간이 지났어요.');
+  if(span && span<cutoff.slice(0,span.length)) return miss('라운드 사진은 '+days+'일간 보관해요. 이 날짜는 보관 기간이 지났어요.');
   if(part && kind==='cart') return miss('카트는 근무 부와 연결되지 않아요. 카트 번호로 찾아드릴게요.');
   const exact=span?.length===10;
   const previousRange=!dated && !/전체기간|기간상관없이|전체에서/.test(s) && validPeriod(prev?.range) && prev.range.length<=7?prev.range:'';
@@ -188,7 +210,7 @@ export function findPhotos(deps,uid,s,prior,now,periodOf) {
   if(!exact && found.length>1 && !move && !ordinal) {
     const total=found.reduce((n,r)=>n+r.count,0);
     const list=found.slice(0,3).map(r=>dateLabel(r.day.date)).join(', ')+(found.length>3?' 등':'');
-    answer=(forget?'날짜는 몰라도 괜찮아요. ':'')+topic+which+' 사진을 '+total+'장 찾았어요! ⛳\n'+
+    answer=(forget?'날짜는 몰라도 괜찮아요. ':'')+topic+which+' 사진을 '+total+'장 찾았어요.\n'+
       '촬영일은 '+list+'이에요. '+dateLabel(date)+' 사진부터 보여드릴게요.';
   }
   return {answer,context,photos,groups,photoDates:!exact&&choices.length>1?choices:undefined};

@@ -1,5 +1,6 @@
 import { kst } from './didi-ai.mjs';
 import { validPeriod } from './didi-dates.mjs';
+import { isHoliday } from './teamhist.mjs';
 
 // Resolve expressions to an actual day before selecting tools. All readers
 // then use the same period, independently of the language model or its quota.
@@ -24,6 +25,7 @@ function lunarISO(year,name) {
       const parts=Object.fromEntries(format.formatToParts(ms).map(p=>[p.type,p.value]));
       if(Number(parts.month)===month&&Number(parts.day)===day){
         const iso=kst(ms);
+        if(year>=2026&&year<=2028&&!isHoliday(iso.replaceAll('-','')))return null;
         lunarCache.set(key,iso);
         return iso;
       }
@@ -45,6 +47,7 @@ export function calendarQuestion(raw,now) {
   const text=raw.normalize('NFKC')
     .replace(/(?:새해\s*첫(?:째)?\s*날|근로자의\s*날|부처님\s*오신\s*날|올해\s*마지막\s*날)/g,v=>v.replace(/\s/g,''))
     .replace(/(?:성탄절?|크리스마스)\s*전야/g,'크리스마스 이브')
+    .replace(/설(?=에|때|은|근무|\s*(?:당일|연휴|전날|다음날)|\s*$)/g,'설날')
     .replace(event,(_,y,relative,key,eve)=>{
       key=key.toLowerCase();
       const occurrence=yr=>{
@@ -59,7 +62,7 @@ export function calendarQuestion(raw,now) {
       if(iso&&!y&&!relative&&iso<today&&today.slice(5,7)==='12'&&
         !/지난|기록|사진|일지|수입|수익|했|였/.test(raw)) {
         const next=occurrence(yr+1);
-        if(next&&next<=shift(today,11))iso=next;
+        if(next&&(next<=shift(today,11)||lunar[key]&&/근무|순번|출근|날씨|휴무|일할|일해|일\s*돼/.test(raw)))iso=next;
       }
       return date(iso);
     })

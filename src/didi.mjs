@@ -1,11 +1,16 @@
 import { interpret } from './didi-intent.mjs';
 import { didiTools } from './didi-tools.mjs';
 import { recommendations, shortcutRequest } from './didi-routes.mjs';
-import { executeRequest } from './didi-plan.mjs';
+import { executeRequest, directEarnings } from './didi-plan.mjs';
 import { canInterpret, selectServices } from './didi-semantic.mjs';
 import { kst } from './didi-ai.mjs';
 import { prepareQuestion, turnData, fastFollowup, forecastGoals, forecastTurn, forecastWindow } from './didi-turn.mjs';
 import { calendarQuestion } from './didi-calendar.mjs';
+import { recognizedGoal, timeoffTurn, pendingOff } from './didi-coach.mjs';
+import { sensitiveInput } from './didi-guard.mjs';
+import { requestBoundary } from './didi-policy.mjs';
+import { workGuidance } from './didi-work-guidance.mjs';
+import { validPeriod, dateFollowup } from './didi-dates.mjs';
 
 const positive = n => Number.isInteger(n) && n > 0;
 function duty(f, card, iso, intent, commute, minutes, slots) {
@@ -45,7 +50,7 @@ function duty(f, card, iso, intent, commute, minutes, slots) {
       if (['work','both'].includes(intent)) Object.assign(slots, {배치:board,대기:spare,앞:(rank-1)+'명'});
     }
     if (intent === 'ahead') return ahead + '\n' + spare + '이에요. 배치표에서는 ' + m.no + '번이에요.';
-    if (intent === 'gap') return '지금 순서가 그대로라면 ' + rank + '팀이 더 들어와야 차례가 와요.\n' + ahead + ' 취소나 순번 변경에 따라 달라질 수 있어요.';
+    if (intent === 'gap') return '지금 순서가 그대로라면 ' + rank + '팀이 더 들어와야 차례가 올 것으로 예상해요.\n' + ahead + ' 취소나 순번 변경에 따라 달라질 수 있어요.';
     if (intent === 'why') return '배치표 ' + m.no + '번에서 근무가 잡힌 ' + m.cut + '자리를 빼면 ' + spare + '이에요.\n' + ahead;
     return intro + '\n' + spare + ' · ' + ahead + (intent === 'leave' ? '\n아직 출발 시간이 정해지지 않았어요.' : '');
   }
@@ -117,7 +122,7 @@ function gear(w, intent, slots) {
     '\n기온 변화에 맞춰 벗기 쉬운 겉옷과 마실 물을 준비해 보세요.';
 }
 
-async function answer(deps, uid, time, {iso,intent,wind,goals,extras=[intent]}, slots = {}) {
+async function answer(deps, uid, time, {iso,intent,wind,goals,extras=[intent]}, slots = {}, basis = []) {
   if(goals?.length) {
     // One forecast and one board snapshot, even if the user asks for
     // temperature, wind, an umbrella, position and departure in one turn.
@@ -157,6 +162,14 @@ async function answer(deps, uid, time, {iso,intent,wind,goals,extras=[intent]}, 
           try { card = provisionalCardFor(name,time); } catch { /* estimate remains available */ }
         }
         lines.push(duty(f,card,iso,intent,commute,profile.commute_min,slots));
+        const teams=f.boardISO===iso?f.board?.[f.mine?.part]?.teams:null;
+        if(positive(teams)&&['work','both','leave'].includes(intent)){
+          basis.push('본배치 기준 '+teams+'팀이에요. 당일에 바뀔 수 있어요.');
+        }
+        if(['ahead','gap'].includes(intent)){
+          const at=new Date(time+9*3600000).toISOString().slice(11,16);
+          basis.push(at+' 조회 기준'+(intent==='gap'?' 예상':'')+'이에요.');
+        }
       } catch { lines.push('근무표를 불러오지 못했어요. 잠시 후 다시 물어보세요.'); }
     }
   }
@@ -167,7 +180,7 @@ async function answer(deps, uid, time, {iso,intent,wind,goals,extras=[intent]}, 
     lines.push(outlook(w,hours,slots) + ['gear','rain'].filter(i=>extras.includes(i)).map(i=>gear(w,i,slots)).join('')+
       (wind && !window.hourly?'\n풍속은 오늘과 내일만 확인할 수 있어요. 이 날짜의 풍속 정보는 없어요.':''));
   }
-  return lines.join('\n\n');
+  return [...lines,...basis].join('\n\n');
 }
 
 // Backwards compatible with installed clients. This path never invokes Gemini.
@@ -185,9 +198,9 @@ export function didiHandler(deps) {
 
 // A failed draft, an exhausted quota or missing data must never suppress the local answer.
 const smallTalk = {
-  hello:'반가워요! 디디가 톡 하고 왔어요. 근무 순번이랑 날씨 중 뭐부터 볼까요? ⛳',
+  hello:'반가워요! 디디가 톡 하고 왔어요. 근무 순번이랑 날씨 중 뭐부터 볼까요?',
   who:'전 노란 가방을 메고 다니는 골프공 디디예요! 근무 순번과 날씨부터 라운드 사진, 수익 정산까지 찾아드려요.',
-  cheer:'오늘도 애쓰셨어요. 제 노란 가방에 걱정은 잠깐 맡겨 두고, 물 한 모금 마시며 숨 돌려요. 💚'
+  cheer:'오늘도 애쓰셨어요. 제 노란 가방에 걱정은 잠깐 맡겨 두고, 물 한 모금 마시며 숨 돌려요.'
 };
 function ready(plan, slots) {
   if (plan.wind && !slots.바람) return false;
@@ -213,20 +226,41 @@ export function didiChat(dataSources, ai) {
     if (!req.is('application/json') || req.get('sec-fetch-site') === 'cross-site') return res.sendStatus(400);
     const {question:raw,context} = req.body || {};
     if (typeof raw !== 'string' || !raw.trim() || raw.length > 160) return res.sendStatus(400);
+    const refusal=requestBoundary(raw);
+    if(refusal)return res.json(refusal);
+    if(sensitiveInput(raw))return res.json({source:'local',uncertain:true,
+      answer:'로그인 정보나 보안 관련 내용은 AI로 보내지 않아요. 민감한 내용을 빼고 다시 물어보세요.'});
     try {
       const uid = req.user.id, now = (dataSources.now || Date.now)();
       if (!Number.isSafeInteger(uid) || uid < 1) return res.sendStatus(403);
-      const deps=turnData(dataSources),calendar=calendarQuestion(raw,now),question=prepareQuestion(calendar.text,now);
-      if(calendar.unknown) {
+      const deps=turnData(dataSources),calendar=calendarQuestion(raw,now);
+      let question=prepareQuestion(calendar.text,now);
+      const concise=question.replace(/[\s!?]/g,'');
+      if(!context?.intent&&/^20\d\d-\d\d-\d\d/.test(concise)&&dateFollowup(concise)&&/다음날|전날|이튿날|하루뒤|하루전/.test(concise))question+=' 근무';
+      const directGoal=recognizedGoal(question,context);
+      const respond=value=>{
+        let out=value;
+        if(deps.learning&&req.user.role!=='tester'){
+          try{out=deps.learning.offer(uid,question,value);}catch{/* feedback is optional */}
+        }
+        return res.json(out);
+      };
+      const noDate=/그날|해당일|같은날/.test(concise)&&![context?.iso,context?.period].some(d=>validPeriod(d)&&d.length===10)
+        && !/카트|클럽|사진|일지|수입|수익|정산|오늘|내일|모레|어제|\d+일|\d+[./-]\d+/.test(concise);
+      if(noDate||calendar.unknown&&!(directGoal==='timeoff'&&/주말|이번주/.test(concise))) {
         const goals=forecastGoals(question.replace(/\s/g,''));
-        const pending=goals.length?{intent:'bundle',ids:goals}:forecastTurn(context)?context:undefined;
+        const pending=directGoal==='timeoff'?pendingOff():goals.length?{intent:'bundle',ids:goals}:undefined;
         return res.json({source:'local',uncertain:true,answer:'어느 하루를 확인할까요? 몇 월 며칠인지 또는 요일을 알려주세요.',context:pending});
       }
       const menus=req.body.menus;
+      const advise=async()=>respond({...await timeoffTurn({question,context,now,deps,uid,menus,answer}),source:'local',planned:true});
+      if(directGoal==='timeoff')return await advise();
+      const guidance=await workGuidance({deps,uid,question,context,now,menus,answer});
+      if(guidance)return respond({...guidance,source:'local'});
       const shortcut=shortcutRequest(question,menus);
       if(shortcut) return res.json(shortcut);
       const reconsider=req.body.reconsider===true;
-      const interpretMore=deps.understand && (reconsider||!fastFollowup(question,context)) && canInterpret(question,reconsider);
+      const interpretMore=deps.understand && !directEarnings(question) && (!directGoal||reconsider) && (reconsider||!fastFollowup(question,context)) && canInterpret(question,reconsider);
       let selected;
       if(interpretMore) {
         const controller=new AbortController();
@@ -236,37 +270,47 @@ export function didiChat(dataSources, ai) {
         if(controller.signal.aborted)return;
         if(selected?.reply) return res.json(selected.reply);
       }
+      const objective=directGoal||recognizedGoal(question,context,selected?.objective);
+      if(objective==='timeoff')return await advise();
+      if(objective==='prepare'||objective==='review'){
+        const review=objective==='review';
+        selected={source:'local',objective,readers:review?['pay','goal']:['work','leave','weather','rain','gear'],subjects:[],expenses:review};
+      }
       const result=await executeRequest({deps,uid,question,context,now,answer,selected});
-      if(result) return res.json({...result,source:selected?.source||'local',planned:!!selected,
+      if(objective&&result?.context)result.context.objective=objective;
+      if(result) return respond({...result,source:selected?.source||'local',planned:!!selected,
         retryAI:!selected&&!!result.uncertain&&!result.photos?.length&&canInterpret(question,true)});
       const suggestion = await recommendations({uid,question,context,menus,ai:interpretMore?null:ai});
       if (suggestion) return res.json(suggestion);
       const tool = didiTools(deps,uid,question,context,now);
-      if (tool) return res.json({...tool,source:'local'});
+      if (tool) return respond({...tool,source:'local'});
       const plan = interpret({question,context,now});
-      if (plan.text) return res.json({answer:plan.text,uncertain:true,source:'local',lookup:plan.lookup});
+      if (plan.text) return respond({answer:plan.text,uncertain:true,source:'local',lookup:plan.lookup});
       const previous = context?.intent;
       if (plan.chat) {
         const draft = await ai({uid,intent:plan.chat,previous,slots:{}});
         return res.json({answer:draft || smallTalk[plan.chat],source:draft?'gemini':'fallback',uncertain:false});
       }
-      const {iso,intent} = plan, slots = {};
-      const data = await answer(deps,uid,now,plan,slots);
+      const {iso,intent} = plan, slots = {},basis=[];
+      const data = await answer(deps,uid,now,plan,slots,basis);
       const day = ['오늘','내일','모레'].find((_,i) => kst(now,i) === iso);
       const uncertain = /없어요|못했어요|등록하면|미정|미확인|않았어요/.test(data);
       const canGenerate = !uncertain && !!ready(plan,slots);
-      const draft = canGenerate ? await ai({uid,intent,previous,slots}) : null;
-      const source = draft ? 'gemini' : canGenerate ? 'fallback' : 'local';
+      let reused=false;
+      const draft = canGenerate ? await ai({uid,intent,previous,slots,onReuse:()=>{reused=true;}}) : null;
+      const source = draft && !reused ? 'gemini' : canGenerate ? 'fallback' : 'local';
       let reply=draft || data;
       if (!draft && canGenerate && slots.대기 && slots.앞) {
-        if (intent==='ahead') reply='앞에 '+slots.앞+'이 기다리고 있어요. 캐디님은 '+slots.대기+'이에요! ⛳';
+        if (intent==='ahead') reply='앞에 '+slots.앞+'이 기다리고 있어요. 캐디님은 '+slots.대기+'이에요!';
         if (intent==='both'||intent==='work') {
-          reply='디디가 배치표에서 캐디님 자리를 콕 짚어봤어요! ⛳\n'+slots.배치+', '+slots.대기+'이에요. 앞에 '+slots.앞+'이 기다리고 있어요.';
+          reply='디디가 배치표에서 캐디님 자리를 콕 짚어봤어요!\n'+slots.배치+', '+slots.대기+'이에요. 앞에 '+slots.앞+'이 기다리고 있어요.';
           if(intent==='both') reply+='\n'+slots.하늘+'에 '+slots.기온+', '+slots.강수+(slots.바람?', '+slots.바람:'')+'예요.';
         }
       }
-      res.json({answer:day + ' · ' + iso.slice(5).replace('-','/') + '\n' + reply,
-        context:{iso,intent,wind:plan.wind},source,uncertain});
+      if(reply!==data&&basis.length)reply+='\n'+basis.join('\n');
+      let out={answer:day + ' · ' + iso.slice(5).replace('-','/') + '\n' + reply,
+        context:{iso,intent,wind:plan.wind},source,uncertain};
+      return respond(out);
     } catch { res.sendStatus(503); }
   };
 }

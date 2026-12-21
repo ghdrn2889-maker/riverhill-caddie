@@ -1,10 +1,11 @@
 import { kst } from './didi-ai.mjs';
 import { settlement, settlementOptions, repeatSettlementPdf } from './didi-tools.mjs';
 import { validPeriod, periodOf, dateFollowup, mentionsDay } from './didi-dates.mjs';
-import { cartIn, choosePhotoDay, photoOrdinal } from './didi-photos.mjs';
+import { cartIn, cartPosition, choosePhotoDay, photoOrdinal, resolvePhotoMonth } from './didi-photos.mjs';
 import { forecastIds, forecastGoals, inheritedPeriod, forecastTurn, forecastWindow } from './didi-turn.mjs';
 import { dayGallery } from './didi-gallery.mjs';
 import { readRecord } from './didi-records.mjs';
+import { forecastDate } from './didi-coach.mjs';
 
 // Each reader is explicitly registered. A single utterance can select several.
 // Client context contains filters only. Nothing from it is a record or a tool call.
@@ -48,6 +49,7 @@ function galleryFilters(s,context,repeat,numbers,check,summary) {
   const priorSides=Object.fromEntries(allKinds.map(k=>[k,validSide(archive?context.side:context?.sides?.[k])]));
   const part=s.match(/([123])부(?!별)/)?.[1]||'';
   const cart=cartIn(s);
+  const position=cartPosition(s);
   const tagged=s.split(/(?:말고|빼고|아니라)/).at(-1).replace(/골프채|골프백|캐디백/g,'클럽').replace(/카트기/g,'카트')
     .replace(/(?:라운[드딩]|운행|촬영)(전후|전|후)(카트|클럽)/g,'$2$1사진');
   const mentions=[...tagged.matchAll(/카트|클럽/g)];
@@ -74,17 +76,41 @@ function galleryFilters(s,context,repeat,numbers,check,summary) {
   const keep=repeat || ((last||archive) && !mentionsDay(s) && !numbers);
   const resetCart=/전체카트|다른카트|모든카트|카트(전체|전부)|번호상관없이/.test(s);
   const resetPart=/모든부|전체부|부상관없이|클럽(?:사진)?(?:전체|전부|모두)/.test(s);
+  const cartSlot=position||(keep&&!cart&&!resetCart&&Number.isInteger(context.cartSlot)&&
+    context.cartSlot>=1&&context.cartSlot<=6&&subjects.includes('cart')?context.cartSlot:0);
   return {numbers:repeat?context.numbers===true:numbers,subjects,sides,
-    cart:cart || (keep && !resetCart && typeof context.cart==='string' && /^\d{1,4}$/.test(context.cart)?context.cart:''),
+    ...(cartSlot?{cartSlot}:{}),
+    cart:cart || (keep && !position && !resetCart && typeof context.cart==='string' && /^\d{1,4}$/.test(context.cart)?context.cart:''),
     part:part || (keep && !resetPart && subjects.includes('club') && typeof context.part==='string' && /^[123]$/.test(context.part)?context.part:'')};
 }
 
+const compactRequest=question=>question.normalize('NFKC').toLowerCase().replace(/(\d)\s+(?=\d)/g,'$1,')
+  .replace(/[\s!?ㅋㅎ]/g,'').replace(/^디디야?/,'');
+const shiftPay=/(?:[123]부(?:랑|이랑|와|과|하고|및|[,·/])?){2,3}|[123][,·/][123]부|[123]부(?:를|는)?(?:각각|따로)|부별|부마다/;
+const netPay=/순수입|순수익|순이익|순익|실수입|실수익|남[은는]돈|(?:기름값|주유비|유류비|지출|경비|비용)(?:을|를|도)?(?:빼고|빼면|뺀|제외|차감).*(?:얼마|남|벌|수입|수익)/;
+// Only complete, single-purpose questions bypass the interpreter. Keep mixed
+// requests (e.g. a report plus a photo) on the ordinary multi-reader path.
+function earningsTopic(s) {
+  const q=s.replace(/^(?:그럼|그러면|이번엔)?(?:내가|나는|내)?(?:그날|그달|오늘|어제|그제|올해|작년|(?:이번|저번|지난)달|이달|금월|전월|(?:20\d\d년)?\d{1,2}월(?:\d{1,2}일)?|20\d\d-\d\d(?:-\d\d)?)?(?:에는|에|은|는|의|도)?(?:내가|나는|내)?/,'')
+    .replace(/(?:인지|좀|알려줘|알려주세요|보여줘|확인해줘|조회해줘|부탁해|요|\.)+$/,'');
+  if(/^(?:수입|수익|월)?목표(?:액|금액)?(?:까지|는|의)?(?:얼마나?|얼만큼|얼마가|얼마나더)?(?:남았어|남았지|남아|남았나|남았는지|남은돈|남은금액|달성률|진행률|달성했어|달성했지)$/.test(q))return 'goal';
+  if(shiftPay.test(q)&&/얼마|캐디피|수익|수입|번돈/.test(q)&&
+    !q.replace(/[123]부?|[,·/]|부별|부마다|이랑|랑|하고|와|과|및|따로|각각|얼마|캐디피|수익|수입|번돈|벌었어|벌었지|야|예요|씩|은|는|이|가/g,''))return 'breakdown';
+  if(netPay.test(q)&&!q.replace(/기름값|주유비|유류비|지출|경비|비용|순수입|순수익|순이익|순익|실수입|실수익|남[은는]돈|빼고|빼면|뺀|제외하고|차감|얼마나?|남았어|남았지|남아|남지|남았는지|야|예요|이|가|은|는|을|를|도|만/g,''))return 'net';
+  if(/^(?:총)?(?:수익|수입|번돈|매출|얼마나?(?:벌었|받았)(?:어|지|나|는지))(?:이|가|은|는)?(?:얼마(?:야|지|예요|였어|였지)?)?$/.test(q))return 'pay';
+  return '';
+}
+export const directEarnings=question=>!!earningsTopic(compactRequest(question));
+
 export async function executeRequest({deps,uid,question,context,now,answer,selected}) {
-  const s=question.normalize('NFKC').toLowerCase().replace(/(\d)\s+(?=\d)/g,'$1,')
-    .replace(/[\s!?ㅋㅎ]/g,'').replace(/^디디야?/,'');
+  let s=compactRequest(question);
+  const direct=earningsTopic(s);
+  if(direct)selected=undefined;
   const previous=context?.intent==='bundle' && Array.isArray(context.ids);
   const prior=validPeriod(context?.period)?context.period:validPeriod(context?.iso)?context.iso:undefined;
   const today=kst(now);
+  if(/사진|촬영|카트|클럽|골프채/.test(s)||context?.intent==='photos'||previous&&context.ids.includes('gallery'))
+    s=resolvePhotoMonth(s,today);
   const ids=new Set();
   const summary=/하루(기록|정리|요약|리포트|보고|내역)|그날(자료|기록|어땠|뭐했)|(?:일간|일일|근무|라운드|오늘|어제)요약|하루를?한눈에/.test(s);
   const numbers=summary || /카트(?:는|가|의|가대체)?(?:번호|몇번|몇호|뭐였)|몇번(?:짜리)?카트|무슨카트|어떤카트|몇호차|카트뭐탔|탄카트가뭐|몇번탔|(?:탄|탔던|운전한|사용한)카트(?:는|가|뭐야|알려줘|뭔지|였지|\.)*$/.test(s);
@@ -93,10 +119,17 @@ export async function executeRequest({deps,uid,question,context,now,answer,selec
     repeatSettlementPdf(s,context);
   const money=/수익|수입|매출|번돈|얼마벌|얼마나벌|얼마받|벌었|캐디피|정산|순이익|순익|팁|벌이/.test(s);
   const optionChange=(context?.intent==='ledger'||previous&&context.ids.includes('pay'))&&/(?:경비|지출|팁)(?:은|도|을|만)?(?:빼|포함|넣|제외|없이)/.test(s);
-  const income=money || pdf || optionChange || (previous && /뽑아|문서로/.test(s));
+  const net=netPay.test(s)&&!/목표/.test(s);
+  const split=shiftPay.test(s)&&/얼마|캐디피|수익|수입|번돈/.test(s);
+  const shifts=split?[...new Set([...s.matchAll(/(?<!\d)([123])(?=부|[,·/][123]부)/g)].map(m=>m[1]))]:
+    repeat&&Array.isArray(context.shifts)?['1','2','3'].filter(p=>context.shifts.includes(p)):[];
+  const fuel=net&&/기름값|주유비|유류비/.test(s)&&!/톨비|식대|주차|밥값/.test(s)||repeat&&context.fuel===true;
+  const income=money || net || pdf || optionChange || (previous && /뽑아|문서로/.test(s));
   if (repeat) for(const id of safeIds) if(context.ids.includes(id)) ids.add(id);
   if(summary) for(const id of ['journal','check','pay']) ids.add(id);
   for (const [id,,cue] of readers) if (cue.test(s)) ids.add(id);
+  if(split)ids.add('breakdown');
+  if(net && !/주행|운행|거리|킬로|km|예상유류비/.test(s))ids.delete('mileage');
   if(ids.has('mileage') && !/근무|근태|일했/.test(s)) ids.delete('journal');
   if(/(?:지출|경비)(?:은|을)?(?:제외|빼|없이)/.test(s) || ((pdf||optionChange)&&!/지출내역|항목별/.test(s))) ids.delete('costs');
   if(/근무일수|출근일수|근무한날|일한날|몇번일|근태/.test(s)) ids.add('journal');
@@ -115,13 +148,14 @@ export async function executeRequest({deps,uid,question,context,now,answer,selec
     ids.add('gallery');
   }
   const dated=mentionsDay(s)||/같은날/.test(s);
-  const ordinal=fromAlbum&&!/순서|순번|배치|대기|근무/.test(s)?photoOrdinal(s):0;
+  const position=cartPosition(s);
+  const ordinal=fromAlbum&&!position&&!/순서|순번|배치|대기|근무/.test(s)?photoOrdinal(s):0;
   const goals=ordinal?[]:forecastGoals(s);
   // Keep the original topic when the previous reply was a short spoken
   // answer and the user changes only the date, including named holidays.
   const fromVoice=!previous && forecastTurn(context) && dateFollowup(s);
   if(fromVoice) {
-    const when=periodOf(s,today,prior);
+    const when=forecastDate(s,today,prior);
     if(!when || when>kst(now,2) || when<today || /\d{4}-\d{2}-\d{2}/.test(s)) {
       const topic=context.intent;
       if(topic==='both')goals.push('work','weather');
@@ -131,10 +165,17 @@ export async function executeRequest({deps,uid,question,context,now,answer,selec
       for(const id of goals)ids.add(id);
     }
   }
-  const move=/다음(?:거|것|사진|기록)|더최근|이후기록/.test(s)?'newer':
+  const nextRide=/(?:담|다음)에?탄날/.test(s);
+  const move=nextRide||/다음(?:거|것|사진|기록)|더최근|이후기록/.test(s)?'newer':
     /그전(?!날)|이전(?:거|기록|사진)|다른날|더이전|더오래|그이전/.test(s)?'older':'';
   const browsing=!!move||!!ordinal||/최근|마지막|최신|언제|모르겠|기억|예전|지난번|탄적|탔던|탔을때|탄날|탔을적/.test(s);
   const changeNo=fromAlbum&&!!cartIn(s)&&!dated&&!image;
+  const unknownCart=/그카트|그때그차/.test(s) && (nextRide||/언제탔|언제탄|언제였/.test(s)) && !filters.cart;
+  const trips=!!filters.cart && (((cartIn(s)||/카트|그차/.test(s)) && !/사진|이미지|찍은|촬영|비교|클럽|골프채/.test(s) &&
+    /언제(?:탔|탄|였|탔는지)|탄날짜|탔던날짜|운행날짜/.test(s)) || (!!move&&fromAlbum&&context.trips===true));
+  const returnAfterShift=/[123]부(?:가|를)?(?:끝|후|마치|마친|종료)/.test(s)&&
+    /반납|반환/.test(s)&&!/클럽|골프채|골프백/.test(s);
+  if(position||unknownCart||trips||returnAfterShift) ids.add('gallery');
   const browseFollow=fromAlbum && !dated && !income && !numbers && !goals.length &&
     !ids.size && (browsing||changeNo);
   if(browseFollow) {
@@ -144,13 +185,13 @@ export async function executeRequest({deps,uid,question,context,now,answer,selec
     ids.add('gallery');
   }
   // Preserve the archive search (including vague dates, previous/next and cart corrections).
-  const narrowed=fromAlbum && (image || !!filters.cart&&/\d+번/.test(s) ||
+  const narrowed=fromAlbum && (image || !!filters.cart&&/\d+번/.test(s) || !split&&
     /^(그럼|그러면)?(그날|그때|그중|거기서|둘다)?(라운[드딩])?(전|후|인수|반납|끝나고|[123]부|모두)/.test(s));
   if(numbers || (image && (both||income||ids.size||previous||context?.intent==='ledger'&&prior?.length===10||(/전후|전·후|전\/후/.test(s)&&dated))) || narrowed) {
     if(numbers || filters.subjects.length) ids.add('gallery');
   }
-  if (income && (ids.size || ((previous||context?.intent==='photos'&&prior?.length===10) &&
-    !/분석|차트|그래프|설정|비교/.test(s)))) ids.add('pay');
+  const payFollow=(previous||context?.intent==='photos'&&prior?.length===10)&&!/분석|차트|그래프|설정|비교/.test(s);
+  if (direct==='pay'||net||(!direct && income && (ids.size||payFollow))) ids.add('pay');
   if(selected) {
     // The only model effects are validated reader IDs and bounded options.
     // All identifiers, dates, cart numbers, slots and data remain server-resolved.
@@ -164,6 +205,18 @@ export async function executeRequest({deps,uid,question,context,now,answer,selec
   if(ids.has('pay')&&!settlementOptions(s,context,selected).exp&&/(경비|지출)(?:은|을|도)?(?:제외|빼|없이)/.test(s))ids.delete('costs');
   if(filters.cart && /(?:탄|탔던|사용한|운전한)(?:그)?날|탔을때/.test(s)
     && /클럽|골프채|골프백/.test(s) && !/카트(?:랑|와|하고|사진|전후)|카트.*(?:인수|반납).*(?:클럽|골프채)/.test(s))filters.subjects=['club'];
+  if(trips) {
+    filters.numbers=true;
+    filters.subjects=['cart'];
+    filters.part='';
+  }
+  // A late shift explains when the user returned the cart. It cannot tell
+  // us which vehicle slot it was, so show only returns on the work date.
+  if(returnAfterShift) {
+    filters.subjects=['cart'];
+    filters.sides.cart='after';
+    filters.part='';
+  }
   const sameDay=prior?.length===10 && /그날|그때|같은날/.test(s);
   const simpleBoth=goals.length===2&&goals.includes('work')&&goals.includes('weather');
   // Keep simple, supported conversational answers on the existing voice path.
@@ -183,15 +236,23 @@ export async function executeRequest({deps,uid,question,context,now,answer,selec
   }
   if (/다른(?!날|날짜|때|거|것|사진|카트)|동료|타인|남의|언니|오빠|형님|친구|님|회원번호|누구|누가|명단|관리자|전직원|전체회원|연락처|비밀번호|전화번호|분실물|개인정보|영수증|계좌|삭제|취소해|지워|수정해|변경해|카톡|보내줘|전송|공유해|이메일/.test(s))
     return {answer:'디디는 로그인한 본인 기록만 찾아드려요. 기록을 변경하거나 외부로 보내지는 않아요.',uncertain:true};
+  if(unknownCart) return {answer:'어느 카트인지 아직 모르겠어요. 카트 번호를 알려주시거나 이렇게 찾을까요?',
+    uncertain:true,followups:[
+      {label:'카트 번호 확인',question:'최근 내가 탄 카트 번호 알려줘'},
+      {label:'최근 카트 사진',question:'최근 카트 사진 보여줘'}
+    ]};
   const pastOnly=ids.has('gallery')||ids.has('check');
   const parseText=ids.has('gallery')&&browsing?s.replace(/최근(?!\d+(?:일|주|개월|년간))|그때/g,'') :s;
-  let period=periodOf(parseText,today,prior,pastOnly?deps.retainDays?.():0);
+  let period=!pastOnly&&[...ids].some(k=>forecastIds.includes(k))
+    ?forecastDate(parseText,today,prior):periodOf(parseText,today,prior,pastOnly?deps.retainDays?.():0);
   // A cart number without a date is evidence for which day to read. Do
   // not pair its photos with today's clubs or settlement by default.
-  const search=ids.has('gallery') && !dated && !(sameDay&&!move&&!browsing) &&
-    (browsing || (period&&period.length<10&&filters.subjects.length) ||
-      (cartIn(s) && !/그중/.test(s) && (both||changeNo||!fromAlbum||!/만$/.test(s))));
+  if(position && !period && prior?.length!==10)
+    return {...askDate(ids),context:{intent:'bundle',ids:[...ids],...filters}};
   const compare=!!wantsCompare||/전[·/,&와과및이랑하고]*후/.test(s)||((browseFollow||repeat)&&context?.compare===true);
+  const search=ids.has('gallery') && !dated && !position && !(sameDay&&!move&&!browsing) &&
+    (browsing || (compare && !repeat && prior?.length!==10) || (period&&period.length<10&&filters.subjects.length) ||
+      (cartIn(s) && !/그중/.test(s) && (both||changeNo||!fromAlbum||!/만$/.test(s))));
   let foundDay,range='';
   if(search && period!==null) {
     const days=deps.retainDays();
@@ -201,7 +262,8 @@ export async function executeRequest({deps,uid,question,context,now,answer,selec
       validPeriod(context?.range)&&context.range.length<10&&(browseFollow||move)?context.range:'';
     try {
       const rows=deps.cartcheck.photoHistory(uid,since,today);
-      foundDay=choosePhotoDay({deps,uid,now,rows,filters,compare,range,move,anchor:prior});
+      // "When did I drive this cart?" includes trips without images.
+      foundDay=choosePhotoDay({deps,uid,now,rows,filters:trips?{...filters,subjects:[]}:filters,compare,range,move,anchor:prior});
       if(foundDay&&ordinal){
         const date=foundDay.dates[ordinal-1];
         if(!date)return {answer:'조건에 맞는 촬영일은 '+foundDay.dates.length+'개예요. 아래 날짜에서 골라 주세요.',uncertain:true,
@@ -228,6 +290,8 @@ export async function executeRequest({deps,uid,question,context,now,answer,selec
   if(period.length===10 && period>=today && forecasts.includes('work') &&
      !/일지|근무기록|근무내역|근무일수|당번|몇번일|근태/.test(s) && !summary)ids.delete('journal');
   const result={context:{intent:'bundle',period,ids:[...ids]},uncertain:false};
+  if(ids.has('breakdown')&&shifts.length) result.context.shifts=shifts;
+  if(ids.has('pay')&&fuel) result.context.fuel=true;
   if(selected?.choices?.length) {result.choices=selected.choices;result.signals=['shortcut'];}
   if(period.length===10) result.context.iso=period;
   const parts=[];
@@ -238,11 +302,12 @@ export async function executeRequest({deps,uid,question,context,now,answer,selec
   }
   if(ids.has('gallery')) {
     Object.assign(result.context,filters,{compare,range});
+    if(trips) result.context.trips=true;
     if(foundDay?.dates.length>1){
       const labels={cart:'카트',club:'클럽'};
       const query=filters.subjects.map(k=>(k==='club'&&filters.part?filters.part+'부 ':'')+
         labels[k]+({before:' 전',after:' 후',all:' 전후'})[filters.sides[k]]+' 사진').join(' 및 ');
-      const subject=(filters.cart?filters.cart+'번 탄 날 ':'')+(filters.numbers?'카트 번호 ':'')+query;
+      const subject=(filters.cart?filters.cart+'번 탄 날 ':'')+(filters.cartSlot?filters.cartSlot+'번째 ':'')+(filters.numbers?'카트 번호 ':'')+query;
       result.photoDates=foundDay.dates.map(date=>({date,label:formatPeriod(date),question:date+' '+subject}));
     }
     await run('라운드',()=>{
@@ -260,13 +325,16 @@ export async function executeRequest({deps,uid,question,context,now,answer,selec
   for(const [id,title] of readers) if(ids.has(id)) await run(title,()=>{
     const span=id==='goal'||id==='mileage'?period.slice(0,7):period;
     const label=span!==period?formatPeriod(span)+' '+title:title;
-    append(label,readRecord(id,{deps,uid,period:span,now}));
+    append(label,readRecord(id,{deps,uid,period:span,now,shifts}));
   });
   if(ids.has('pay')) await run('정산',()=>{
-    const options=settlementOptions(s,context,selected);
+    const options=settlementOptions(s,context,net?{...selected,expenses:true}:selected);
     const response=settlement(deps,uid,period,pdf||/뽑아|문서로/.test(s),options);
     result.context.options=options;
-    append('',response.answer);
+    // The bundle already labels the period. Avoid reading the same date twice.
+    const prefix=formatPeriod(period)+' ';
+    append('',response.answer.startsWith(prefix)?response.answer.slice(prefix.length):response.answer);
+    if(fuel&&options.exp&&!response.uncertain)append('',readRecord('fuel',{deps,uid,period,now,tip:options.tip}));
     if(response.report) {result.report=response.report;result.context.pdf=true;}
     if(response.action) result.action=response.action;
     result.uncertain ||= !!response.uncertain;
@@ -290,7 +358,7 @@ export async function executeRequest({deps,uid,question,context,now,answer,selec
     append('',text);
     if(/못했어요|없어요|미정|정보 없음/.test(text))result.uncertain=true;
   });
-  result.answer=(foundDay?'조건에 맞는 기록을 찾았어요. ':'')+formatPeriod(period)+' ⛳\n'+parts.join('\n\n');
+  result.answer=(foundDay?'조건에 맞는 기록을 찾았어요. ':'')+formatPeriod(period)+'\n'+parts.join('\n\n');
   if(fromVoice&&forecasts.length===ids.size&&period.length===10) {
     result.context={intent:context.intent,iso:period,wind:result.context.wind};
   }

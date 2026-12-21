@@ -1,6 +1,7 @@
 import { catalog, menuIds, menuTitles, planSpec, validTools } from './didi-catalog.mjs';
 import { dateFollowup } from './didi-dates.mjs';
 import { createHmac, randomBytes } from 'node:crypto';
+import { localRules } from './didi-policy.mjs';
 
 // Process-local only. The caches contain bounded lists of known labels, never
 // answers, documents, dates, questions, member data or app records.
@@ -19,11 +20,13 @@ const edit=/수정해|바꿔|기록해|취소해|결제해|입력해|저장해|�
 const safeContext=context=>{
   const ids=Array.isArray(context?.ids)?context.ids:[context?.intent];
   const last=catalog.filter(c=>ids.includes(c.reader)).map(c=>c.reader);
+  if(['prepare','timeoff','review'].includes(context?.objective))last.unshift(context.objective);
   if(context?.intent==='photos') last.push('gallery');
   if(context?.intent==='ledger') last.push('pay');
   return [...new Set(last)].slice(0,5).join(',')||'없음';
 };
 const topicFor={
+  timeoff:'휴무판단',prepare:'출근준비',review:'정산점검',
   work_order:'순번배치',
   ahead:'앞사람',
   wait_teams:'추가팀',
@@ -64,6 +67,11 @@ const topicFor={
   modify:'실제변경'
 };
 const tags=Object.keys(topicFor);
+// Current server registry is the handbook. When a reader changes, the
+// interpreter sees the corresponding supported goals on its next launch.
+export function serviceHandbook() {
+  return catalog.map(item=>tags.filter(t=>item.evidence.includes(topicFor[t])).join('/')+' = '+item.title).join('\n');
+}
 const localInstruction=`You classify a user's goals for a golf course caddie mobile app. The user speaks Korean. Do not answer or execute. Output JSON topics, a list of 1 to 5 English labels which represent requested app services. Use semantic understanding. Avoid anything not asked for.
 work_order: shift assignment, ahead: people waiting in front, wait_teams: additional bookings, leave: when to leave, weather: forecast, clothes: what to wear/pack, rain: umbrella, wind.
 work_history: past work days or count or tee/course, special_duty: 당번 or 벌당, journal_note: saved memo, equipment_check: was equipment checked, returned or charged, mileage: driving log.
@@ -71,6 +79,8 @@ income_goal: monthly goal, shift_income: breakdown by shift, income: gross earni
 cart_number: which vehicle I drove (호차 means cart number), cart, clubs, photos, compare: compare before and after pictures. Select subject as well when asked.
 open_screen: navigation, application, insurance, rules, calculator, notification, settings, earnings_chart. If needed use unrelated, unclear, other_user or modify.
 If money after food and fuel is mentioned that is NET income. A printable sheet is a PDF. Use income_goal ONLY for a concrete target. Do not include cart_number if only looking at photos. Provide multiple goals as needed.\nExamples: 추운 날 복장이 고민이야 -> ["clothes"]. 뭐 빼고 실제로 번 거랑 세금용 서류 -> ["net_income","pdf"]. 충전했는지 봐봐 -> ["equipment_check"]. 며칠 일했는지 -> ["work_history"]. 내 차가 뭐였더라 -> ["cart_number"]. 전에 찍은 채랑 나중에 찍은 채 같이 보자 -> ["clubs","photos","compare"]. 지갑에 남은 수입 -> ["net_income"]. 일한 거 인쇄하고 싶어 -> ["pdf"]. 맛집 골라봐 -> ["unrelated"]. 차량을 빌릴 때랑 반납할 때 찍은 거 비교 -> ["cart","photos","compare"].`;
+const handbook=localInstruction+'\n'+serviceHandbook()+'\n'+localRules()+
+  '\nReason about the decision behind the words. timeoff: deciding whether to keep a day free, request a day off or save leave. Not a request to submit. prepare: getting ready for a shift, including departure and gear. review: checking income progress relative to a goal. Use these only when the whole goal is requested. Never treat a named day as tomorrow. For an explicit action like changing a record use modify.';
 const format={type:'object',additionalProperties:false,properties:{topics:{type:'array',items:{type:'string',enum:tags},minItems:1,maxItems:12}},required:['topics']};
 
 const alternatives=[
@@ -141,11 +151,11 @@ export function createInterpreter({send=fetch,clock=Date.now}={}) {
       finish(true); // Expired, disconnected and cooldown requests fall through.
     }
   }
-  return async ({uid,question,context,signal,reconsider})=>{
+  return async ({uid,question,context,signal,reconsider,menus})=>{
     const now=clock();
     if(!Number.isSafeInteger(uid)||uid<1||signal?.aborted)return null;
     const local=question.normalize('NFKC').replace(/[\u0000-\u001f]/g,' ').replace(/\d+/g,'#').slice(0,180);
-    const prompt='이전 기능: '+safeContext(context)+'\n현재 질문: '+JSON.stringify(local);
+    const prompt='사용 가능한 화면: '+menuIds(menus).map(k=>menuTitles[k]).join(',')+'\n이전 기능: '+safeContext(context)+'\n현재 질문: '+JSON.stringify(local);
     const key=createHmac('sha256',salt).update(uid+'\n'+prompt).digest('hex');
     const prior=!reconsider&&memo(labels,key,now);
     if(prior)return prior;
@@ -166,7 +176,7 @@ export function createInterpreter({send=fetch,clock=Date.now}={}) {
       const r=await send(endpoint,{method:'POST',redirect:'error',
         headers:{'content-type':'application/json'},signal:combined,
         body:JSON.stringify({model:'qwen2.5vl:7b',stream:false,keep_alive:'20m',format,
-          options:{temperature:0,num_predict:100},system:localInstruction,
+          options:{temperature:0,num_predict:100},system:handbook,
           prompt})});
       if(!r.ok) throw Error('interpreter unavailable');
       const data=await r.json();
@@ -228,10 +238,15 @@ export function canInterpret(question,force=false) {
 }
 
 export async function selectServices({deps,uid,question,context,menus,ai,signal,plans,reconsider=false}) {
-  const topics=await deps.understand({uid,question,context,signal,reconsider});
+  const topics=await deps.understand({uid,question,context,signal,reconsider,menus});
   if(!Array.isArray(topics)||!topics.length||signal?.aborted) return null;
   if(topics.includes('다른회원')||topics.includes('실제변경'))
     return {reply:{answer:'본인 기록만 조회할 수 있어요. 변경이나 제출은 해당 화면에서 직접 확인해 주세요.',uncertain:true,source:'local'}};
+  // Multi-step decisions have a local policy and never require a cloud call.
+  const objective=catalog.find(t=>['timeoff','prepare','review'].includes(t.id)&&t.evidence.some(e=>topics.includes(e)));
+  if(objective&&!topics.includes('화면이동')&&!topics.includes('지원외')&&!topics.includes('대상모름')){
+    return {source:'local',objective:objective.id,readers:[],subjects:[],topics};
+  }
   const selection={topics,menus:menuIds(menus),follow:safeContext(context)!=='없음'};
   const spec=planSpec(selection);
   if(!spec) return null;
@@ -263,6 +278,6 @@ export async function selectServices({deps,uid,question,context,menus,ai,signal,
   if(!readers.length)return null;
   const subjects=['cart','club'].filter(x=>actions.includes(x+'s'));
   if(actions.includes('compare')&&!subjects.length) subjects.push(...['cart','club'].filter(x=>canUse(x+'s',topics,menus)));
-  return {source,readers,subjects,choices,numbers:actions.includes('number'),compare:actions.includes('compare'),
+  return {source,readers,subjects,choices,topics,numbers:actions.includes('number'),compare:actions.includes('compare'),
     pdf:actions.includes('pdf'),expenses:actions.includes('net')||topics.includes('쓴돈'),noTip:topics.includes('팁제외'),wind:topics.includes('바람')};
 }

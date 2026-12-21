@@ -79,7 +79,7 @@ export function settlement(deps,uid,period,pdf,options) {
   if (!rows.length && !(options.exp && costs.length)) {
     return {answer:label+' 정산표를 찾아봤는데, 아직 확정된 수입 내역이 없어요.',context,uncertain:true};
   }
-  const answer=label+' 정산표를 펼쳐봤어요 ⛳\n'+
+  const answer=label+' 정산표를 펼쳐봤어요\n'+
     (options.tip?'수입은 '+won(total)+'이에요.\n캐디피 '+won(wages)+' · 팁 '+won(tips):'팁을 뺀 캐디피는 '+won(wages)+'이에요.')+
     (options.exp?'\n지출 '+won(exp)+'을 빼면 순수익은 '+won(total-exp)+'이에요.':'');
   if (!pdf) return {answer,context,action:'pdf'};

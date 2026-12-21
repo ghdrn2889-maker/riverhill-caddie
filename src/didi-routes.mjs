@@ -33,7 +33,7 @@ export function shortcutRequest(question,menus) {
   const s=clean(question);
   if (sensitive.test(s)) return null;
   const change=/(수정|변경|정정)(?!한|된|했던)|바꿔|고쳐/.test(s);
-  const write=change || /(등록|입력|작성)(?!한|된|했던)|기록해|적어|남겨|써줘|추가해|저장해|올려|신청(해|좀|하고|할|부탁|$)|설정해|켜줘|꺼줘/.test(s);
+  const write=change || /(등록|입력|작성)(?!한|된|했던)|기록해|적어|남겨|써줘|추가해|저장해|올려|(?:휴무|휴가|병가)(?:를)?넣어|신청(해|좀|하고|할|부탁|$)|설정해|켜줘|꺼줘/.test(s);
   const screen=/화면|메뉴|탭|페이지|바로가기|창열|어디서|어디에|어디있|어디야|어디로/.test(s);
   const open=screen || /열어|열기|띄워|이동|들어가|데려가|가줘|켜줘|신청(결과|현황|상태|내역|했|승인)|(알림|배치표|순번표|계산기|설정)(을|를)?보여/.test(s);
   if (!open && !write && !/계산기|^(디디야?)?(배치표|순번표|앱설정|환경설정|알림|신청|근무수칙|캐디보험)$/.test(s)) return null;
@@ -48,7 +48,7 @@ export function shortcutRequest(question,menus) {
   const label=services[id][0], title=label.endsWith('화면')?label:label+' 화면';
   if (!enabled(menus,id)) return {answer:'지금은 이 앱에서 '+label+' 바로가기를 사용할 수 없어요. 변경한 내용은 없어요.',source:'local'};
   return {answer:write || id==='ask' || id==='receipt'
-    ? '아래 버튼은 '+title+'으로만 이동해요. 내용을 직접 확인하고 완료해 주세요.'
+    ? '아래 버튼은 '+title+'으로만 이동해요. '+(id==='board'&&change?'‘순번 고치기’에서 ':'')+'내용을 직접 확인하고 완료해 주세요.'
     : '아래 버튼을 누르면 '+title+'이 열려요.',
     choices:[{id,label,menu:id}],signals:['menu-'+id],source:'local'};
 }

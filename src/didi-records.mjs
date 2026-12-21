@@ -80,13 +80,23 @@ function checks(deps,uid,iso,now) {
   return lines.join('\n');
 }
 
-function ledgerRecord(id,S,iso) {
+function ledgerRecord(id,S,iso,shifts,tip) {
+  if (id==='fuel') {
+    // Ledger fuel is an actual expense. The mileage estimate is not a receipt.
+    const costs=iso?S.expenses.filter(e=>e.date===iso):S.expenses;
+    const fuel=costs.filter(e=>e.category==='주유').reduce((sum,e)=>sum+Math.max(0,Number(e.amount)||0),0);
+    if(!fuel) return '주유비로 등록된 지출은 없어요.';
+    if(!costs.some(e=>e.category!=='주유'&&e.amount>0)) return '등록한 지출은 모두 주유비예요.';
+    const earned=iso?S.rows.filter(r=>r.date===iso).reduce((n,r)=>n+r.revenue+(tip?r.tip:0),0):
+      S.workRevenue+(tip?S.tipTotal:0);
+    return '주유비 '+won(fuel)+'만 빼면 '+won(earned-fuel)+'이 남아요.';
+  }
   if (id==='goal') {
     if (!S.goal) return '해당 월에 설정한 수입 목표가 없어요.';
     const pct=(100*S.revenueTotal/S.goal).toLocaleString('ko-KR',{maximumFractionDigits:1});
     return ['목표 '+won(S.goal)+' 중 팁 포함 '+won(S.revenueTotal)+'을 채웠어요. 달성률은 '+pct+'%예요.',
-      S.goalRemaining>0?'목표까지 '+won(S.goalRemaining)+' 남았어요.':'목표를 달성했어요! ⛳',
-      S.goalRemaining>0 && S.daysLeft>0 && '남은 '+S.daysLeft+'일 동안 하루 평균 '+won(S.perDay)+'이 필요해요.'].filter(Boolean).join('\n');
+      S.goalRemaining>0?'목표까지 '+won(S.goalRemaining)+' 남았어요.':'목표를 달성했어요!',
+      S.goalRemaining>0 && S.daysLeft>0 && Number.isFinite(S.perDay) && '남은 '+S.daysLeft+'일 동안 하루 평균 '+won(S.perDay)+'이 필요해요.'].filter(Boolean).join('\n');
   }
   if (id==='costs') {
     let byCat=S.expByCat, total=S.expTotal;
@@ -113,11 +123,17 @@ function ledgerRecord(id,S,iso) {
       return '캐디피는 '+won(total)+'이에요. 부별 내역은 정산 탭에서 확인해 주세요.';
   }
   if (!total) return '그 기간에 정산된 캐디피가 없어요.';
+  const requested=partIds.filter(p=>Array.isArray(shifts)&&shifts.includes(p));
+  if(requested.length) {
+    const sum=requested.reduce((v,p)=>v+(byPart[p]?.amount||0),0);
+    return ['요청하신 부의 캐디피는 팁을 제외하고 총 '+won(sum)+'이에요.',...requested.map(p=>
+      byPart[p]?.days?p+'부 · '+byPart[p].days+'회 · '+won(byPart[p].amount):p+'부 · 정산 내역 없음')].join('\n');
+  }
   return ['팁을 제외한 캐디피는 총 '+won(total)+'이에요.',...partIds.filter(p=>byPart[p]?.days)
     .map(p=>p+'부 · '+byPart[p].days+'회 · '+won(byPart[p].amount))].join('\n');
 }
 
-export function readRecord(id,{deps,uid,period,now=Date.now()}) {
+export function readRecord(id,{deps,uid,period,now=Date.now(),shifts,tip=true}) {
   if (!Number.isSafeInteger(uid) || uid<=0 || !Number.isFinite(now)) throw Error('Invalid member or time');
   if (typeof period!=='string' || !/^20\d{2}(?:-(?:0[1-9]|1[0-2])(?:-(?:0[1-9]|[12]\d|3[01]))?)?$/.test(period) ||
       (period.length===10 && new Date(period+'T00:00:00Z').toISOString().slice(0,10)!==period))
@@ -137,6 +153,6 @@ export function readRecord(id,{deps,uid,period,now=Date.now()}) {
       s.pendingDays && '확인 대기 '+s.pendingDays+'일',s.blankDays && '기록이 비어 있는 날 '+s.blankDays+'일'].filter(Boolean).join('\n');
   }
   if (id==='goal' && (!month || day)) return '수입 목표는 월별로 볼 수 있어요. 어느 달을 볼까요?';
-  if (['goal','breakdown','costs'].includes(id)) return ledgerRecord(id,deps.ledger.summary(span,uid),day?period:null);
+  if (['goal','breakdown','costs','fuel'].includes(id)) return ledgerRecord(id,deps.ledger.summary(span,uid),day?period:null,shifts,tip);
   throw Error('Unsupported record');
 }

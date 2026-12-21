@@ -1,7 +1,12 @@
 import { kst } from './didi-ai.mjs';
 
 const legs = {cart:{before:'intake',after:'exit'},club:{before:'club_pre',after:'club_post'}};
-export const cartNumber = value => ['number','string'].includes(typeof value) && /^\d{1,4}$/.test(String(value)) ? String(Number(value)) : '';
+// Four-character cart IDs are literal. Older short labels sometimes include
+// padding ("028" for 28), but "0123" and "123" are distinct vehicles.
+export function cartNumber(value) {
+  if(!['number','string'].includes(typeof value)||!/^\d{1,4}$/.test(String(value))) return '';
+  return String(value).length===4?String(value):String(Number(value));
+}
 const missing = answer => ({answer,photos:[],groups:[],uncertain:true});
 
 // The storage slot is authoritative. Removing one cart shifts later slots but
@@ -43,11 +48,12 @@ function slotFiles(day,leg,slot,seen) {
 
 // Use the same source of truth for searching and displaying. Only a shift
 // filter requires reading journals for days other than the selected day.
-export function gallerySlots(deps,uid,day,kind,{cart='',part='',sides={}},display=false) {
+export function gallerySlots(deps,uid,day,kind,{cart='',cartSlot=0,part='',sides={}},display=false) {
   const isCart=kind==='cart', slots=[], seen=new Set();
   const parts=!isCart && (part||display)?clubParts(deps,day.date,uid):[];
   const count=slotCount(day,kind), side=sides[kind]||'all';
   for(let slot=1;slot<=count;slot++) {
+    if(isCart && cartSlot && slot!==cartSlot) continue;
     const no=isCart?cartNumber(day.carts?.[slot-1]?.no):'';
     const p=parts[slot-1]||'';
     if(isCart && cart!=='' && no!==cartNumber(cart)) continue;
@@ -59,8 +65,9 @@ export function gallerySlots(deps,uid,day,kind,{cart='',part='',sides={}},displa
   return slots;
 }
 
-export function validGallery({cart='',part='',subjects=[],sides={}}) {
-  return (cart===''||!!cartNumber(cart)) && (part===''||['1','2','3',1,2,3].includes(part)) &&
+export function validGallery({cart='',cartSlot=0,part='',subjects=[],sides={}}) {
+  return Number.isInteger(cartSlot) && cartSlot>=0 && cartSlot<=6 &&
+    (cart===''||!!cartNumber(cart)) && (part===''||['1','2','3',1,2,3].includes(part)) &&
     !!sides && typeof sides==='object' && !Array.isArray(sides) && Array.isArray(subjects) &&
     subjects.every(k=>['cart','club'].includes(k)&&['before','after','all'].includes(sides[k]??'all'));
 }
@@ -78,12 +85,12 @@ function describe(title,counts) {
 
 // One exact day, authenticated account only. Return all requested buckets,
 // including empty ones, so the client can distinguish partial results.
-export function dayGallery({deps,uid,period,now,cart='',part='',subjects=[],sides={},numbers=false}) {
+export function dayGallery({deps,uid,period,now,cart='',cartSlot=0,part='',subjects=[],sides={},numbers=false}) {
   if(!Number.isSafeInteger(uid)||uid<=0) return missing('로그인한 계정을 확인해 주세요.');
   if(typeof period!=='string'||!/^20\d\d-\d{2}-\d{2}$/.test(period)||
       !Number.isFinite(Date.parse(period))||new Date(period).toISOString().slice(0,10)!==period)
     return missing('조회할 날짜를 다시 알려주세요.');
-  if(!validGallery({cart,part,subjects,sides}))
+  if(!validGallery({cart,cartSlot,part,subjects,sides}))
     return missing('카트 번호나 클럽 촬영 조건을 다시 알려주세요.');
   const days=Number(deps.retainDays());
   if(!Number.isSafeInteger(days)||days<1||!Number.isFinite(now)||!Number.isFinite(new Date(now + 32400000).getTime())||
@@ -93,12 +100,12 @@ export function dayGallery({deps,uid,period,now,cart='',part='',subjects=[],side
   if(period>today) return missing('아직 지나지 않은 날이라 라운드 기록이 없어요.');
   if(period<cutoff) return missing('라운드 기록과 사진은 '+days+'일간 보관해요. 이 날짜는 보관 기간이 지났어요.');
   const day=deps.cartcheck.photoHistory(uid,cutoff,today).find(r=>r?.date===period)||{date:period};
-  return galleryForRecord(deps,uid,day,{cart,part,subjects,sides,numbers});
+  return galleryForRecord(deps,uid,day,{cart,cartSlot,part,subjects,sides,numbers});
 }
 
 // The caller has already validated the filters and read the authenticated
 // snapshot. Archive searches can display it without making a second read.
-export function galleryForRecord(deps,uid,day,{cart='',part='',subjects=[],sides={},numbers=false}) {
+export function galleryForRecord(deps,uid,day,{cart='',cartSlot=0,part='',subjects=[],sides={},numbers=false}) {
   const photos=[], groups=[], lines=[];
   let uncertain=false;
   const wantCart=numbers||subjects.includes('cart')||!subjects.length;
@@ -110,7 +117,7 @@ export function galleryForRecord(deps,uid,day,{cart='',part='',subjects=[],sides
   for(const kind of ['cart','club']) {
     const isCart=kind==='cart';
     if(isCart?!wantCart:!wantClub) continue;
-    const entries=gallerySlots(deps,uid,day,kind,{cart,part,sides},true);
+    const entries=gallerySlots(deps,uid,day,kind,{cart,cartSlot,part,sides},true);
     for(const entry of entries) {
       const {slot,no,part:p,count}=entry;
       const label=isCart ? (no?no+'번 카트':'카트') : (p?(p===danbu?'단부제':p+'부')+' 클럽':'클럽');
@@ -118,7 +125,7 @@ export function galleryForRecord(deps,uid,day,{cart='',part='',subjects=[],sides
     }
     if(!entries.length) {
       uncertain=true;
-      lines.push(isCart?cartNumber(cart)+'번 카트 기록을 찾지 못했어요.':
+      lines.push(isCart?(cartSlot?cartSlot+'번째':cartNumber(cart)+'번')+' 카트 기록을 찾지 못했어요.':
         String(part)+'부 클럽을 구분할 수 없어요. 그날 클럽 사진 전체로 찾아보세요.');
       continue;
     }

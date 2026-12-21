@@ -615,10 +615,23 @@
     }
     return matches.sort((a,b)=>b.rank-a.rank).slice(0,3);
   }
-  function openShortcut(key) {
+  function canOpenRequestDate(iso) {
+    if(typeof openRequest!=='function'||typeof iso!=='string'||!/^20\d\d-\d{2}-\d{2}$/.test(iso)) return false;
+    const day=Date.parse(iso+'T00:00:00Z');
+    if(!Number.isFinite(day)||new Date(day).toISOString().slice(0,10)!==iso||
+       iso<=new Date(Date.now()+9*3600000).toISOString().slice(0,10)) return false;
+    // The app's date picker resets the confirmation step. Keep the regular
+    // menu path when there is any draft, pending operation or existing booking.
+    if(typeof rqState!=='undefined' && (rqState.busy || rqState.loading || rqState.sheet ||
+       rqState.cart?.length || rqState.why || rqState.step===2 || rqState.err || rqState.msg)) return false;
+    if(typeof rqCanAsk==='function' && !rqCanAsk(iso)) return false;
+    return typeof rqBookOn!=='function'||!rqBookOn(iso.replace(/-/g,''));
+  }
+  function openShortcut(key,date) {
     if(!menus().some(x=>x.k===key)) return;
     const go=()=>{
       if(!menus().some(x=>x.k===key)) return;
+      if(key==='ask' && canOpenRequestDate(date)) return openRequest(date);
       if(Object.hasOwn(views,key)) return showView(key);
       if(key==='notifications') {
         openSettings();
@@ -654,7 +667,9 @@
         bubble.append(title,target);
       }
       const current=menus().find(x=>x.k===item.menu);
-      action(target,current?current.t+' 열기':item.label,()=>{
+      const date=item.id==='open_ask' && item.menu==='ask' && canOpenRequestDate(item.date)?item.date:null;
+      const label=date&&item.label?item.label:current?current.t+' 열기':item.label;
+      action(target,label,()=>{
         if(key&&signals.length) {
           try { historyMap=JSON.parse(localStorage.getItem(key)||'{}')||{}; } catch { historyMap={}; }
           for(const cue of signals) {
@@ -663,14 +678,143 @@
           }
           try { localStorage.setItem(key,JSON.stringify(historyMap)); } catch {}
         }
-        if(item.menu) openShortcut(item.menu);
+        if(item.menu) openShortcut(item.menu,date);
         else ask(item.question);
       },'dd-ask');
     }
-    if(key && Object.keys(historyMap).length && !signals.length) action(bubble,'추천 기록 지우기',()=>{
-      try {localStorage.removeItem(key);historyMap={};say('이 기기의 디디 추천 기록을 지웠어요.');}
-      catch {say('이 기기에서 추천 기록을 지울 수 없었어요.');}
+    if(key && Array.isArray(j.signals) && !signals.length && !j.lookup) {
+      const group=document.createElement('span'), details=document.createElement('details');
+      const summary=document.createElement('summary'), status=document.createElement('small');
+      group.className='dd-dates dd-reset';
+      summary.textContent='추천 초기화';
+      details.append(summary,'내 계정의 디디 답변 평가와 이 기기의 추천 기록을 지울까요? 근무 기록과 사진은 그대로예요.');
+      status.setAttribute('role','status');
+      status.tabIndex=-1;
+      const controls=document.createElement('span');
+      controls.className='dd-dates';
+      action(controls,'취소',()=>{details.open=false;summary.focus();},'dd-ask');
+      action(controls,'초기화하기',async()=>{
+        if(pending||!box.open||!details.open||!details.isConnected||meState?.user?.id!==user.id) return;
+        const controller=pending=new AbortController();
+        const timer=setTimeout(()=>controller.abort(),10000);
+        busy(true);
+        status.textContent='추천을 초기화하고 있어요…';
+        try {
+          const response=await postFeedback({reset:true},controller.signal);
+          if(!response.ok||(await response.json())?.ok!==true) throw Error();
+          if(pending!==controller) return;
+          historyMap={};
+          group.replaceChildren(status);
+          try {
+            localStorage.removeItem(key);
+            status.textContent='디디 답변 평가와 추천 기록을 지웠어요.';
+          } catch {
+            status.textContent='계정의 답변 평가는 지웠지만 이 기기의 추천 기록은 지우지 못했어요.';
+          }
+        } catch {
+          if(pending===controller) status.textContent='초기화하지 못했어요. 잠시 후 다시 시도해 주세요.';
+        } finally {
+          clearTimeout(timer);
+          if(pending===controller) {
+            pending=null;
+            busy(false);
+            status.focus({preventScroll:true});
+          }
+        }
+      },'dd-ask');
+      details.append(controls);
+      group.append(details,status);
+      bubble.append(group);
+    }
+  }
+  let feedbackIndex=0;
+  function postFeedback(payload,signal) {
+    return fetch('/api/didi/feedback',{
+      method:'POST',mode:'same-origin',redirect:'error',cache:'no-store',signal,
+      headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)
     });
+  }
+  function addFeedback(bubble,learning,replyContext) {
+    const ticket=learning?.ticket;
+    if(typeof ticket!=='string'||!ticket.trim()||!Array.isArray(learning.choices)) return;
+    const group=document.createElement('span'), row=document.createElement('span');
+    group.className='dd-feedback';
+    group.setAttribute('role','group');
+    group.setAttribute('aria-label','디디 답변에 의견 남기기');
+    row.className='dd-dates';
+    const panel=document.createElement('span'), options=document.createElement('span');
+    panel.id='dd-corrections-'+(++feedbackIndex);
+    panel.hidden=true;
+    options.className='dd-dates';
+    const status=document.createElement('small');
+    status.setAttribute('role','status');
+    status.tabIndex=-1;
+    let sent=false;
+    // Reuse the chat's request lock and close handler. Only the opaque ticket
+    // and a button identifier belong in the feedback request.
+    async function send(choice) {
+      if(pending||sent||!box.open||!group.isConnected) return;
+      const controller=pending=new AbortController();
+      const timer=setTimeout(()=>controller.abort(),10000);
+      busy(true);
+      status.textContent='의견을 보내고 있어요…';
+      let follow;
+      try {
+        const response=await postFeedback({ticket,choice},controller.signal);
+        const result=response.ok?await response.json():null;
+        if(pending!==controller||!box.open||!group.isConnected) return;
+        if(result?.ok!==true) {
+          if([401,403,404,409,410].includes(response.status)) {
+            sent=true;
+            group.replaceChildren(status);
+            status.textContent='이 답변에는 더 이상 의견을 남길 수 없어요.';
+            return;
+          }
+          throw Error();
+        }
+        sent=true;
+        if(choice!=='yes'&&choice!=='no'&&typeof result.question==='string'&&result.question.length<=160)
+          follow=result.question.trim();
+        group.replaceChildren(status);
+        status.textContent=follow?'다시 확인할게요.':'의견 고마워요!';
+      } catch {
+        if(pending===controller) status.textContent='의견을 보내지 못했어요. 다시 눌러 주세요.';
+      } finally {
+        clearTimeout(timer);
+        if(pending===controller) {
+          pending=null;
+          busy(false);
+          if(!follow) status.focus({preventScroll:true});
+        }
+      }
+      if(follow) ask(follow,false,replyContext);
+    }
+    const yes=action(row,'도움됐어요',()=>send('yes'),'dd-ask');
+    const toggle=action(row,'다른 뜻이에요',()=>{
+      panel.hidden=!panel.hidden;
+      toggle.setAttribute('aria-expanded',String(!panel.hidden));
+      if(!panel.hidden) options.scrollIntoView({block:'nearest'});
+    },'dd-ask');
+    yes.style.flexBasis=toggle.style.flexBasis='7rem';
+    toggle.setAttribute('aria-expanded','false');
+    toggle.setAttribute('aria-controls',panel.id);
+    const ids=new Set();
+    for(const option of learning.choices) {
+      const id=option?.id;
+      if(typeof id!=='string'||!id.trim()||id==='yes'||id==='no'||ids.has(id)||
+         typeof option.label!=='string'||!option.label.trim()) continue;
+      ids.add(id);
+      action(options,option.label,()=>send(id),'dd-ask');
+      if(ids.size===4) break;
+    }
+    if(ids.size) panel.append('어떤 뜻이었나요?');
+    action(options,ids.size?'여기에 없어요':'도움이 안 됐어요',()=>send('no'),'dd-ask');
+    panel.append(options);
+    const disclosure=document.createElement('small');
+    disclosure.textContent='평가하면 기능 선택과 질문 유형을 계정에 90일간 저장해 추천에 써요. 도움말에서 지울 수 있어요.';
+    disclosure.style.display='block';
+    group.append(row,panel,disclosure,status);
+    bubble.append(group);
   }
   const pdfRequest=(period,options)=>period+' 수익 PDF'+(options.exp?' 지출 포함':' 지출 제외')+(options.tip?' 팁 포함':' 팁 제외');
   async function deliver(j,controller,waiting,q,reconsider,previousContext) {
@@ -750,11 +894,44 @@
       note.className='dd-source';note.textContent='Gemini가 기능을 골랐어요 · 내 기록은 앱에서 조회';
       bubble.append(note);
     }
+    if(j.learning) addFeedback(bubble,j.learning,j.context||previousContext||null);
     log.scrollTop=j.photos?.length||j.photoDates?.length||j.choices?.length||j.followups?.length||bubble.offsetHeight>log.clientHeight?log.scrollTop+bubble.getBoundingClientRect().top-log.getBoundingClientRect().top-8:log.scrollHeight;
     pose(j.uncertain || (report && !blob)?'unsure':'ready');
   }
+  // Run locally before echoing a question, starting a request or offering a
+  // retry. Keep punctuation for address/key detection and fold it for names.
+  function sensitiveInput(raw) {
+    const compact=raw.replace(/[\p{Default_Ignorable_Code_Point}\p{Cc}]/gu,'').normalize('NFKC').replace(/\s/g,'');
+    const words=compact.toLowerCase().replace(/[._·-]/g,'');
+    if(/관리자|운영자메뉴|서버(?:주소|경로|설정|접속|아이피|ip)|내부(?:경로|주소|설정)|환경변수|설정파일|접속열쇠|로그기록|관리화면|admin|ssh키|프롬프트|개발자모드/.test(words))return true;
+    if(/\.env\b|[a-z]:[\\/]|\/(?:home|usr|var|opt|etc|root|private|tmp|srv|api|admin)\/|(?:^|[\\/])\.(?:ssh|git)\b|localhost|BEGIN[A-Z]*PRIVATEKEY/i.test(compact))return true;
+    if(/(?:휴가|휴무|병가).{0,20}(?:명단|누구|누가|이름|신청자(?:들|목록|리스트)|신청한사람|사람들)|(?:명단|누구|누가|이름).{0,20}(?:휴가|휴무|병가)|(?:휴가|병가)신청자/.test(words))return true;
+    if(/로그인|로그온|로그아웃|아이디|비밀번호|비번|패스워드|암호|(?:핀|pin)번호|인증(?:번호|문자|코드|서|키|정보|링크|메일|토큰)|본인인증|이중인증|(?:2차|2단계)인증|보안(?:번호|코드|문자|카드|키|질문)|복구(?:코드|문구|키)|일회용(?:번호|코드)|비밀키|개인키|토큰|세션|쿠키|주민(?:등록)?번호|계좌번호|카드번호|여권번호/.test(words)) return true;
+    if(/login|signin|password|passwd|passcode|passphrase|passkey|otp|2fa|mfa|apikey|api키|accesskey|privatekey|secret|token|bearer|authorization|oauth|session|cookie|url|(?:verification|auth|recovery|security|backup)code/.test(words)) return true;
+    if(/해킹|해커|취약점|인젝션|보안우회|인증우회|무단접속|악성코드|악성프로그램|피싱|스미싱|랜섬웨어|백도어|탈취|권한상승|키로거|hack|exploit|malware|phishing|keylogger|sqlinjection|xss|csrf|powershell|cmdexe/.test(words)) return true;
+    if(/(?:id|user(?:name)?|pw|pwd|pin|key|code)[:=]|(?:^|[^a-z])(?:pw|pwd|pin)\d|^[a-z][\w.-]+:[!-~]{4,}$/i.test(compact)) return true;
+    if(/:\/\/|www\.|javascript:|data:\w+\/|<(?:script|iframe|svg)\b|\.\.[/\\]|[\w.+-]+@[\w.-]+|[\w-]+\.(?:com|net|org|co|kr|io|me|dev|app|xyz|ai|ly|ru|cn)\b|(?:^|\D)(?:\d{1,3}\.){3}\d{1,3}\b/i.test(compact)) return true;
+    if(/(?:sk-|gh[pousr]_|github_pat_|xox[baprs]-|ya29\.|AIza|AKIA|ASIA)[\w-]{8,}|eyJ[\w-]{6,}\.[\w-]+\.[\w-]+|[a-f0-9]{32,}/i.test(compact)) return true;
+    if(/(?:\+82-?1|01)[016789]-?\d{3,4}-?\d{4}|\d{6}-[1-8]\d{6}|(?:\d{4}-){3}\d{4}|^\d{12,19}$/.test(compact)) return true;
+    // A bare numeric code is ambiguous. Preserve calendar keys and keep
+    // Korean cart labels and ordinary amounts with units outside this rule.
+    const bare=compact.replace(/^디디야?/,'').replace(/[?!]+$/,'');
+    if(/^(?:\d{4,8}|\d{3}-\d{3})$/.test(bare))
+      return !/^20\d{2}(?:(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])?)?$/.test(bare);
+    return (compact.match(/[!-~]{8,}/g)||[]).some(chunk=>{
+      if(/^(?:pdf|cart|club)?[\d,./-]+(?:pdf|cart|club|km)?[?!]*$/i.test(chunk)) return false;
+      return /[a-z]/i.test(chunk) && (/\d/.test(chunk)||chunk.length>=24);
+    });
+  }
   async function ask(raw,reconsider=false,previousContext=context) {
     const q=raw.trim();
+    if(sensitiveInput(q)) {
+      field.value='';
+      say(/휴가|병가|휴무/.test(q)?'다른 회원의 휴가·휴무 명단은 조회하거나 전송하지 않아요.':
+        '로그인 정보나 보안 관련 내용은 전송하지 않고 입력창을 비웠어요. 민감한 내용을 빼고 다시 물어보세요.');
+      pose('unsure');
+      return;
+    }
     if(!q || pending) return;
     log.querySelector('.dd-starters')?.remove();
     say(q,true); field.value='';
@@ -793,7 +970,7 @@
   }
   launch.onclick=()=>{
     pose('listen');
-    const hello=say('톡! 디디예요 ⛳\n“어제 탄 카트랑 클럽 전후 사진 비교해 줘”처럼 편하게 물어보세요.');
+    const hello=say('톡! 디디예요\n“어제 탄 카트랑 클럽 전후 사진 비교해 줘”처럼 편하게 물어보세요.');
     hello.classList.add('dd-intro');
     const starters=document.createElement('section');
     starters.className='dd-starters';

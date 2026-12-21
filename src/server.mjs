@@ -70,6 +70,7 @@ import { useClaudeReader, claudeMonitorParts, claudeDutyList, claudeHeadcount, c
 import { didiHandler, didiChat } from './didi.mjs';
 import { createDidiVoice } from './didi-ai.mjs';
 import { createInterpreter } from './didi-semantic.mjs';
+import { createLearning } from './didi-learning.mjs';
 import { db as didiDB } from './db.mjs';
 import { ingestProvisional, provisionalCardFor, provisionalBoardFor, realBoardFor as provisionalHasRealBoard } from './gaboard.mjs';
 import { forecastFor } from './forecast.mjs';
@@ -1142,7 +1143,10 @@ app.get('/api/provisional', (req, res) => {
   } catch (e) { console.error('[가배치] 카드 오류:', e.message); res.json({ ok: true, card: null }); }
 });
 
+const didiLearning=createLearning({db:didiDB});
 const didiData = {
+  learning:didiLearning,
+  requestList:(name,month)=>reqReady()?listMine(name,month):null,
   understand:createInterpreter(),
   wd, journal, worklog, danbuPartOn, dutyForToday:dutyMod.dutyForToday,
   ledger, cartcheck, workSettings:worklog.getSettings, rounds:journal.getDay, retainDays:()=>ROUNDCHECK_RETAIN_DAYS,
@@ -1152,6 +1156,7 @@ const didiData = {
 };
 app.get('/api/didi/me', requireAuth, didiHandler(didiData));
 app.post('/api/didi/chat', requireAuth, didiChat(didiData, createDidiVoice({db:didiDB})));
+app.post('/api/didi/feedback', requireAuth, didiLearning.feedback);
 
 // 순번 계산기(회원 메뉴) — 예약 수로 앞으로 며칠 내 차례를 어림한다. 참고용, 근무 기록·알림과 무관.
 app.get('/api/forecast/me', async (req, res) => {
