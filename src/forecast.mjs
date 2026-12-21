@@ -849,12 +849,30 @@ export function forecastFor(me, { labelToISO = () => '', now = Date.now(), wx = 
     days.push(day);
   }
   const mine = f.mine ? { part: f.mine.part, no: f.mine.no, work: !!f.mine.work, tee: f.mine.tee || '', tag: f.mine.tag || '', cut: f.mine.cut || 0 } : null;
+  if (mine) { const g = gaPosFor(f.boardISO, me, mine.part); if (g) mine.ga = g; }   // 가배치 때 내 번호(본배치와 견주기)
   return { ok: true, at: f.at, me, boardISO: f.boardISO, mine, why: a.why || '', part: myPart,
     badges: st ? st.badges : [], board, days, feed: feedOf(H, days0, now),
     wxHist: (() => { try { return wxHistory(); } catch { return null; } })(),   // 날씨 영향 카드 — 지난 기록(참고)
     // 예상 배치표용 — 본배치 다음 날 아침의 조편성표 차례 줄(화면이 사람마다 정한 휴무·조출 값으로 날마다 이어 짓는다)
     ring: st ? { from: nextIso(f.boardISO), part: st.key, names: st.order, jo: st.joOf || null } : null,
     source: { lastOk: (f.source && f.source.lastOk) || 0 } };
+}
+// 본배치 날의 내 가배치 번호(12/21 사용자 "가배치 N번에서 본배치 M번으로 바뀐 것도") — 본배치가 들어오며 내린 가배치 줄(ga-past.json),
+//  아직 안 내렸으면 지금 가배치. 본배치와 같은 부 칸이 있으면 그것, 없으면 처음 선 칸. 쉬는 칸(휴무 등)은 번호로 안 친다.
+//  ★참고 표시용 — 근무 기록·수입·배치표 판정에는 안 닿는다.
+function gaPosFor(iso, me, part) {
+  if (!iso || !me) return null;
+  let v = null;
+  try { v = (loadJSON('ga-past.json', {}) || {})[iso] || null; } catch { v = null; }
+  if (!v) { try { v = (loadJSON('provisional-board.json', {}) || {})[iso] || null; } catch { v = null; } }
+  if (!v || !v.parts) return null;
+  const hits = [];
+  for (const [p, pd] of Object.entries(v.parts)) {
+    if (!pd || !Array.isArray(pd.roster)) continue;
+    pd.roster.forEach((c, k) => { const g = gaCell(c); if (g.name === me && !GA_OFF.test(g.duty)) hits.push({ part: pd.danbu ? 'd' : p, pos: k + 1 }); });
+  }
+  if (!hits.length) return null;
+  return hits.find((h) => h.part === String(part)) || hits[0];
 }
 // 가배치 근무표(data/provisional-board.json, 카톡 가배치 판독) — 그날 쉬는 사람만 꺼낸다
 function gaOffFor(iso) {

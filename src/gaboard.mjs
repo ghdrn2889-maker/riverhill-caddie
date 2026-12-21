@@ -38,6 +38,17 @@ function loadLive() {
   for (const [iso, e] of Object.entries(all)) {
     const why = !e || iso < today ? '날짜 지남' : realBoardFor(iso) ? '본배치 들어옴' : '';
     if (!why) continue;
+    // 본배치와 견줄 수 있게 가배치 줄 칸만 따로 남긴다(12/21 사용자 "가배치 N번 → 본배치 M번") — 사진은 안 남김, 2주치만
+    if (why === '본배치 들어옴' && e && e.parts) {
+      try {
+        const past = loadJSON('ga-past.json', {}) || {}, parts = {};
+        for (const [p, pd] of Object.entries(e.parts)) if (pd && Array.isArray(pd.roster)) parts[p] = { roster: pd.roster, ...(pd.danbu ? { danbu: 1 } : {}) };
+        past[iso] = { at: e.at || 0, parts };
+        const keep = Object.keys(past).sort().slice(-14), out = {};
+        for (const k of keep) out[k] = past[k];
+        saveJSON('ga-past.json', out);
+      } catch (err) { console.error('[가배치] 지난 줄 남기기 실패:', err.message); }
+    }
     delete all[iso]; dirty = true;
     if (e && e.img) { try { fs.unlinkSync(e.img); } catch { /* noop */ } }
     console.log(`·  [가배치] ${iso} 내림 — ${why}`);

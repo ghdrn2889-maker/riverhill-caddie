@@ -1133,6 +1133,13 @@
         + '<p class="bv-tl"><span>근무 ' + cut + '팀</span><span>나 ' + m.no + '번</span></p>';
       if (T && mode !== 'brief') extra = kv([T.lv ? ['집에서 출발', T.lv] : null, ['도착', T.arr], ['백대기', T.sb], ['티오프', T.tee + (T.crs ? ' ' + T.crs : '')]]);
       if (!m.work) extra = '<p class="bv-note">본배치 뒤에 팀이 더 붙으면 올라갈 수 있어요. 올라가면 바로 알려 드려요.</p>';
+      // 가배치 N번 → 본배치 M번(12/21 사용자). 부가 나뉘는 날 다른 부로 옮겼으면 부도 같이
+      if (m.ga && m.ga.pos) {
+        var gp = K.k === 'two' && m.ga.part !== 'd' ? m.ga.part + '부 ' : '', bpn = K.k === 'two' && m.part ? m.part + '부 ' : '';
+        var mv = m.ga.pos === m.no && gp === bpn ? '가배치 때와 같은 ' + bpn + m.no + '번이에요.'
+          : '가배치 ' + gp + m.ga.pos + '번 → 본배치 ' + bpn + m.no + '번' + (gp === bpn ? (m.no < m.ga.pos ? ' (' + (m.ga.pos - m.no) + '칸 앞으로)' : ' (' + (m.no - m.ga.pos) + '칸 뒤로)') : '');
+        extra = '<p class="bv-note">' + e(mv) + '</p>' + extra;
+      }
       say = when + '은 ' + B(K.t) + ' 날, ' + (m.work ? B((K.k === 'two' && m.part ? m.part + '부 ' : '') + m.no + '번 근무') + '예요.' : B('스페어') + '예요.');
       tag = '본배치';
     } else if (m && m.off) {

@@ -4287,7 +4287,8 @@ function briefMsg(out, P) {
     const when = P.ed === 'main' ? '내일' : '오늘', m = out.mine;
     if (d.isBoard && m) {
       const T = m.work ? briefTimes(out, m.tee) : null, pl = K === '1·2부' && m.part ? `${m.part}부 ` : '';
-      bits.push(m.work ? `${when} ${K ? K + ' ' : ''}${pl}${m.no}번 근무${T ? `, ${T.tee} 티오프` : ''}` : `${when} 스페어 ${Math.max(1, m.no - m.cut)}번`);
+      const gm = m.ga && m.ga.pos !== m.no ? `(가배치 ${m.ga.pos}번)` : '';   // 가배치 때 번호와 달라졌으면 같이
+      bits.push(m.work ? `${when} ${K ? K + ' ' : ''}${pl}${m.no}번 근무${gm}${T ? `, ${T.tee} 티오프` : ''}` : `${when} 스페어 ${Math.max(1, m.no - m.cut)}번${gm}`);
       if (T && T.lv) bits.push(`집에서 ${T.lv} 출발`);
     } else bits.push(`${when}${K ? ' ' + K + ' 날' : ''}`);
     const w = briefWx(out, d.iso); if (w) bits.push(w);
