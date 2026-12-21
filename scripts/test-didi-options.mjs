@@ -50,6 +50,20 @@ assert.deepEqual(settlementOptions('수익 알려줘'),flags(true,false));
 assert.deepEqual(settlementOptions('정산서'),flags(true,true));
 assert.deepEqual(settlementOptions('이번 달 순수입'),flags(true,true));
 assert.deepEqual(settlementOptions('지출 빼고 남는 돈'),flags(true,true));
+const earned='지난달에 지출 빼고 번 돈을 파일로 받아 보고 싶은데 가능해?';
+for(const selected of [undefined,{expenses:true}]) {
+  assert.deepEqual(settlementOptions(earned,null,selected),flags(true,true));
+  assert.deepEqual(settlementOptions('팁은 빼고 경비를 뺀 뒤 실제로 얼마 벌었어?',null,selected),flags(false,true));
+  assert.deepEqual(settlementOptions('팁과 경비 모두 빼고 번 돈',null,selected),flags(false,true));
+  assert.deepEqual(settlementOptions('지출이랑 팁 빼고 번 돈',null,selected),flags(false,true));
+  for(const text of ['지출 제외하고 PDF 뽑아줘','지출 빼고 PDF 뽑아줘','지출 내역 빼고 번 돈만 PDF로']) {
+    assert.deepEqual(settlementOptions(text,null,selected),flags(true,false),text);
+  }
+}
+const earnedFile=ask(earned);
+assert.match(earnedFile.answer,/순수익은 261,600원/);
+assert.equal(earnedFile.report.key,'2026-11');
+assert.equal(earnedFile.report.S.expenses.length,2);
 assert.deepEqual(settlementOptions('얼마 벌었지',null,{expenses:true,noTip:true}),flags(false,true));
 assert.deepEqual(settlementOptions('정산', {...bundle,ids:['memo']}),flags(true,false));
 assert.deepEqual(settlementOptions('정산', {...ledger,options:{tip:'false',exp:'true'}}),flags(true,false));

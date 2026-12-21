@@ -2,7 +2,7 @@ import { kst } from './didi-ai.mjs';
 import { settlement, settlementOptions, repeatSettlementPdf } from './didi-tools.mjs';
 import { validPeriod, periodOf, dateFollowup, mentionsDay } from './didi-dates.mjs';
 import { cartIn, choosePhotoDay, photoOrdinal } from './didi-photos.mjs';
-import { forecastIds, forecastGoals, inheritedPeriod, forecastTurn } from './didi-turn.mjs';
+import { forecastIds, forecastGoals, inheritedPeriod, forecastTurn, forecastWindow } from './didi-turn.mjs';
 import { dayGallery } from './didi-gallery.mjs';
 import { readRecord } from './didi-records.mjs';
 
@@ -25,7 +25,7 @@ function askDate(ids) {
   const forecast=[...ids].some(id=>forecastIds.includes(id));
   const gallery=ids.has('gallery');
   const choices=forecast?['오늘','내일','모레']:gallery?['오늘','어제','그제']:['오늘','이번 달','지난달'];
-  return {answer:forecast?'오늘부터 모레까지 어느 날을 확인할까요?':
+  return {answer:forecast?'어느 하루를 확인할까요? 날짜나 요일을 알려주세요.':
     gallery?'어느 날 사진을 볼까요? 날짜가 생각나지 않으면 카트 번호로도 찾을 수 있어요.':
       '기간을 다시 확인해 주세요. 하루, 한 달 또는 한 해를 지정할 수 있어요.',
     followups:choices.map(label=>({label,question:label+'은?'})),uncertain:true};
@@ -117,6 +117,20 @@ export async function executeRequest({deps,uid,question,context,now,answer,selec
   const dated=mentionsDay(s)||/같은날/.test(s);
   const ordinal=fromAlbum&&!/순서|순번|배치|대기|근무/.test(s)?photoOrdinal(s):0;
   const goals=ordinal?[]:forecastGoals(s);
+  // Keep the original topic when the previous reply was a short spoken
+  // answer and the user changes only the date, including named holidays.
+  const fromVoice=!previous && forecastTurn(context) && dateFollowup(s);
+  if(fromVoice) {
+    const when=periodOf(s,today,prior);
+    if(!when || when>kst(now,2) || when<today || /\d{4}-\d{2}-\d{2}/.test(s)) {
+      const topic=context.intent;
+      if(topic==='both')goals.push('work','weather');
+      else if(forecastIds.includes(topic))goals.push(topic);
+      else if(topic==='wind')goals.push('weather');
+      else if(topic==='why')goals.push('work');
+      for(const id of goals)ids.add(id);
+    }
+  }
   const move=/다음(?:거|것|사진|기록)|더최근|이후기록/.test(s)?'newer':
     /그전(?!날)|이전(?:거|기록|사진)|다른날|더이전|더오래|그이전/.test(s)?'older':'';
   const browsing=!!move||!!ordinal||/최근|마지막|최신|언제|모르겠|기억|예전|지난번|탄적|탔던|탔을때|탄날|탔을적/.test(s);
@@ -154,10 +168,19 @@ export async function executeRequest({deps,uid,question,context,now,answer,selec
   const simpleBoth=goals.length===2&&goals.includes('work')&&goals.includes('weather');
   // Keep simple, supported conversational answers on the existing voice path.
   // Several forecast tasks need a single day and the union of all requested data.
-  if(ids.size || (goals.length>1&&!simpleBoth) || (previous&&forecastTurn(context)) ||
+  if(ids.size || (goals.length>1&&!simpleBoth) || (forecastTurn(context)&&(previous||prior>kst(now,2)||prior<today)) ||
     /(?:\d+일|\d+[./-]\d+)/.test(s) && !/지난주|이번주|주말/.test(s) ||
     (sameDay&&context?.intent==='photos'))for(const id of goals) ids.add(id);
-  if(!ids.size)return null;
+  if(!ids.size){
+    if(dateFollowup(s)&&!context?.intent&&dated){
+      const iso=periodOf(s,today,prior);
+      if(iso?.length===10)return {answer:formatPeriod(iso)+'에 무엇을 확인해 볼까요?',uncertain:true,
+        context:{intent:'bundle',ids:[],iso,period:iso},
+        followups:(iso<today?['근무일지','카트 사진','수익']:['근무 순번','날씨','출발 시간'])
+          .map(label=>({label,question:iso+' '+label+' 알려줘'}))};
+    }
+    return null;
+  }
   if (/다른(?!날|날짜|때|거|것|사진|카트)|동료|타인|남의|언니|오빠|형님|친구|님|회원번호|누구|누가|명단|관리자|전직원|전체회원|연락처|비밀번호|전화번호|분실물|개인정보|영수증|계좌|삭제|취소해|지워|수정해|변경해|카톡|보내줘|전송|공유해|이메일/.test(s))
     return {answer:'디디는 로그인한 본인 기록만 찾아드려요. 기록을 변경하거나 외부로 보내지는 않아요.',uncertain:true};
   const pastOnly=ids.has('gallery')||ids.has('check');
@@ -202,6 +225,8 @@ export async function executeRequest({deps,uid,question,context,now,answer,selec
   if(period===undefined) period=forecasts.length===ids.size?kst(now,1):!daily && monthly ? today.slice(0,7):today;
   if(!validPeriod(period)) return {...askDate(ids),context:{intent:'bundle',ids:[...ids],...filters,
     ...(ids.has('pay')?{pdf:!!pdf,options:settlementOptions(s,context,selected)}:{})}};
+  if(period.length===10 && period>=today && forecasts.includes('work') &&
+     !/일지|근무기록|근무내역|근무일수|당번|몇번일|근태/.test(s) && !summary)ids.delete('journal');
   const result={context:{intent:'bundle',period,ids:[...ids]},uncertain:false};
   if(selected?.choices?.length) {result.choices=selected.choices;result.signals=['shortcut'];}
   if(period.length===10) result.context.iso=period;
@@ -247,21 +272,35 @@ export async function executeRequest({deps,uid,question,context,now,answer,selec
     result.uncertain ||= !!response.uncertain;
   });
   if(forecasts.length) await run('근무와 예보',async()=>{
-    const wind=!!selected?.wind||/바람|풍속/.test(s)||(repeat&&context.wind===true);
+    const wind=!!selected?.wind||/바람|풍속/.test(s)||((repeat||fromVoice)&&context.wind===true);
     result.context.wind=wind;
-    if(period.length!==10||period<today||period>kst(now,2)) {
-      append('','근무 순번과 예보는 오늘부터 모레까지 하루씩 확인할 수 있어요.');result.uncertain=true;return;
+    if(period.length!==10) {
+      append('','근무 순번과 예보는 날짜를 하루로 좁혀 주세요.');result.uncertain=true;return;
+    }
+    if(period<today) {
+      if(forecasts.includes('work')&&!ids.has('journal'))await run('근무일지',()=>append('근무일지',readRecord('journal',{deps,uid,period,now})));
+      if(forecasts.some(id=>id!=='work')||/순번|순서/.test(s))append('','지난 날짜의 배치 순번과 예보는 확인할 수 없어요.');
+      result.uncertain=true;return;
+    }
+    if(/취소|우천휴장|휴장|안나가도|안가도/.test(s)){
+      append('','예보만으로 근무 취소 여부를 알 수 없어요. 경기과 공지를 확인해 주세요.');
+      result.uncertain=true;
     }
     const text=await answer(deps,uid,now,{goals:forecasts,iso:period,wind});
     append('',text);
     if(/못했어요|없어요|미정|정보 없음/.test(text))result.uncertain=true;
   });
   result.answer=(foundDay?'조건에 맞는 기록을 찾았어요. ':'')+formatPeriod(period)+' ⛳\n'+parts.join('\n\n');
+  if(fromVoice&&forecasts.length===ids.size&&period.length===10) {
+    result.context={intent:context.intent,iso:period,wind:result.context.wind};
+  }
   const next=[];
-  if(forecasts.length&&period.length===10&&period>=today&&period<=kst(now,2)) {
+  if(forecasts.length&&period.length===10&&forecastWindow(now,period).work) {
     if(!ids.has('leave'))next.push(['출발 시간','출발시간 알려줘']);
-    if(!ids.has('gear'))next.push(['옷차림','옷차림 알려줘']);
-    if(!ids.has('rain'))next.push(['우산 필요해요?','우산 필요해?']);
+    if(forecastWindow(now,period).daily) {
+      if(!ids.has('gear'))next.push(['옷차림','옷차림 알려줘']);
+      if(!ids.has('rain'))next.push(['우산 필요해요?','우산 필요해?']);
+    }
   } else if(period.length===10 && period<=today) {
     if(!ids.has('gallery') || !filters.subjects.length) next.push(['전후 사진 보기','카트 번호와 카트·클럽 전후 사진 보여줘']);
     if(!ids.has('journal')) next.push(['근무일지','근무일지 알려줘']);

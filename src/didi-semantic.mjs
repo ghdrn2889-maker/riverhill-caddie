@@ -111,8 +111,36 @@ async function refine(tags,local,send,signal) {
 // One local classifier, loopback only. No network fallback for the question.
 // Bound contention with receipt processing and stop when the user cancels.
 export function createInterpreter({send=fetch,clock=Date.now}={}) {
-  const active=new Set(), recent=new Map(), labels=new Map(), salt=randomBytes(32);
+  const active=new Set(), waiting=new Map(), recent=new Map(), labels=new Map(), salt=randomBytes(32);
+  const parallel=2, queueSize=8, maxWait=3500;
   let until=0;
+  // Map insertion order is FIFO. Reserve the slot before waking its owner so
+  // newer requests cannot jump ahead between two promise continuations.
+  function enqueue(uid,signal) {
+    return new Promise(resolve=>{
+      const deadline=clock()+maxWait;
+      const cancel=()=>finish(false);
+      const timer=setTimeout(cancel,maxWait);
+      function finish(grant) {
+        if(!waiting.delete(uid))return;
+        clearTimeout(timer);
+        signal?.removeEventListener('abort',cancel);
+        const now=clock();
+        const admitted=grant && !signal?.aborted && now>=until && now<deadline;
+        if(admitted)active.add(uid);
+        resolve(admitted);
+      }
+      waiting.set(uid,finish);
+      signal?.addEventListener('abort',cancel,{once:true});
+    });
+  }
+  function release(uid) {
+    active.delete(uid);
+    for(const finish of waiting.values()) {
+      if(active.size>=parallel)break;
+      finish(true); // Expired, disconnected and cooldown requests fall through.
+    }
+  }
   return async ({uid,question,context,signal,reconsider})=>{
     const now=clock();
     if(!Number.isSafeInteger(uid)||uid<1||signal?.aborted)return null;
@@ -121,13 +149,18 @@ export function createInterpreter({send=fetch,clock=Date.now}={}) {
     const key=createHmac('sha256',salt).update(uid+'\n'+prompt).digest('hex');
     const prior=!reconsider&&memo(labels,key,now);
     if(prior)return prior;
-    if(now<until||active.size>=2||active.has(uid)) return null;
+    if(now<until||active.has(uid)||waiting.has(uid)||waiting.size>=queueSize)return null;
     for(const [k,v] of recent) if(now-v.start>=60000) recent.delete(k);
-    const rate=recent.get(uid)||{start:now,count:0};
-    if(rate.count>=12)return null;
-    rate.count++;recent.set(uid,rate);
-    active.add(uid);
+    if(recent.get(uid)?.count>=12)return null;
+    if(active.size<parallel)active.add(uid);
+    else if(!await enqueue(uid,signal))return null;
     try {
+      const started=clock();
+      if(signal?.aborted||started<until)return null;
+      // Charge only actual model starts, even if a wait crossed a rate window.
+      const rate=recent.get(uid);
+      if(!rate||started-rate.start>=60000)recent.set(uid,{start:started,count:1});
+      else rate.count++;
       const timer=AbortSignal.timeout(34000);
       const combined=signal?AbortSignal.any([signal,timer]):timer;
       const r=await send(endpoint,{method:'POST',redirect:'error',
@@ -137,15 +170,16 @@ export function createInterpreter({send=fetch,clock=Date.now}={}) {
           prompt})});
       if(!r.ok) throw Error('interpreter unavailable');
       const data=await r.json();
-      if(typeof data.response!=='string'||data.response.length>600) return null;
+      if(combined.aborted||typeof data.response!=='string'||data.response.length>600) return null;
       const {topics}=JSON.parse(data.response);
       if(!Array.isArray(topics)||!topics.length||topics.length>12||!topics.every(x=>tags.includes(x)))return null;
       const refined=await refine(topics,local,send,combined);
+      if(combined.aborted)return null;
       const result=[...new Set(refined.map(x=>topicFor[x]))];
-      if(!combined.aborted&&!result.some(x=>['대상모름','지원외','다른회원','실제변경'].includes(x)))memo(labels,key,now,result);
+      if(!result.some(x=>['대상모름','지원외','다른회원','실제변경'].includes(x)))memo(labels,key,started,result);
       return result;
     } catch {if(!signal?.aborted) until=clock()+15000;return null;}
-    finally{active.delete(uid);}
+    finally{release(uid);}
   };
 }
 

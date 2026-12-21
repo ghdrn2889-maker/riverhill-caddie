@@ -4,7 +4,8 @@ import { recommendations, shortcutRequest } from './didi-routes.mjs';
 import { executeRequest } from './didi-plan.mjs';
 import { canInterpret, selectServices } from './didi-semantic.mjs';
 import { kst } from './didi-ai.mjs';
-import { prepareQuestion, turnData, fastFollowup } from './didi-turn.mjs';
+import { prepareQuestion, turnData, fastFollowup, forecastGoals, forecastTurn, forecastWindow } from './didi-turn.mjs';
+import { calendarQuestion } from './didi-calendar.mjs';
 
 const positive = n => Number.isInteger(n) && n > 0;
 function duty(f, card, iso, intent, commute, minutes, slots) {
@@ -56,11 +57,13 @@ function duty(f, card, iso, intent, commute, minutes, slots) {
   if (!f?.me) return '내 배치표 이름을 확인할 수 없어요. 프로필을 확인해 주세요.';
   const rows = day?.line?.rows ?? [];
   const me = rows.find(r => r.name === f.me);
-  if (me?.gaOff) return pending('가배치에서 근무 순번 제외로 표시돼 있어요. 본배치를 확인해 주세요.');
+  if (me?.gaOff) return pending(day?.ga?.carry || day?.line?.gaCarry
+    ? '이전 가배치 기준으로 예상 순번에서 빠져 있어요. 해당 날짜의 본배치는 아직 미정이에요.'
+    : '가배치에서 근무 순번 제외로 표시돼 있어요. 본배치를 확인해 주세요.');
   if (!me) return pending('아직 내 순번을 확인할 수 없어요. 휴무로 확정된 건 아니에요.');
   const pos = rows.filter(r => !r.gaOff).indexOf(me) + 1;
   return pending('순번 계산기에서 근무 가능성 순으로 ' + pos + '번째예요.' +
-    (Number.isFinite(me.prob) ? ' 근무 가능성은 ' + me.prob + '%예요.' : '') + ' 실제 배치 순서는 아직 미정이에요.');
+    (Number.isFinite(me.prob) ? ' 출근한다고 가정한 근무 가능성은 ' + me.prob + '%예요.' : '') + ' 실제 배치 순서는 아직 미정이에요.');
 }
 
 function outlook(w, hours, slots) {
@@ -127,13 +130,15 @@ async function answer(deps, uid, time, {iso,intent,wind,goals,extras=[intent]}, 
   const { weather, forecastFor, provisionalCardFor, labelToISO, getProfile, commute } = deps;
   const withWork = !['weather','wind','gear','rain'].includes(intent);
   const withWeather = ['weather','wind','gear','rain','both','cancel'].includes(intent);
+  const window=forecastWindow(time,iso);
   const [wx, hourly] = await Promise.all([
-    Promise.resolve().then(()=>weather.getDaily()).catch(() => null),
-    wind && withWeather && iso !== kst(time,2) ? Promise.resolve().then(()=>weather.getHourly()).catch(() => null) : null
+    window.daily ? Promise.resolve().then(()=>weather.getDaily()).catch(() => null) : null,
+    wind && withWeather && window.hourly ? Promise.resolve().then(()=>weather.getHourly()).catch(() => null) : null
   ]);
   const lines = [];
   if (intent === 'cancel') lines.push('예보만으로 근무 취소 여부를 알 수 없어요. 경기과 공지를 확인해 주세요.');
-  if (withWork) {
+  if(withWork && !window.work) lines.push('근무 예상은 오늘부터 11일 뒤까지 볼 수 있어요. 이 날짜의 예상 순번은 확인할 수 없어요.');
+  else if (withWork) {
     const profile = getProfile(uid);
     const name = String(profile?.board_name || '').trim();
     if (!name) lines.push('프로필에 배치표 이름을 등록하면 내 순번을 볼 수 있어요.');
@@ -149,10 +154,12 @@ async function answer(deps, uid, time, {iso,intent,wind,goals,extras=[intent]}, 
       } catch { lines.push('근무표를 불러오지 못했어요. 잠시 후 다시 물어보세요.'); }
     }
   }
-  if (withWeather) {
+  if(withWeather && !window.daily) lines.push('골프장 일기예보는 오늘부터 7일 뒤까지 볼 수 있어요. 이 날짜의 예보는 확인할 수 없어요.');
+  else if (withWeather) {
     const w = wx?.[iso];
-    const hours = wind ? (hourly?.hours || []).filter(h => h.date === iso) : null;
-    lines.push(outlook(w,hours,slots) + ['gear','rain'].filter(i=>extras.includes(i)).map(i=>gear(w,i,slots)).join(''));
+    const hours = wind && window.hourly ? (hourly?.hours || []).filter(h => h.date === iso) : null;
+    lines.push(outlook(w,hours,slots) + ['gear','rain'].filter(i=>extras.includes(i)).map(i=>gear(w,i,slots)).join('')+
+      (wind && !window.hourly?'\n풍속은 오늘과 내일만 확인할 수 있어요. 이 날짜의 풍속 정보는 없어요.':''));
   }
   return lines.join('\n\n');
 }
@@ -203,7 +210,12 @@ export function didiChat(dataSources, ai) {
     try {
       const uid = req.user.id, now = (dataSources.now || Date.now)();
       if (!Number.isSafeInteger(uid) || uid < 1) return res.sendStatus(403);
-      const deps=turnData(dataSources),question=prepareQuestion(raw,now);
+      const deps=turnData(dataSources),calendar=calendarQuestion(raw,now),question=prepareQuestion(calendar.text,now);
+      if(calendar.unknown) {
+        const goals=forecastGoals(question.replace(/\s/g,''));
+        const pending=goals.length?{intent:'bundle',ids:goals}:forecastTurn(context)?context:undefined;
+        return res.json({source:'local',uncertain:true,answer:'어느 하루를 확인할까요? 몇 월 며칠인지 또는 요일을 알려주세요.',context:pending});
+      }
       const menus=req.body.menus;
       const shortcut=shortcutRequest(question,menus);
       if(shortcut) return res.json(shortcut);

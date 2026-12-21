@@ -38,9 +38,17 @@ export function settlementOptions(s,context,selected) {
     if(/^(?:이랑|랑|하고|와|과|및|,|·)$/.test(tail)) include=shared;
     else if(/^(?:빼지마|제외하지마)/.test(op)) include=true;
     else if(/^(?:포함하지|넣지|제외|없이|말고|없애)/.test(op)) include=false;
-    else if(/^(?:빼|뺀)/.test(op)) include=!isTip && (net||/^빼면/.test(op));
+    else if(/^(?:빼|뺀)/.test(op)) {
+      // “지출 빼고 번 돈” asks to subtract costs, while “지출 빼고 PDF”
+      // edits the report. An explicit request to omit line items wins.
+      const earnings=/^(?:빼고|뺀)(?:나서|뒤에?|후에?)?(?:내가|실제로?|진짜)*(?:번돈|얼마나?벌|벌었|벌어들인|받은돈)/.test(op);
+      const itemized=/내역|항목/.test(tail.slice(0,tail.length-op.length));
+      include=net||/^빼면/.test(op)||(!itemized&&earnings) ? 'subtract' : false;
+    }
     else if(/^(?:포함|넣|더해|합쳐|반영|계산|차감|공제)/.test(op)) include=true;
     shared=include;
+    // A shared subtraction excludes tips from income and deducts expenses.
+    if(include==='subtract')include=!isTip;
     if(isTip) tip??=include;
     else exp??=include;
   }

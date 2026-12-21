@@ -74,7 +74,7 @@ await ask('지난주 내 배치표는?',/하루/);
 await ask('내일 비 오면 근무 취소야?',/경기과 공지/,'local');
 await ask('모레 날씨는?',/14°C/);
 await ask('그날 우산 챙겨야 할까?',/01\/02[\s\S]*우산이 꼭 필요해 보이진/,'fallback');
-await ask('그 다음날은?',/하루/);
+await ask('그 다음날은?',/1월 3일[\s\S]*예보를 아직 불러올 수 없어요/);
 await ask('내일은?',/55%/);
 assert.equal(calls,5);
 now+=120000;

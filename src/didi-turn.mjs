@@ -43,17 +43,24 @@ export function turnData(deps) {
 }
 
 export const forecastIds=['work','ahead','gap','leave','weather','gear','rain'];
+// Parallel the app readers in forecast.mjs and weather.mjs, including today.
+export function forecastWindow(now,iso) {
+  const offset=(Date.parse(iso)-Date.parse(kst(now)))/86400000;
+  return {work:offset>=0&&offset<12,daily:offset>=0&&offset<8,hourly:offset>=0&&offset<2};
+}
 export const forecastTurn=c=>forecastIds.includes(c?.intent)||['wind','both','why','cancel'].includes(c?.intent)||
-  (c?.intent==='bundle'&&Array.isArray(c.ids)&&c.ids.some(id=>forecastIds.includes(id)));
+  (c?.intent==='bundle'&&Array.isArray(c.ids)&&(!c.ids.length||c.ids.some(id=>forecastIds.includes(id))));
 
 export function forecastGoals(s) {
   const ids=[];
-  if(/순번|근무순서|내순서|배치표|몇순위|내차례는|내배치|몇번째|몇번스페어/.test(s)) ids.push('work');
+  if(/순번|근무순서|내순서|배치표|몇순위|내차례는|내배치|몇번째|몇번스페어/.test(s)||
+    /업무|근무(?!일지|내역|기록|일수|일자|했|상태|한날|한횟수|요약|기간|수칙|표이름)|출근(?!일수|일지|기록)|일해|일하니|일할|일있|일나가|티오프|티타임|스페어|나가야돼|쉬는날|휴무|일정/.test(s)
+    && !/며칠|몇번일|취소|우천휴장|휴장|신청|근무한|얼마나근무/.test(s)) ids.push('work');
   if(/앞에?(?:대기|기다리는사람|사람|남은사람|대기자)?(?:이|가|는)?(?:몇명|몇사람|몇분)|앞사람|앞에.*인원/.test(s)) ids.push('ahead');
   if(/몇팀.*(?:더|들어|늘|추가)|(?:더|추가|예약).*몇팀/.test(s)) ids.push('gap');
   if(departureQuestion.test(s)) ids.push('leave');
-  if(/날씨|기온|기상|예보|강수|바람|풍속|몇도|비올|비가올|눈올/.test(s)) ids.push('weather');
-  if(/옷차림|준비물|뭐입|복장|패딩|외투|핫팩/.test(s)) ids.push('gear');
+  if(/날씨|기온|기상|예보|강수|바람|풍속|몇도|비올|비가올|눈올|춥|추울|추워|덥|더울|더워|쌀쌀|한파|안개|[비눈]가?(?:오|와|내려)|우천|휴장/.test(s)) ids.push('weather');
+  if(/옷차림|준비물|뭐입|복장|패딩|외투|핫팩|입을까|옷은|장갑/.test(s)) ids.push('gear');
   if(/우산|우비/.test(s)) ids.push('rain');
   return ids;
 }
