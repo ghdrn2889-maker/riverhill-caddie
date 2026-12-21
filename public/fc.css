@@ -1044,9 +1044,20 @@ body.bf-under > main { visibility:hidden; }
 .fc-prow button.on .ck::after { content:""; position:absolute; left:6px; top:3px; width:4px; height:8px; border:solid #fff; border-width:0 2px 2px 0; transform:rotate(45deg); }
 .fc-pcol { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:0 16px; }
 .fc-pcol li { box-shadow:inset 0 -1px 0 var(--line) !important; }
-/* 신청자 명단 반영하기 접기·펼치기(12/21) */
-.fc-plx { display:inline-flex; align-items:center; gap:6px; padding:0; border:0; background:transparent; color:var(--txt); font:inherit; cursor:pointer; }
-.fc-plx svg { color:var(--mut); transition:transform .2s; }
-.fc-plc.open .fc-plx svg { transform:rotate(180deg); }
-.fc-plx:focus-visible { outline:2px solid var(--go); outline-offset:3px; border-radius:6px; }
-@media (prefers-reduced-motion: reduce) { .fc-plx svg { transition:none; } }
+/* 신청자 명단 반영하기 — 접혀도 보이는 카드(12/21) */
+.fc-plc { margin:2px 0 16px; border:1px solid var(--line); border-radius:16px; background:#fff; overflow:hidden; }
+.fc-plx { display:flex; align-items:center; justify-content:space-between; gap:12px; width:100%; padding:14px 16px; border:0; background:transparent; font:inherit; text-align:left; cursor:pointer; color:var(--txt); }
+.fc-plx .t { display:flex; flex-direction:column; gap:3px; min-width:0; }
+.fc-plx .t b { font-size:16px; font-weight:700; }
+.fc-plx .t small { font-size:13px; font-weight:500; color:var(--mut); font-variant-numeric:tabular-nums; }
+.fc-plx .t small em { font-style:normal; font-weight:600; color:var(--go); margin-left:4px; }
+.fc-plx .cv { flex:0 0 auto; display:grid; place-items:center; width:32px; height:32px; border-radius:50%; background:var(--soft); color:var(--txt); transition:transform .2s; }
+.fc-plc.open .fc-plx { box-shadow:inset 0 -1px 0 var(--line); }
+.fc-plc.open .fc-plx .cv { transform:rotate(180deg); }
+.fc-plx:focus-visible { outline:2px solid var(--go); outline-offset:-2px; border-radius:16px; }
+.fc-plx:active .cv { background:var(--line); }
+.fc-plbd { padding:12px 12px 4px; }
+.fc-plbd .fc-pc { margin:0 0 10px; }
+.fc-plf { display:flex; justify-content:flex-end; padding:2px 4px 12px; }
+.fc-plf .fc-rst:disabled { opacity:.45; cursor:default; }
+@media (prefers-reduced-motion: reduce) { .fc-plx .cv { transition:none; } }

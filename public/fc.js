@@ -764,10 +764,13 @@
     }).join('');
     // 신청자 명단 반영하기는 접었다 펼친다(12/21 사용자) — 처음엔 접힘, 펼친 상태는 이 폰에 기억
     var po = plOpen();
-    var ctlBox = P.ga ? '' : '<div class="fc-plc' + (po ? ' open' : '') + '"><div class="fc-lh"><button type="button" class="fc-plx" data-plx="1" aria-expanded="' + po + '" aria-controls="fcPlBody">'
-      + '<b>신청자 명단 반영하기</b><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>'
-      + (touched ? '<button type="button" class="fc-rst" data-preset="1">초기화</button>' : '<span>내 폰에만 저장</span>') + '</div>'
-      + '<div id="fcPlBody"' + (po ? '' : ' hidden') + '>' + (ctl || '<p class="fc-empty">이날 휴무·조출 신청 글이 아직 없어요.</p>') + '</div></div>';
+    // 접혀 있어도 눈에 띄게 — 테두리 카드 + 지금 반영 상태 한 줄 + 펼치기 단추. 초기화는 펼쳤을 때 칸 맨 아래(12/21 사용자)
+    var sumTxt = PG.filter(function (g) { return P.G[g] && !/휴가|병가/.test(g); }).map(function (g) { return g + ' ' + P.G[g].filter(function (x) { return x.on; }).length; }).join(' · ');
+    var ctlBox = P.ga ? '' : '<div class="fc-plc' + (po ? ' open' : '') + '"><button type="button" class="fc-plx" data-plx="1" aria-expanded="' + po + '" aria-controls="fcPlBody">'
+      + '<span class="t"><b>신청자 명단 반영하기</b><small>' + (sumTxt ? e(sumTxt) + '명 반영' + (touched ? ' <em>내가 고침</em>' : '') : '아직 신청 글이 없어요') + '</small></span>'
+      + '<span class="cv" aria-hidden="true"><svg viewBox="0 0 16 16" width="16" height="16"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button>'
+      + '<div id="fcPlBody" class="fc-plbd"' + (po ? '' : ' hidden') + '>' + (ctl || '<p class="fc-empty">이날 휴무·조출 신청 글이 아직 없어요.</p>')
+      + '<div class="fc-plf"><button type="button" class="fc-rst" data-preset="1"' + (touched ? '' : ' disabled') + '>초기화</button></div></div></div>';   // 펼치면 늘 보임, 고친 게 없으면 흐리게
     // 지금 찬 티오프 칸을 순번 1번부터 시각 순으로(12/21 사용자) — 단부제는 1·2부 칸을 한 줄로
     var TE = d.tees || null, teeList = function (p) {
       if (!TE) return null;
