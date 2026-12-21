@@ -89,6 +89,6 @@ export async function compareIncome({deps,uid,now,months,metric}){
     '총수입 '+won(m.income)+' − 지출 '+won(m.expenses)+' = 순수익 '+won(m.net):
     metric==='income'?'캐디피 '+won(m.wages)+' + 팁 '+won(m.tips)+' = 총수입 '+won(m.income):
     '등록한 지출 '+won(m.expenses)));
-  return {...reply([lead,basis].filter(Boolean).join('\n')),detailsLabel:'두 달 비교 내역',
+  return {...reply([lead,basis].filter(Boolean).join('\n')),detailsLabel:'자세히 보기',
     details:[breakdown(a,b,metric),...lines,metric!=='expenses'?'확정 수입이 있는 날 · '+pair.map((m,i)=>names[i]+' '+m.paidDays+'일').join(' / '):''].filter(Boolean).join('\n')};
 }

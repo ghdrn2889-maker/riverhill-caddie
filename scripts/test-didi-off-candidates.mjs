@@ -133,7 +133,15 @@ test('겨울 단부제만으로 3부반이 통합 순번이라고 가정하지 �
   const x=await f.run();
   assert.deepEqual(x.dates,[]);
   assert.match(x.reply.answer,/3부반.*통합 순번/);
-  assert.deepEqual(f.calls,[]);
+  assert.equal(f.calls.filter(([k])=>k==='work').length,1);
+  f.data.ring={names:[name]};
+  assert.deepEqual((await f.run()).dates,[]);
+  f.sources.provisionalCardFor=()=>({date:date(22),pos:4,part:'단부제'});
+  const conditional=await f.run();
+  assert.deepEqual(conditional.dates,[date(23)]);
+  assert.match(conditional.reply.answer,/통합 순번.*선다고 보고/);
+  f.day(23).teams={'3':{booked:11}};
+  assert.deepEqual((await f.run()).dates,[]);
 });
 test('목록 조회 실패를 빈 장부로 처리하지 않고 신청 흔적은 계속 제외한다',async()=>{
   const f=setup();
@@ -164,6 +172,10 @@ test('모두 중간이면 단순 비교만 하고 낮은 날은 휴무를 쓰라
   assert.deepEqual((await f.run({goal:'save'})).values,[30,51]);
   const low=setup({23:29,24:0,25:10});
   assert.deepEqual((await low.run()).dates,[]);
+  const alternative=await low.run({suggestAlternative:true});
+  assert.deepEqual(alternative.values,[0,10]);
+  assert.match(alternative.reply.answer,/아끼/);
+  assert.doesNotMatch(alternative.reply.answer,/미리 신청|쓰세요/);
   assert.deepEqual((await low.run({goal:'save'})).values,[0,10]);
 });
 test('동률이면 휴무 신청이 덜 몰리는 날을 먼저 제시하고 승인 수치를 만들지 않는다',async()=>{
@@ -182,9 +194,9 @@ test('조회 실패·본인 불일치·예상 누락·3부는 근무 확률 0%�
   const a=setup();
   a.data.me='가상동료';
   assert.deepEqual((await a.run()).dates,[]);
-  a.sources.forecastFor=()=>{throw Error('비밀번호');};
+  a.sources.forecastFor=()=>{a.calls.push(['work']);throw Error('비밀번호');};
   assert.deepEqual((await a.run()).dates,[]);
   a.sources.getProfile=()=>({board_name:name,part:'3'});
   assert.match((await a.run()).reply.answer,/3부/);
-  assert.deepEqual(a.calls,[]);
+  assert.equal(a.calls.filter(([k])=>k==='work').length,1);
 });

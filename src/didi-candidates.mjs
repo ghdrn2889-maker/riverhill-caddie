@@ -58,14 +58,16 @@ export async function recommendDays({deps,uid,now,plan}){
   // Neither the calculator's monthly cap nor the number of applications is
   // an authoritative remaining leave balance. The limit is a result count.
   const quota=plan?.checkQuota===true?'이번 달 남은 휴무 횟수는 확인되지 않아요. ':'';
-  const result=(answer,details,chosen)=>response(quota+answer,details,chosen);
+  let conditional=false;
+  const result=(answer,details,chosen)=>response(quota+(conditional&&details?'통합 순번에 선다고 보고 비교했어요. ':'')+answer,
+    conditional&&details?details+'\n본인 순번이 있는 계산기 기준이에요. 날짜별 통합 여부는 경기과에 확인해 주세요.':details,chosen);
   const {goal,start,end,weekdays=[0,1,2,3,4,5,6],excluded=[],limit=2,consecutive=false}=plan||{};
   if(!Number.isSafeInteger(uid)||uid<1||!Number.isFinite(now)||
      !['use','save'].includes(goal)||![1,2,3].includes(limit)||typeof consecutive!=='boolean'||
      !validDate(start)||!validDate(end)||start>end||!Array.isArray(weekdays)||
      !weekdays.every(n=>Number.isInteger(n)&&n>=0&&n<=6)||!Array.isArray(excluded)||!excluded.every(validDate))
     return result('비교할 기간과 조건을 확인하기 어려워요. 날짜를 임의로 고르지 않았어요.');
-  const tomorrow=kst(now,1),last=kst(now,11);
+  const today=kst(now),tomorrow=kst(now,1),last=kst(now,11);
   const from=start<tomorrow?tomorrow:start,to=end>last?last:end;
   if(from>to)return result('요청하신 기간은 근무 예상 범위 밖이에요. 지금은 '+date(tomorrow)+'부터 '+date(last)+'까지 살펴볼 수 있어요.');
   const clipped=from!==start||to!==end;
@@ -80,10 +82,9 @@ export async function recommendDays({deps,uid,now,plan}){
   const profile=await read(()=>deps.getProfile(uid));
   const name=String(profile?.board_name||'').trim();
   if(!name)return result('배치표에서 캐디님을 찾을 이름이 없어요. 프로필의 배치표 이름을 확인해 주세요.');
-  // A combined 1+2 line and a winter single shift do not prove that the
-  // third crew was integrated. No third-crew prediction is available yet.
-  if(profile.caddie_type==='part3'||/^3(?:부)?$/.test(profile.part))
-    return result('3부반은 근무 가능성을 예측하기 어려워요. 겨울 통합 순번 여부는 배치표와 경기과에 확인해 주세요.');
+  const third=profile.caddie_type==='part3'||!profile.caddie_type&&/^3(?:부)?$/.test(profile.part);
+  const unavailable='3부반은 평소 하우스 순번에 서지 않아요. 겨울 통합 순번 여부는 배치표와 경기과에 확인해 주세요.';
+  if(third&&!/^(12|01|02)$/.test(today.slice(5,7)))return result(unavailable);
   const [forecast,card,requests]=await Promise.all([
     read(async()=>{
       const wx=await read(()=>deps.weather?.getDaily?.());
@@ -93,12 +94,26 @@ export async function recommendDays({deps,uid,now,plan}){
     applications(deps,name,new Set(targets.map(x=>month(x.iso))))
   ]);
   if(!forecast||forecast.ok===false||forecast.me!==name||!Array.isArray(forecast.days))
-    return result('지금은 캐디님의 근무 예상표를 확인하지 못했어요. 자료가 돌아오면 다시 비교할 수 있어요.');
+    return result(third?unavailable:'지금은 캐디님의 근무 예상표를 확인하지 못했어요. 자료가 돌아오면 다시 비교할 수 있어요.');
   if(/^3(?:부)?$/.test(forecast.part))return result('3부는 근무 가능성 예측이 없어 날짜를 추천하기 어려워요.');
+  if(third){
+    // A winter timetable alone does not establish integration. Require this
+    // member in both the current rotation and an actual or provisional line.
+    // Even then a later day can only be compared conditionally.
+    const inRing=Array.isArray(forecast.ring?.names)&&forecast.ring.names.filter(n=>n===name).length===1;
+    const inBoard=['1','2'].some(p=>Array.isArray(forecast.board?.[p]?.rows)&&
+      forecast.board[p].rows.some(r=>r.name===name&&!r.unsure&&r.no>0));
+    const inCard=card?.date>=today&&card.date<=kst(now,1)&&card.pos>0&&/^(?:단부제|[12]부?)$/.test(card.part);
+    if(!inRing||!inBoard&&!inCard)return result(unavailable);
+    conditional=true;
+  }
   const available=[];
   const skipped={final:0,provisional:0,requested:0,unknown:0};
   for(const {iso,offset} of targets){
     const day=forecast.days.find(d=>d?.iso===iso);
+    if(third&&(!/^(12|01|02)$/.test(iso.slice(5,7))||day?.teams?.['3']||!day?.line?.parts?.length)){
+      skipped.unknown++;continue;
+    }
     // A carried absence list is not a new provisional roster. offAdvice
     // still checks if the signed-in member is excluded by that list.
     if(forecast.boardISO===iso||day?.isBoard){skipped.final++;continue;}
@@ -116,12 +131,14 @@ export async function recommendDays({deps,uid,now,plan}){
     const {prob,count,high,asOf,source}=advice;
     available.push({iso,offset,prob,count,high,asOf,source});
   }
-  const use=goal==='use',block=consecutive&&limit>1;
+  const block=consecutive&&limit>1;
+  const alternative=plan.suggestAlternative&&goal==='use'&&!block&&available.some(d=>d.prob<30)&&!available.some(d=>d.prob>=70);
+  const use=goal==='use'&&!alternative;
   // Recheck even when the new probability crossed the recommendation threshold.
   if(plan.recheck&&from===to&&available.length===1){
     const row=available[0];
     return {...result('근무 예상을 다시 확인했어요.'),checked:{prob:row.prob,count:row.count,asOf:row.asOf,
-      pendingCheck:requests.missing.has(month(row.iso))}};
+      conditional,pendingCheck:requests.missing.has(month(row.iso))}};
   }
   const pool=available.filter(d=>use?d.prob>=70:d.prob<30);
   // No low-probability day is ever proposed for spending a day off, even
@@ -144,7 +161,8 @@ export async function recommendDays({deps,uid,now,plan}){
   }
   const incomplete=chosen.some(x=>requests.missing.has(month(x.iso)));
   const names=chosen.map(x=>label(x.iso)).join(', ');
-  const intro=middle?(use?'근무 가능성 70% 이상인 날은 없어요.':'근무 가능성 30% 미만인 날은 없어요.'):'';
+  const intro=alternative?'지금은 휴무를 꼭 써야 할 만큼 근무 가능성이 높은 날은 없어요.':
+    middle?(use?'근무 가능성 70% 이상인 날은 없어요.':'근무 가능성 30% 미만인 날은 없어요.'):'';
   let suggestion;
   if(middle)suggestion='참고로 그중 '+(use?'높은':'낮은')+' 쪽은 '+names+'이에요. 휴무를 쓸지는 조금 더 지켜보셔도 돼요.';
   else if(incomplete)suggestion='근무 가능성이 '+(use?'높은':'낮은')+' 날은 '+names+'이에요.';

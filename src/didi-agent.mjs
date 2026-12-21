@@ -73,13 +73,15 @@ async function explainDay({deps,uid,now,menus},days,index,openForm=false){
   if(!Number.isFinite(prob))return local(label+(/배치 발표/.test(current.reply.details||'')?'은 그사이 배치가 발표돼서 후보에서 뺐어요.':'은 현재 같은 조건의 후보로 확인되지 않아요.'),{
     uncertain:true,details:current.reply.details||current.reply.answer,detailsLabel:'변경된 조건 보기',
     followups:[{label:'다시 비교',question:'아까 추천한 조건으로 다시 골라줘'}]});
-  const lead=previous!==prob?'아까는 '+previous+'%였는데 지금은 '+prob+'%로 바뀌었어요.':'출근하면 일이 잡힐 가능성이 '+prob+'%로 예상돼요.';
+  const lead=(current.checked.conditional?'통합 순번에 선다고 가정하면 ':'')+
+    (previous!==prob?'아까는 '+previous+'%였는데 지금은 '+prob+'%로 바뀌었어요.':'출근하면 일이 잡힐 가능성이 '+prob+'%로 예상돼요.');
   if(openForm){
     if(previous!==prob||current.checked.pendingCheck)
       return local(label+'은 '+(previous!==prob?lead:'신청 이력을 다시 확인하지 못했어요.')+
         ' 신청 전에 현재 상황을 한 번 더 확인해 주세요.',{uncertain:true});
     const choices=menuIds(menus).includes('ask')?[{id:'open_ask',label:'신청 화면',menu:'ask'}]:[];
-    return local(label+'을 생각하시는군요. 신청 화면에서 날짜를 확인하고 직접 신청해 주세요.',{choices});
+    return local(label+'을 생각하시는군요. '+(current.checked.conditional?'먼저 통합 순번인지 확인해 주세요. ':'')+
+      '신청 화면에서 날짜를 확인하고 직접 신청해 주세요.',{choices});
   }
   const reason=current.checked.pendingCheck?'신청 상태는 아직 확인하지 못했어요.':
     days.plan.consecutive&&previous===prob?'연달아 쉴 수 있는 날짜를 기준으로 골랐어요.':
@@ -201,7 +203,7 @@ export async function agentTurn(input){
     (broad&&(selection||range||!state.history.length)||range&&s.length>=5&&/날|땐|중에|동안|시간|여유/.test(s));
   if(!dateRef&&!talk&&!refine&&!comparePay&&!monthBack&&!explicitSearch&&!possibleSearch&&!multiRead)return;
   if(!continuing&&/주말/.test(s)&&!selection&&!/평일|연달아/.test(s)&&/일많이|피곤|지쳐|힘들|바빴|아프|아파/.test(s))return;
-  if(!continuing&&fixedDate&&leaveCue&&!comparePay)return;
+  if(fixedDate&&leaveCue&&!comparePay&&!dateRef&&!ordinalAsked)return;
   const model=await propose(input);
   if(signal?.aborted)return;
   const operation=model?.operation;
@@ -239,7 +241,7 @@ export async function agentTurn(input){
     const hints=plannedSearch?{...model,period:model.period==='keep'&&!prior?'future':model.period}:undefined;
     const rangePlan=resolveRange({question,now,prior,hints});
     if(rangePlan.error)return {reply:local(rangePlan.error,{uncertain:true})};
-    const plan={...rangePlan,goal,checkQuota:/남은휴무|한도|잔여|휴무가남/.test(s)||!!prior?.checkQuota};
+    const plan={...rangePlan,goal,suggestAlternative:true,checkQuota:/남은휴무|한도|잔여|휴무가남/.test(s)||!!prior?.checkQuota};
     if(drop){
       const idx=pickQuestion(s,days);
       const omit=days.dates[idx];
