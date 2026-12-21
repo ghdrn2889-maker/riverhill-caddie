@@ -960,6 +960,46 @@ function gaCell(cell) {
   if (/^(찾근|조출|프조|포조|당조|포찾|후출|정출|선발|당번|프리|벌당|배치|콜|정근|휴무|휴가|병가|연차|반차|월차|격리)$/.test(inner)) return { name: base.replace(/\s/g, ''), duty: inner };
   return { name: (inner || base).replace(/\s/g, ''), duty: '' };
 }
+// ★가배치에서 못 알아본 칸 살리기(12/21 사용자 "칸 확인 필요가 뜨면 안 된다" — 12/22 가배치 단부제 6번, 포조 신청자 칸이 이름 없이 비었다).
+//  본배치는 같은 칸을 '이름(포조)'로 읽었다 — 가배치 판독이 그 칸만 다르게 읽은 것. 원문은 본배치가 오면 지워져 남지 않아, 가능한 원인 셋을 다 막는다.
+//  ① '아는 이름(못 알아본 근무 표시)' — 괄호 속이 조출·찾근·후출 비슷한 글자면 앞 이름을 그대로 쓴다(전엔 괄호 속을 이름으로 봐서 칸이 통째로 빠졌다)
+//  ② 이름 한 글자가 틀림 — 아직 안 앉은 명단 사람 중 한 글자만 다른 사람이 딱 한 명이면 그 사람
+//  ③ 그래도 남은 칸이 딱 하나이고, 조출·찾근을 신청했는데 줄 어디에도 없는 사람이 딱 한 명이면 그 사람(둘 다 하나뿐일 때만 — 짐작으로 여럿을 채우지 않는다)
+//  고친 칸·못 고친 칸은 한 번씩 로그에 원문 그대로 남긴다(다음엔 원인을 바로 본다).
+const _gaSeen = new Set();
+function gaResolve(iso, segs, known, oldRows) {
+  const P = segs.map((sg) => sg.cells.map((c) => ({ ...gaCell(c), raw: String(c || '').trim() })));
+  const seated = new Set();
+  P.forEach((cs) => cs.forEach((c) => { if (known.has(c.name)) seated.add(c.name); }));
+  const near = (a, b) => { if (a.length !== b.length) return false; let n = 0; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) n++; return n === 1; };
+  const dutyOf = (t) => (/포찾|당찾/.test(t) ? t.match(/포찾|당찾/)[0] : /찾/.test(t) ? '찾근' : /후/.test(t) ? '후출' : /프조|포조|당조/.test(t) ? t.match(/프조|포조|당조/)[0] : /조/.test(t) ? '조출' : '');
+  const note = (k, raw, to) => { const key = iso + '|' + k + '|' + raw + '|' + to; if (_gaSeen.has(key)) return; _gaSeen.add(key);
+    console.log(`·  [가배치] ${iso} ${k + 1}번 칸 "${raw}" — ${to ? '→ ' + to + ' 로 고쳐 읽음' : '못 알아봄(칸만 둠)'}`); };
+  const bad = [];
+  P.forEach((cs, si) => cs.forEach((c, k) => {
+    if (!c.raw || known.has(c.name)) return;
+    const m = c.raw.match(/^([가-힣]{2,4})\s*\(([^)]*)\)/);
+    const inner = m ? m[2].replace(/\s/g, '') : '';
+    if (m && known.has(m[1]) && !seated.has(m[1]) && (GA_OFF.test(inner) || dutyOf(inner) || /[^가-힣]/.test(inner) || inner.length > 4)) {
+      c.name = m[1]; c.duty = GA_OFF.test(inner) ? inner : dutyOf(inner); seated.add(c.name); note(k, c.raw, c.name + (c.duty ? '(' + c.duty + ')' : '')); return;
+    }
+    if (/^[가-힣]{2,4}$/.test(c.name)) {
+      const cand = [...known].filter((n) => !seated.has(n) && near(n, c.name));
+      if (cand.length === 1) { c.name = cand[0]; seated.add(c.name); note(k, c.raw, c.name + (c.duty ? '(' + c.duty + ')' : '')); return; }
+    }
+    bad.push([si, k, c]);
+  }));
+  // 빈 칸(판독이 아예 비운 칸)도 못 알아본 칸으로 센다 — 줄 한가운데 빈 칸만(끝의 빈 칸은 그냥 끝)
+  P.forEach((cs, si) => { let lastIx = -1; cs.forEach((c, k) => { if (c.raw) lastIx = k; }); cs.forEach((c, k) => { if (!c.raw && k < lastIx) bad.push([si, k, c]); }); });
+  if (bad.length === 1) {
+    const want = new Map();
+    for (const r of oldRows || []) for (const a of r.apply || []) { if (a.cancelled || a.cancelOnly) continue; const g = kindGroup(a.kind); if ((g === '조출' || g === '찾근') && known.has(r.name) && !seated.has(r.name)) want.set(r.name, a.kind); }
+    if (want.size === 1) { const [n, kind] = [...want][0], [, k, c] = bad[0]; c.name = n; c.duty = dutyOf(String(kind)) || c.duty || ''; seated.add(n);
+      note(k, c.raw || '(빈 칸)', n + (c.duty ? '(' + c.duty + ')' : '') + ' — 신청했는데 줄에 없는 한 사람'); bad.length = 0; }
+  }
+  for (const [, k, c] of bad) note(k, c.raw || '(빈 칸)', '');
+  return P;
+}
 // 부마다 같은 지난 날에서 함께 뽑은 팀 수 배열(jointDraw 와 같은 짝맞춤, 합 대신 부별로)
 function partsDraw(xs) {
   const idx = xs.map((x) => new Map((x.rawYmd || []).map((y, i) => [y, i])));
@@ -988,8 +1028,9 @@ function gaRecount(iso, x, d, d0, oldRows, st, _rnd, N) {
   const at = new Map(), order = [], offs = new Map(), tags = new Map(), ring = new Set(st.order);
   let cellsN = 0, cellsHit = 0;   // 칸마다 센다 — 같은 헛이름이 여러 칸에 찍혀도 한 번으로 묻히지 않게
   const known = new Set([...ring, ...Object.keys(st.crewStatus || {})]);   // 휴가로 고리에서 빠진 사람도 아는 이름
+  const fixed = gaResolve(iso, segs, known, oldRows);
   segs.forEach((sg, si) => sg.cells.forEach((c, k) => {
-    const { name, duty } = gaCell(c);
+    const { name, duty } = fixed[si][k];
     if (String(c || '').trim()) { cellsN++; if (known.has(name)) cellsHit++; }
     if (!name || !/^[가-힣]{2,4}$/.test(name)) return;
     if (GA_OFF.test(duty)) { if (!at.has(name)) offs.set(name, duty.match(GA_OFF)[0]); return; }
@@ -1008,7 +1049,7 @@ function gaRecount(iso, x, d, d0, oldRows, st, _rnd, N) {
   const segVal = (dd, k) => segs.map((sg) => sg.parts.reduce((a, p) => a + (Number(dd.parts && dd.parts[p] && dd.parts[p][k]) || 0), 0));
   // 다음 날 출발점 = 마지막 줄에서 그날 일 못 한 첫 사람(배지·앞 줄에서 이미 일한 사람은 건너뜀) — ringFor 와 같은 규칙
   const ringIx = new Map(st.order.map((n, i) => [n, i])), lastSeg = segs.length - 1;
-  const lastCells = segs[lastSeg].cells.map((c, k) => ({ ...gaCell(c), pos: k + 1 }));
+  const lastCells = fixed[lastSeg].map((c, k) => ({ name: c.name, duty: c.duty, pos: k + 1 }));
   const firstSpare = (T) => {
     for (const c of lastCells) {
       if (c.pos <= T[lastSeg] || !c.name || GA_OFF.test(c.duty) || GA_TAG.test(c.duty) || !ringIx.has(c.name)) continue;
