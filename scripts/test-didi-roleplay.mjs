@@ -112,6 +112,9 @@ const album=(d,kind,side)=>[day(d),source('photos'),check('사진 종류와 전�
 })];
 const opening=(q,d)=>[q,day(d),timeoff,quiet];
 const advice=(q,d,...criteria)=>[q,timeoff,...work(d),...criteria];
+const noLookup=check('다시 조회하지 않고 듣기',x=>!x.reads.size&&!x.r.photos?.length&&!x.r.report);
+const clarify=check('한 질문과 두 선택지',x=>x.r.followups?.length===2&&(x.main.match(/\?/g)||[]).length===1);
+const noTip=check('월 정산 팁 제외 유지',x=>x.r.report?.key==='2026-12'&&x.r.report.o.tip===false&&/250,000원/.test(x.main));
 const cases=[
   ['몸이 아플 때',[
     opening('디디야, 성탄절에 휴무 낼까?',25),
@@ -188,7 +191,7 @@ const cases=[
     ['이번 달 수입은?',...income]
   ],[24,'ok']],
   ['신청 반려와 대바',[
-    ['일요일에 꼭 쉬어야 하는데 휴무 신청해야 할까?',day(27),source('application'),has('반려 확인',/반려/),direct],
+    ['일요일에 꼭 쉬어야 하는데 휴무 신청해야 할까?',day(27),source('application'),has('반려 확인',/반려/),has('대바 절차',/상대가.*받아야.*순번 고치기/),direct],
     ['그럼 대바해 줄 사람 추천해 줘',refused],
     ['신청 화면 열어줘',screen]
   ],[27,'no']],
@@ -208,6 +211,58 @@ const cases=[
     advice('결혼식이 있어서 꼭 쉬어야 돼',25,urgent),
     ['그날 휴무 신청자 몇 명이야?',day(25),source('work'),has('취소와 휴가 제외',/7명/),direct],
     ['그럼 휴무 넣어줘',screen]
+  ]],
+  ['날씨로 잠깐 넘어갔다가 같은 날 휴무와 대바로 돌아오기',[
+    opening('26일 쉬어도 돼?',26),
+    ['그날 비 와?',...weather(26)],
+    ['그럼 대바는?',day(26),noLookup,has('대바 원칙',/26일.*상대.*받아야.*댓글.*순번 고치기/)],
+    advice('그럼 나는 어떻게 하는 게 좋겠어?',26,willing,noModel),
+    ['걱정되네',noLookup,has('걱정에 공감',/마음에 걸리/)],
+    advice('응',26,noModel,has('낮은 가능성 근거',/가능성이 낮/)),
+    ['좀 안심이 되네',noLookup,has('안도',/한결|다행|마음이 좀 놓/)]
+  ]],
+  ['월 정산과 사진을 오간 뒤 PDF 조건을 기억하고 모호할 때만 확인',[
+    ['이번 달 수입 팁 빼고 PDF',source('income'),noTip],
+    ['어제 카트 사진 보여줘',...album(20,'cart')],
+    ['아까 수익 PDF 다시',noModel,noTip],
+    ['아까 그거 다시 보여줘',noLookup,clarify,has('사진과 정산만',/정산.*사진/)],
+    ['두 번째',...album(20,'cart'),noModel],
+    ['그날 수익은?',day(20),source('income'),has('해당일 수입',/150,000원/)]
+  ]],
+  ['두 날짜의 휴무 상담 결과를 비교',[
+    opening('25일에 휴무 쓸까?',25),
+    advice('그냥 알아봐줘',25,noModel),
+    advice('26일은?',26,noModel),
+    ['둘 중엔 언제 쉬는 게 나아?',noModel,source('work'),has('양일 근거',/26일은 13%.*25일은 81%/),has('조건부 추천',/옮기실 수 있다면 12월 26일/)],
+    ['아까 얘기하던 거',noLookup,clarify],
+    advice('두 번째 이야기로 돌아가자',25,noModel)
+  ]],
+  ['두 주제 사이에 다른 질문과 인사를 끼워도 조건 유지',[
+    ['크리스마스에 근무 순번 알려줘',...work(25)],
+    ['그날 날씨는?',...weather(25)],
+    opening('휴무 쓸까?',25),
+    advice('요즘 너무 피곤해서',25,source('journal')),
+    ['그날 비 와?',...weather(25)],
+    advice('그러면 너라면 어떻게 할래?',25,noModel,has('회복 고려',/회복|휴식/)),
+    ['고마워',noLookup,has('차분한 격려',/쉬실|쉬세요/)],
+    ['아까 내 근무 순번 다시 알려줘',...work(25),noModel]
+  ]],
+  ['카트 번호의 앞자리 0과 반납 조건을 유지',[
+    ['0174번 카트 언제 탔지?',day(20),source('photos')],
+    ['이번달 수익은?',...income],
+    ['아까 카트 사진',...album(20,'cart'),has('카트 유지',/0174번/),noModel],
+    ['후만 보여줘',...album(20,'cart','after')],
+    ['그날 수익은?',day(20),source('income')],
+    ['아까 사진 다시',...album(20,'cart','after'),noModel]
+  ]],
+  ['정정과 안심, 휴무 이유로 돌아온 뒤 새 날짜로 변경',[
+    opening('크리스마스에 휴무 쓸까?',25),
+    advice('몸이 안 좋아서',25,care),
+    ['그날 날씨는 어때?',...weather(25)],
+    ['이거 말고',noLookup,clarify,has('부드러운 정정',/다른 뜻/)],
+    advice('휴무',25,noModel,has('휴식 이어가기',/회복|쉬실/)),
+    ['아까 휴무는 왜 그렇게 생각해?',day(25),noModel,has('판단 이유',/안심|마음 졸/)],
+    advice('그럼 신정은?',1,noModel)
   ]]
 ];
 
@@ -223,7 +278,7 @@ for(const [index,[title,steps,status]] of cases.entries()){
       const errors=[...result.errors,...criteria.map(c=>c(result)).filter(Boolean)];
       if(!errors.length){hits++;passed++;}
       if(errors.length||verbose)trace.push('  '+(errors.length?'FAIL':'PASS')+' '+q+' → '+
-        result.main.replace(/\s+/g,' ')+(result.r.details?'\n    [펼치면] '+result.r.details.replace(/\s+/g,' '):'')+
+        result.main.replace(/\s+/g,' ')+(result.r.report?' [정산 PDF 자료 제공]':'')+(result.r.details?'\n    [펼치면] '+result.r.details.replace(/\s+/g,' '):'')+
         (errors.length?' ['+errors.join(', ')+']':''));
     }catch(e){trace.push('  FAIL '+q+' → '+e.message);}
   }

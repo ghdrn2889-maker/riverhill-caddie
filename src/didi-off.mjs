@@ -36,8 +36,8 @@ function demandFor(days,iso,time,count) {
   const total=[...sample.values()].reduce((a,b)=>a+b,0);
   const average=Math.round(total*10/n)/10;
   const high=n>=2&&count>average;
-  const basis=n===1?'신청 글이 확인된 다른 하루는 '+total+'명이에요.':
-    '신청 글이 확인된 다른 날짜 '+n+'일의 하루 평균은 '+average+'명이에요.'+
+  const basis=n===1?'신청 글이 있는 다른 하루는 '+total+'명이에요.':
+    '신청 글이 있는 다른 날짜 '+n+'일의 하루 평균은 '+average+'명이에요.'+
     (high?' 이날은 평균보다 신청자가 많아요.':'');
   return {high,basis};
 }
@@ -49,7 +49,7 @@ function prediction(f,day,row) {
     return {note:'3부는 순번 계산기에서 근무 가능성을 예측하지 않아요.'};
   if(day?.stop||!row||!Number.isFinite(row.prob)||row.prob<0||row.prob>100||
     parts.some(p=>p!=='1'&&p!=='2')||day.danbu&&parts.length>1)
-    return {note:'해당 날짜의 근무 가능성을 아직 확인할 수 없어요.'};
+    return {note:'아직 근무 가능성을 가늠하기 어려워요.'};
   const rows=list(line.rows);
   // The API sorts by probability. The calculator's displayed position uses
   // crew sequence and excludes provisional absences before this member.
@@ -90,37 +90,37 @@ function roster(f,day,card,iso,row) {
 }
 
 const why='어떤 이유로 쉬고 싶으세요?';
-const weather='날씨에 따라 근무가 취소될 수 있지만 예보만으로는 알 수 없어요. 취소 여부는 경기과 공지로 확인해 주세요. 휴무는 직접 결정해 주세요.';
-const swap='휴무 대신 대바도 가능해요. 상대가 자리를 받아야 실제로 바뀌어요.';
+const weather='날씨에 따라 근무가 취소될 수 있어요. 경기과 공지를 참고해서 휴무는 직접 결정해 주세요.';
+const swap='대바로 자리를 바꾸는 방법도 있어요. 상대가 자리를 받아야 바뀌어요.';
+export const swapSteps='먼저 자리를 바꿀 분과 얘기해 보세요. 상대가 자리를 받아야 대바가 돼요. 정해지면 배치표 글에 댓글을 달거나 앱의 ‘순번 고치기’에 상대 이름을 적으시면 돼요.';
 function recommendation(job,posts,reason,myState,high) {
   if(myState==='ok')return ['work','spare','provisional'].includes(job.state)
-    ?'휴무 신청은 승인됐지만 배치표에도 자리가 있어요. 경기과에 바로 확인해 주세요.'
-    :'휴무 신청이 승인된 상태예요. 본배치에도 반영됐는지 확인해 주세요.';
-  if(myState==='wait')return '휴무 신청이 처리 대기 중이에요. '+(job.state||reason==='must'
-    ?'경기과에 바로 진행 상황을 확인해 보세요.':'중복 신청은 피하고 처리 결과를 확인해 주세요.');
-  if(myState==='no')return '휴무 신청이 반려됐어요. 꼭 쉬어야 한다면 경기과에 '+(job.state==='work'||job.state==='spare'
-    ?'근무 조정이나 대바가 가능한지 확인해 보세요.':'다른 방법이 있는지 문의해 보세요.');
+    ?'휴무는 승인됐지만 배치표에는 자리가 남아 있어요. 경기과에 바로 확인해 주세요.'
+    :'휴무가 승인된 상태예요. 본배치에 반영됐는지만 한 번 더 살펴보세요.';
+  if(myState==='wait')return '휴무 신청이 아직 처리 대기 중이에요. '+(job.state||reason==='must'
+    ?'마음이 쓰이시면 경기과에 지금 확인해 보세요.':'다시 신청하실 필요는 없어요.');
+  if(myState==='no')return '아쉽게도 휴무 신청이 반려됐어요. '+swapSteps;
   if(reason==='weather')return posts.pending?'이미 휴무 신청 글이 있어요. 경기과에 처리 결과를 확인해 주세요.':'';
   if(job.state==='work'||job.state==='spare')
-    return '쉬어야 한다면 경기과에 바로 연락해서 근무 조정이나 대바가 가능한지 확인해 보세요.';
+    return '꼭 쉬셔야 한다면 대바도 방법이에요. '+swapSteps;
   if(job.state==='check')return '새로 신청하기 전에 경기과에 내 근무 상태부터 확인해 보세요.';
-  if(posts.pending)return '이미 휴무 신청 글이 있어요. 다시 신청하기 전에 경기과에 처리 결과를 확인해 보세요.';
-  if(job.state==='provisional')return '가배치가 나왔으니 쉬어야 한다면 지금 경기과에 조정이 가능한지 물어보세요.';
+  if(posts.pending)return '이미 휴무 신청 글이 있어요. 다시 신청하시기 전에 경기과에 결과부터 확인해 보세요.';
+  if(job.state==='provisional')return '쉬셔야 한다면 경기과에 지금 조정이 가능한지 물어보세요.';
   if(job.prob<30){
-    if(reason==='must')return '근무 가능성은 낮지만 꼭 비워야 하는 날이라면 경기과에 미리 확인해 주세요.';
-    if(reason==='rest')return '회복이 우선이에요. 근무 가능성이 낮으니 휴무는 아껴 두고 본배치를 지켜봐도 돼요. 쉬어야 한다면 경기과에 먼저 알려 주세요.';
-    return '일정을 조정할 수 있다면 휴무를 아껴 두고 본배치를 지켜봐도 좋아요.';
+    if(reason==='must')return '가능성은 낮지만 꼭 비워 두셔야 한다면 경기과에 미리 확인해 두시면 마음이 놓이실 거예요.';
+    if(reason==='rest')return '회복이 먼저예요. 여유가 있다면 휴무는 아껴 두고 본배치를 기다려 보셔도 돼요.';
+    return '휴무는 아껴 두고 본배치를 조금 더 지켜보셔도 좋겠어요.';
   }
   if(reason==='must')return high
-    ?'중요한 일정이라면 미리 휴무를 신청하고 승인 여부를 확인해 주세요. 신청자가 많아도 선착순인지는 알 수 없어요.'
-    :'꼭 비워 둬야 하는 날이라면 미리 휴무를 신청하고 승인 여부도 확인해 주세요.';
+    ?'휴무를 원하는 분이 많은 편이에요. 미리 신청하시고 승인 여부도 살펴보세요.'
+    :'미리 휴무를 신청해 두시면 마음이 한결 편하시겠어요. 승인 여부도 꼭 살펴보세요.';
   if(reason==='rest')return job.prob>=70
-    ?'회복이 필요하다면 미리 휴무를 신청해 두는 게 좋겠어요.'
-    :'회복이 우선이라면 근무 예상에 기대지 말고 휴무 신청이 가능한지 확인해 보세요.';
-  if(reason==='flex')return '근무해도 괜찮다면 휴무를 아껴 두세요. 쉬어야 할 사정이 생기면 일찍 신청해 보세요.';
-  if(high)return '휴무 신청자가 많은 편이에요. 꼭 비워야 하는 날이라면 경기과에 신청 가능 여부를 확인해 주세요.';
-  if(job.prob>=70)return '근무가 잡힐 가능성이 커요. 중요한 일정이 있다면 휴무 신청을 서두르는 게 좋아요.';
-  return '꼭 쉬어야 한다면 일찍 휴무를 신청해 보세요. 근무해도 괜찮다면 본배치를 더 지켜봐도 좋아요.';
+    ?'회복이 필요하다면 미리 휴무를 신청해 두시는 게 좋겠어요.'
+    :'푹 쉬실 날이 필요하다면 휴무를 미리 신청해 두셔도 좋아요.';
+  if(reason==='flex')return '그럼 휴무는 꼭 필요하실 때를 위해 아껴 두셔도 좋겠어요.';
+  if(high)return '휴무 신청이 많은 편이에요. 꼭 쉬셔야 한다면 경기과에 지금 신청할 수 있는지 확인해 보세요.';
+  if(job.prob>=70)return '꼭 쉬셔야 한다면 휴무 신청을 서두르는 게 좋겠어요.';
+  return '꼭 쉬셔야 한다면 일찍 휴무를 신청하시고, 여유가 있다면 본배치를 기다려 보셔도 돼요.';
 }
 
 export function offAdvice({forecast:f,card,iso,now,reason='unknown',detail=false,myState}={}) {
@@ -129,14 +129,20 @@ export function offAdvice({forecast:f,card,iso,now,reason='unknown',detail=false
     return {answer:'어느 날 쉬고 싶으세요? 날짜를 알려주세요.',uncertain:true};
   if(validTime(time)&&iso<kst(time).slice(0,10))return {answer:'이미 지난 날짜예요. 그날 근무 여부는 근무 일지에서 확인해 주세요.',uncertain:true};
   const known=['ok','wait','no'].includes(myState);
-  const lines=[];
-  if(reason==='weather')lines.push(weather);
+  // Keep each piece of evidence separate. The chat can omit a fact already
+  // shown in the short reply without trying to parse the Korean prose.
+  const facts={};
+  const write=lead=>[lead,...Object.values(facts)].filter(Boolean).join('\n');
+  if(reason==='weather')facts.weather=weather;
   if(!f?.me||f.ok===false) {
-    if(reason==='unknown'&&!known)lines.push(why);
-    if(known)lines.push(recommendation({},{},reason,myState));
-    else if(reason!=='weather')lines.push('꼭 쉬어야 한다면 경기과에 휴무 신청 가능 여부를 먼저 확인해 보세요.',swap);
-    lines.push('지금은 내 근무 정보를 확인할 수 없어요.');
-    return {answer:lines.join('\n'),lead:known?lines.find(line=>/승인|반려|처리 대기/.test(line)):lines.at(-1),uncertain:true};
+    const missing='아직 근무 정보를 확인할 수 없어요.';
+    const lead=known?recommendation({},{},reason,myState):missing;
+    if(known)facts.availability=missing;
+    else if(reason!=='weather'){
+      facts.action='꼭 쉬셔야 한다면 경기과에 먼저 확인해 보세요.';
+      facts.swap=swap;
+    }
+    return {answer:(reason==='unknown'&&!known?why+'\n':'')+write(lead),facts,lead,uncertain:true};
   }
   const day=list(f.days).find(d=>d?.iso===iso);
   const row=list(day?.line?.rows).find(r=>r?.name===f.me);
@@ -144,35 +150,36 @@ export function offAdvice({forecast:f,card,iso,now,reason='unknown',detail=false
   const posts=applications(day,f.me);
   const demand=demandFor(f.days,iso,time,posts.count);
   const wx=f.wx?.[iso]||day?.wxAdj?.w;
-  if(reason==='unknown'&&!known&&!posts.pending)lines.push(why);
+  const ask=reason==='unknown'&&!known&&!posts.pending;
   const lead=recommendation(job,posts,reason,myState,demand.high);
-  if(lead)lines.push(lead);
-  if(job.note)lines.push(job.note);
+  if(job.note)facts.roster=job.note;
   if(job.prob!=null&&(myState!=='ok'||detail)) {
-    lines.push((job.position?job.position+' ':'')+'순번 계산기에서 출근을 가정한 근무 가능성은 '+job.prob+'%예요.');
-    if(myState==='ok')lines.push('계산기에 승인 결과가 아직 반영되지 않았을 수 있어요.');
-    else lines.push('실제 배치는 본배치에서 확인해 주세요.');
-    if(reason==='weather'&&!wx)lines.push('그날 골프장 예보는 아직 확인할 수 없어요.');
+    if(job.position)facts.position=job.position;
+    facts.chance='순번 계산기에서 출근을 가정한 근무 가능성은 '+job.prob+'%예요.';
+    facts.caution=myState==='ok'?'계산기에 승인 결과가 아직 반영되지 않았을 수 있어요.':'실제 순번은 본배치에서 달라질 수 있어요.';
+    if(reason==='weather'&&!wx)facts.noForecast='그날 골프장 예보는 아직 확인할 수 없어요.';
   }
-  if(posts.withdrawn)lines.push('카페에는 내 휴무 신청을 취소한 기록이 있어요.');
-  if(posts.pending&&myState==='none')lines.push('앱의 신청 내역에는 보이지 않으니 카페 글과 함께 확인해 주세요.');
+  if(posts.withdrawn)facts.withdrawn='카페에는 내 휴무 신청을 취소한 기록이 있어요.';
+  if(posts.pending&&myState==='none')facts.pending='앱의 신청 내역에는 보이지 않으니 카페 글과 함께 확인해 주세요.';
   if(posts.pending&&!known&&!lead.includes('신청 글')&&myState!=='none')
-    lines.push('내 휴무 신청 글은 보이지만 글만으로는 승인 여부를 알 수 없어요.');
+    facts.pending='내 휴무 신청 글은 보이지만 글만으로는 승인 여부를 알 수 없어요.';
   if(detail||posts.count!=null) {
-    lines.push(posts.count==null?'그날 휴무 신청 인원은 확인할 수 없어요.':
-      posts.count?'카페에서 취소를 빼고 확인한 휴무 신청자는 '+posts.count+'명이에요.':'카페에서 취소되지 않은 휴무 신청 글은 아직 보이지 않아요.');
+    facts.count=posts.count==null?'그날 휴무 신청 인원은 확인할 수 없어요.':
+      posts.count?'카페에서 취소를 뺀 휴무 신청자는 '+posts.count+'명이에요.':'카페에서 취소되지 않은 휴무 신청 글은 아직 보이지 않아요.';
   }
-  if(demand.basis&&(detail||demand.high))lines.push(demand.basis);
-  if(reason!=='weather'&&!known&&!posts.pending&&!lead.includes('대바')&&job.state!=='check')lines.push(swap);
+  if(demand.basis&&(detail||demand.high))facts.demand=demand.basis;
+  if(reason!=='weather'&&!known&&!posts.pending&&!lead.includes('대바')&&job.state!=='check'&&
+      (reason==='unknown'||reason==='private'||job.prob>=70))facts.swap=swap;
+  if(day?.wxAdj&&Number.isFinite(job.prob))facts.weatherApplied='날씨가 이미 반영된 순번 계산기 예상이에요.';
   if(validTime(time)) {
     const times=[];
     if(job.prob!=null&&validTime(day.seenAt)&&day.seenAt<=time)times.push('예약 자료 기준 '+stamp(day.seenAt));
     if((detail||!times.length)&&validTime(f.at)&&f.at<=time)times.push('계산기 조회 시각 '+stamp(f.at));
-    if(times.length)lines.push(times.join(' · ')+' (한국 시간)');
+    if(times.length)facts.timing=times.join(' · ')+' (한국 시간)';
   }
-  // Only scalar, member-safe facts are offered for the short chat reply.
-  const observed=validTime(day?.seenAt)&&day.seenAt<=time?day.seenAt:validTime(f.at)&&f.at<=time?f.at:null;
-  return {answer:lines.join('\n'),lead,note:job.note,prob:job.prob,pending:posts.pending,
-    asOf:observed?stamp(observed):'',high:demand.high,count:posts.count,
+  const booked=validTime(day?.seenAt)&&day.seenAt<=time;
+  const observed=booked?day.seenAt:validTime(f.at)&&f.at<=time?f.at:null;
+  return {answer:(ask?why+'\n':'')+write(lead),facts,lead,note:job.note,prob:job.prob,pending:posts.pending,
+    asOf:observed?stamp(observed):'',source:booked?'예약 자료':'계산기 조회',high:demand.high,count:posts.count,
     uncertain:!['work','spare'].includes(job.state)||myState==='ok'||myState==='wait'};
 }

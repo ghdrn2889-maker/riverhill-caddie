@@ -978,7 +978,7 @@
   }
   launch.onclick=()=>{
     pose('listen');
-    const hello=say('톡! 디디예요\n“어제 탄 카트랑 클럽 전후 사진 비교해 줘”처럼 편하게 물어보세요.');
+    const hello=say('어서 오세요, 디디예요!\n오늘은 뭘 같이 살펴볼까요? 이 창에서는 아까 하던 얘기도 이어 갈 수 있어요.');
     hello.classList.add('dd-intro');
     const starters=document.createElement('section');
     starters.className='dd-starters';
@@ -1011,6 +1011,10 @@
     while(layers.length) layers.pop().close();
     if(history.state?.didi) history.go(-steps);
     resizeChat(false);
+    if(context?.thread){
+      fetch('/api/didi/chat',{method:'POST',cache:'no-store',keepalive:true,
+        headers:{'Content-Type':'application/json'},body:JSON.stringify({forget:context.thread})}).catch(()=>{});
+    }
     pending?.abort(); pending=null; context=null;
     log.replaceChildren(); field.value=''; busy(false);
   };

@@ -5,7 +5,7 @@ export { validPeriod, periodOf };
 
 // Read-only tools. Every call uses the authenticated member. Nothing here calls the model.
 const won = n => Number(n).toLocaleString('ko-KR')+'원';
-const askPeriod = {answer:'한 번에 하루나 한 달, 한 해씩 볼 수 있어요. “지난달 수익”처럼 알려주세요.',uncertain:true};
+const askPeriod = {answer:'언제 수익을 살펴볼까요? 하루나 한 달, 한 해씩 볼 수 있어요. “지난달 수익”처럼 말씀해 주세요.',uncertain:true};
 const hasSettlement = c=>c?.intent==='ledger' ||
   (c?.intent==='bundle' && Array.isArray(c.ids) && c.ids.includes('pay'));
 const optionOnly = /^(?:그럼|그러면|다시|그거|그건|그걸|이건|그거만|그것만)*(?:빼고|빼줘|제외해줘|제외하고|빼면)(?:요|다시|해줘|얼마야)*$/;
@@ -77,11 +77,14 @@ export function settlement(deps,uid,period,pdf,options) {
   const label=year+'년'+(month?' '+month+'월':'')+(day?' '+day+'일':'');
   const context={intent:'ledger',period,options};
   if (!rows.length && !(options.exp && costs.length)) {
-    return {answer:label+' 정산표를 찾아봤는데, 아직 확정된 수입 내역이 없어요.',context,uncertain:true};
+    return {answer:label+' 정산표에는 아직 확정된 수입 내역이 없어요.',context,uncertain:true};
   }
-  const answer=label+' 정산표를 펼쳐봤어요\n'+
-    (options.tip?'수입은 '+won(total)+'이에요.\n캐디피 '+won(wages)+' · 팁 '+won(tips):'팁을 뺀 캐디피는 '+won(wages)+'이에요.')+
-    (options.exp?'\n지출 '+won(exp)+'을 빼면 순수익은 '+won(total-exp)+'이에요.':'');
+  const income=options.tip?'수입':'팁을 뺀 캐디피';
+  const breakdown=options.tip?'\n캐디피 '+won(wages)+' · 팁 '+won(tips):'';
+  const answer=label+' '+(!rows.length?
+    '정산표에 아직 확정된 수입 내역이 없어요.\n지출 '+won(exp)+'만 반영한 순수익은 '+won(total-exp)+'이에요.':
+    options.exp?'순수익은 '+won(total-exp)+'이에요.\n'+income+' '+won(total)+'에서 지출 '+won(exp)+'을 뺐어요.'+breakdown:
+    income+(options.tip?'은 ':'는 ')+won(total)+'이에요.'+breakdown);
   if (!pdf) return {answer,context,action:'pdf'};
   // Same ledger snapshot for the displayed figure and file. No receipt, URL, notes or other dates.
   const profile=deps.workSettings(uid);
@@ -128,6 +131,6 @@ export function didiTools(deps,uid,question,context,now) {
   if (!period && /그날|그달|그때/.test(s)) return askPeriod;
   const span=period || (revenuePrev&&earlier?earlier:today.slice(0,7));
   if (optionOnly.test(s) && context?.options?.tip===context?.options?.exp)
-    return {answer:'어느 항목을 뺄까요? “팁 빼고” 또는 “지출 제외”처럼 알려주세요.',uncertain:true};
+    return {answer:'팁과 지출 중 어느 항목을 빼 드릴까요? “팁 빼고” 또는 “지출 제외”처럼 말씀해 주세요.',uncertain:true};
   return settlement(deps,uid,span,pdf,settlementOptions(s,context));
 }

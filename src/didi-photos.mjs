@@ -206,7 +206,7 @@ export function findPhotos(deps,uid,s,prior,now,periodOf) {
   context.period=date;
   const {photos,groups}=galleryForRecord(deps,uid,selected.day,filters);
   if(!photos.length) return miss(dateLabel(date)+'에 '+topic+' 사진을 확인하지 못했어요.');
-  let answer=date+' '+topic+which+' 사진 '+photos.length+'장이에요. 누르면 크게 볼 수 있어요!';
+  let answer=date.slice(0,4)+'년 '+dateLabel(date)+' '+topic+which+' 사진 '+photos.length+'장이에요. 누르시면 크게 보실 수 있어요.';
   if(!exact && found.length>1 && !move && !ordinal) {
     const total=found.reduce((n,r)=>n+r.count,0);
     const list=found.slice(0,3).map(r=>dateLabel(r.day.date)).join(', ')+(found.length>3?' 등':'');

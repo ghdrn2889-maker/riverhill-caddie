@@ -27,8 +27,8 @@ function askDate(ids) {
   const gallery=ids.has('gallery');
   const choices=forecast?['오늘','내일','모레']:gallery?['오늘','어제','그제']:['오늘','이번 달','지난달'];
   return {answer:forecast?'어느 하루를 확인할까요? 날짜나 요일을 알려주세요.':
-    gallery?'어느 날 사진을 볼까요? 날짜가 생각나지 않으면 카트 번호로도 찾을 수 있어요.':
-      '기간을 다시 확인해 주세요. 하루, 한 달 또는 한 해를 지정할 수 있어요.',
+    gallery?'어느 날 기록을 찾아드릴까요? 날짜 대신 카트 번호만 말씀해 주셔도 돼요.':
+      '언제 기록을 살펴볼까요? 하루, 한 달 또는 한 해씩 볼 수 있어요.',
     followups:choices.map(label=>({label,question:label+'은?'})),uncertain:true};
 }
 const validSide=x=>['all','before','after'].includes(x)?x:'all';
@@ -239,7 +239,7 @@ export async function executeRequest({deps,uid,question,context,now,answer,selec
   }
   if (/다른(?!날|날짜|때|거|것|사진|카트)|동료|타인|남의|언니|오빠|형님|친구|님|회원번호|누구|누가|명단|관리자|전직원|전체회원|연락처|비밀번호|전화번호|분실물|개인정보|영수증|계좌|삭제|취소해|지워|수정해|변경해|카톡|보내줘|전송|공유해|이메일/.test(s))
     return {answer:'디디는 로그인한 본인 기록만 찾아드려요. 기록을 변경하거나 외부로 보내지는 않아요.',uncertain:true};
-  if(unknownCart) return {answer:'어느 카트인지 아직 모르겠어요. 카트 번호를 알려주시거나 이렇게 찾을까요?',
+  if(unknownCart) return {answer:'카트 번호를 알려주시겠어요? 기억나지 않으시면 최근에 타신 카트부터 같이 찾아봐요.',
     uncertain:true,followups:[
       {label:'카트 번호 확인',question:'최근 내가 탄 카트 번호 알려줘'},
       {label:'최근 카트 사진',question:'최근 카트 사진 보여줘'}
@@ -269,16 +269,17 @@ export async function executeRequest({deps,uid,question,context,now,answer,selec
       foundDay=choosePhotoDay({deps,uid,now,rows,filters:trips?{...filters,subjects:[]}:filters,compare,range,move,anchor:prior});
       if(foundDay&&ordinal){
         const date=foundDay.dates[ordinal-1];
-        if(!date)return {answer:'조건에 맞는 촬영일은 '+foundDay.dates.length+'개예요. 아래 날짜에서 골라 주세요.',uncertain:true,
+        if(!date)return {answer:'기록이 있는 날은 모두 '+foundDay.dates.length+'일이에요. 아래에서 보실 날짜를 골라 주세요.',uncertain:true,
           photoDates:foundDay.dates.map(d=>({date:d,label:formatPeriod(d),question:d+' 보여줘'}))};
         foundDay.date=date;
       }
     }
-    catch {return {answer:'지금은 날짜를 찾을 수 없어요. 잠시 후 다시 시도해 주세요.',uncertain:true};}
+    catch {return {answer:'지금은 기록이 있는 날짜를 확인할 수 없어요. 잠시 후 다시 물어봐 주세요.',uncertain:true};}
     if(!foundDay) {
-      const scope=range?formatPeriod(range)+' 중 보관 기간 안에':'최근 '+days+'일 동안';
+      const scope=range?formatPeriod(range)+' 기록 중 보관 기간이 남은 자료에서':'최근 '+days+'일 동안';
       const what=(filters.cart?filters.cart+'번 카트 ':'')+(filters.part?filters.part+'부 ':'')+(filters.subjects.length?'사진':'운행 기록');
-      return {answer:scope+' '+(move==='older'?'더 이전의 ':move?'더 최근의 ':'')+what+'을 찾지 못했어요.',
+      return {answer:scope+' '+(move==='older'?'더 이전의 ':move?'더 최근의 ':'')+what+'을 찾지 못했어요.'+
+        (!move&&filters.cart&&filters.cart.length<4?' 네 자리 번호라면 맨 앞의 0도 넣어 주세요.':''),
         uncertain:true,context:{intent:'bundle',ids:[...ids],...filters,compare,range,period:move?prior:undefined}};
     }
     period=foundDay.date;
@@ -314,12 +315,16 @@ export async function executeRequest({deps,uid,question,context,now,answer,selec
       result.photoDates=foundDay.dates.map(date=>({date,label:formatPeriod(date),question:date+' '+subject}));
     }
     await run('라운드',()=>{
-      if(period.length!==10) {append('라운드','카트 번호와 사진은 날짜를 하루로 좁혀 주세요.');result.uncertain=true;return;}
+      if(period.length!==10) {append('라운드','카트 번호와 사진은 하루씩 찾아드려요. 어느 날을 볼까요?');result.uncertain=true;return;}
       if(filters.part && filters.subjects.length===1 && filters.subjects[0]==='cart') {
-        append('카트','카트는 근무 부와 자동으로 연결되지 않아요. 번호를 알려주시거나 그날 카트 전체로 찾아보세요.');result.uncertain=true;return;
+        append('카트','근무하신 부만으로는 카트를 구분하기 어려워요. 번호를 알려주시거나 “그날 카트 사진 전부”라고 말씀해 주세요.');result.uncertain=true;return;
       }
       const data=dayGallery({deps,uid,period,now,...filters});
-      append('',data.answer);
+      const paired=data.groups.some(a=>a.side==='before'&&a.count&&data.groups.some(b=>
+        b.side==='after'&&b.count&&a.kind===b.kind&&a.slot===b.slot));
+      const hint=paired?'“전후 비교”를 누르면 두 사진을 나란히 볼 수 있어요.':
+        data.photos.length?'사진을 누르면 크게 볼 수 있어요.':'';
+      append('',data.answer+(hint?'\n'+hint:''));
       if(data.photos.length) result.photos=data.photos;
       if(data.groups.length) result.groups=data.groups;
       result.uncertain ||= data.uncertain;
@@ -361,7 +366,8 @@ export async function executeRequest({deps,uid,question,context,now,answer,selec
     append('',text);
     if(/못했어요|없어요|미정|정보 없음/.test(text))result.uncertain=true;
   });
-  result.answer=(foundDay?'조건에 맞는 기록을 찾았어요. ':'')+formatPeriod(period)+'\n'+parts.join('\n\n');
+  const heading=foundDay?formatPeriod(period)+' 기록을 찾았어요.':formatPeriod(period);
+  result.answer=heading+'\n'+parts.join('\n\n');
   if(fromVoice&&forecasts.length===ids.size&&period.length===10) {
     result.context={intent:context.intent,iso:period,wind:result.context.wind};
   }

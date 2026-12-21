@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import {createDialogue,resolveDialogue,clarifyRecent} from './didi-dialogue.mjs';
 import { interpret } from './didi-intent.mjs';
 import { didiTools } from './didi-tools.mjs';
 import { recommendations, shortcutRequest } from './didi-routes.mjs';
@@ -17,13 +18,13 @@ const positive = n => Number.isInteger(n) && n > 0;
 function duty(f, card, iso, intent, commute, minutes, slots) {
   const day = f?.days?.find(d => d.iso === iso);
   const pending = message => intent === 'leave'
-    ? message + '\n아직 출발 시간을 계산할 수 없어요. 본배치에서 티오프가 정해지면 다시 물어봐 주세요.'
+    ? message + '\n아직 출발 시간을 계산할 수 없어요. 본배치에 티오프가 나오면 다시 물어봐 주세요.'
     : message;
   if (f?.boardISO === iso || day?.isBoard) {
     const m = f?.mine;
-    if (f.boardISO !== iso || !positive(m?.no)) return pending('본배치에서 내 순번을 확인하지 못했어요. 배치표를 확인해 주세요.');
+    if (f.boardISO !== iso || !positive(m?.no)) return pending('본배치에서 캐디님 순번을 찾지 못했어요. 배치표에 이름이 있는지 한 번 봐 주세요.');
     const part = day?.danbu ? '단부제' : m.part ? m.part + '부' : '';
-    const intro = '본배치 기준 ' + part + ' ' + m.no + '번이에요.';
+    const intro = '본배치 기준 ' + (part ? part + ' ' : '') + m.no + '번';
     const board = (part ? part + ' ' : '') + '배치표 ' + m.no + '번';
     if (m.work) {
       const tee = m.tee?.match(/^\d{1,2}:\d{2}/)?.[0];
@@ -35,14 +36,14 @@ function duty(f, card, iso, intent, commute, minutes, slots) {
         if (time) slots.티 = '티오프 ' + time;
         if (intent === 'leave' && trip?.leave) slots.출발 = trip.leave + ' 출발 · ' + trip.arrive + ' 도착 · ' + trip.standby + ' 백대기';
       }
-      const detail = intent === 'leave' ? (trip?.leave
-        ? '\n' + trip.leave + ' 출발 · ' + trip.arrive + ' 도착 · ' + trip.standby + ' 백대기 예정이에요.'
-        : '\n출발 시각은 아직 확인되지 않았어요.') : '';
-      return intro + '\n근무 배치' + (time ? ' · 티오프 ' + time : '') + detail;
+      const assigned = intro + '으로 근무가 잡혔어요.' + (time ? '\n티오프 ' + time : '');
+      if (intent !== 'leave') return assigned;
+      if (!trip?.leave) return assigned + '\n출발 시각은 아직 확인되지 않았어요.';
+      return trip.leave + ' 출발로 준비하시면 돼요.\n' + trip.arrive + ' 도착 · ' + trip.standby + ' 백대기 예정이에요.\n' + assigned;
     }
-    if (!positive(m.cut) || m.no <= m.cut) return pending(intro + '\n근무 여부는 아직 확인되지 않았어요.');
+    if (!positive(m.cut) || m.no <= m.cut) return pending(intro + '이에요. 근무 여부는 아직 확인되지 않았어요.');
     const rank = m.no - m.cut;
-    const ahead = rank === 1 ? '바로 다음 차례예요.' : '앞에 ' + (rank-1) + '명이 대기 중이에요.';
+    const ahead = rank === 1 ? '바로 다음 차례예요.' : '앞에 ' + (rank-1) + '명이 기다리고 있어요.';
     const spare = '스페어 ' + rank + '번';
     if (rank > 1) {
       if (intent === 'ahead') Object.assign(slots, {앞:(rank-1)+'명',대기:spare});
@@ -50,32 +51,38 @@ function duty(f, card, iso, intent, commute, minutes, slots) {
       if (intent === 'why') Object.assign(slots, {배치:board,근무선:m.cut+'자리',대기:spare});
       if (['work','both'].includes(intent)) Object.assign(slots, {배치:board,대기:spare,앞:(rank-1)+'명'});
     }
-    if (intent === 'ahead') return ahead + '\n' + spare + '이에요. 배치표에서는 ' + m.no + '번이에요.';
-    if (intent === 'gap') return '지금 순서가 그대로라면 ' + rank + '팀이 더 들어와야 차례가 올 것으로 예상해요.\n' + ahead + ' 취소나 순번 변경에 따라 달라질 수 있어요.';
+    if (intent === 'ahead') return ahead + '\n캐디님은 ' + spare + '이고, 배치표에서는 ' + m.no + '번이에요.';
+    if (intent === 'gap') return '지금 순서가 그대로라면 ' + rank + '팀이 더 필요해요.\n' + ahead + ' 취소나 순번 변경에 따라 예상은 달라질 수 있어요.';
     if (intent === 'why') return '배치표 ' + m.no + '번에서 근무가 잡힌 ' + m.cut + '자리를 빼면 ' + spare + '이에요.\n' + ahead;
-    return intro + '\n' + spare + ' · ' + ahead + (intent === 'leave' ? '\n아직 출발 시간이 정해지지 않았어요.' : '');
+    return intro + '이고, ' + spare + '이에요.\n' + ahead + (intent === 'leave' ? ' 아직 출발 시간이 정해지지 않았어요.' : '');
   }
   if (card?.date === iso && positive(card.pos)) {
     const status = card.status === 'spare' && positive(card.spareRank) ? '대기 ' + card.spareRank + '번째' :
       card.tee ? '티오프 ' + card.tee : positive(card.cut) && card.pos <= card.cut ? '근무 예상' : '티오프 미정';
-    return pending('가배치 기준 ' + card.part + ' ' + card.pos + '번이에요. ' + status + '. 본배치에서 바뀔 수 있어요.');
+    return pending('가배치 기준 ' + card.part + ' ' + card.pos + '번 · ' + status + '\n본배치에서 바뀔 수 있으니 한 번 더 확인해 주세요.');
   }
-  if (!f?.me) return '내 배치표 이름을 확인할 수 없어요. 프로필을 확인해 주세요.';
+  if (!f?.me) return '배치표에서 캐디님 이름을 확인할 수 없어요. 프로필에 적힌 배치표 이름을 살펴봐 주세요.';
   const rows = day?.line?.rows ?? [];
   const me = rows.find(r => r.name === f.me);
+  const parts=Array.isArray(day?.line?.parts)?day.line.parts.map(String):String(day?.line?.part||'').split('+').filter(Boolean);
+  if(/^3(?:부)?$/.test(f.part)||parts.includes('3')||/3부/.test(day?.stop||''))
+    return pending('3부는 순번 계산기에서 근무 가능성을 예측하지 않아요. 그날 배치표를 확인해 주세요.');
+  if(day?.stop||day?.danbu&&parts.length>1)return pending('그날 예상 순번은 아직 확인하기 어려워요. 본배치가 나오면 다시 살펴봐요.');
   if (me?.gaOff) return pending(day?.ga?.carry || day?.line?.gaCarry
-    ? '이전 가배치 기준으로 예상 순번에서 빠져 있어요. 해당 날짜의 본배치는 아직 미정이에요.'
-    : '가배치에서 근무 순번 제외로 표시돼 있어요. 본배치를 확인해 주세요.');
-  if (!me) return pending('아직 내 순번을 확인할 수 없어요. 휴무로 확정된 건 아니에요.');
+    ? '이전 가배치 기준으로는 예상 순번에서 빠져 있어요. 이날 본배치는 아직 미정이에요.'
+    : '가배치에서는 근무 순번에서 빠져 있어요. 본배치가 나오면 한 번 더 확인해 주세요.');
+  if (!me) return pending('캐디님 순번은 아직 확인할 수 없어요. 휴무로 확정된 건 아니에요.');
   // Match the number on the calculator's tile (public/fc.js lineGrid).
   // The API returns rows sorted by probability, independent of crew order.
   const byCrew = rows.every(r => positive(r.seq));
   const visible = rows.filter(r => !r.gaOff);
   visible.sort(byCrew ? (a,b)=>a.seq-b.seq : (a,b)=>b.prob-a.prob);
   const pos = visible.indexOf(me) + 1;
-  const basis = byCrew ? '예상 조 순서로' : '근무 가능성 순으로';
-  return pending('순번 계산기에서 ' + basis + ' ' + pos + '번째예요.' +
-    (Number.isFinite(me.prob) ? ' 출근한다고 가정한 근무 가능성은 ' + me.prob + '%예요.' : '') + ' 실제 배치 순서는 아직 미정이에요.');
+  const line=day?.danbu?'단부제':parts.includes('1')&&parts.includes('2')?'1·2부 합산':
+    parts.length===1&&['1','2'].includes(parts[0])?parts[0]+'부':'';
+  const basis=byCrew?(line?line+' 예상 순번은 앞에서':'예상 조 순서로'):'근무 가능성 순으로';
+  return pending('순번 계산기에서는 ' + basis + ' ' + pos + '번째예요.' +
+    (Number.isFinite(me.prob) ? (day?.wxAdj?' 날씨까지 반영한':' 출근하실 경우')+' 근무 가능성은 ' + me.prob + '%예요.' : '') + ' 실제 배치 순서는 아직 미정이에요.');
 }
 
 function outlook(w, hours, slots) {
@@ -99,7 +106,12 @@ function outlook(w, hours, slots) {
     bits.push(winds.length ? '최대 풍속 ' + Math.max(...winds) + 'km/h' : '풍속 정보 없음');
   }
   if (!w && hours) bits.unshift('기온과 강수 예보 없음');
-  return bits.length ? '골프장 하루 예보\n' + bits.join(' · ') : '골프장 예보를 아직 불러올 수 없어요.';
+  if (!bits.length) return '골프장 예보를 아직 불러올 수 없어요. 잠시 후 다시 물어봐 주세요.';
+  const sky = Number.isFinite(w?.code) ? bits.shift() : '';
+  const phrase={'맑음':'맑음으로 나와 있어요.','구름 조금':'구름이 조금 끼겠어요.','흐림':'하늘이 좀 흐리겠어요.',
+    '안개':'안개 소식이 있어요.','비':'비 소식이 있네요.','눈':'눈 소식이 있네요.','뇌우':'천둥과 번개 소식이 있어요.'};
+  const line=sky?'골프장 하루 예보를 보니 '+phrase[sky]:'골프장 하루 예보를 살펴봤어요.';
+  return line + (bits.length ? '\n' + bits.join(' · ') : '');
 }
 
 function gear(w, intent, slots) {
@@ -107,8 +119,8 @@ function gear(w, intent, slots) {
   if (intent === 'rain') {
     if (!Number.isFinite(w.pop)) return '\n강수 확률은 아직 확인되지 않았어요.';
     slots.우산 = w.pop >= 30 || w.code >= 51 ? '우산이나 우비를 챙기는 편' : '우산 없이 가도 될 만한 상황';
-    if (w.pop >= 30 || w.code >= 51) return '\n비나 눈에 대비해 우산이나 우비를 챙겨 가세요.';
-    return '\n지금 예보로는 우산이 꼭 필요해 보이진 않아요. 출발 전에 한 번 더 확인해 주세요.';
+    if (w.pop >= 30 || w.code >= 51) return '\n비나 눈에 대비해 우산이나 우비를 챙겨 두시면 좋겠어요.';
+    return '\n지금은 우산이 꼭 필요해 보이진 않아요. 나서기 전에 예보를 한 번 더 살펴봐 주세요.';
   }
   const items = [];
   if (Number.isFinite(w.lo)) {
@@ -119,8 +131,8 @@ function gear(w, intent, slots) {
   if (w.pop >= 40 || (w.code >= 51 && w.code <= 67) || w.code >= 80) items.push('우비');
   if (w.hi >= 25) items.push('물과 햇빛 가리개');
   slots.준비 = items.length ? items.join(', ') : '가벼운 겉옷과 마실 물';
-  return items.length ? '\n' + items.join(', ') + ' 챙기는 걸 추천해요.' :
-    '\n기온 변화에 맞춰 벗기 쉬운 겉옷과 마실 물을 준비해 보세요.';
+  return items.length ? '\n가방에 ' + slots.준비 + '부터 챙겨 보세요.' :
+    '\n기온에 맞춰 입고 벗기 편한 겉옷과 마실 물을 챙겨 보세요.';
 }
 
 async function answer(deps, uid, time, {iso,intent,wind,goals,extras=[intent]}, slots = {}, basis = []) {
@@ -199,9 +211,9 @@ export function didiHandler(deps) {
 
 // A failed draft, an exhausted quota or missing data must never suppress the local answer.
 const smallTalk = {
-  hello:'반가워요! 디디가 톡 하고 왔어요. 근무 순번이랑 날씨 중 뭐부터 볼까요?',
-  who:'전 노란 가방을 메고 다니는 골프공 디디예요! 근무 순번과 날씨부터 라운드 사진, 수익 정산까지 찾아드려요.',
-  cheer:'오늘도 애쓰셨어요. 제 노란 가방에 걱정은 잠깐 맡겨 두고, 물 한 모금 마시며 숨 돌려요.'
+  hello:'반가워요, 캐디님. 골프공 디디예요. 순번이랑 날씨, 뭐부터 살펴볼까요?',
+  who:'초록 모자에 노란 가방을 멘 골프공 디디예요. 근무 순번과 날씨를 살피고, 라운드 사진을 찾거나 수익 정산서를 준비해 드려요.',
+  cheer:'많이 애쓰셨어요, 캐디님. 물 한 모금 마시며 잠깐 숨 돌리셔도 돼요. 디디가 곁에서 응원할게요.'
 };
 function ready(plan, slots) {
   if (plan.wind && !slots.바람) return false;
@@ -221,6 +233,7 @@ function ready(plan, slots) {
 }
 export function didiChat(dataSources, ai) {
   const plans=new Map();
+  const dialogue=createDialogue();
   // Keep at most one short-lived comparison per member. Never trust a
   // probability supplied by the browser or store a conversation or reason.
   const forecasts=new Map();
@@ -228,7 +241,11 @@ export function didiChat(dataSources, ai) {
     res.set('Cache-Control','private, no-store');
     if (!req.user || req.user.status !== 'active') return res.sendStatus(403);
     if (!req.is('application/json') || req.get('sec-fetch-site') === 'cross-site') return res.sendStatus(400);
-    const {question:raw,context} = req.body || {};
+    const {question:raw,context:incoming,forget} = req.body || {};
+    if(typeof forget==='string'&&forget.length===36&&raw===undefined){
+      dialogue.close(req.user.id,forget);
+      return res.json({ok:true});
+    }
     if (typeof raw !== 'string' || !raw.trim() || raw.length > 160) return res.sendStatus(400);
     const refusal=requestBoundary(raw);
     if(refusal)return res.json(refusal);
@@ -239,6 +256,30 @@ export function didiChat(dataSources, ai) {
       if (!Number.isSafeInteger(uid) || uid < 1) return res.sendStatus(403);
       const deps=turnData(dataSources),calendar=calendarQuestion(raw,now);
       let question=prepareQuestion(calendar.text,now);
+      const {state,remember}=dialogue.open(uid,incoming,now);
+      const turn=req.body.reconsider===true?null:resolveDialogue(state,question,now);
+      const send=value=>res.json(remember(value));
+      if(turn?.reply)return send({...turn.reply,source:'local'});
+      const context=turn?.context||state.active;
+      if(turn?.question)question=turn.question;
+      if(turn?.compare){
+        const entries=await Promise.all(turn.compare.map(async c=>{
+          const r=await timeoffTurn({question:'그냥 알아봐 줘',context:c,now,deps,uid,menus:req.body.menus,answer});
+          return {date:Number(c.iso.slice(5,7))+'월 '+Number(c.iso.slice(8))+'일',chance:r.chance,answer:r.answer};
+        }));
+        const [a,b]=entries.sort((x,y)=>x.chance-y.chance);
+        const available=entries.every(e=>Number.isFinite(e.chance));
+        const note=available?a.date+'은 '+a.chance+'%, '+b.date+'은 '+b.chance+'%로 근무가 예상돼요.\n'+
+          (a.chance===b.chance?'두 날이 같아서, 쉬시기 편한 날을 고르셔도 좋겠어요.':
+            '일정을 옮기실 수 있다면 '+a.date+' 쪽이 근무 가능성이 낮아요. 꼭 쉬셔야 한다면 본배치 전에 경기과에 확인해 주세요.'):
+          '두 날짜에 같은 기준으로 나온 근무 예상이 없어요. 날짜별 상황을 따로 살펴봤어요.';
+        return send({source:'local',answer:note,details:entries.map(e=>e.answer).join('\n\n'),uncertain:true});
+      }
+      if(turn?.explainWork&&context?.iso){
+        const {iso}=context;
+        const note=await answer(deps,uid,now,{iso,intent:'why'});
+        return send({source:'local',answer:Number(iso.slice(5,7))+'월 '+Number(iso.slice(8))+'일 순번을 같이 짚어 볼게요.\n'+note,context,uncertain:/없어요|미정|못했/.test(note)});
+      }
       const concise=question.replace(/[\s!?]/g,'');
       if(!context?.intent&&/^20\d\d-\d\d-\d\d/.test(concise)&&dateFollowup(concise)&&/다음날|전날|이튿날|하루뒤|하루전/.test(concise))question+=' 근무';
       const directGoal=recognizedGoal(question,context);
@@ -251,7 +292,7 @@ export function didiChat(dataSources, ai) {
         if(!consulting&&deps.learning&&req.user.role!=='tester'){
           try{out=deps.learning.offer(uid,question,out);}catch{/* feedback is optional */}
         }
-        return res.json(out);
+        return send(out);
       };
       const noDate=/그날|해당일|같은날/.test(concise)&&![context?.iso,context?.period].some(d=>validPeriod(d)&&d.length===10)
         && !/카트|클럽|사진|일지|수입|수익|정산|오늘|내일|모레|어제|\d+일|\d+[./-]\d+/.test(concise);
@@ -259,7 +300,7 @@ export function didiChat(dataSources, ai) {
         context?.objective==='timeoff'&&context.iso&&/생일|기념일/.test(concise)))) {
         const goals=forecastGoals(question.replace(/\s/g,''));
         const pending=directGoal==='timeoff'?pendingOff():goals.length?{intent:'bundle',ids:goals}:undefined;
-        return res.json({source:'local',uncertain:true,answer:'어느 하루를 확인할까요? 몇 월 며칠인지 또는 요일을 알려주세요.',context:pending});
+        return send({source:'local',uncertain:true,answer:'어느 하루를 확인할까요? 날짜나 요일만 살짝 알려 주시면 제가 찾아볼게요.',context:pending});
       }
       const menus=req.body.menus;
       const advise=async()=>{
@@ -281,7 +322,7 @@ export function didiChat(dataSources, ai) {
       const shortcut=shortcutRequest(question,menus);
       if(shortcut) return res.json(shortcut);
       const reconsider=req.body.reconsider===true;
-      const interpretMore=deps.understand && !directEarnings(question) && (!directGoal||reconsider) && (reconsider||!fastFollowup(question,context)) && canInterpret(question,reconsider);
+      const interpretMore=!turn?.local && deps.understand && !directEarnings(question) && (!directGoal||reconsider) && (reconsider||!fastFollowup(question,context)) && canInterpret(question,reconsider);
       let selected;
       if(interpretMore) {
         const controller=new AbortController();
@@ -301,11 +342,12 @@ export function didiChat(dataSources, ai) {
       if(objective&&result?.context)result.context.objective=objective;
       if(result) return respond({...result,source:selected?.source||'local',planned:!!selected,
         retryAI:!selected&&!!result.uncertain&&!result.photos?.length&&canInterpret(question,true)});
-      const suggestion = await recommendations({uid,question,context,menus,ai:interpretMore?null:ai});
+      const suggestion = turn?.local?null:await recommendations({uid,question,context,menus,ai:interpretMore?null:ai});
       if (suggestion) return res.json(suggestion);
       const tool = didiTools(deps,uid,question,context,now);
       if (tool) return respond({...tool,source:'local'});
       const plan = interpret({question,context,now});
+      if(plan.lookup&&state.history.length&&!reconsider)return send({...clarifyRecent(state),source:'local'});
       if (plan.text) return respond({answer:plan.text,uncertain:true,source:'local',lookup:plan.lookup});
       const previous = context?.intent;
       if (plan.chat) {
@@ -318,13 +360,13 @@ export function didiChat(dataSources, ai) {
       const uncertain = /없어요|못했어요|등록하면|미정|미확인|않았어요/.test(data);
       const canGenerate = !uncertain && !!ready(plan,slots);
       let reused=false;
-      const draft = canGenerate ? await ai({uid,intent,previous,slots,onReuse:()=>{reused=true;}}) : null;
+      const draft = canGenerate && !turn?.local ? await ai({uid,intent,previous,slots,onReuse:()=>{reused=true;}}) : null;
       const source = draft && !reused ? 'gemini' : canGenerate ? 'fallback' : 'local';
       let reply=draft || data;
       if (!draft && canGenerate && slots.대기 && slots.앞) {
-        if (intent==='ahead') reply='앞에 '+slots.앞+'이 기다리고 있어요. 캐디님은 '+slots.대기+'이에요!';
+        if (intent==='ahead') reply='앞에 '+slots.앞+'이 기다리고 있어요. 캐디님은 '+slots.대기+'이에요.';
         if (intent==='both'||intent==='work') {
-          reply='디디가 배치표에서 캐디님 자리를 콕 짚어봤어요!\n'+slots.배치+', '+slots.대기+'이에요. 앞에 '+slots.앞+'이 기다리고 있어요.';
+          reply=slots.배치+'이시네요. 지금은 '+slots.대기+'이고, 앞에 '+slots.앞+'이 기다리고 있어요.';
           if(intent==='both') reply+='\n'+slots.하늘+'에 '+slots.기온+', '+slots.강수+(slots.바람?', '+slots.바람:'')+'예요.';
         }
       }

@@ -55,11 +55,10 @@ const slotDescriptions = {
 };
 // For a combined question the app owns both complete fact clauses. This also
 // avoids six independently inflected placeholders and ambiguous pronouns.
-const combinedPersona = 'You are 디디, a tiny golf ball wearing a green cap and yellow bag who helps a caddie. '+
-  'Speak directly to 캐디님 in warm Korean 존댓말, first person only. No narration. '+
-  'Write the two spoken parts of your reply. Your app adds the actual duty order and forecast between them. '+
-  'Do not state dates, numbers, weather, status, advice or placeholders. One short sentence each. '+
-  '디디가 배치표를 살피는 작고 귀여운 행동을 넣어 봐요. 마지막엔 짧게 응원해요. 오늘, 내일 등 시간 표현은 빼세요.';
+const combinedPersona = '초록 모자와 노란 가방을 챙긴 작은 골프공 비서 디디예요. 캐디님께 밝고 차분한 해요체로 직접 말해요. '+
+  '앱이 두 문장 사이에 순번과 예보를 넣어요. opening에는 디디라는 이름을 넣어 배치표를 살펴본 소식을 짧게 전해요. '+
+  'closing에는 캐디님을 응원하는 따뜻한 한마디만 써요. 각각 한 문장으로, 첫인사나 구호는 생략해요. '+
+  '숫자, 날짜, 시간 표현, 날씨, 배치 결과, 조언, 대괄호는 넣지 않아요. 지문, 반말, 감탄사, 느낌표, 이모지도 쓰지 않아요.';
 const combinedSchema = {type:'OBJECT',properties:{
   opening:{type:'STRING',description:'디디가 직접 배치표를 확인한 한마디. 디디라는 이름을 넣어요.'},
   closing:{type:'STRING',description:'친근하고 짧은 응원 한마디'}
@@ -78,15 +77,14 @@ function combinedTemplate(prose) {
   const end=renderVoice(untime(closing),{},'cheer');
   return end ? intro+'\n[순번]\n[예보]\n'+end : null;
 }
-const persona = `Write a short Korean dialogue line for 디디, a pocket-sized golf ball in a green cap with a yellow bag who helps a caddie.
-You are 디디. Speak warm Korean 존댓말 in first person, like a thoughtful playful golf buddy. No formal report, no labels. No emojis or unsupported times.
-첫 대답에는 디디의 작은 동작을 하나만 살짝 묻혀요. 후속 답은 물어본 내용부터 바로 말해요. 같은 인사나 구호는 반복하지 않아요.
-This is a localization task. Output a Korean message template. Preserve EVERY literal placeholder in square brackets exactly ONCE. Never fill in placeholders. Never write digits, times, dates (including 오늘/내일), weather details, items or names. All facts come from placeholders. No promises or guesses.
-Examples of style only:
-Input [앞] [대기] → 앞에 [앞]이 기다리고 있어요. 디디가 줄을 따라가 보니 캐디님은 [대기]이에요!
-Input [준비] [하늘] [기온] → 제 노란 가방엔 [준비]부터 쏙 넣을래요. [하늘]에 [기온]예요.
-Input [배치] [대기] [앞] [하늘] [기온] [강수] → 디디가 배치표를 콕 짚어 봤어요! [배치], [대기]이고 앞에 [앞]이 있어요. [하늘]에 [기온], [강수]예요.
-Create your own phrasing, using only the placeholders requested in this turn. No explanations.`;
+const persona = `초록 모자에 노란 가방을 멘 작은 골프공 비서 디디예요. 안내소에서 캐디님을 맞듯 밝고 살가운 해요체로 직접 말해요.
+가장 궁금해하신 답부터 짚고 필요한 설명만 덧붙여요. 짧게 끊어 한눈에 읽히게 써요. 이어지는 대화도 바로 본론부터 시작해요.
+인사, 자기소개, 행동 묘사, 반말, 구호, 과한 감탄, 느낌표, 이모지는 생략해요. 추측하거나 약속하지 않아요.
+앱에서 사실을 채울 수 있도록 이번 요청에 있는 대괄호 표기를 그대로 하나씩만 써요. 단위는 표기에 들어 있으니 덧붙이지 않아요.
+말투 예시
+[앞] [대기] → 앞에 [앞]이 기다리고 있어요. 캐디님은 [대기]이에요.
+[준비] [하늘] [기온] → 가방에 [준비]부터 챙겨 보세요. 골프장은 [하늘]에 [기온]예요.
+Return only the Korean reply. Use every requested placeholder exactly ONCE and no others. Never fill them in. Never add numbers, dates (including 오늘/내일), times, weather details, items or names.`;
 
 const isFollowup=previous=>typeof previous==='string' &&
   (Object.hasOwn(scenes,previous)||['bundle','photos','ledger'].includes(previous));
