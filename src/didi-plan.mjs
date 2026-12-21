@@ -119,7 +119,10 @@ export async function executeRequest({deps,uid,question,context,now,answer,selec
     repeatSettlementPdf(s,context);
   const money=/수익|수입|매출|번돈|얼마벌|얼마나벌|얼마받|벌었|캐디피|정산|순이익|순익|팁|벌이/.test(s);
   const optionChange=(context?.intent==='ledger'||previous&&context.ids.includes('pay'))&&/(?:경비|지출|팁)(?:은|도|을|만)?(?:빼|포함|넣|제외|없이)/.test(s);
-  const net=netPay.test(s)&&!/목표/.test(s);
+  // The expense and the deduction can be separated by particles. Keep that
+  // arithmetic even if a model selected only the document or gross pay.
+  const subtract=/(?:쓴(?:돈|것|거|비용|금액)|나간(?:돈|금액)|들어간(?:돈|비용)|씀씀이|지출한(?:돈|금액))(?:들|은|는|이|을|를|도|만큼|다|모두|전부|싹)*(?:빼|뺀|제하|제한뒤|차감|공제|떼)/.test(s);
+  const net=(netPay.test(s)||subtract)&&!/목표/.test(s);
   const split=shiftPay.test(s)&&/얼마|캐디피|수익|수입|번돈/.test(s);
   const shifts=split?[...new Set([...s.matchAll(/(?<!\d)([123])(?=부|[,·/][123]부)/g)].map(m=>m[1]))]:
     repeat&&Array.isArray(context.shifts)?['1','2','3'].filter(p=>context.shifts.includes(p)):[];

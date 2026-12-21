@@ -240,8 +240,11 @@ export function didiChat(dataSources, ai) {
       const directGoal=recognizedGoal(question,context);
       const respond=value=>{
         let out=value;
+        if(/설날|설\s*연휴|구정|추석|한가위/.test(raw)&&!/(?:연휴|당일|전날|다음날|이튿날)/.test(raw)&&value.context?.iso){
+          out={...value,answer:value.answer+'\n명절 당일 기준이에요. 연휴 중 다른 날이라면 어느 날인지 알려주세요.'};
+        }
         if(deps.learning&&req.user.role!=='tester'){
-          try{out=deps.learning.offer(uid,question,value);}catch{/* feedback is optional */}
+          try{out=deps.learning.offer(uid,question,out);}catch{/* feedback is optional */}
         }
         return res.json(out);
       };

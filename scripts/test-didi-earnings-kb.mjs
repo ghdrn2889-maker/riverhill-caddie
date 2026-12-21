@@ -60,6 +60,15 @@ for(const [id,q,reader,patterns] of cases) {
     }}));
   });
 }
+test('모델이 PDF만 골라도 질문에서 지출 차감 조건을 유지한다',async()=>{
+  for(const q of ['쓴 거 다 제하면 얼마나 돼? 증빙용으로 인쇄해줘','나간 돈을 전부 빼고 손에 쥔 금액을 PDF로','들어간 비용 모두 차감하고 찍어줘']){
+    const {deps}=fixture();
+    const r=await executeRequest({deps,uid,now,question:'이번 달 '+q,selected:{readers:['pay'],subjects:[],pdf:true}});
+    assert.match(r.answer,/순수익은 335,000원/,q);
+    assert.equal(r.report?.key,'2026-12',q);
+    assert.equal(r.report?.S.expenses.length,1,q);
+  }
+});
 test('주유비만 뺀 금액과 전체 지출을 뺀 순수익을 구분한다',async()=>{
   const {ask,summary,calls}=fixture();
   summary.expenses.push({date:'2026-12-18',category:'식대',amount:8000});

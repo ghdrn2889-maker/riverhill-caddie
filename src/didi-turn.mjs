@@ -69,6 +69,9 @@ export function fastFollowup(q,context) {
   const s=q.replace(/[\s!?.,~]/g,'').replace(/^디디야?/,'');
   if(!context||!['photos','ledger','bundle'].includes(context.intent))return false;
   const album=context.intent==='photos'||(Array.isArray(context.ids)&&context.ids.includes('gallery'));
+  // Inside an album, "when I returned it" is a filter, while a question
+  // asking whether the return was completed still goes to the checklist.
+  if(album && /^(?:그럼|그러면|아니|다시|그날|그때|그중|거기서|카트|클럽|라운딩?|라운드)*(?:인수|반납|반환|받을|받았을|타기전|끝난|끝나고|내릴|전|후)(?:할|한|했을|했을때|하던|때|당시|하고|나서|찍은|찍어둔|거|것|걸|꺼|사진|만|좀|도|을|를|으로|다시|보여줘|알려줘|볼래|요)*$/.test(s))return true;
   if(album && /^(?:아까|그럼|그러면|목록|중에?|그중에?|보여준|거|말인데|그거|사진|날짜|촬영일)*(?:첫|두|세|네|다섯|\d{1,2})번째(?:꺼|거|걸|만|로|도|보여줘|볼래|요)*$/.test(s))return true;
   if(dateFollowup(q.replace(/[\s!?]/g,'')))return true;
   const rest=s.replace(/아니|다시|그럼|그러면|이번엔|그날|그때|그중|그리고|말고|[123]부|\d{1,4}번|다른날|그전거|다음거|더이전|그이전|카트|클럽|골프채|전후|인수|반납|라운드전|라운드후|전부|전|후|모두|사진|비교|팁|수입|수익|경비|지출|순수익|순수입|pdf|포함|제외|빼고|빼줘|넣고|넣어|계산|정산|으로|만|은|는|도|해줘|해줄래|보여줘|줘|알려줘|부탁해|요/gi,'');

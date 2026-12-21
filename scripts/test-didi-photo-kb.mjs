@@ -66,6 +66,17 @@ test('c01·c02 네 자리 앞의 0을 보존하고 같은 카트의 운행일을
   assert.equal((await ask('123 카트 언제 탔지?')).context.period,day(22));
   assert.equal((await ask('0123 카트 사진 보여줘')).context.period,day(17));
 });
+test('사진 필터를 점검 도구로 잘못 분류할 때 이전 날짜와 대상 유지',async()=>{
+  const {ask}=fixture(archive,async()=>['장비점검']);
+  const album=await ask('어제 카트 사진');
+  for(const q of ['반납할 때 것만','그럼 반납 당시 찍은 사진으로','그중 인수할 때 찍어둔 거만']){
+    const r=await ask(q,album);
+    assert.equal(r.context.period,day(21),q);
+    assert.equal(r.photos?.length,2,q);
+    assert.ok(r.photos.every(p=>p.side===(q.includes('인수')?'before':'after')),q);
+    assert.doesNotMatch(r.answer,/점검/);
+  }
+});
 test('c03·c07 자정이 지나도 어제 근무한 날의 반납 사진만',async()=>{
   const {ask}=fixture();
   const yesterday=await ask('어제 카트 사진');
