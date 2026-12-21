@@ -575,13 +575,15 @@ function ringFor(ps, apps, boardISO) {
 //  그래서 '신청한 만큼, 조출은 많아야 6·찾근은 많아야 2'. 단 조출·찾근 글은 그날 2~4일 전에 몰려 올라오므로(중간 2.6일 전)
 //  4일 넘게 남은 날은 아직 안 올라온 신청이 있다 — 지금 신청자 수와 평균(조출 4·찾근 1~2) 중 큰 쪽으로 센다.
 //  지난 기록(badgeDraw)이 있으면 그걸 쓰고, 없으면 이 셈.
-function tagRule(applies, leadDays) {
+function tagRule(applies, leadDays, danbu = false) {
   const nm = (g) => new Set((applies || []).filter((a) => !a.cancelled && !a.cancelOnly && kindGroup(a.kind) === g).map((a) => a.name)).size;
   const jo = nm('조출'), ch = nm('찾근'), far = leadDays > 4;
   const joN = Math.min(6, far ? Math.max(jo, 4) : jo);
-  const chOf = (two) => Math.min(2, far ? Math.max(ch, two ? 2 : 1) : ch);
+  // ★단부제는 조출+찾근 합쳐 6명(12/21 — 자율 근무 수칙 + 지난 두 겨울 단부제 73일 중 합이 6을 넘은 날 0). 찾근도 따로 2명에 묶지 않는다.
+  const chCap = danbu ? 6 : 2, cap = (n) => (danbu ? Math.min(6, n) : n);
+  const chOf = (two) => Math.min(chCap, far ? Math.max(ch, two ? 2 : 1) : ch);
   const P2 = 0.35;   // 먼 날 찾근이 2명일 몫(평균 1.3)
-  return { draw: (rnd) => joN + chOf(rnd() < P2), mean: joN + (far ? (1 - P2) * chOf(false) + P2 * chOf(true) : chOf(false)), jo, ch, far };
+  return { draw: (rnd) => cap(joN + chOf(rnd() < P2)), mean: far ? (1 - P2) * cap(joN + chOf(false)) + P2 * cap(joN + chOf(true)) : cap(joN + chOf(false)), jo, ch, far };
 }
 // 앞날 하루의 줄 팀 수 = 그날 열린 1·2부 어림을 더한 것(단부제 날은 부 하나). 한 부라도 못 세면 그날은 못 센다.
 function lineDay(d) {
@@ -804,7 +806,7 @@ export function forecastFor(me, { labelToISO = () => '', now = Date.now(), wx = 
         const fixed0 = gaOff ? Uint8Array.from(st.order, (n) => (gaOff.has(n) ? 1 : 0)) : null;
         const known = fixed0 && !day.ga.carry ? fixed0 : null;
         const fixed = named ? Uint8Array.from(named, (v, j) => (v || (fixed0 && fixed0[j]) ? 1 : 0)) : fixed0;   // 쉬는 줄 알려진 사람(가배치 휴가 + 동계휴가)   // 가배치 당일 = 쉬는 사람 다 앎 / 다음 날들 = 휴가·병가만 알고 휴무는 어림
-        const tR = tagRule(day.applies, (dayStart(d.ymd) - now) / 864e5);
+        const tR = tagRule(day.applies, (dayStart(d.ymd) - now) / 864e5, !!danbu);
         // ★가배치가 나온 날은 거기 적힌 배지 칸(조출·찾근…) 수 그대로(12/20 사용자 — 12/21 조출 신청 6명 중 3명만 받아 줄에 1팀이 남았다)
         const gB = gaBadgesFor(d.iso, x.parts);
         tagMean = gB != null ? gB : bS ? st.tagged : tR.mean;

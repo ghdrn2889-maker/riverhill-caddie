@@ -700,10 +700,15 @@
     (d.applies || []).filter(function (a) { return !a.cancelled && !a.cancelOnly; })
       .sort(function (x, y) { return (x.order || 0) - (y.order || 0); })
       .forEach(function (a) { var g = grp(a); if (PG.indexOf(g) < 0) return; var L = G[g] || (G[g] = []);
-        if (!L.some(function (y) { return y.name === a.name; })) L.push({ name: a.name, kind: a.kind, at: a.at, g: g }); });
+        if (!L.some(function (y) { return y.name === a.name; })) L.push({ name: a.name, kind: a.kind, at: a.at, g: g, o: a.order || 0 }); });
+    // ★단부제는 조출+찾근 합쳐 6명(12/21 — 자율 근무 수칙 + 지난 두 겨울 단부제 73일 중 합이 6을 넘은 날 0, 6명 꽉 찬 날이 가장 많음).
+    //  두 종류를 올린 순서로 한 줄에 세워 앞 6명까지 받는다.
+    var dj = null;
+    if (d.danbu) { dj = { '조출': 0, '찾근': 0 };
+      (G['조출'] || []).concat(G['찾근'] || []).sort(function (x, y) { return x.o - y.o; }).slice(0, 6).forEach(function (x) { dj[x.g]++; }); }
     Object.keys(G).forEach(function (g) {
-      // 받아 주는 수 기본값(12/19 실측 — 신청하면 거의 다 받아 줌): 조출은 많아야 6, 찾근은 많아야 2, 휴무·후출 등은 신청 전원. 사람마다 고칠 수 있다.
-      var dflt = g === '조출' ? Math.min(G[g].length, 6) : g === '찾근' ? Math.min(G[g].length, 2) : G[g].length;
+      // 받아 주는 수 기본값(12/19 실측 — 신청하면 거의 다 받아 줌): 조출은 많아야 6, 찾근은 많아야 2(단부제는 둘 합쳐 6), 휴무·후출 등은 신청 전원. 사람마다 고칠 수 있다.
+      var dflt = dj && dj[g] != null ? dj[g] : g === '조출' ? Math.min(G[g].length, 6) : g === '찾근' ? Math.min(G[g].length, 2) : G[g].length;
       var k = K[g] != null ? K[g] : dflt;
       G[g].forEach(function (x, i) { var o = O[x.name + '|' + g]; x.on = o != null ? !!o : i < k; });
     });
