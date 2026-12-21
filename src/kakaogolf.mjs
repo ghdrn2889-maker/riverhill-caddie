@@ -277,6 +277,58 @@ export function blindSlots(sell, fixed, mature = SELL_MATURE) {
   return blind;
 }
 
+// ── 그날 시간표가 통째로 옮겨진 부 ─────────────────────────────────────
+//  ★여집합 엔진의 전제: '기본표에 있는데 판매에 한 번도 안 뜬 칸 = 열리자마자 팔린 칸'.
+//   그 전제는 그날 시간표가 기본표 격자 위에 있을 때만 맞는다. 2027-01-01(신정)은 1부가 07:30부터,
+//   2부가 10:37~12:50으로 격자째 옮겨져 팔렸다 — 기본표 70칸이 하나도 안 떠서 70칸 전부 '찼다'가 됐다.
+//   기존 장치(frameExtra·unknown)는 기본표 밖 판매를 '기록'만 하고 판정에는 안 썼다.
+//  ★가르는 법(두 조건 모두): 그 부에서 ①기본표 칸은 한 칸도 판매로 본 적이 없고
+//   ②판매로 본 격자 밖 시각이 3개 이상이며 전부 기본표 격자와 어긋난다(7분 배수가 아님).
+//   격자 위에서 앞뒤로 늘린 칸(06:16·16:25 같은 flex)이나, 기본표 칸이 하나라도 팔린 날은 건드리지 않는다.
+//  ★다시 짜는 범위는 '실제로 판 첫 시각~끝 시각'만이다. 그 바깥은 있는지조차 모르므로 세지 않는다
+//   (안 세는 쪽은 사람이 채우면 정답이 되지만, 없는 팀은 아무도 못 지운다 — 위 hold와 같은 원칙).
+export function realignShifted(slots, seenKeys, cadence = 7, coursesIn = null) {
+  const cad = Number(cadence) || 7;
+  const courses = Array.isArray(coursesIn) && coursesIn.length ? coursesIn : ['OUT', 'IN'];
+  const slotKeys = new Set(slots.map((s) => key(s.mins, s.course)));
+  const win = {};
+  for (const s of slots) {
+    const w = (win[s.part] ||= { a: s.mins, b: s.mins, seen: 0 });
+    w.a = Math.min(w.a, s.mins); w.b = Math.max(w.b, s.mins);
+    if (seenKeys.has(key(s.mins, s.course))) w.seen++;
+  }
+  const parts = Object.keys(win);
+  if (!parts.length) return { slots, shifted: [] };
+  // 격자 밖 판매 시각을 가장 가까운 부에 붙인다(그 부 시간대 안이면 거리 0)
+  const off = {};
+  for (const k of seenKeys) {
+    if (slotKeys.has(k)) continue;
+    const t = toMin(String(k).split('|')[0]);
+    if (t == null) continue;
+    let best = null, bd = Infinity;
+    for (const p of parts) {
+      const w = win[p], d = t < w.a ? w.a - t : (t > w.b ? t - w.b : 0);
+      if (d < bd) { bd = d; best = p; }
+    }
+    (off[best] ||= new Set()).add(t);
+  }
+  const shifted = [];
+  let out = slots;
+  for (const p of parts) {
+    const w = win[p], ts = [...(off[p] || [])].sort((x, y) => x - y);
+    if (w.seen > 0 || ts.length < 3) continue;
+    const mod = (x) => ((x % cad) + cad) % cad;
+    if (ts.some((t) => mod(t - w.a) === 0)) continue;              // 기본표 격자 위 칸 = 늘린 칸이지 옮겨진 게 아니다
+    if (ts.some((t) => mod(t - ts[0]) !== 0)) continue;            // 판 칸끼리도 한 격자가 아니면 모른다(손대지 않음)
+    const fresh = [];
+    for (let t = ts[0]; t <= ts[ts.length - 1]; t += cad) for (const c of courses) fresh.push({ part: p, mins: t, time: toHM(t), course: c, realigned: true });
+    out = out.filter((s) => s.part !== p).concat(fresh);
+    shifted.push({ part: p, from: toHM(ts[0]), to: toHM(ts[ts.length - 1]), was: `${toHM(w.a)}~${toHM(w.b)}` });
+  }
+  if (shifted.length) out = out.sort((x, y) => x.mins - y.mins || x.course.localeCompare(y.course));
+  return { slots: out, shifted };
+}
+
 //  ★openFrom을 갈아끼우면 다른 판매처의 '판매중 목록'으로 같은 계산을 할 수 있다(티스캐너 대타).
 //   여집합·마감선·비움칸 판정은 소스와 무관하다 — 바뀌는 건 '무엇이 판매중인가' 하나뿐이다.
 //   0칸 고장 검사도 그대로 걸린다: 대타가 0칸을 주면 그것도 똑같이 의심한다.
@@ -309,7 +361,13 @@ export async function bookedFor(dateYYYYMMDD, prevSnap = null, { openFrom = fetc
   const framed = reframeSlots([...base, ...flexAll].filter(inFrame), {
     cadence: Number(_cfg.cadence) || 7, courses: _cfg.courses, frame: dayFrameParts(dateYYYYMMDD),
   });
-  const fixed = framed.slots;
+  const realign = realignShifted(framed.slots,
+    new Set([...(prevSnap?.everOpenKeys || []), ...openSet]), Number(_cfg.cadence) || 7, _cfg.courses);
+  const fixed = realign.slots;
+  for (const s of realign.shifted) {
+    console.warn(`[카카오골프] ${dateYYYYMMDD} ${s.part}부 시간표가 옮겨진 날 — 기본표(${s.was}) 칸은 한 칸도 안 팔리고`
+      + ` 격자 밖 ${s.from}~${s.to}만 팔린다. 그날은 실제로 판 칸으로 다시 짠다(기본표 칸을 '찼다'로 세지 않음)`);
+  }
   if (framed.added.length || framed.dropped.length) {
     console.log(`[카카오골프] ${dateYYYYMMDD} 운영 선언 — 칸 +${framed.added.length}·−${framed.dropped.length}`
       + ` (${framed.declared.map((p) => p + '부').join('·')})`);
@@ -560,6 +618,7 @@ export async function bookedFor(dateYYYYMMDD, prevSnap = null, { openFrom = fetc
   }
   return { date: String(dateYYYYMMDD), at: Date.now(), source: sourceName, fixedCount: fixed.length,
     frame: fr.variant ? `${fr.season} ${fr.variant}` : '기본',   // 그날 쓴 틀(겨울 두부·겨울 단부제·기본)
+    shifted: realign.shifted,                        // 시간표가 통째로 옮겨져 실제 판매 칸으로 다시 짠 부
     openCount: open.length, bookedCount: booked.length, byPart, peakByPart, unknown,
     frameExtra: [...frameExtra].sort(),             // 이 날짜에서 살아난(=예약팀이 쓰는) 비움 칸
     flexOpen,                                       // 이번 틱에 새로 살아난 칸 = 틀이 늘어난 순간
