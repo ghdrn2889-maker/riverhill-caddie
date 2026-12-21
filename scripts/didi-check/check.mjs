@@ -53,7 +53,7 @@ if(daily){
     const suites=['verified','practice','owner','grounding','persona','photo-kb','photo-scope','capacity','course-history','monthly-dialogue',
       'daba-plan','daba-safety','daba-dialogue','daba','swap-contacts',
       'spelling','typo-dialogue',
-      'work-days','net-history',
+      'work-days','workload','net-history',
       'guide-map','decision-visual','present','pay-visual',
       'compare-visual','visual','history','history-dialogue','calendar-facts','income-reasons','income-factors',
       'analysis','natural','scenario','v2-lab'];

@@ -21,6 +21,7 @@ import { sensitiveInput } from './didi-guard.mjs';
 import { readSpelling } from './didi-spelling.mjs';
 import { requestBoundary, normalizeDidiInput } from './didi-policy.mjs';
 import { workGuidance } from './didi-work-guidance.mjs';
+import { workloadTurn } from './didi-workload.mjs';
 import { usableShift } from './didi-off.mjs';
 import { validPeriod, dateFollowup } from './didi-dates.mjs';
 import {groundTurn,matchesPeriod,boundedRead} from './didi-grounding.mjs';
@@ -357,6 +358,10 @@ export function didiChat(dataSources, voice, memberName) {
       const corrected=task.replace(/(?:\d{1,2}월)\s*(?:이?아니라|말고|말구)\s*(?=\d{1,2}월)/g,'');
       const calendar=calendarQuestion(corrected,now);
       let question=prepareQuestion(calendar.text,now);
+      // Completed rounds belong to the journal, before either the live
+      // booking count or a forecast can apply a default date.
+      const workload=workloadTurn({question,state,deps,uid,now,unknown:calendar.unknown});
+      if(workload)return deliver(remember(workload));
       let practice;
       if(['member','admin'].includes(req.user.role)&&deps.learning?.practice){
         try{practice=deps.learning.practice({state,uid,adaptation,now,question,reconsider:req.body.reconsider===true});}

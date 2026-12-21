@@ -62,8 +62,9 @@ function frame(c) {
   }
   if(c.options)ctx.options={tip:c.options.tip!==false,exp:c.options.exp===true};
   if(Array.isArray(c.shifts))ctx.shifts=['1','2','3'].filter(k=>c.shifts.includes(k));
-  if(['bookings','rounds','shape','part','third'].includes(c.guidance)){
+  if(['bookings','rounds','shape','part','third','workload'].includes(c.guidance)){
     ctx.guidance=c.guidance;
+    if(c.guidance==='workload'&&validPeriod(c.since)&&c.since.length===10)ctx.since=c.since;
     if(['1','2','3'].includes(c.part))ctx.part=c.part;
   }
   return {kind,date,ctx};

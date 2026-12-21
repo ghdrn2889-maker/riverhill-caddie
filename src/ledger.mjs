@@ -61,6 +61,11 @@ function workedPartsOf(rounds) {
     .filter(([p, r]) => ['1', '2', '3'].includes(p) && r && r.kind === 'work')
     .map(([p]) => p);
 }
+function recordedParts(day, d) {
+  const ov = d.dayParts[day.date];
+  if (Array.isArray(ov) && ov.length) return ov.slice().sort();
+  return workedPartsOf(day.rounds);
+}
 // 그날 근무한 부 배열 — 수동 보정(dayParts) 우선, 없으면 일지의 '근무' 라운드, 그것도 없으면 기본부(3부).
 //  ★당번인 날만은 기본부를 가정하지 않는다(관리자 확인 2026-08-21).
 //   당번 그 자체에는 캐디피가 없다. 붙는 건 '실제로 나가 뛰었을 때'뿐이고,
@@ -70,12 +75,18 @@ function workedPartsOf(rounds) {
 //   여기서 기본 3부를 가정하면 순번에 이름도 없는 사람에게 15만원이 잡힌다.
 //   (수동 보정 dayParts는 그대로 이긴다 — 판독이 놓친 걸 사람이 넣는 길이라 막으면 안 된다.)
 function partsForDay(day, d) {
-  const ov = d.dayParts[day.date];
-  if (Array.isArray(ov) && ov.length) return ov.slice().sort();
-  const r = workedPartsOf(day.rounds);
-  if (r.length) return r.slice().sort();
+  const r = recordedParts(day, d);
+  if (r.length) return r;
   if (wd.hasDuty(day)) return [];
   return [DEFAULT_PART];
+}
+
+// Read the member's corrections once per request. Never count the billing
+// default as a round when the journal has no evidence of its shift.
+export function roundReader(userId) {
+  if (!Number.isSafeInteger(userId) || userId < 1) throw Error('Invalid member');
+  const d = load(userId);
+  return day => ({ parts: recordedParts(day, d), holes: d.holeSettle[day.date] });
 }
 function feeOf(part, iso) { return feeRow(iso).fees[part] || 0; }
 // 홀정산 반영 단가 — 'front'(전반 중단)만 감액, 'back'(후반 이후)·미지정은 정상가.
