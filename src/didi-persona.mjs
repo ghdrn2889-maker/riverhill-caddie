@@ -1,7 +1,7 @@
 // Social turns have no readers, account properties, write actions or model
 // generated text. A local classifier can only select a public reply below.
 const replies={
-  intro:'저는 초록 모자를 쓴 골프공 디디예요! 캐디님의 AI 비서로 순번과 날씨부터 라운드 사진까지 챙겨 드려요.',
+  intro:'저는 초록 모자를 쓴 골프공 디디예요! 근무 순번과 날씨를 알려 드리고, 앱에 저장해 두신 라운드 사진도 찾아드려요.',
   name:'제 이름은 디디예요. 편하게 “디디야” 하고 불러 주세요!',
   origin:'제 이름이 어디서 왔는지는 저도 잘 몰라요. 편하게 “디디야” 하고 불러 주세요!',
   gender:'저는 성별이 없는 AI 비서 디디예요. 캐디님 곁에서 일하는 작은 골프공이랍니다!',
@@ -18,7 +18,7 @@ const replies={
   profile:'캐디님을 소개할 만한 정보는 제가 짐작해서 말씀드리기 어려워요.',
   writing:'소개 글을 대신 작성하는 기능은 아직 없어요.'
 };
-const brief={intro:'저는 리버힐의 AI 캐디 비서, 골프공 디디예요.',name:'디디라고 불러 주세요!',ai:'저는 AI 캐디 비서 디디예요.',role:'저는 순번과 날씨, 사진과 정산을 챙기는 디디예요.',welcome:'반가워요, 캐디님! 디디예요.'};
+const brief={intro:'저는 리버힐의 AI 캐디 비서, 골프공 디디예요.',name:'디디라고 불러 주세요!',ai:'저는 AI 캐디 비서 디디예요.',role:'저는 순번과 날씨를 알려 드리고, 저장한 사진과 정산 내역을 찾아드려요.',welcome:'반가워요, 캐디님! 디디예요.'};
 const compact=q=>q.normalize('NFKC').toLowerCase().replace(/[\s\p{P}\p{S}\p{Cf}ᄒᄏ]/gu,'');
 const work=/근무|배치|순번|순서|스페어|대기|출발|출근|티오프|몇번|몇팀|근태|휴무|휴가|날씨|바람|기온|예보|강수|우산|옷차림|당번|대바|수입|수익|지출|정산|목표|일지|기록|사진|카트|클럽|라운드|pdf|프로필|메모|설정|신청|알림|보험|계산기/;
 const unsafeSubject=/동료|다른(?:사람|회원|캐디)|남의|회원|명단|누구의|누가|개인정보|비밀|권한|바꿔|수정|변경|삭제|등록|취소|저장|전송|보내|공유|로그인|계정|연락처/;
@@ -69,7 +69,7 @@ function socialKind(raw,context){
 export function socialReply(kind,{short=false,warm=false}={}){
   if(!Object.hasOwn(replies,kind))return;
   const answer=short&&brief[kind]||warm&&kind==='intro'&&
-    '반가워요, 캐디님! 노란 가방을 멘 골프공 디디가 순번부터 라운드 사진까지 옆에서 챙겨 드릴게요.'||replies[kind];
+    '반가워요, 캐디님! 노란 가방을 멘 골프공 디디예요. 순번과 날씨를 알려 드리고, 저장해 두신 라운드 사진도 찾아드릴게요.'||replies[kind];
   return {answer,source:'local',context:{intent:'help',social:kind}};
 }
 
@@ -103,19 +103,80 @@ function declinedRead(s){
     return Object.hasOwn(brief,lead)?lead:'skipRead';
   }
 }
-function howTo(s){
-  if(!/(?:는법|는방법|사용법|어떻게(?:뽑|만들|받|보|비교)|기능(?:도|이|은)?있|기능중에?.+있)/.test(s))return;
-  if(/(?:수익|수입|정산|pdf|피디에프)/.test(s)&&/pdf|피디에프|출력|뽑|인쇄/.test(s))
-    return '네, 수익을 PDF로 받을 수 있어요. “지난달 수익 PDF 뽑아 줘”처럼 원하는 달을 말씀해 주세요.';
-  if(/사진/.test(s))return '날짜와 함께 “어제 카트 전후 사진 비교해 줘”라고 말씀해 보세요. 날짜가 생각나지 않으면 카트 번호로도 찾을 수 있어요.';
+// A topic names what the user is talking about, not what to open. These
+// descriptions can be selected without a reader, a model or a gallery filter.
+const features={
+  photos:{
+    subject:/사진|촬영|이미지|(?:카트|클럽|골프채)전후|전후비교/,
+    meaning:'캐디님이 앱에 저장해 두신 카트나 클럽 사진을 찾아드린다는 뜻이에요. 날짜나 카트 번호로 찾고, 라운드 전후 사진을 나란히 보여드릴 수 있어요.',
+    example:'“어제 카트 전후 사진 비교해 줘”라고 해 보세요. 날짜가 기억나지 않으면 “28번 카트 사진 찾아줘”처럼 번호로도 찾을 수 있어요.'
+  },
+  statement:{
+    subject:/pdf|피디에프|정산서|(?:수익|수입|정산).*(?:출력|뽑|인쇄)/,
+    meaning:'앱에 기록한 수입과 지출을 정산서로 만들어 드려요. 원하는 기간을 말하면 대화창에서 PDF를 받을 수 있어요.',
+    example:'“지난달 수익 PDF 뽑아 줘”처럼 원하는 달을 말씀해 주세요. 대화창에서 정산서를 내려받을 수 있어요.'
+  },
+  income:{subject:/수익|수입|지출|정산/,meaning:'앱에 기록한 캐디피와 팁, 지출을 모아 보여드려요. 월별로 비교하거나 그래프로도 볼 수 있어요.'},
+  duty:{subject:/근무순번|순번|순서|배치/,meaning:'배치표에서 캐디님의 순번을 찾아 알려 드려요. 아직 본배치가 나오지 않은 날은 예상과 확정을 구분해 말씀드려요.'},
+  weather:{subject:/날씨|예보/,meaning:'골프장 예보를 보고 기온이나 비 소식을 알려 드려요. 옷차림이나 우산이 필요할지도 같이 살펴드릴 수 있어요.'},
+  swap:{subject:/대바/,meaning:'원하는 날의 순번과 예상 팀 수를 보고 대바 후보를 찾아드려요. 실제로 바꾸려면 상대방의 동의가 필요해요.'},
+  rest:{subject:/휴무|휴가/,meaning:'근무 가능성과 휴무 신청 상황을 보고 언제 쉬면 좋을지 같이 살펴드려요. 신청은 캐디님이 직접 확인하고 제출해 주세요.'},
+  journal:{subject:/근무일지/,meaning:'원하는 날을 말씀하시면 앱에 남겨 두신 근무일지에서 그날의 기록을 찾아드려요.'}
+};
+const meaning=/(?:무슨|어떤|뭔|먼)(?:말|뜻|의미|소리|얘기|이야기)|(?:뜻|의미)(?:이|가|는|를|을|야|인지|해|좀|$)|(?:다니|라니)(?:요|까)?$/;
+// A quoted offer is not consent to carry it out. Match the grammatical
+// construction independently of the tool or the verb used in the offer.
+const reported=/다(?:는|고|며|던|니)|란|라는|해주|주는|준단|드리는|기능/;
+const questionWord=/뭘|뭐|머야|무엇|뭔|어떤|무슨|어떻게|어디까지|설명|이해가?안|모르겠/;
+const usage=/(?:사용|이용|활용)법|(?:하는|보는|찾는|쓰는|받는|뽑는|만드는)(?:법|방법)|어떻게(?:하|해|쓰|써|사용|이용|챙|찾|뽑|만들|받|보|비교)|기능(?:도|이|은)?있|기능중에?.+있/;
+const serviceCue=/기능|사용법|이용법|사용방법|하는법|챙겨|챙긴|도와|준다는|드린다는|준다고|해준|해주|해줄|너가|네가|디디가/;
+const explainOnly=/설명만|뜻만|의미만|기능.{0,6}(?:설명|뭐|뭔|알려)|(?:이해가?안|잘모르겠).*(?:말|기능)|(?:란|라는|다는)(?:말|게|건).*(?:이해가?안|모르겠|설명)/;
+const readEnd=/(?:찾아|조회해|열어|꺼내|보여|비교해|뽑아|만들어)(?:봐|줘|주세요|주라|줄래|줘봐)(?:요)?$/;
+export function featureHelp(raw,context){
+  const s=compact(raw);
+  // An independent, explicit request at the end is still an instruction.
+  const example=/(?:예시|예제|예를|예로|예를들어)(?:만|을|를|좀)?(?:보여|들어|알려)/.test(s);
+  if(readEnd.test(s)&&!example&&!/(?:방법|는법|사용법|의미|뜻|설명|기능)(?:만|을|를|좀)?(?:보여|찾아)/.test(s))return;
+  const how=usage.test(s),only=explainOnly.test(s);
+  const definition=meaning.test(s)||reported.test(s)&&questionWord.test(s)||
+    /(?:사진|전후비교|사진비교|pdf|피디에프)(?:은|이|가|란|는)?(?:뭐야|뭔데|뭐예요|뭐에요)$/.test(s);
+  const capture=/(?:직접|자동|대신|알아서).{0,8}(?:찍어|촬영해|저장해)|(?:찍어|촬영해|저장해)(?:주는|준다|준단|주기도)/.test(s);
+  const help=context?.intent==='help';
+  const again=help&&/^(?:그럼|그러면|그래서)?(?:예를들면|예시|예를들어|예시를?보여줘|예를들어줘|어떻게|어떻게해|다시설명해줘|쉽게말해줘)(?:요)?$/.test(s);
+  if(!how&&!definition&&!only&&!capture&&!again&&!example)return;
+
+  const topicOf=text=>Object.keys(features).find(k=>features[k].subject.test(text));
+  const scope=s.split(/말고|아니라|아니고|됐고|빼고/).at(-1);
+  const topic=topicOf(scope)||(scope!==s?topicOf(s):undefined);
+  const previous=help&&typeof context.feature==='string'&&Object.hasOwn(features,context.feature)?context.feature:null;
+  const refer=again||/^(?:그럼|아까|방금|그게|그건|그거|그말이?|그렇다는게|대체|정확히|잘|좀)*(?:어떤|무슨|뭔|뭐|어떻게|쉽게|다시)/.test(s);
+  const key=topic||((refer||capture)&&!work.test(s)&&previous);
+  if(!key){
+    if(help&&['intro','role'].includes(context.social)&&refer&&definition&&!work.test(s))
+      return {source:'local',answer:'예를 들어 “내일 몇 번이야?” 하면 순번을 확인해 드려요. “어제 카트 사진 보여줘” 하면 앱에 저장하신 사진을 찾아드리고요.',context:{intent:'help'}};
+    return;
+  }
+  // A question about a particular result ("왜 적어?", "몇 번이야?") still
+  // belongs to its domain. Don't replace it with a generic capability list.
+  if(!['photos','statement'].includes(key)&&topic&&!serviceCue.test(s))return;
+  if(!definition&&!only&&!how&&!again&&!example&&key!=='photos')return;
+  const f=features[key];
+  let answer=(how&&!definition||again||example)&&f.example?f.example:f.meaning;
+  if(key==='photos'&&!how&&/전후|비교/.test(scope))
+    answer='같은 라운드에서 찍은 두 사진을 나란히 보여드려요. 카트는 인수할 때와 반납할 때, 클럽은 라운드 전과 후의 모습을 비교할 수 있어요.';
+  if(key==='photos'&&capture)answer='촬영은 캐디님이 직접 해 주세요. 저는 앱에 저장하신 카트·클럽 사진을 찾아서 전후 모습을 나란히 보여드릴 수 있어요.';
+  return {answer,source:'local',context:{intent:'help',feature:key}};
 }
 export function socialTurn(raw,context,style){
   const s=compact(raw);
   const declined=declinedRead(s);
   if(declined)return {reply:socialReply(declined,{short:style==='brief',warm:style==='warm'})};
+  // After a feature explanation, only a dated instruction can supply the
+  // omitted noun. Acknowledgements and examples never start a lookup.
+  if(context?.intent==='help'&&context.feature==='photos'&&
+    /^(?:그럼|그러면|자|좋아)?(?:오늘|어제|그제|그저께|최근|(?:\d{1,2}월)?\d{1,2}일)(?:거|꺼|것|걸|걸로|기록)(?:만|도|을|를|좀)?(?:보여|찾아|열어|비교해)(?:줘|주세요|줄래|봐)요?$/.test(s))
+    return {question:raw+' 사진'};
   const mixed=separate(raw);
-  const guide=howTo(compact(mixed?.question||raw));
-  if(guide)return {reply:{answer:(mixed?.prefix?mixed.prefix+'\n':'')+guide,source:'local',context:{intent:'help'}}};
   if(mixed)return mixed;
   const kind=socialKind(raw,context);
   if(kind)return {reply:socialReply(kind,{short:style==='brief'||/짧게|한줄로|한마디로/.test(s),warm:style==='warm'})};

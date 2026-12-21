@@ -50,7 +50,7 @@ const matrix=pairs(), self=matrix.filter(x=>x.wrongSelf), other=matrix.filter(x=
 let learning=true;
 if(daily){
   try{
-    const suites=['verified','practice','owner','grounding','photo-scope','capacity','course-history','monthly-dialogue',
+    const suites=['verified','practice','owner','grounding','persona','photo-kb','photo-scope','capacity','course-history','monthly-dialogue',
       'daba-plan','daba-safety','daba-dialogue','daba','swap-contacts',
       'spelling','typo-dialogue',
       'work-days','net-history',

@@ -45,6 +45,53 @@ function fixture(rows=archive,understand) {
   };
   return {ask,reads};
 }
+for(const [scenario,lead] of [['새 대화',''],['자기소개 뒤','자기소개해줘'],['사진 조회 뒤','12월 20일 클럽 사진 보여줘']]){
+  test(scenario+'에 사진을 챙긴다는 말의 뜻만 물으면 앨범을 열지 않는다',async()=>{
+    for(const offline of [true,false]){
+      const calls=[];
+      const understand=Object.assign(async()=>{calls.push('classify');return ['카트','클럽','촬영물','전후대조'];},{
+        plan:async()=>{
+          calls.push('plan');
+          return {operation:'read',period:'keep',days:'keep',count:0,pick:0,consecutive:false,tools:['carts','clubs','compare']};
+        }
+      });
+      const {ask,reads}=fixture(archive,offline?undefined:understand);
+      const previous=lead?await ask(lead):undefined;
+      if(lead.includes('클럽'))assert.equal(previous.photos?.length,2);
+      const before=reads.length;
+      calls.length=0;
+      const r=await ask('사진을 챙겨준다는 게 무슨 말이야?',previous);
+      assert.equal(reads.length,before);
+      assert.deepEqual(calls,[]);
+      assert.equal(r.source,'local');
+      assert.equal(r.context?.intent,'help');
+      assert.match(r.answer,/카트/);
+      assert.match(r.answer,/클럽/);
+      assert.match(r.answer,/저장|보관|남긴|남겨|찍|등록|올린|올려|기록/);
+      assert.match(r.answer,/찾|보여|비교|확인/);
+      assert.ok(!r.photos&&!r.photoDates&&!r.groups&&!r.lookup&&!r.context.period);
+      const requested=await ask('어제 카트 사진 보여줘',r);
+      assert.ok(reads.length>before);
+      assert.equal(requested.context.period,day(21));
+      assert.equal(requested.photos?.length,4);
+      assert.ok(requested.photos.every(p=>p.kind==='cart'));
+    }
+  });
+}
+test('사용 예시는 실행하지 않고 다음 턴의 날짜와 명시적 조회 지시로 사진을 연다',async()=>{
+  const {ask,reads}=fixture();
+  const help=await ask('사진을 챙겨준다는 게 무슨 말이야?');
+  const example=await ask('그럼 예를 들어?',help);
+  assert.match(example.answer,/비교/);
+  assert.equal(reads.length,0);
+  const yesterday=await ask('그럼 어제 거 보여줘',example);
+  assert.equal(yesterday.context.period,day(21));
+  assert.equal(yesterday.photos.length,4);
+  const actual=await ask('무슨 말이야? 12월 20일 클럽 사진 보여줘',help);
+  assert.equal(actual.context.period,day(20));
+  assert.ok(actual.photos?.every(p=>p.kind==='club'));
+});
+
 test('c01·c02 네 자리 앞의 0을 보존하고 같은 카트의 운행일을 거슬러 찾기',async()=>{
   const {ask}=fixture();
   for(const q of ['0123카트','카트0123','0123번카트','0123호차'])assert.equal(cartIn(q),'0123');

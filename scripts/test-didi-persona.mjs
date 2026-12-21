@@ -28,6 +28,32 @@ function chat(label){
   };
 }
 const intro='자기소개를 해봐.';
+test('기능을 묻는 말은 저장 자료나 모델을 호출하지 않고 설명으로 끝난다',async()=>{
+  const ask=chat('촬영물');
+  for(const q of [
+    '사진을 챙겨 준다는 게 무슨 말이야?', '사진을 찾아주는 게 어떤 건지 궁금한데',
+    '사진을챙겨준단게머야?', '사진을 정확히 어떻게 챙겨주는 건데',
+    '사진은 조회하지 말고 설명만 해줘', '아까 말한 라운드 사진은 뭘 해준다는 거야',
+    '어제 카트 사진을 찾아준다는 말이 무슨 의미예요?', '사진을 챙긴다니 뭘 해 준다는 거야?'
+  ]){
+    const r=await ask(q);
+    assert.equal(r.context.feature,'photos',q);
+    assert.match(r.answer,/저장.*카트.*클럽/);
+    assert.ok(!r.photoDates&&!r.groups&&!r.choices&&!r.followups);
+  }
+  assert.match((await ask('알아서 찍어준다는 거야?')).answer,/직접/);
+  assert.match((await ask('그럼 예를 들어?')).answer,/카트.*비교/);
+  assert.match((await ask('사진 기능 예시를 보여줘')).answer,/카트.*비교/);
+  assert.match((await ask('전후 비교가 뭐야?')).answer,/인수.*반납/);
+  assert.match((await ask('사진 비교는 어떻게 해야 돼?')).answer,/카트 번호|번호로/);
+  assert.match((await ask('사진 말고 순번 챙겨준다는 게 무슨 말이야?')).answer,/배치표/);
+  assert.match((await ask('네가 수익을 정리해 준다는 건 뭐야?')).answer,/캐디피/);
+  assert.match((await ask('정산서 뽑아준다는 게 무슨 뜻인가요?')).answer,/PDF/);
+  assert.match((await ask('날씨를 챙겨 준다는 게 어떤 의미야?')).answer,/예보/);
+  assert.match((await ask('정확히 님의 사진을 찾는다는 게 무슨 뜻이야?')).answer,/다른 회원|본인/);
+  assert.match((await ask('김가상 사진 정리해 준다는 게 뭐야?')).answer,/다른 회원|본인/);
+});
+
 test('자기소개와 일상 대화는 업무 모델이 잘못 판단해도 기록 조회나 메뉴 없이 짧게 답한다',async()=>{
   for(const wrong of ['실제변경','다른회원','휴무판단']){
     const ask=chat(wrong);

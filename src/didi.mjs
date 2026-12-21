@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import {createDialogue,resolveDialogue,clarifyRecent} from './didi-dialogue.mjs';
 import {adaptDialogue} from './didi-adaptive.mjs';
 import {styleRequest,styleReply} from './didi-style.mjs';
-import {socialTurn} from './didi-persona.mjs';
+import {socialTurn,featureHelp} from './didi-persona.mjs';
 import {agentTurn} from './didi-agent.mjs';
 import {swapTurn} from './didi-daba.mjs';
 import {contactRequest,contactCards,offerContacts} from './didi-swap-contacts.mjs';
@@ -313,7 +313,8 @@ export function didiChat(dataSources, voice) {
       }
       const deps=turnData(dataSources);
       const adaptation=adaptDialogue(state,req.user.role!=='tester'?deps.learning?.adaptive:undefined,uid);
-      const guide=guideMap(raw,req.body.menus);
+      // Resolve explanations before recommendations, learned choices or record readers.
+      const guide=guideMap(raw,req.body.menus)||featureHelp(raw,state.active);
       if(guide){
         delete state.personal.lastLesson;
         return res.json(remember(guide));

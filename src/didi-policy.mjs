@@ -59,6 +59,8 @@ function financialWord(w,index,text,amounts){
 function grammaticalRole(w,index,text){
   const left=text.slice(0,index).trimEnd(),right=text.slice(index+w.length).trimStart();
   if(/^(?:씨|님|캐디님|회원|의(?:\s|$))/.test(right))return false;
+  // An adverb introducing a question, not the owner of a photo or account.
+  if(w==='정확히'&&/^(?:어떻게|어떤|무슨|뭔|뭐|무엇)/.test(right))return true;
   // Korean 안 is also a family name. Check for a negated predicate
   // and its grammatical neighbour before treating a token as a person.
   if(/^안(?:(?:되|됐|돼|나|났)(?:는|면|을|고|서|도|지|니|던|야)|잡히|잡혔|잡힐|걸리|걸릴|나오|나올|보일|될듯|될것)$/.test(w)&&
@@ -102,7 +104,7 @@ function grammaticalRole(w,index,text){
     return /(?:[아어여해려줘봐워내춰]|좀|부탁|[을를])$/.test(left);
   if(/^하(?:나요|는게|는지|세요|지요|실래)$/.test(w))return /[야게를을고도지면]$/.test(left);
   if(/^(?:구해줘|구할까|정리해|조회해)$/.test(w))
-    return !!left&&/^(?:$|[.!?,…]|줘|주[세시셔실겠]|줄래|볼래|봐)/.test(right);
+    return !!left&&/^(?:$|[.!?,…]|줘|주[세시셔실겠는]|준(?:다는|다고|단)|줄래|볼래|봐)/.test(right);
   return false;
 }
 export function requestBoundary(raw) {
