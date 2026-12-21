@@ -476,7 +476,10 @@
       var bot = '<em>' + r.prob + '%</em>';
       // 취소한 신청은 배지로 안 붙인다 — 다른 신청이 없으면 일반 상태(단계 말)로 돌아간다(12/19 사용자)
       var live = (r.apply || []).filter(function (a) { return !a.cancelled && !a.cancelOnly; });
-      var ap = live.map(function (a) {
+      // 가배치가 나온 날은 결과가 발표된 것 — 신청 배지 대신 가배치에 적힌 배지(조출·포찾…)만(12/21 사용자)
+      var gt = L0.gaOrder && r.gaTag ? '<u class="ap ' + kcOf(r.gaTag) + '">' + e(kShort(r.gaTag)) + '</u>' : '';
+      if (L0.gaOrder) live = [];
+      var ap = gt || live.map(function (a) {
         // 색(12/20 사용자): 조출 계열(조출·프조·당조) 분홍 / 찾근 계열(찾근·포찾·당찾) 녹차 / 후출 파랑 / 휴무 주황
         var kc = /휴무/.test(a.kind) ? 'k-off' : /조출|프조|당조/.test(a.kind) ? 'k-jo' : /찾/.test(a.kind) ? 'k-ch' : /후출/.test(a.kind) ? 'k-hu' : 'k-etc';
         return '<u class="ap ' + kc + (a.cancelled || a.cancelOnly ? ' x' : '') + '">' + e(kShort(a.kind)) + (a.cancelled || a.cancelOnly ? ' 취소' : ' 신청') + '</u>';
@@ -484,8 +487,8 @@
       if (!ap) ap = '<u class="ap lv ' + band(r.prob) + '">' + word(r.prob) + '</u>';   // 신청 없는 사람 = 그날 단계 말(12/19 사용자)
       var pv = prevP[r.name], pvOn = pv != null && pv >= 30;
       if (pvOn) bot = '<em class="haspv"><small class="pv">전날 ' + pv + '%</small>' + r.prob + '%</em>';   // 전날은 % 왼쪽에(12/20 사용자)
-      var apTxt = live.map(function (a) { return '그날 ' + a.order + '번째로 ' + a.kind + ' 신청'; }).join(', ');
-      h += tile(r.name, '<s>' + pos + (r.jo ? ' <span>' + r.jo + '조</span>' : '') + '</s><b>' + e(r.name) + ap + '</b>' + bot + '<i style="width:' + r.prob + '%"></i>', band(r.prob) + (mine ? ' me' : '') + (live.length ? ' hasap' : ''),
+      var apTxt = gt ? '가배치 ' + r.gaTag : live.map(function (a) { return '그날 ' + a.order + '번째로 ' + a.kind + ' 신청'; }).join(', ');
+      h += tile(r.name, '<s>' + pos + (r.jo ? ' <span>' + r.jo + '조</span>' : '') + '</s><b>' + e(r.name) + ap + '</b>' + bot + '<i style="width:' + r.prob + '%"></i>', band(r.prob) + (mine ? ' me' : '') + (live.length || gt ? ' hasap' : ''),
         pos + '번째 ' + r.name + ' 근무 가능성 ' + r.prob + '%' + (apTxt ? ', ' + apTxt : '') + (pvOn ? ', 전날 근무 가능성 ' + pv + '%' : ''));
       // 마감선 줄('예상 약 N팀이면 · n번째까지')은 뺐다(12/20 사용자) — 사람마다 %·단계 말·전날 %로 충분
     });

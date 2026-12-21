@@ -895,6 +895,7 @@ function gaBadgesFor(iso, parts) {
 // ── 가배치 차례로 다시 세기(12/21 사용자) ──
 //  가배치 칸 = '이름', '이름(조출)', '자리주인(나오는사람)' 꼴. 판독기 parseCell 과 같은 규칙(무거운 판독기 모듈은 안 부른다).
 const GA_OFF = /휴무|휴가|병가|격리|연차|반차|월차/;
+const GA_TAG = /^(찾근|조출|프조|당조|포찾|당찾|후출|정출|선발)$/;
 function gaCell(cell) {
   const s = String(cell || '').trim();
   const m = s.match(/^(.*?)\s*\(([^)]*)\)\s*(.*)$/);
@@ -927,10 +928,11 @@ function gaRecount(iso, x, d, d0, oldRows, st, _rnd, N) {
   const avail = Object.keys(v.parts).filter(has);
   let segs;
   if (x.parts.every(has)) segs = x.parts.map((p) => ({ cells: v.parts[p].roster, parts: [p] }));
-  else if (avail.length === 1) segs = [{ cells: v.parts[avail[0]].roster, parts: x.parts }];
+  // 한 장으로 그날 전체를 세는 건 단부제 장이거나 그날 줄이 그 부 하나뿐일 때만(1부만 읽힌 1·2부 날을 전체로 세면 엉뚱하다)
+  else if (avail.length === 1 && (v.parts[avail[0]].danbu || (x.parts.length === 1 && x.parts[0] === avail[0]))) segs = [{ cells: v.parts[avail[0]].roster, parts: x.parts }];
   else return null;
   // 사람마다 [줄 번호, 자리]들 — 첫 등장 차례가 화면 차례
-  const at = new Map(), order = [], offs = new Map(), ring = new Set(st.order);
+  const at = new Map(), order = [], offs = new Map(), tags = new Map(), ring = new Set(st.order);
   let cellsN = 0, cellsHit = 0;   // 칸마다 센다 — 같은 헛이름이 여러 칸에 찍혀도 한 번으로 묻히지 않게
   const known = new Set([...ring, ...Object.keys(st.crewStatus || {})]);   // 휴가로 고리에서 빠진 사람도 아는 이름
   segs.forEach((sg, si) => sg.cells.forEach((c, k) => {
@@ -940,6 +942,7 @@ function gaRecount(iso, x, d, d0, oldRows, st, _rnd, N) {
     if (GA_OFF.test(duty)) { if (!at.has(name)) offs.set(name, duty.match(GA_OFF)[0]); return; }
     if (!at.has(name)) { at.set(name, []); order.push(name); }
     at.get(name).push([si, k + 1]);
+    if (GA_TAG.test(duty) && !tags.has(name)) tags.set(name, duty);   // 가배치에 발표된 조출·찾근 같은 배지
   }));
   const hit = order.filter((n) => ring.has(n)).length;
   if (order.length < 5 || hit < Math.min(20, ring.size * 0.3) || !cellsN || cellsHit / cellsN < 0.8) return null;
@@ -970,6 +973,7 @@ function gaRecount(iso, x, d, d0, oldRows, st, _rnd, N) {
     if (!base) continue;   // 고리 줄에 없는 이름(판독 흐림 등)은 화면에 안 띄운다 — 자리는 센 그대로
     const r = { ...base, seq: ++seq, prob: Math.round(W.get(n) / N * 100) };
     delete r.gaOff;
+    if (tags.has(n)) r.gaTag = tags.get(n); else delete r.gaTag;
     if (hasB) r.probB = at.get(n).some(([si, pos]) => pos <= B[si]) ? 100 : 0; else delete r.probB;
     if (W0) r.prob0 = Math.round(W0.get(n) / N * 100); else delete r.prob0;
     rows.push(r);
