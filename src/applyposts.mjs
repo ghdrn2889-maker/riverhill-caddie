@@ -44,7 +44,8 @@ export function parseApply(subject, ts = Date.now(), nameList = names(), writer 
   if (!name) return null;
   s = s.replace(name, ' ');
   // 날짜: "12월22일,23일" "12/22" "12월 22 .23" "12월21,22,23" — 달 뒤에 오는 1~31 숫자들
-  let mm = s.match(/(\d{1,2})\s*(?:월|\/)\s*/);
+  //  오타 '12원29', '12윌29'도 달로 본다(12/21 사용자) — 바로 뒤에 날짜 숫자가 올 때만
+  let mm = s.match(/(\d{1,2})\s*(?:월|\/|[원윌](?=\s*\d))\s*/);
   let mon = 0;
   if (mm) mon = Number(mm[1]);
   else {
