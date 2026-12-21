@@ -763,7 +763,7 @@
       var h = pt.rows.map(function (r, i) { var mine = r.name === J.me, no = r.pos || i + 1;
         // 시각 + 코스(12/21 사용자). 시각은 모든 칸 오른쪽 끝, 코스는 고정 폭 칸이라 숫자가 위아래로 맞는다
         var t0 = tl && tl[no - 1] ? tl[no - 1].split(' ') : null;
-        var tt = tl ? (t0 ? '<em class="tt"><span>' + e(t0[0]) + '</span><small>' + e(t0[1] || '') + '</small></em>' : '<em>예약 전</em>') : '<em>줄</em>';
+        var tt = tl ? (t0 ? '<em class="tt"><small>' + e(t0[1] || '') + '</small><span>' + e(t0[0]) + '</span></em>' : '<em>예약 전</em>') : '<em>줄</em>';
         var bg = r.tag ? kShort(r.tag) : r.again ? '한 번 더' : '';   // 상태(조출·찾근·한 번 더)는 이름 옆 배지
         return '<li class="fc-tl w' + (mine ? ' me' : '') + '"><s>' + (i + 1) + (r.jo ? ' <span>' + r.jo + '조</span>' : '') + '</s><b>' + e(r.name) + (bg ? '<span class="fc-bdg">' + e(bg) + '</span>' : '') + '</b>' + tt + '</li>'; }).join('');
       return '<div class="fc-lh fc-ph p' + (pt.p === '단부제' ? 'd' : pt.p.charAt(0)) + '"><b>' + e(pt.p) + ' ' + pt.n + '팀</b><span>' + (pt.rows.length < pt.n ? '사람이 ' + (pt.n - pt.rows.length) + '명 모자라요' : bk ? '지금 예약 그대로' : '어림 팀 수 그대로') + '</span></div><ol class="fc-grid">' + h + '</ol>';
