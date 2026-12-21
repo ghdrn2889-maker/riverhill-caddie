@@ -40,7 +40,7 @@ function tickDate() {
 }
 
 /* ── 뷰 전환(홈이 허브 · 하단 탭바 없음) ── */
-const VIEWS = ['today', 'board', 'cart', 'worklog', 'settle', 'request'];
+const VIEWS = ['today', 'board', 'cart', 'worklog', 'settle', 'request', 'didi'];
 let curView = 'today';
 const _boxFxDone = new Set();   // 박스 스태거는 뷰별 최초 1회만(이후엔 가벼운 방향 슬라이드)
 let _viewPushed = false;        // 홈 위에 뷰 한 칸만 쌓는다 → 뒤로가기 한 번이면 언제나 홈
@@ -75,7 +75,7 @@ function showView(name, opts = {}) {
   }
   curView = name;
   if (!opts.noHist) syncViewHistory(name);
-  gwSeen(name === 'worklog' ? 'journal' : name);   // 그 화면을 '처음 연 날'만 서버에 남긴다
+  if (name !== 'didi') gwSeen(name === 'worklog' ? 'journal' : name);
   // ★근무 기록·라운드 점검도 같은 원칙 — 첫 진입만 그리고, 재진입은 조용히 확인만(바뀌면 갱신).
   if (name === 'worklog') { if (jCache.year == null) loadJournal(); else loadJournal(jCache.year, { quiet: true }); }
   if (name === 'cart') { if (!ccDate) loadCartCheck(); else loadCartCheck(undefined, { quiet: true }); }
@@ -97,7 +97,8 @@ function showView(name, opts = {}) {
   // 배치표 탭: 날씨 하늘 백드롭 켜고 전체 순번표 렌더. 나갈 땐 백드롭·밤클래스 해제.
   document.body.classList.toggle('on-board', name === 'board');
   // 라운드 점검·근무 기록·정산: 상단바(알림·햄버거) 숨겨 공간 확보(오늘·배치표는 유지).
-  document.body.classList.toggle('no-top', name === 'cart' || name === 'worklog' || name === 'settle' || name === 'request');
+  document.body.classList.toggle('no-top', ['cart','worklog','settle','request','didi'].includes(name));
+  document.body.classList.toggle('on-didi', name === 'didi');
   // ★옆 부 순번표는 배치표 탭에 들어올 때만 받아온다(홈·정산엔 불필요). 도착하면 loadBoards가 다시 그린다.
   if (name === 'board') { boardPrevOn = false; loadBoards(); boardActiveIdx = boardFocusIdx(); renderFullBoard(); applyBoardSky(); }
   else document.body.classList.remove('sky-night');
@@ -105,7 +106,9 @@ function showView(name, opts = {}) {
   const _sc = document.querySelector('main');
   if (_sc) _sc.scrollTo(0, 0); else window.scrollTo(0, 0);
   // 홈이 허브 — 홈에서는 되돌이 단추를 감춘다.
-  document.body.classList.toggle('has-vback', name !== 'today');
+  document.body.classList.toggle('has-vback', name !== 'today' && name !== 'didi');
+  if (from !== to && (VIEWS[from] === 'didi' || name === 'didi'))
+    $('view-didi').dispatchEvent(new Event('didi-view'));
 }
 // 근무 기록·정산: 상단 카드 블록들이 순서대로(스태거) 부드럽게 올라오는 등장 모션(뷰별 최초 1회).
 //  잔류 클래스 제거는 showView가 매 전환마다 처리 → 여기선 부여만.

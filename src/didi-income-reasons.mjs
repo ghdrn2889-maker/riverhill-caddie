@@ -172,6 +172,61 @@ function attendanceNote(c,peers,wantsCalendar){
   return '달력에는 '+list.slice(0,2).join(', ')+'이 기록돼 있어요.';
 }
 
+// Project only the aggregates already used by describe(). In particular, a
+// calendar record can corroborate a difference in days, never establish that
+// the member would otherwise have worked a particular number of teams.
+function monthPicture({a,peers,plan,subject,title,summary,c,others,throughDay}){
+  if(peers.length<2)return;
+  const {metric,tip,target}=plan;
+  const average=Math.round(mean(peers,'amount'));
+  const rows=[[titles[metric],won(a.amount),won(average)]];
+  const branches=[{label:'정산 비교',items:[short(target)+' '+won(a.amount),'평균 '+won(average)]}];
+  const compare=(name,value,ref,format,items)=>{
+    rows.push([name,format(value),format(ref)]);
+    items.push(name+' '+format(value)+' · 평균 '+format(ref));
+  };
+  const money=value=>won(Math.round(value));
+  if(metric==='expenses'){
+    // factors() has already collapsed all custom labels into 기타.
+    const kinds=new Set([a,...peers].flatMap(r=>[...r.categories.keys()]));
+    const items=[];
+    for(const k of kinds){
+      const actual=a.categories.get(k)??0;
+      const ref=peers.reduce((n,p)=>n+(p.categories.get(k)??0),0)/peers.length;
+      compare(k,actual,ref,money,items);
+    }
+    if(!items.length)return;
+    branches.push({label:'지출 항목',items:items.slice(0,3)});
+    if(items.length>3)branches.push({label:'그 밖의 지출',items:items.slice(3)});
+  }else{
+    const workload=[],settlement=[];
+    compare('근무일',a.days,mean(peers,'days'),v=>num(v)+'일',workload);
+    if([a,...peers].every(r=>r.teams!==null))
+      compare('팀 수',a.teams,mean(peers,'teams'),v=>num(v)+'팀',workload);
+    compare('캐디피',a.wages,mean(peers,'wages'),money,settlement);
+    if(tip)compare('팁',a.tips,mean(peers,'tips'),money,settlement);
+    if(metric==='net')compare('지출',a.costs,mean(peers,'costs'),money,settlement);
+    branches.push({label:'정산된 근무',items:workload},{label:'금액 구성',items:settlement});
+    if(c){
+      const entries=Object.entries(calendarKinds).filter(([key])=>c[key]);
+      const calendar=['마친 근무 '+c.worked+'일'];
+      for(const [key,name] of entries.slice(0,2)){
+        // Missing calendars are unknown, never zero days off.
+        const ref=others.every(Boolean)?num(mean(others,key))+'일':null;
+        calendar.push(calendarCount(c,key,name)+(ref?' · 평균 '+ref:''));
+        rows.push(['달력 '+name,c[key]+'일',ref??'기록 부족']);
+      }
+      branches.push({label:'달력 참고',items:calendar});
+    }
+  }
+  const scope=throughDay<31?'각 달 1~'+throughDay+'일':'완료된 달 기준';
+  return {
+    title:subject+' '+title,subtitle:'다른 '+peers.length+'개월 평균과 비교 · '+scope,summary,
+    columns:['항목',short(target),'다른 달 평균'],rows,
+    map:{root:short(target)+' '+titles[metric],branches},defaultView:'map'
+  };
+}
+
 function calendarAnswer(s,calendar,target,throughDay){
   const c=calendar.get(target);
   if(!c)return ask(label(target)+' 달력에 확인할 수 있는 근태 기록이 없어요.');
@@ -222,8 +277,11 @@ function describe({a,peers,calendar,plan,throughDay,current}){
   }
   const lead=subject+(target===current?'는 ':'엔 ');
   const lines=enough&&cause?[lead+cause,note,first]:[subject+' '+first,cause,note];
+  const presentation=monthPicture({a,peers,plan,subject,title,c,others,throughDay,
+    summary:[lines[0],cause&&first,(!c||plan.calendar)&&note].filter(Boolean).join('\n')});
   return reply(lines.filter(Boolean).join('\n'),{
-    detailsLabel:'판단 근거 보기',details:[...details,...facts].join('\n')
+    detailsLabel:'판단 근거 보기',details:[...details,...facts].join('\n'),
+    ...(presentation?{presentation}:{})
   });
 }
 

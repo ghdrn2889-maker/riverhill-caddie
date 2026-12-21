@@ -349,6 +349,8 @@ export async function timeoffTurn({question,context,now,deps,uid,menus,answer,ra
   const chance=known?undefined:advice.prob;
   const why=/왜|근거|그렇게말한|어째서/.test(s);
   const countOnly=!choosing&&askCount.test(s)&&!unwellNow&&!showWork.test(s);
+  const display=advice.presentation&&!known&&!intro&&!unwellNow&&!ifUnwell.test(s)&&!countOnly&&
+    !/결론만|한줄로|한마디로|답만|요점만|짧게|간단히|글로만/.test(s)?{presentation:advice.presentation}:{};
   const summary=!why&&!detail&&!unwellNow&&effective!=='weather'&&
     (choosing||effective==='private'&&!privateReason.test(s));
   const facts={...advice.facts};
@@ -394,7 +396,7 @@ export async function timeoffTurn({question,context,now,deps,uid,menus,answer,ra
   if(summary){
     const answer=choiceText({a:advice,date,s,reason:effective,status,intro});
     const evidence=sections.filter(line=>line&&!answer.includes(line)).join('\n');
-    return {answer,details:evidence,detailsLabel:'판단 근거 보기',context:ctx,choices,uncertain:advice.uncertain,chance};
+    return {answer,details:evidence,detailsLabel:'판단 근거 보기',context:ctx,choices,uncertain:advice.uncertain,chance,...display};
   }
   if(countOnly){
     const count=advice.count==null?'휴무 신청 인원은 아직 확인할 수 없어요.':
@@ -402,7 +404,7 @@ export async function timeoffTurn({question,context,now,deps,uid,menus,answer,ra
       '취소를 빼고 '+advice.count+'명이 카페에 휴무를 신청했어요.'+(advice.high?' 다른 날보다 많은 편이에요.':'');
     return {answer:date+'은 '+count,details:full,context:ctx,choices,uncertain:advice.count==null,chance};
   }
-  if(detail&&!choosing&&!why&&!unwellNow)return {answer:[displayDate(iso),advice.lead,...sections.slice(1)].filter(Boolean).join('\n'),context:ctx,choices,uncertain:advice.uncertain,chance};
+  if(detail&&!choosing&&!why&&!unwellNow)return {answer:[displayDate(iso),advice.lead,...sections.slice(1)].filter(Boolean).join('\n'),context:ctx,choices,uncertain:advice.uncertain,chance,...display};
   let short=decisionText({advice,reason:effective,unwellNow,workload,date,status,wx,iso,intro});
   if(why&&!unwellNow){
     const changed=Number.isFinite(chance)&&priorChance?.iso===iso&&priorChance.chance!==chance;
@@ -423,5 +425,5 @@ export async function timeoffTurn({question,context,now,deps,uid,menus,answer,ra
     short=date+' '+[!known&&observation?observation+basis:'',explanation].filter(Boolean).join('\n');
   }
   if(privateReason.test(s))short='그럼요, 따로 말씀하지 않으셔도 돼요.\n'+short;
-  return {answer:short,details:full,context:ctx,choices,uncertain:advice.uncertain,chance};
+  return {answer:short,details:full,context:ctx,choices,uncertain:advice.uncertain,chance,...display};
 }

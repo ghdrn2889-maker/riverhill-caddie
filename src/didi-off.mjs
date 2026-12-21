@@ -39,7 +39,7 @@ function demandFor(days,iso,time,count) {
   const basis=n===1?'신청 글이 있는 다른 하루는 '+total+'명이에요.':
     '신청 글이 있는 다른 날짜 '+n+'일의 하루 평균은 '+average+'명이에요.'+
     (high?' 이날은 평균보다 신청자가 많아요.':'');
-  return {high,basis};
+  return {high,basis,average,n};
 }
 
 // A single winter shift can use both crews. Require the calculator's
@@ -67,21 +67,23 @@ function prediction(f,day,row,card) {
   const seq=rows.every(r=>positive(r?.seq))&&new Set(rows.map(r=>r.seq)).size===rows.length
     ?rows.filter(r=>!r.gaOff&&r.seq<row.seq).length+1:null;
   const part=day.danbu?'단부제':parts.length===2?'1·2부 합산':parts.length?parts[0]+'부':'';
-  return {prob:row.prob,position:positive(seq)?(part?part+' ':'')+'예상 조 순서로 '+seq+'번째예요.':''};
+  return {prob:row.prob,position:positive(seq)?(part?part+' ':'')+'예상 조 순서로 '+seq+'번째예요.':'',
+    seat:positive(seq)?['예상 순번',(part?part+' ':'')+seq+'번째']:null};
 }
 
 function roster(f,day,card,iso,row) {
   if(f.boardISO===iso||day?.isBoard) {
     const m=f.boardISO===iso?f.mine:null;
     const entries=list(f.board?.[m?.part]?.rows);
-    const seat=entries.find(r=>r?.no===m?.no);
-    if(!positive(m?.no)||m.unsure||entries.length&&(!seat||seat.unsure||seat.name!==f.me))
+    const cell=entries.find(r=>r?.no===m?.no);
+    if(!positive(m?.no)||m.unsure||entries.length&&(!cell||cell.unsure||cell.name!==f.me))
       return {state:'check',note:'본배치에서 내 자리를 확인하기 어려워요. 이름이 안 보여도 휴무로 단정할 수 없어요.'};
     const part=day?.danbu?'단부제 ':['1','2','3'].includes(String(m.part))?m.part+'부 ':'';
     const prefix='본배치 '+part+m.no+'번';
-    if(m.work===true)return {state:'work',note:prefix+'에 근무가 잡혀 있어요.'};
+    const seat=['본배치',part+m.no+'번'];
+    if(m.work===true)return {state:'work',seat,note:prefix+'에 근무가 잡혀 있어요.'};
     if(m.work===false&&positive(m.cut)&&m.no>m.cut)
-      return {state:'spare',note:prefix+'으로 스페어 '+(m.no-m.cut)+'번이에요. 대기 중에도 근무가 잡힐 수 있어요.'};
+      return {state:'spare',seat,spare:m.no-m.cut,note:prefix+'으로 스페어 '+(m.no-m.cut)+'번이에요. 대기 중에도 근무가 잡힐 수 있어요.'};
     return {state:'check',note:prefix+'이지만 근무 여부를 확인할 수 없어요.'};
   }
   const excluded=row?.gaOff||list(day?.ga?.off).some(x=>x?.name===f.me);
@@ -104,8 +106,9 @@ function roster(f,day,card,iso,row) {
     const position=shift+'가배치 '+pos+'번'+(work?'에 근무 예정이에요.':spare?'으로 대기 중이에요.':'이에요.');
     // A card alone does not prove that the calculator used this roster.
     // Never substitute the display sequence for an actual slot number.
-    if(order&&Number.isFinite(estimate.prob))return {state:'provisional',position,prob:estimate.prob,gaAt};
-    return {state:'provisional',gaAt,note:position+' 본배치에서 달라질 수 있어요.'+(estimate.third?' '+estimate.note:'')};
+    const seat=['가배치',shift+pos+'번'];
+    if(order&&Number.isFinite(estimate.prob))return {state:'provisional',seat,position,prob:estimate.prob,gaAt};
+    return {state:'provisional',seat,gaAt,note:position+' 본배치에서 달라질 수 있어요.'+(estimate.third?' '+estimate.note:'')};
   }
   if(order&&Number.isFinite(estimate.prob))return {...estimate,gaAt,
     position:'가배치 차례를 반영한 '+(estimate.position||'예상이에요.')};
@@ -115,6 +118,33 @@ function roster(f,day,card,iso,row) {
 const why='어떤 이유로 쉬고 싶으세요?';
 const weather='날씨에 따라 근무가 취소될 수 있어요. 경기과 공지를 참고해서 휴무는 직접 결정해 주세요.';
 const swap='대바로 자리를 바꾸는 방법도 있어요. 상대가 자리를 받아야 바뀌어요.';
+
+// Only render evidence already available to the member. Never include
+// names, post contents, private reasons or an inferred approval chance.
+function decisionView(iso,job,posts,demand,facts){
+  if(job.state==='check'||!job.seat&&!facts.chance)return;
+  const title=Number(iso.slice(5,7))+'월 '+Number(iso.slice(8))+'일 휴무 판단';
+  const duty=[];
+  if(job.seat)duty.push(job.seat);
+  if(job.state==='spare')duty.push(['스페어',job.spare+'번']);
+  if(job.state==='work')duty.push(['배치 상태','근무']);
+  if(facts.chance)duty.push(['근무 가능성',job.prob+'%']);
+  const requests=[];
+  if(posts.count>0)requests.push(['카페 휴무 신청',posts.count+'명']);
+  if(facts.demand&&demand.n>1)requests.push(['다른 '+demand.n+'일 평균',demand.average+'명']);
+  const rows=[...duty,...requests];
+  if(rows.length<2)return;
+  const final=job.state==='work'||job.state==='spare';
+  const subtitle=final?'본배치 기준이에요.':(facts.chance?'출근을 가정한 예상이에요. ':'')+'본배치에서 달라질 수 있어요.';
+  const branches=[{label:'내 순번과 근무',items:duty.map(r=>r.join(' '))}];
+  if(requests.length)branches.push({label:'카페 휴무 신청',items:[
+    '취소 제외 '+posts.count+'명',...requests.slice(1).map(r=>r.join(' ')),
+    ...(demand.high?['평균보다 많은 편']:[])]});
+  const checks=final?['대바는 상대방 동의 필요','조정은 경기과에 문의']:
+    ['실제 순번은 본배치에서 확인',...(demand.high?['꼭 쉬어야 한다면 미리 확인']:[])];
+  branches.push({label:'확인할 점',items:checks});
+  return {title,subtitle,columns:['항목','내용'],rows,map:{root:title,branches},defaultView:'map'};
+}
 export const swapSteps='먼저 자리를 바꿀 분과 얘기해 보세요. 상대가 자리를 받아야 대바가 돼요. 정해지면 배치표 글에 댓글을 달거나 앱의 ‘순번 고치기’에 상대 이름을 적으시면 돼요.';
 function recommendation(job,posts,reason,myState,high) {
   if(myState==='ok')return ['work','spare','provisional'].includes(job.state)
@@ -204,7 +234,10 @@ export function offAdvice({forecast:f,card,iso,now,reason='unknown',detail=false
     if(times.length)facts.timing=times.join(' · ')+' (한국 시간)';
   }
   const observed=provisional?job.gaAt:booked?day.seenAt:validTime(f.at)&&f.at<=time?f.at:null;
+  const presentation=!known&&!posts.pending&&!ask&&reason!=='weather'&&reason!=='rest'
+    &&decisionView(iso,job,posts,demand,facts);
   return {answer:(ask?why+'\n':'')+write(lead),facts,lead,note:job.note,state:job.state,prob:job.prob,pending:posts.pending,
+    ...(presentation?{presentation}:{}),
     asOf:observed?stamp(observed):'',source:provisional?'가배치':booked?'예약 자료':'계산기 조회',high:demand.high,count:posts.count,
     uncertain:!['work','spare'].includes(job.state)||myState==='ok'||myState==='wait'};
 }

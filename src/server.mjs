@@ -124,7 +124,7 @@ app.use(attachUser);                              // req.user 채움(세션 쿠�
 const PUBLIC_DIR = path.join(ROOT_DIR, 'public');
 // ── 앱 판본(12/14) ── 회원 화면을 그리는 파일들의 내용 지문. index.html에 심어 폰이 '내가 어떤 판본인지' 알게 하고,
 //  하트비트 응답으로 '서버 판본'을 알려 준다. 다르면 폰이 다시 볼 때 스스로 새로 연다(app.js noteServerBuild).
-const BUILD_FILES = ['app.js', 'index.html', 'board-f.js', 'board-f.css', 'didi-chat.js', 'didi-chat.css'];
+const BUILD_FILES = ['app.js', 'index.html', 'board-f.js', 'board-f.css', 'didi-present.js', 'didi-chat.js', 'didi-chat.css'];
 let _build = { key: '', id: '', since: Date.now() };
 function appBuild() {
   let key = '';
@@ -150,7 +150,7 @@ function serveIndex(req, res) {
     let html = fs.readFileSync(path.join(PUBLIC_DIR, 'index.html'), 'utf8');
     html = html.replace('</head>', `<meta name="app-build" content="${appBuild().id}"></head>`);
     // Keep the chat shell and its assets together across PWA updates.
-    for (const file of ['app.js', 'didi-chat.js', 'didi-chat.css']) {
+    for (const file of ['app.js', 'didi-present.js', 'didi-chat.js', 'didi-chat.css']) {
       try {
         const ver = Math.floor(fs.statSync(path.join(PUBLIC_DIR, file)).mtimeMs);
         html = html.replace(`"/${file}"`, `"/${file}?v=${ver}"`);

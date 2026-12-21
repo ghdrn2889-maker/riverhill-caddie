@@ -9,6 +9,24 @@ const month=iso=>iso.slice(0,7).replace('-','');
 const validDate=s=>validPeriod(s)&&s.length===10;
 const read=async fn=>{try{return await fn();}catch{return null;}};
 
+// Retain the order used for "두 번째 날". Plot the chance of working, not
+// the number of approvals. Empty application feeds are not a zero count.
+function candidateView(chosen,{use,middle,block,conditional}){
+  const title=middle?'날짜별 근무 예상':(block?'연속으로 ':'')+(use?'휴무를 고려할 날':'휴무를 아낄 만한 날');
+  const subtitle=(conditional?'통합 순번인 경우 · ':'')+'출근을 가정한 예상이에요. 본배치에서 달라질 수 있어요.';
+  const count=d=>d.count>0?d.count+'명':d.count===0?'글 없음':'미확인';
+  const withPosts=chosen.some(d=>d.count>0);
+  const columns=withPosts?['날짜','카페 휴무 신청','근무 가능성']:['날짜','근무 가능성'];
+  const rows=chosen.map(d=>[label(d.iso),...(withPosts?[count(d)]:[]),d.prob+'%']);
+  const branches=chosen.map(d=>({label:label(d.iso),items:['근무 가능성 '+d.prob+'%',
+    ...(withPosts?['휴무 신청 '+count(d)]:[]),...(d.high?['다른 날 평균보다 많음']:[])]}));
+  branches.push({label:'확인할 점',items:[...(conditional?['통합 순번 여부']:[]),'실제 근무는 본배치에서 확인']});
+  const bars=chosen.map(d=>d.prob);
+  const chartable=bars.every(n=>Number.isInteger(n)&&n>=0&&n<=100);
+  return {title,subtitle,columns,rows,map:{root:title,branches},
+    ...(chartable?{bars,unit:'%'}:{}),defaultView:chartable&&chosen.length>1?'bars':'table'};
+}
+
 // Only the ordered dates and work probabilities are needed for later turns.
 // Never retain the roster, names, application texts or application reasons.
 function response(answer,details,chosen=[]){
@@ -176,5 +194,7 @@ export async function recommendDays({deps,uid,now,plan}){
     if(d.high)details.push('신청 글이 있는 다른 날들의 평균보다 많아요. 꼭 쉬셔야 한다면 일찍 확인해 두세요.');
   }
   details.push('출근을 가정한 예상이에요. 실제 근무는 본배치에서 확인해 주세요.');
-  return result([intro,suggestion,caution,partial].filter(Boolean).join(' '),details.filter(Boolean).join('\n'),chosen);
+  const out=result([intro,suggestion,caution,partial].filter(Boolean).join(' '),details.filter(Boolean).join('\n'),chosen);
+  out.reply.presentation=candidateView(chosen,{use,middle,block,conditional});
+  return out;
 }

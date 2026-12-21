@@ -1,5 +1,6 @@
 import { kst } from './didi-ai.mjs';
-import { settlement, settlementOptions, repeatSettlementPdf } from './didi-tools.mjs';
+import {dayView} from './didi-day-view.mjs';
+import { settlement, settlementOptions, repeatSettlementPdf, ledgerPresentation } from './didi-tools.mjs';
 import { validPeriod, periodOf, dateFollowup, mentionsDay } from './didi-dates.mjs';
 import { cartIn, cartPosition, choosePhotoDay, photoOrdinal, photoPair, photoSide as leg, resolvePhotoMonth } from './didi-photos.mjs';
 import { forecastIds, forecastGoals, inheritedPeriod, forecastTurn, forecastWindow } from './didi-turn.mjs';
@@ -89,15 +90,19 @@ function galleryFilters(s,context,repeat,numbers,check,summary) {
 const compactRequest=question=>question.normalize('NFKC').toLowerCase().replace(/(\d)\s+(?=\d)/g,'$1,')
   .replace(/[\s!?ㅋㅎ]/g,'').replace(/^디디야?/,'');
 const shiftPay=/(?:[123]부(?:랑|이랑|와|과|하고|및|[,·/])?){2,3}|[123][,·/][123]부|[123]부(?:를|는)?(?:각각|따로)|부별|부마다/;
+const viewSuffix=/(?:도표|(?<!목|시간|배치|순번|일정|정산)표|테이블|막대그래프|그래프|차트|마인드맵|mindmap|생각지도|개념도|흐름도|순서도|관계도|다이어그램|도식)(?:형태|으로|로|를|을|도|만|다시|보기|보여|알려|바꿔|전환|그려|정리|해|줘|줄래|주세요|볼래|봐|요|\.)*$/;
 const netPay=/순수입|순수익|순이익|순익|실수입|실수익|남[은는]돈|(?:기름값|주유비|유류비|지출|경비|비용)(?:을|를|도)?(?:빼고|빼면|뺀|제외|차감).*(?:얼마|남|벌|수입|수익)/;
 // Only complete, single-purpose questions bypass the interpreter. Keep mixed
 // requests (e.g. a report plus a photo) on the ordinary multi-reader path.
 function earningsTopic(s) {
-  const q=s.replace(/^(?:그럼|그러면|이번엔)?(?:내가|나는|내)?(?:그날|그달|오늘|어제|그제|올해|작년|(?:이번|저번|지난)달|이달|금월|전월|(?:20\d\d년)?\d{1,2}월(?:\d{1,2}일)?|20\d\d-\d\d(?:-\d\d)?)?(?:에는|에|은|는|의|도)?(?:내가|나는|내)?/,'')
+  const request=s.replace(/^(?:그럼|그러면|이번엔)?(?:내가|나는|내)?(?:그날|그달|오늘|어제|그제|올해|작년|(?:이번|저번|지난)달|이달|금월|전월|(?:20\d\d년)?\d{1,2}월(?:\d{1,2}일)?|20\d\d-\d\d(?:-\d\d)?)?(?:에는|에|은|는|의|도)?(?:내가|나는|내)?/,'')
     .replace(/(?:인지|좀|알려줘|알려주세요|보여줘|확인해줘|조회해줘|부탁해|요|\.)+$/,'');
+  const formatted=viewSuffix.test(request);
+  const q=formatted?request.replace(viewSuffix,'').replace(/[을를]$/,''):request;
+  const parts=formatted?q.replace(/부별로/g,'부별').replace(/내역|나눠서|나누어서|구분해서|을|를/g,''):q;
   if(/^(?:수입|수익|월)?목표(?:액|금액)?(?:까지|는|의)?(?:얼마나?|얼만큼|얼마가|얼마나더)?(?:남았어|남았지|남아|남았나|남았는지|남은돈|남은금액|달성률|진행률|달성했어|달성했지)$/.test(q))return 'goal';
-  if(shiftPay.test(q)&&/얼마|캐디피|수익|수입|번돈/.test(q)&&
-    !q.replace(/[123]부?|[,·/]|부별|부마다|이랑|랑|하고|와|과|및|따로|각각|얼마|캐디피|수익|수입|번돈|벌었어|벌었지|야|예요|씩|은|는|이|가/g,''))return 'breakdown';
+  if(shiftPay.test(parts)&&/얼마|캐디피|수익|수입|번돈/.test(parts)&&
+    !parts.replace(/[123]부?|[,·/]|부별|부마다|이랑|랑|하고|와|과|및|따로|각각|얼마|캐디피|수익|수입|번돈|벌었어|벌었지|야|예요|씩|은|는|이|가/g,''))return 'breakdown';
   if(netPay.test(q)&&!q.replace(/기름값|주유비|유류비|지출|경비|비용|순수입|순수익|순이익|순익|실수입|실수익|남[은는]돈|빼고|빼면|뺀|제외하고|차감|얼마나?|남았어|남았지|남아|남지|남았는지|야|예요|이|가|은|는|을|를|도|만/g,''))return 'net';
   if(/^(?:총)?(?:수익|수입|번돈|매출|얼마나?(?:벌었|받았)(?:어|지|나|는지))(?:이|가|은|는)?(?:얼마(?:야|지|예요|였어|였지)?)?$/.test(q))return 'pay';
   return '';
@@ -106,17 +111,22 @@ export const directEarnings=question=>!!earningsTopic(compactRequest(question));
 
 export async function executeRequest({deps,uid,question,context,now,answer,selected}) {
   let s=compactRequest(question);
-  const direct=earningsTopic(s);
-  if(direct)selected=undefined;
   const previous=context?.intent==='bundle' && Array.isArray(context.ids);
   const prior=validPeriod(context?.period)?context.period:validPeriod(context?.iso)?context.iso:undefined;
+  // Older clients can ask for another view without resending personal data.
+  // Repeat only the previous ledger readers. Never repeat a PDF or a mixed task.
+  const reformat=prior&&prior.length<10&&viewSuffix.test(s)&&
+    /^(?:그럼|그러면|그거|이거|그걸|이걸|다시|이번엔|방금거|같은내용)*$/.test(s.replace(viewSuffix,''))&&
+    (context.intent==='ledger'||previous&&context.ids.length&&context.ids.every(id=>['pay','costs','breakdown'].includes(id))&&!context.fuel);
+  const direct=earningsTopic(s);
+  if(direct||reformat)selected=undefined;
   const today=kst(now);
   if(/사진|촬영|카트|클럽|골프채/.test(s)||context?.intent==='photos'||previous&&context.ids.includes('gallery'))
     s=resolvePhotoMonth(s,today);
   const ids=new Set();
   const summary=/하루(기록|정리|요약|리포트|보고|내역)|그날(자료|기록|어땠|뭐했)|(?:일간|일일|근무|라운드|오늘|어제)요약|하루를?한눈에/.test(s);
   const numbers=summary || /카트(?:는|가|의|가대체)?(?:번호|몇번|몇호|뭐였)|몇번(?:짜리)?카트|무슨카트|어떤카트|몇호차|카트뭐탔|탄카트가뭐|몇번탔|(?:탄|탔던|운전한|사용한)카트(?:는|가|뭐야|알려줘|뭔지|였지|\.)*$/.test(s);
-  const repeat=previous && dateFollowup(s);
+  const repeat=previous && (reformat||dateFollowup(s));
   const pdf=selected?.pdf||/pdf|피디에프|피디애프|피뎁|정산서|계산서|인쇄|출력|파일로/.test(s)||
     repeatSettlementPdf(s,context);
   const money=/수익|수입|매출|번돈|얼마벌|얼마나벌|얼마받|벌었|캐디피|정산|순이익|순익|팁|벌이/.test(s);
@@ -138,6 +148,7 @@ export async function executeRequest({deps,uid,question,context,now,answer,selec
   const fuel=net&&/기름값|주유비|유류비/.test(s)&&!/톨비|식대|주차|밥값/.test(s)||repeat&&context.fuel===true;
   const income=money || net || pdf || optionChange || (previous && /뽑아|문서로/.test(s));
   if (repeat) for(const id of safeIds) if(context.ids.includes(id)) ids.add(id);
+  if(reformat&&context.intent==='ledger')ids.add('pay');
   if(summary) for(const id of ['journal','check','pay']) ids.add(id);
   for (const [id,,cue] of readers) if (cue.test(s)) ids.add(id);
   if(split)ids.add('breakdown');
@@ -206,7 +217,8 @@ export async function executeRequest({deps,uid,question,context,now,answer,selec
     if(numbers || filters.subjects.length) ids.add('gallery');
   }
   const payFollow=(previous||context?.intent==='photos'&&prior?.length===10)&&!/분석|차트|그래프|설정|비교/.test(s);
-  if (direct==='pay'||net||(!direct && income && (ids.size||payFollow))) ids.add('pay');
+  const payChart=money&&viewSuffix.test(s)&&!image&&!/목표|합쳐서|비교|추세|추이|(?:월|일|연도)별|예상|계획/.test(s);
+  if (direct==='pay'||net||(!direct && income && (ids.size||payFollow||payChart))) ids.add('pay');
   if(selected) {
     // The only model effects are validated reader IDs and bounded options.
     // All identifiers, dates, cart numbers, slots and data remain server-resolved.
@@ -353,11 +365,19 @@ export async function executeRequest({deps,uid,question,context,now,answer,selec
   for(const [id,title] of readers) if(ids.has(id)) await run(title,()=>{
     const span=id==='goal'||id==='mileage'?period.slice(0,7):period;
     const label=span!==period?formatPeriod(span)+' '+title:title;
-    append(label,readRecord(id,{deps,uid,period:span,now,shifts}));
+    const single=ids.size===1&&!pdf&&period.length<10&&(id==='breakdown'||id==='costs');
+    // Capture exactly the snapshot authorized and read by readRecord.
+    let snapshot;
+    const source=single?{ledger:{summary:(...args)=>(snapshot=deps.ledger.summary(...args))}}:deps;
+    append(label,readRecord(id,{deps:source,uid,period:span,now,shifts}));
+    if(snapshot) {
+      const view=ledgerPresentation(id,snapshot,period,formatPeriod(period),shifts,s);
+      if(view)result.presentation=view;
+    }
   });
   if(ids.has('pay')) await run('정산',()=>{
     const options=settlementOptions(s,context,net?{...selected,expenses:true}:selected);
-    const response=settlement(deps,uid,period,pdf||/뽑아|문서로/.test(s),options);
+    const response=settlement(deps,uid,period,pdf||/뽑아|문서로/.test(s),options,s,ids.has('costs'));
     result.context.options=options;
     // The bundle already labels the period. Avoid reading the same date twice.
     const prefix=formatPeriod(period)+' ';
@@ -365,6 +385,8 @@ export async function executeRequest({deps,uid,question,context,now,answer,selec
     if(fuel&&options.exp&&!response.uncertain)append('',readRecord('fuel',{deps,uid,period,now,tip:options.tip}));
     if(response.report) {result.report=response.report;result.context.pdf=true;}
     if(response.action) result.action=response.action;
+    if(response.presentation&&!fuel&&!result.uncertain&&[...ids].every(id=>id==='pay'||id==='costs'))
+      result.presentation=response.presentation;
     result.uncertain ||= !!response.uncertain;
   });
   if(forecasts.length) await run('근무와 예보',async()=>{
@@ -382,7 +404,12 @@ export async function executeRequest({deps,uid,question,context,now,answer,selec
       append('','예보만으로 근무 취소 여부를 알 수 없어요. 경기과 공지를 확인해 주세요.');
       result.uncertain=true;
     }
-    const text=await answer(deps,uid,now,{goals:forecasts,iso:period,wind});
+    const display={};
+    const text=await answer(deps,uid,now,{goals:forecasts,iso:period,wind,display});
+    if(!result.uncertain&&forecasts.length===ids.size&&!ids.has('gap')&&!ids.has('ahead')){
+      const view=dayView(period,display,question);
+      if(view)result.presentation=view;
+    }
     append('',text);
     if(/못했어요|없어요|미정|정보 없음/.test(text))result.uncertain=true;
   });

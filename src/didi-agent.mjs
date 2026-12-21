@@ -32,6 +32,22 @@ const monthLabel=m=>Number(m.slice(5,7))+'월';
 const dateLabel=d=>monthLabel(d)+' '+Number(d.slice(8))+'일';
 const local=(answer,extra={})=>({answer,context:{intent:'help'},source:'local',...extra});
 const shiftMonth=(date,n)=>new Date(Date.UTC(+date.slice(0,4),+date.slice(5,7)-1+n,1)).toISOString().slice(0,7);
+// Decide which axis the member wants to compare before a trend or month
+// reader can infer an extra period. A chart is a format, not a time span.
+function ledgerParts(s,today){
+  if(!money.test(s)||!/(?:구성|비중|비율|비교|차이|차액|대조|나란히)/.test(s))return false;
+  if(skip.test(s)||photo.test(s)||off.test(s)||prep.test(s)||
+    /목표|계획|예상|예측|신고|세금|가정|만약|했으면|했다면|왜|원인|이유|평균|가장|제일|전월대비|동기|지난번|그때|변화|증감|추세|추이|늘었|줄었|얼마나더|몇배|부터|최근|직전|(?:년|월|달|일|주)별|매달|매월|매년|마다|다달이|한달씩|(?:월|달)단위|개월|(?:두|세|네|몇|\d+)달/.test(s))return false;
+  const period=periodOf(s,today);
+  if(!validPeriod(period)||period.length===10||(s.match(monthsRe)||[]).length>1||
+    (s.match(/올해|금년|작년|지난해|재작년|20\d\d년/g)||[]).length>1)return false;
+  if(/구성|비중|비율/.test(s))return true;
+  // A condition such as "팁 빼고 수입 비교" still compares one metric.
+  const items=s.replace(/(?:팁|지출|경비)(?:까지|을|도|은|만)?(?:포함|제외|빼|뺀|없이|차감|넣|더해)/g,'');
+  const gross=items.replace(/순수익|순수입|실수익|실수입/g,'');
+  return [/수익|수입|캐디피|번돈|매출/.test(gross),/지출|경비/.test(items),/팁/.test(items),
+    /순수익|순수입|실수익|실수입|순익|순이익/.test(items)].filter(Boolean).length>=2;
+}
 function getMonths(words,today,previous){
   if(!words.length&&previous)return previous;
   const nowMonth=today.slice(0,7);
@@ -145,6 +161,16 @@ export async function agentTurn(input){
   if(forget.test(s)){
     if(/그만|잊어|초기화/.test(s))state.agent=undefined;
     return;
+  }
+  if(ledgerParts(s,today)){
+    // Asking for income shares after a net statement changes the basis,
+    // while a previously excluded tip must stay excluded.
+    const previous=state.active;
+    const incomeOnly=/수익|수입|캐디피|번돈|매출/.test(s)&&
+      !/지출|경비|비용|순수익|순수입|실수익|실수입|순익|순이익|손에|남[은는]돈/.test(s);
+    const context=incomeOnly&&previous?.options?.exp?
+      {...previous,options:{...previous.options,exp:false}}:previous;
+    return {question,context,local:true};
   }
   // Remember filters only. Each new turn reads a fresh personal ledger.
   const previous=memory?.current==='trend'?memory.trend:undefined;

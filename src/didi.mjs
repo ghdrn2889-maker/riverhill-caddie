@@ -5,6 +5,8 @@ import {styleRequest,styleReply} from './didi-style.mjs';
 import {socialTurn} from './didi-persona.mjs';
 import {agentTurn} from './didi-agent.mjs';
 import {swapTurn} from './didi-daba.mjs';
+import {guideMap} from './didi-guide-map.mjs';
+import {dayView} from './didi-day-view.mjs';
 import { interpret } from './didi-intent.mjs';
 import { didiTools } from './didi-tools.mjs';
 import { recommendations, shortcutRequest, asksCapabilities } from './didi-routes.mjs';
@@ -22,7 +24,7 @@ import { validPeriod, dateFollowup } from './didi-dates.mjs';
 import {groundTurn,matchesPeriod,boundedRead} from './didi-grounding.mjs';
 
 const positive = n => Number.isInteger(n) && n > 0;
-function duty(f, card, iso, intent, commute, minutes, slots) {
+function duty(f, card, iso, intent, commute, minutes, slots,display={}) {
   const day = f?.days?.find(d => d.iso === iso);
   const pending = message => intent === 'leave'
     ? message + '\n아직 출발 시간을 계산할 수 없어요. 본배치에 티오프가 나오면 다시 물어봐 주세요.'
@@ -44,6 +46,9 @@ function duty(f, card, iso, intent, commute, minutes, slots) {
         if (intent === 'leave' && trip?.leave) slots.출발 = trip.leave + ' 출발 · ' + trip.arrive + ' 도착 · ' + trip.standby + ' 백대기';
       }
       const assigned = intro + '으로 근무가 잡혔어요.' + (time ? '\n티오프 ' + time : '');
+      if(['work','both','leave'].includes(intent)&&!m.unsure&&(intent!=='leave'||trip?.leave&&trip?.arrive&&trip?.standby))
+        display.duty={position:board,basis:'본배치',status:'근무 배정',tee:time,
+          trip:intent==='leave'?slots.출발:undefined,lead:intent==='leave'?trip.leave+' 출발로 준비하시면 돼요.':intro+'으로 근무가 잡혔어요.'};
       if (intent !== 'leave') return assigned;
       if (!trip?.leave) return assigned + '\n출발 시각은 아직 확인되지 않았어요.';
       return trip.leave + ' 출발로 준비하시면 돼요.\n' + trip.arrive + ' 도착 · ' + trip.standby + ' 백대기 예정이에요.\n' + assigned;
@@ -52,6 +57,9 @@ function duty(f, card, iso, intent, commute, minutes, slots) {
     const rank = m.no - m.cut;
     const ahead = rank === 1 ? '바로 다음 차례예요.' : '앞에 ' + (rank-1) + '명이 기다리고 있어요.';
     const spare = '스페어 ' + rank + '번';
+    if(['work','both','leave'].includes(intent)&&!m.unsure)display.duty={position:board,basis:'본배치',
+      status:spare+(rank===1?' · 다음 차례':' · 앞에 '+(rank-1)+'명 대기')+(intent==='leave'?'\n출발 시각 미정':''),
+      lead:'지금은 '+spare+'이에요.'};
     if (rank > 1) {
       if (intent === 'ahead') Object.assign(slots, {앞:(rank-1)+'명',대기:spare});
       if (intent === 'gap') Object.assign(slots, {추가:rank+'팀',앞:(rank-1)+'명'});
@@ -88,6 +96,10 @@ function duty(f, card, iso, intent, commute, minutes, slots) {
   const line=day?.danbu?'단부제':parts.includes('1')&&parts.includes('2')?'1·2부 합산':
     parts.length===1&&['1','2'].includes(parts[0])?parts[0]+'부':'';
   const basis=byCrew?(line?line+' 예상 순번은 앞에서':'예상 조 순서로'):'근무 가능성 순으로';
+  if(['work','both','leave'].includes(intent)&&Number.isInteger(me.prob)&&me.prob>=0&&me.prob<=100)
+    display.duty={basis:'순번 계산기',position:basis+' '+pos+'번째',estimate:true,
+      trip:intent==='leave'?'본배치에서 티오프 확인 후 출발 시각 계산':undefined,
+      status:(day.wxAdj?'날씨 반영 · ':'')+'출근을 가정하면 '+me.prob+'%',lead:'근무 가능성은 '+me.prob+'%로 예상돼요.'};
   return pending('순번 계산기에서는 ' + basis + ' ' + pos + '번째예요.' +
     (Number.isFinite(me.prob) ? (day?.wxAdj?' 날씨까지 반영한':' 출근하실 경우')+' 근무 가능성은 ' + me.prob + '%예요.' : '') + ' 실제 배치 순서는 아직 미정이에요.');
 }
@@ -142,7 +154,7 @@ function gear(w, intent, slots) {
     '\n기온에 맞춰 입고 벗기 편한 겉옷과 마실 물을 챙겨 보세요.';
 }
 
-async function answer(deps, uid, time, {iso,intent,wind,goals,extras=[intent]}, slots = {}, basis = []) {
+async function answer(deps, uid, time, {iso,intent,wind,goals,extras=[intent],display={}}, slots = {}, basis = []) {
   if(goals?.length) {
     // One forecast and one board snapshot, even if the user asks for
     // temperature, wind, an umbrella, position and departure in one turn.
@@ -153,7 +165,7 @@ async function answer(deps, uid, time, {iso,intent,wind,goals,extras=[intent]}, 
     else if(has('ahead')&&!jobs.length)jobs.push('ahead');
     if(has('weather')||has('gear')||has('rain'))jobs.push('weather');
     const parts=await Promise.all(jobs.map(async key=>{
-      try{return await answer(deps,uid,time,{iso,intent:key,wind,extras:key==='weather'?goals:[]});}
+      try{return await answer(deps,uid,time,{iso,intent:key,wind,extras:key==='weather'?goals:[],display});}
       catch{return key==='weather'?'예보를 불러오지 못했어요.':'근무표를 불러오지 못했어요.';}
     }));
     return [...new Set(parts)].join('\n\n');
@@ -181,7 +193,7 @@ async function answer(deps, uid, time, {iso,intent,wind,goals,extras=[intent]}, 
         if (f.boardISO !== iso) {
           try { card = provisionalCardFor(name,time); } catch { /* estimate remains available */ }
         }
-        lines.push(duty(f,card,iso,intent,commute,profile.commute_min,slots));
+        lines.push(duty(f,card,iso,intent,commute,profile.commute_min,slots,display));
         const teams=f.boardISO===iso?f.board?.[f.mine?.part]?.teams:null;
         if(positive(teams)&&['work','both','leave'].includes(intent)){
           basis.push('본배치 기준 '+teams+'팀이에요. 당일에 바뀔 수 있어요.');
@@ -199,6 +211,7 @@ async function answer(deps, uid, time, {iso,intent,wind,goals,extras=[intent]}, 
     const hours = wind && window.hourly ? (hourly?.hours || []).filter(h => h.date === iso) : null;
     lines.push(outlook(w,hours,slots) + ['gear','rain'].filter(i=>extras.includes(i)).map(i=>gear(w,i,slots)).join('')+
       (wind && !window.hourly?'\n풍속은 오늘과 내일만 확인할 수 있어요. 이 날짜의 풍속 정보는 없어요.':''));
+    if(!wind||slots.바람)display.weather=slots;
   }
   return [...lines,...basis].join('\n\n');
 }
@@ -276,6 +289,11 @@ export function didiChat(dataSources, voice) {
       const {state,remember}=dialogue.open(uid,incoming,now);
       const deps=turnData(dataSources);
       const adaptation=adaptDialogue(state,req.user.role!=='tester'?deps.learning?.adaptive:undefined,uid);
+      const guide=guideMap(raw,req.body.menus);
+      if(guide){
+        delete state.personal.lastLesson;
+        return res.json(remember(guide));
+      }
       const swap=await swapTurn({question:raw,uid,role:req.user.role,state,deps,now});
       if(swap){
         delete state.personal.lastLesson;
@@ -391,6 +409,8 @@ export function didiChat(dataSources, voice) {
             '일정을 옮기실 수 있다면 '+a.date+' 쪽이 근무 가능성이 낮아요. 꼭 쉬셔야 한다면 본배치 전에 경기과에 확인해 주세요.'):
           '두 날짜에 같은 기준으로 나온 근무 예상이 없어요. 날짜별 상황을 따로 살펴봤어요.';
         return send({source:'local',answer:note,details:entries.map(e=>e.answer).join('\n\n'),uncertain:true,
+          ...(available?{presentation:{title:'두 날의 근무 가능성',subtitle:'출근을 가정한 예상이에요.',summary:note.split('\n')[1],
+            columns:['날짜','근무 가능성'],rows:entries.map(e=>[e.date,e.chance+'%']),bars:entries.map(e=>e.chance),unit:'%',defaultView:'bars'}}:{}),
           ...(available&&a.chance!==b.chance?{context:a.context}:{}),
           followups:entries.map(e=>({label:e.date+' 자세히',question:e.context.iso+' 휴무 근거 자세히 알려줘'}))});
       }
@@ -478,7 +498,8 @@ export function didiChat(dataSources, voice) {
         return send({answer:draft || smallTalk[plan.chat],source:draft?'gemini':social?.question?'local':'fallback',uncertain:false});
       }
       const {iso,intent} = plan, slots = {},basis=[];
-      const data = await answer(deps,uid,now,plan,slots,basis);
+      const display={};
+      const data = await answer(deps,uid,now,{...plan,display},slots,basis);
       const day = ['오늘','내일','모레'].find((_,i) => kst(now,i) === iso);
       const uncertain = /없어요|못했어요|등록하면|미정|미확인|않았어요/.test(data);
       const canGenerate = !uncertain && !!ready(plan,slots);
@@ -496,6 +517,10 @@ export function didiChat(dataSources, voice) {
       if(reply!==data&&basis.length)reply+='\n'+basis.join('\n');
       let out={answer:day + ' · ' + iso.slice(5).replace('-','/') + '\n' + reply,
         context:{iso,intent,wind:plan.wind},source,uncertain};
+      if(intent==='both'){
+        const view=dayView(iso,display,question);
+        if(view)out.presentation=view;
+      }
       return respond(out);
     } catch { res.sendStatus(503); }
   };

@@ -123,7 +123,7 @@ function simulate(rows,totals,plan,limit){
   const divisor=BigInt(rate?1:n);
   const grossAfter=Number((2n*numerator+divisor)/(2n*divisor)),projected=grossAfter-totals.costs;
   if(!safe(grossAfter)||!Number.isSafeInteger(projected-totals.earned))return {error:'정확히 계산하기 어려운 금액이에요.'};
-  return {n,projected,gross};
+  return {n,unitsAfter,projected,gross,grossAfter};
 }
 
 export async function scenarioTurn({question,assumption,month,today,uid,deps,metric='income',tip=true}){
@@ -159,7 +159,7 @@ export async function scenarioTurn({question,assumption,month,today,uid,deps,met
   if(totals.empty)return ask(subject+'에 확정된 수입 기록이 없어요. 정산 기록이 있는 다른 달을 볼까요?');
   const result=simulate(snapshot.rows.filter(r=>r.date<=end),totals,{...a,tip},+lastOf(month).slice(8));
   if(result.error)return ask(result.error);
-  const {projected,n,gross}=result;
+  const {projected,n,unitsAfter,gross,grossAfter}=result;
   const title=net?'순수익':tip?'총수입':'캐디피';
   const basis=unit==='days'?'하루':'한 팀';
   const workload=count+units[unit]+(op==='add'?' 더':op==='remove'?' 덜':'만');
@@ -184,5 +184,23 @@ export async function scenarioTurn({question,assumption,month,today,uid,deps,met
     !a.goal&&safe(goal)&&goal&&(!tip||net)?'앱의 월 목표는 팁 포함 총수입 기준이에요. 이 가정에서만 다른 기준으로 비교했어요.':'',
     '실제 배정과 부별 정산에 따라 달라질 수 있어요.'
   ].filter(Boolean);
-  return reply(lines.join('\n'),{detailsLabel:'계산 근거 보기',details:details.join('\n')});
+  // Use simulate()'s rounded totals. Recomputing from a rounded daily rate
+  // would drift from the ledger, in particular for a per-team comparison.
+  const rows=[
+    [unit==='days'?'근무일':'팀 수',n+units[unit],unitsAfter+units[unit]],
+    [tip?'총수입':'캐디피',won(gross),won(grossAfter)]
+  ];
+  if(net)rows.push(['지출',won(totals.costs),won(totals.costs)],['순수익',won(totals.earned),won(projected)]);
+  const differenceText=delta?won(Math.abs(delta))+(delta>0?' 증가':' 감소'):'차이 없음';
+  const presentation={
+    title:subject+' 근무량 비교',subtitle:(tip?'팁 포함':'팁 제외')+' · '+(rate?'추가 단가 '+won(rate):basis+' 평균 기준'),
+    summary:lines.slice(0,-1).join('\n')+(net?'\n기록된 지출은 그대로 뒀어요.':''),
+    columns:['항목','실제 정산','가정하면'],rows,defaultView:'table',
+    map:{root:title+' 모의 계산',branches:[
+      {label:'실제 정산',items:rows.map(row=>row[0]+' '+row[1])},
+      {label:'가정하면',items:rows.map(row=>row[0]+' '+row[2])},
+      {label:title+' 차이',items:[differenceText,'실제 배정에 따라 달라질 수 있어요']}
+    ]}
+  };
+  return reply(lines.join('\n'),{detailsLabel:'계산 근거 보기',details:details.join('\n'),presentation});
 }

@@ -38,6 +38,39 @@ function permitted(day,safety,me) {
     !r.holder&&!r.unsure&&(!r.apply||Array.isArray(r.apply)&&!r.apply.some(current))&&safety.allows(r.name);
 }
 
+// Pass only the already approved positions to the renderer. A board number
+// is not a percentage. In particular it must not be plotted as one.
+function boardView(day,part,mine,picks,cut,more){
+  const title=dateText(day.iso)+' 대바 후보';
+  const summary=more?'근무를 원하시면 같은 부에서 근무가 잡힌 분께 여쭤보세요. 서로 동의해야 바뀌어요.':
+    picks[0].name+'님께 먼저 여쭤보세요. 예약이 늘면 근무할 수도 있어요. '+confirmed;
+  const rows=picks.map(r=>[r.name+'님',...(!more?[(r.no-cut)+'번']:[]),r.no+'번']);
+  return {title,subtitle:mine,summary,defaultView:'table',
+    columns:more?['캐디','본배치']:['캐디','스페어','본배치'],rows,
+    map:{root:title,branches:[
+      {label:more?'근무 자리':'뒤쪽 스페어',items:picks.map(r=>r.name+'님 · '+(more?'배치 '+r.no:'스페어 '+(r.no-cut))+'번')},
+      {label:'바꾸기 전에',items:['같은 '+(day.danbu?'단부제':part+'부')+' 자리 확인','상대방 의사 확인']},
+      {label:'합의한 뒤',items:['배치표 글에 댓글 남기기','또는 앱의 ‘순번 고치기’ 이용']}
+    ]}};
+}
+
+function estimateView(day,basis,own,picks,more,ranked=false){
+  const title=dateText(day.iso)+' 대바 후보';
+  const summary=(more?'일을 더 원하시면 근무 가능성이 높은 쪽부터 여쭤보세요.':
+    (ranked?'':'스페어 순번은 미정이에요. ')+picks[0].name+'님께 먼저 여쭤보세요.')+
+    ' 본배치에서 달라질 수 있어요. '+confirmed;
+  return {title,subtitle:basis+' · 내 근무 가능성 '+own+'%',summary,
+    columns:ranked?['캐디','예상 스페어','근무 가능성']:['캐디','근무 가능성'],
+    rows:picks.map(p=>[p.name+'님',...(ranked?[p.rank+'번']:[]),p.prob+'%']),
+    bars:picks.map(p=>p.prob),unit:'%',defaultView:ranked?'table':'bars',
+    map:{root:title,branches:[
+      {label:'내 자리',items:['근무 가능성 '+own+'%',basis]},
+      {label:more?'일할 가능성이 높은 자리':'일할 가능성이 낮은 자리',
+        items:picks.map(p=>p.name+'님 · '+(ranked?'스페어 '+p.rank+'번 · ':'')+p.prob+'%')},
+      {label:'바꾸기 전에',items:['본배치에서 순번 확인','상대방 의사 확인']}
+    ]}};
+}
+
 function boardResult(f,day,allows,now,limit,more,commute) {
   const m=f.mine, part=String(m?.part), b=f.board?.[part];
   if(f.boardISO!==day.iso||!['1','2'].includes(part)||!positive(b?.cut)||!positive(m?.no)||
@@ -69,13 +102,15 @@ function boardResult(f,day,allows,now,limit,more,commute) {
   if(more){
     if(!result.length)return reply(mine+' 배치표 글에서 근무 자리를 내놓은 분이 있는지 먼저 살펴보세요.');
     return {...reply(mine+' 근무를 원하시면 같은 부에서 근무가 잡힌 분께 여쭤보세요.\n'+
-      result.map(r=>r.name+'님 · 배치 '+r.no+'번').join('\n')+'\n대바 의사는 아직 몰라요. 서로 동의해야 바뀌어요.'),details:swapSteps};
+      result.map(r=>r.name+'님 · 배치 '+r.no+'번').join('\n')+'\n대바 의사는 아직 몰라요. 서로 동의해야 바뀌어요.'),details:swapSteps,
+      presentation:boardView(day,part,mine,result,b.cut,more)};
   }
   if(!result.length)return reply(mine+' 지금은 더 뒤쪽에서 대바를 권할 만한 자리가 없어요.');
   return {...reply('쉬고 싶으시면 본배치에서 뒤쪽 스페어인 '+result[0].name+'님께 먼저 여쭤보세요.\n'+
     result.map(r=>r.name+'님 · 스페어 '+(r.no-b.cut)+'번 (배치 '+r.no+'번)').join('\n')+
     '\n예약이 늘면 근무할 수도 있어요. '+confirmed),
-    details:[mine,ad?'본배치 뒤 예약이 '+ad+'팀 더 늘었어요.':'',swapSteps].filter(Boolean).join('\n')};
+    details:[mine,ad?'본배치 뒤 예약이 '+ad+'팀 더 늘었어요.':'',swapSteps].filter(Boolean).join('\n'),
+    presentation:boardView(day,part,mine,result,b.cut,more)};
 }
 
 // Match the calculator's *positions* separately from its probability-sorted
@@ -125,7 +160,8 @@ function estimateResult(f,day,allows,booked,limit,more,sparesOnly) {
     const top=options.sort((a,b)=>b.prob-a.prob||a.seq-b.seq).slice(0,limit);
     return {...reply(prefix+' 일을 더 원하시면 근무 가능성이 높은 쪽부터 여쭤보세요.\n'+
       top.map(p=>p.name+'님 · '+p.prob+'%').join('\n')+'\n본배치에서 달라질 수 있어요. 상대 의사는 직접 확인해 주세요.'),
-      details:'순번 계산기에서 근무가 예상되고 캐디님보다 가능성이 높은 자리예요.\n'+swapSteps};
+      details:'순번 계산기에서 근무가 예상되고 캐디님보다 가능성이 높은 자리예요.\n'+swapSteps,
+      presentation:estimateView(day,basis,own,top,more)};
   }
   const ranked=options.filter(x=>x.rank);
   const picks=(ranked.length?ranked:options)
@@ -136,7 +172,8 @@ function estimateResult(f,day,allows,booked,limit,more,sparesOnly) {
   return {...reply(desc+picks[0].name+'님께 먼저 여쭤보세요.\n'+
     basis+' 근무 가능성 · 캐디님 '+own+'%\n'+text+'\n본배치에서 달라질 수 있어요. '+confirmed),
     details:[basis+'으로 캐디님보다 근무 가능성이 낮고 50% 미만인 자리부터 살폈어요.',
-      '표시된 값은 그 자리에서 일할 가능성이에요. 상대가 대바에 응할 확률은 아니에요.',swapSteps].join('\n')};
+      '표시된 값은 그 자리에서 일할 가능성이에요. 상대가 대바에 응할 확률은 아니에요.',swapSteps].join('\n'),
+    presentation:estimateView(day,basis,own,picks,more,ranked.length>0)};
 }
 
 function rememberedDate(state,s) {
@@ -156,7 +193,7 @@ export async function swapTurn({question,uid,role,state,deps,now}){
   const s=question.replace(/[\s?!,…]/g,'').replace(/[.]+$/,'');
   const prev=state.agent?.current==='swap'?state.agent.swap:null;
   const swap=/대바|대기바꿈|대기바꾸|대기를?바꿀|자리(?:를)?(?:바꿀|맞바꾸|바꾸고|교환)/.test(s);
-  const find=/추천|후보|상대|누구|누가|어떤분|어느분|사람|할분|할만한|찾아|소개|골라|스페어|뒤쪽|뒷순번|가능한분/.test(s);
+  const find=/추천|후보|상대|누구|누가|어떤분|어느분|사람|할분|할만한|찾아|소개|골라|스페어|뒤쪽|뒷순번|가능한분|대바(?:하(?:기|면)|할)?(?:좋을|좋은|괜찮은|가능한|해줄)(?:캐디|분)/.test(s);
   const how=/방법|어떻게(?:해|하|신청)|절차|어디에|어디서|어떡해/.test(s);
   if(swap&&how&&!/추천|찾아|누구|누가|골라/.test(s))return reply(swapSteps);
   const calendar=prev||swap||find&&/스페어/.test(s)?calendarQuestion(question,now):null;
@@ -204,8 +241,13 @@ export async function swapTurn({question,uid,role,state,deps,now}){
     if(!allows)return finish(reply(unavailable));
     const out=actual?boardResult(f,day,allows,now,limit,more,deps.commute):estimateResult(f,day,allows,booked,limit,more,sparesOnly);
     if(out.details){
-      if(third&&!actual)out.answer='겨울 통합 순번일 때의 예상이에요.\n'+out.answer;
-      if(day.shifted&&!actual)out.answer+=' 시간표가 바뀐 날이라 오차가 클 수 있어요.';
+      const qualify=text=>(third&&!actual?'겨울 통합 순번일 때의 예상이에요.\n':'')+text+
+        (day.shifted&&!actual?' 시간표가 바뀐 날이라 오차가 클 수 있어요.':'');
+      out.answer=qualify(out.answer);
+      if(out.presentation){
+        if(/결론만|한줄로|한마디로|답만|요점만|짧게|간단히|글로만/.test(s))delete out.presentation;
+        else out.presentation.summary=qualify(out.presentation.summary);
+      }
       out.detailsLabel='추천 기준과 대바 방법';
       if(Number.isFinite(day.seenAt)&&day.seenAt>=Date.UTC(2000,0)&&day.seenAt<=now){
         const t=new Date(day.seenAt+32400000).toISOString();

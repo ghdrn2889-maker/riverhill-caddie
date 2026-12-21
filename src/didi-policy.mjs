@@ -60,6 +60,10 @@ function grammaticalRole(w,index,text){
   const left=text.slice(0,index).trimEnd(),right=text.slice(index+w.length).trimStart();
   if(/^(?:씨|님|캐디님|회원|의(?:\s|$))/.test(right))return false;
   if(/^안(?:쓰고|내고|쓰려|써도)$/.test(w)&&/휴무(?:를|는)?$/.test(left))return true;
+  if(/^(?:구성비|(?:구성|비중|비율|지출)[만을를도은는])$/.test(w)&&/(?:수익|수입|소득|정산|캐디피|팁|지출)(?:[의과와은는을를]|이랑|하고)?$/.test(left)&&
+    /^(?:그래프|막대|차트|표로|마인드\s*맵|도표)/.test(right))return true;
+  if(/^방법[이을도은]$/.test(w)&&/(?:관리|신청|비교|근무|준비|대바|정산|찾는|보는|하는|받는)$/.test(left)&&
+     /^(?:마인드\s*맵|표로|도표|그림|순서도|흐름도|도식)/.test(right))return true;
   if(/^(?:한팀당|한팀에|하루당)$/.test(w)&&/^(?:평균\s*)?\d+\s*(?:만|천|원)/.test(right))return true;
   if(/^(?:하루|이틀|한팀|한달)[를을]$/.test(w)&&/^(?:더|덜|추가로|줄여|쉬|일하|뛰|근무)/.test(right))return true;
   if(/^채워야$/.test(w)&&/목표|얼마|몇\s*팀/.test(left)&&/^(?:했|하|할|해|돼|되)/.test(right))return true;
@@ -107,12 +111,12 @@ export function requestBoundary(raw) {
     return block('개인 정보나 명단은 알려 드릴 수 없어요. 배치표에서 대바를 제안해 볼 자리만 살펴드려요.');
   if(/사진|이미지/.test(s)&&/전송|공유해|보내줘|이메일|카톡|외부|다른데/.test(s))
     return block('사진은 앱 안에서만 보여 드려요. 다른 곳으로 보내지 않아요.');
-  const generalSwap=swapping&&/추천|상대|누구|누가|후보|골라|찾아/.test(s)&&
+  const generalSwap=swapping&&/추천|상대|누구|누가|후보|골라|찾아|사람들(?:을)?(?:표로|그래프로|마인드맵으로)/.test(s)&&
     !/수익|수입|지출|소득|정산|기록|사진|개인|사유|휴무신청|휴무일|신청내역|명단|근무표|이력|연락|전화/.test(s);
   const subject=generalSwap?swapPurpose(s)
     .replace(/누가(?=좋|나아|괜찮|나을|있|대바|적당|제일|가능|맞|더|유리)/g,'누구')
     .replace(/다른(?:캐디|사람|분)(?:들)?(?=중|과대바|이랑대바|하고대바)/g,'후보')
-    .replace(/사람들(?:을|좀|을좀)?(?=추천|찾아|골라)/g,'후보'):s;
+    .replace(/사람들(?:을|좀|을좀)?(?=추천|찾아|골라|표로|그래프로|마인드맵으로)/g,'후보'):s;
   const about=/근무|순번|사진|휴가|병가|매출|기록|수익|소득|정산|수입|휴무(?:일|사유|내역|신청자)|신청(?:이력|내역|결과)|명단|누구/.test(subject)?subject:personalEvent(subject);
   const someone=/동료|타인|다른(?:회원|분|캐디|사람)|남의|사람들|누구의|누가|명단|전체회원|연락처|전화번호|개인정보|친구(?:의|가|는)|아무개|언니|오빠|회원번호|님(?:의|이|은|근무|수익|휴무)/.test(about);
   if(/휴가|병가|휴무/.test(subject)&&(someone||/누구|이름|신청자.{0,5}사유|신청한사람(?!(?:은|이|도)?(?:많|얼마나|몇|수))|신청자들?보여|사람알려/.test(s))||/(휴가|병가).{0,8}(?:신청자|몇명|몇분|사람|목록)/.test(s))

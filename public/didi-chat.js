@@ -319,47 +319,81 @@
   const launch=document.createElement('button');
   launch.id='didi-launch'; launch.type='button';
   launch.setAttribute('aria-label','AI 비서 디디에게 물어보기');
-  launch.setAttribute('aria-haspopup','dialog');
+  launch.setAttribute('aria-controls','view-didi');
   launch.innerHTML='<i class="dd-face" aria-hidden="true"></i><b>디디 AI</b>';
   home.append(launch);
-  const box=document.createElement('dialog');
-  box.id='didi-chat'; box.setAttribute('aria-labelledby','dd-title');
-  box.innerHTML=`<header><i class="dd-face" aria-hidden="true"></i><section><strong id="dd-title">디디</strong><small>나의 AI 캐디 비서</small></section><button type="button" aria-label="대화창 크게 보기" aria-pressed="false" data-size><svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/></svg><span>크게</span></button><button type="button" aria-label="대화 닫기" data-close>×</button></header>
-    <section class="dd-log" role="log" aria-label="디디와 대화" aria-live="polite"></section>
-    <section class="dd-quick" aria-label="빠른 질문"><button>내일 순번</button><button>내일 날씨</button><button>오늘 사진</button><button>이번 달 수익 PDF</button><button>도움말</button></section>
-    <form><input aria-label="디디에게 질문" placeholder="디디에게 물어보세요" maxlength="160" autocomplete="off" enterkeyhint="send" required><button aria-label="보내기"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></button></form>`;
-  document.body.append(box);
-  const get=s=>box.querySelector(s), log=get('.dd-log'), field=get('input'), face=get('.dd-face');
+  const page=document.getElementById('view-didi');
+  const pageActive=()=>!page.hidden;
+  const box=document.createElement('div');
+  box.id='didi-chat';
+  // Paths are fixed UI artwork only. User and response content always uses textContent.
+  const paths={
+    back:'M20 12H4m7-7-7 7 7 7', compose:'M12 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6M17 4l3 3m-11 8 1-4 8-8a2 2 0 0 1 3 3l-8 8Z',
+    send:'M12 19V5m-7 7 7-7 7 7',arrow:'m9 6 6 6-6 6',
+    calendar:'M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM3 10h18M8 3v4m8-4v4M9 15l2 2 4-4',
+    graph:'M4 20V12m7 8V9m7 11v-6M3 8l7-5 7 5 4-4m-5 0h5v5',
+    rest:'M6 18c6 3 11 0 13-7l1-8C16 6 9 3 5 9a8 8 0 0 0 1 9Zm-3 3c2-5 6-8 11-11',
+    map:'M3 9h7v6H3zM15 3h6v5h-6zM15 16h6v5h-6zM10 12h2.5V5.5H15M12.5 12v6.5H15',
+    photo:'M3 5h18v14H3zM12 5v14M4 15l4-4 4 4m1 0 3-3 5 5M16 9h.1',
+    pdf:'M5 3h9l5 5v13H5zM14 3v6h5M12 11v6m-3-3 3 3 3-3',
+    swap:'M3 8h17l-4-4m5 12H4l4 4',help:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM9.5 9a2.5 2.5 0 1 1 4 2L12 12.5V14M12 17h.01'
+  };
+  const icon=key=>'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="'+paths[key]+'"/></svg>';
+  box.innerHTML=`<header class="dd-top">
+    <button type="button" data-close aria-label="홈으로">${icon('back')}</button>
+    <div class="dd-brand"><i class="dd-face" aria-hidden="true"></i><h1 id="dd-title" tabindex="-1">디디</h1><span>AI</span></div>
+    <button type="button" data-new>${icon('compose')}새 대화</button>
+    <button type="button" data-help>${icon('help')}도움말</button>
+  </header>
+  <section class="dd-log" role="log" aria-label="디디와 대화" aria-live="polite" aria-relevant="additions"></section>
+  <div class="dd-dock">
+    <section class="dd-quick" aria-label="빠른 질문"></section>
+    <form><textarea rows="1" aria-label="디디에게 질문" placeholder="디디에게 물어보세요" maxlength="160" autocomplete="off" enterkeyhint="send" required></textarea><button aria-label="보내기" type="submit">${icon('send')}</button></form>
+  </div>`;
+  page.append(box);
+  const get=s=>box.querySelector(s), log=get('.dd-log'), field=get('textarea'), face=get('.dd-face'),brand=get('.dd-brand');
   mountDidi(launch.querySelector('.dd-face'),'wave');
   const pose=mountDidi(face,'listen');
-  field.addEventListener('input',()=>{if(!pending)pose('listen');});
   let context, pending;
-  const sizeButton=get('[data-size]');
-  function resizeChat(large) {
-    const atEnd=log.scrollHeight-log.scrollTop-log.clientHeight<22;
-    const anchor=[...log.children].find(el=>el.getBoundingClientRect().bottom>log.getBoundingClientRect().top);
-    const offset=anchor?.getBoundingClientRect().top-log.getBoundingClientRect().top;
-    box.classList.toggle('dd-wide',large);
-    sizeButton.setAttribute('aria-label',large?'대화창 줄이기':'대화창 크게 보기');
-    sizeButton.setAttribute('aria-pressed',String(large));
-    sizeButton.querySelector('span').textContent=large?'줄이기':'크게';
-    sizeButton.querySelector('path').setAttribute('d',large?'M10 4v6H4m10-6v6h6M4 14h6v6m10-6h-6v6':'M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6');
-    if(atEnd)log.scrollTop=log.scrollHeight;
-    else if(anchor)log.scrollTop+=anchor.getBoundingClientRect().top-log.getBoundingClientRect().top-offset;
+  function fitText(){
+    field.style.height='auto';
+    field.style.height=field.scrollHeight+'px';
+    get('form button').disabled=!!pending||!field.value.trim();
   }
-  sizeButton.onclick=()=>resizeChat(!box.classList.contains('dd-wide'));
+  function syncKeyboard(){
+    if(!pageActive())return;
+    const vv=window.visualViewport;
+    box.classList.toggle('dd-keyboard',!!vv&&innerHeight-vv.height>90);
+  }
+  window.visualViewport?.addEventListener('resize',syncKeyboard);
+  field.addEventListener('input',()=>{fitText();if(!pending)pose('listen');});
+  field.addEventListener('keydown',e=>{
+    if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){
+      e.preventDefault();
+      if(!pending&&field.value.trim())get('form').requestSubmit();
+    }
+  });
+  function startTalking(){
+    if(!box.classList.contains('dd-empty'))return;
+    brand.prepend(face);
+    box.classList.remove('dd-empty');
+    log.replaceChildren();
+  }
   function say(text,mine=false) {
-    const bubble=document.createElement('p');
+    startTalking();
+    const bubble=document.createElement('article');
     bubble.textContent=text;
-    if(mine) bubble.className='dd-mine';
+    bubble.className=mine?'dd-message dd-mine':'dd-message dd-reply';
+    bubble.setAttribute('aria-label',mine?'내 질문':'디디 답변');
     log.append(bubble);
     if(log.children.length>40) log.firstChild.remove();
     log.scrollTop=log.scrollHeight;
     return bubble;
   }
   function busy(on) {
-    box.querySelectorAll('form button,.dd-quick button,.dd-ask').forEach(b=>b.disabled=on);
+    box.querySelectorAll('form button,.dd-quick button,.dd-ask,[data-help]').forEach(b=>b.disabled=on);
     field.readOnly=on;
+    fitText();
   }
   function action(bubble,label,fn,kind='') {
     const b=document.createElement('button');
@@ -394,7 +428,7 @@
   viewer.onclose=()=>{album=[];photo.removeAttribute('src');caption.textContent='';};
   const layers=[];
   function openLayer(dialog) {
-    if(!box.open||dialog.open)return;
+    if(!pageActive()||dialog.open)return;
     dialog.showModal();
     layers.push(dialog);
     history.pushState({didi:true,depth:layers.length},'');
@@ -642,9 +676,10 @@
       const index=MENU_ITEMS.findIndex(x=>x.k===key);
       document.querySelector('#mnuGrid .mnu-q:not(.off)[data-i="'+index+'"]')?.click();
     };
-    if(history.state?.didi) window.addEventListener('popstate',go,{once:true});
+    if(Object.hasOwn(views,key))return go();
+    if(history.state?.v==='didi') window.addEventListener('popstate',go,{once:true});
     else setTimeout(go,0);
-    box.close();
+    showView('today');
   }
   function choices(bubble,j) {
     const user=typeof meState!=='undefined' && meState?.user;
@@ -700,7 +735,7 @@
       controls.className='dd-dates';
       action(controls,'취소',()=>{details.open=false;summary.focus();},'dd-ask');
       action(controls,'초기화하기',async()=>{
-        if(pending||!box.open||!details.open||!details.isConnected||meState?.user?.id!==user.id) return;
+        if(pending||!pageActive()||!details.open||!details.isConnected||meState?.user?.id!==user.id) return;
         const controller=pending=new AbortController();
         const timer=setTimeout(()=>controller.abort(),10000);
         busy(true);
@@ -708,7 +743,7 @@
         try {
           const response=await postFeedback({reset:true},controller.signal);
           if(!response.ok||(await response.json())?.ok!==true) throw Error();
-          if(pending!==controller||!box.open||!group.isConnected||meState?.user?.id!==user.id) return;
+          if(pending!==controller||!pageActive()||!group.isConnected||meState?.user?.id!==user.id) return;
           forgetThread();
           refreshAdaptation({enabled:false,style:'normal'});
           historyMap={};
@@ -772,7 +807,7 @@
     row.setAttribute('aria-label','디디 말투');
     status.setAttribute('role','status');
     status.tabIndex=-1;
-    const active=()=>box.open&&group.isConnected&&meState?.user?.id===uid&&meState.user.role!=='tester';
+    const active=()=>pageActive()&&group.isConnected&&meState?.user?.id===uid&&meState.user.role!=='tester';
     for(const [style,label,q] of [['warm','다정하게','더 다정하게 말해 줘'],
       ['brief','짧게','짧게 말해 줘'],['normal','평소처럼','평소처럼 말해 줘']]) {
       const b=action(row,label,()=>{
@@ -838,7 +873,7 @@
     // Reuse the chat's request lock and close handler. Only the opaque ticket
     // and a button identifier belong in the feedback request.
     async function send(choice) {
-      if(pending||sent||!box.open||!group.isConnected) return;
+      if(pending||sent||!pageActive()||!group.isConnected) return;
       const controller=pending=new AbortController();
       const timer=setTimeout(()=>controller.abort(),10000);
       busy(true);
@@ -847,7 +882,7 @@
       try {
         const response=await postFeedback({ticket,choice},controller.signal);
         const result=response.ok?await response.json():null;
-        if(pending!==controller||!box.open||!group.isConnected) return;
+        if(pending!==controller||!pageActive()||!group.isConnected) return;
         if(result?.ok!==true) {
           if([401,403,404,409,410].includes(response.status)) {
             sent=true;
@@ -944,6 +979,8 @@
   }
   function preferredView(question){
     const q=question.replace(/\s/g,'');
+    if(/마인드맵|생각지도|흐름도|mindmap/i.test(q))return 'map';
+    if(/꺾은선|선그래프|라인차트/.test(q))return 'line';
     if(/(?<!목|일정|배치|정산|시간)표(?:로|를|형태|만|보기|보여)|도표|테이블/.test(q))return 'table';
     return /(?:금액|수입|수익|원화)(?:을|만|으로|기준으로)?(?:그래프|차트)/.test(q)?'amount':'teams';
   }
@@ -971,6 +1008,12 @@
       lead.append(element('span','period',v.period),element('b','amount',v.summary));
       if(v.unit||v.days)lead.append(element('span','unit',[v.unit,v.days].filter(Boolean).join('\n')));
       card.append(lead);
+    }else if(v.kind==='trend'&&v.summary.includes('\n')){
+      const [period,...lines]=v.summary.split('\n');
+      const lead=element('div','lead');
+      lead.append(element('span','period',period));
+      for(const line of lines.reverse())lead.append(element('span',line.includes('원')?'amount':'unit',line));
+      card.append(lead);
     }else{
       card.append(element('div','lead',v.kind==='trend'?v.summary:j.answer));
     }
@@ -980,6 +1023,12 @@
     const body=element('div','content');
     const modes=plan?[['teams','팀 수'],...(hasPay?[['amount','금액']]:[]),['table','표 보기']]:
       [['amount','그래프'],['table','표 보기']];
+    if(v.kind==='trend'&&rows.length>1&&typeof didiPresent!=='undefined'){
+      modes[0][1]='막대';
+      modes[1][1]='표';
+      modes.splice(1,0,['line','꺾은선']);
+    }
+    if(rows.length>1&&typeof didiPresent!=='undefined')modes.push(['map','마인드맵']);
     const list=element('div','list');
     const small=(text,cls='hint')=>element('div',cls,text);
     const note=(r,teams)=>[
@@ -1081,7 +1130,8 @@
     function show(view){
       const anchor=controls.isConnected?controls.getBoundingClientRect().top:null;
       mode=buttons.has(view)?view:modes[0][0];
-      const content=mode==='table'?table():graph(mode==='teams');
+      const content=mode==='table'?table():mode==='line'?didiPresent.line(visible,rows,label,chartLabels[v.metric]):
+        mode==='map'?didiPresent.periodTree(visible,v,label,title):graph(mode==='teams');
       for(const [key,button] of buttons)button.setAttribute('aria-pressed',String(mode===key));
       body.replaceChildren(content);
       if(mode==='table'&&hasEstimate&&visible.some(r=>r.expected===undefined))body.append(small('— 표시는 예상에 쓸 개인 기록이 부족한 달이에요.'));
@@ -1093,7 +1143,7 @@
       const button=element('button','mode',name);
       button.type='button';
       button.dataset.view=key;
-      button.setAttribute('aria-label',key==='table'?name:plan?name+' 그래프':name);
+      button.setAttribute('aria-label',key==='table'||key==='map'?name:plan||key==='line'?name+' 그래프':name);
       button.onclick=()=>show(key);
       controls.append(button);
       buttons.set(key,button);
@@ -1136,15 +1186,16 @@
   // Never switch a stale chart after the conversation changes topic.
   function switchLastView(q) {
     const s=q.replace(/[\s!?.~,]/g,'');
-    const m=s.match(/^(?:디디야?|그럼|이거|이걸|그러면|그거|그걸|이번엔|다시|앞내용|방금거|같은내용)*(표|도표|테이블|팀수|금액|그래프|차트|막대그래프)(?:형태|기준|으로|로|를|을|도|만|그래프|차트|다시|보기|보여|바꿔|전환|그려|정리|해|줘|줄래|주세요|볼래|봐|요)*$/);
+    const m=s.match(/^(?:디디야?|그럼|이거|이걸|그러면|그거|그걸|이번엔|다시|앞내용|방금거|같은내용|지금답변|방금답변|앞의내용|위내용|자료|을|를|도)*(표|도표|테이블|팀수|금액|그래프|차트|막대그래프|막대|꺾은선|선그래프|라인차트|마인드맵|생각지도|흐름도)(?:형태|기준|으로|로|를|을|도|만|그래프|차트|다시|보기|보여|바꿔|전환|그려|정리|해|줘|줄래|주세요|볼래|봐|요)*$/);
     if(!m)return false;
     const bubble=log.lastElementChild;
     if(!bubble?.classList.contains('dd-visual'))return false;
-    const mode=/표|테이블/.test(m[1])?'table':m[1]==='금액'?'amount':m[1]==='팀수'?'teams':null;
-    const button=bubble.querySelector(mode?'[data-view="'+mode+'"]':'[data-view]');
+    const mode=/표|테이블/.test(m[1])?'table':m[1]==='금액'?'amount':m[1]==='팀수'?'teams':
+      /마인드맵|생각지도|흐름도/.test(m[1])?'map':/꺾은선|선그래프|라인차트/.test(m[1])?'line':null;
+    const button=bubble.querySelector(mode?'[data-view="'+mode+'"]':'[data-view="bars"],[data-view="teams"],[data-view="amount"]');
     if(!button)return false;
     button.click();
-    field.value='';
+    field.value=''; fitText();
     log.scrollTop+=bubble.getBoundingClientRect().top-log.getBoundingClientRect().top-8;
     pose('ready');
     return true;
@@ -1175,8 +1226,12 @@
     if(j.context) context=j.context;
     waiting.remove();
     const bubble=say(j.answer);
-    if(j.visual&&!j.uncertain&&!j.lookup&&!report){
-      try{visualCard(bubble,j,q);}catch{/* Keep the complete text on older devices. */}
+    if(!j.lookup&&!report){
+      try{
+        const presenter=typeof didiPresent==='undefined'?null:didiPresent;
+        if(j.presentation&&presenter)presenter.render(bubble,j,q,log);
+        else if(j.visual&&!j.uncertain&&presenter?.preference(q)!=='plain')visualCard(bubble,j,q);
+      }catch{bubble.textContent=j.answer;bubble.classList.remove('dd-visual');}
     }
     let choiceTarget=bubble;
     if(typeof j.details==='string'&&j.details.trim()){
@@ -1184,7 +1239,7 @@
       title.textContent=detailHeading(j);
       title.style.cssText='cursor:pointer;min-height:44px;line-height:1.4;padding:12px 0 6px;box-sizing:border-box;font-weight:600';
       more.append(title,document.createTextNode(j.details));
-      if(bubble.classList.contains('dd-visual')&&j.visual.kind==='workload')title.textContent='계산 근거 보기';
+      if(bubble.classList.contains('dd-visual')&&j.visual?.kind==='workload')title.textContent='계산 근거 보기';
       bubble.append(more);
       if(j.detailsLabel==='판단 근거 보기') choiceTarget=more;
     }
@@ -1275,22 +1330,25 @@
   }
   async function ask(raw,reconsider=false,previousContext=context) {
     const q=raw.trim();
+    if(!pageActive()||pending)return;
     if(sensitiveInput(q)) {
       field.value='';
+      fitText();
       say(/휴가|병가|휴무/.test(q)?'다른 회원의 휴가·휴무 명단은 조회하거나 전송하지 않아요.':
         '로그인 정보나 보안 관련 내용은 전송하지 않고 입력창을 비웠어요. 민감한 내용을 빼고 다시 물어보세요.');
       pose('unsure');
       return;
     }
-    if(!q || pending) return;
+    if(!q)return;
     if(!reconsider&&switchLastView(q))return;
-    log.querySelector('.dd-starters')?.remove();
+    startTalking();
     say(q,true); field.value='';
     const controller=pending=new AbortController();
     const timeout=setTimeout(()=>controller.abort(),49000);
     busy(true); pose('search');
     const listening=previousContext?.objective==='timeoff'&&previousContext.awaiting==='reason';
     const waiting=say(listening?'제가 살펴볼게요.':'확인하고 있어요…');
+    waiting.classList.add('dd-wait');
     let aborted=false;
     const slow=setTimeout(()=>{
       if(pending!==controller || !waiting.isConnected)return;
@@ -1320,36 +1378,6 @@
       if(pending===controller){pending=null;busy(false);}
     }
   }
-  launch.onclick=()=>{
-    pose('listen');
-    const hello=say('어서 오세요, 디디예요!\n오늘은 뭘 같이 살펴볼까요? 이 창에서는 아까 하던 얘기도 이어 갈 수 있어요.');
-    hello.classList.add('dd-intro');
-    const starters=document.createElement('section');
-    starters.className='dd-starters';
-    starters.setAttribute('aria-label','자주 찾는 기능');
-    const start=[
-      ['근무 기록','오늘 하루 요약','오늘 하루 요약해줘','M4 6h16v15H4z M4 10h16 M8 3v5 M16 3v5 M8 15l3 3 5-5'],
-      ['사진 비교','전후 나란히 보기','오늘 카트와 클럽 전후 사진 비교해 줘','M3 5h18v14H3z M12 4v16 M4 15l4-4 4 4 M14 15l3-3 4 4'],
-      ['수익 정산','이번 달 PDF 받기','이번 달 수익 PDF','M6 3h8l4 4v14H6z M14 3v5h4 M9 12h6 M9 16h5'],
-      ['기능 안내','도움말 보기','도움말','M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0 M9.5 9a2.5 2.5 0 1 1 4 2l-1.5 1.4v1 M12 17v.1']
-    ];
-    for(const [label,detail,q,path] of start) {
-      const b=action(starters,'',()=>ask(q),'dd-ask');
-      b.innerHTML='<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="'+path+'"/></svg>';
-      const title=document.createElement('b'), subtitle=document.createElement('span');
-      title.textContent=label;subtitle.textContent=detail;
-      b.append(title,subtitle);
-    }
-    log.append(starters);
-    box.showModal();
-    history.pushState({didi:true},'');
-  };
-  window.addEventListener('popstate',()=>{
-    const depth=history.state?.didi?Number(history.state.depth)||0:0;
-    while(layers.length>depth)layers.pop().close();
-    if (box.open && !history.state?.didi) box.close();
-  });
-  get('[data-close]').onclick=()=>box.close();
   function forgetThread() {
     if(context?.thread){
       fetch('/api/didi/chat',{method:'POST',cache:'no-store',keepalive:true,
@@ -1357,16 +1385,87 @@
     }
     context=null;
   }
-  box.onclose=()=>{
-    const steps=layers.length+1;
-    while(layers.length) layers.pop().close();
-    if(history.state?.didi) history.go(-steps);
-    resizeChat(false);
-    pending?.abort(); pending=null; forgetThread();
-    log.replaceChildren(); field.value=''; busy(false);
-  };
-  window.addEventListener('pagehide',()=>{if(box.open) box.close();});
+  function resetPage(){
+    pending?.abort(); pending=null;
+    while(layers.length)layers.pop().close();
+    forgetThread();
+    brand.prepend(face);
+    log.replaceChildren();
+    field.value=''; busy(false);
+  }
+  function welcome(){
+    if(log.children.length)return;
+    box.classList.add('dd-empty');
+    const start=document.createElement('div');
+    start.className='dd-start';
+    start.innerHTML=`<div class="dd-hero">
+      <svg aria-hidden="true" class="dd-course" viewBox="0 0 400 178" preserveAspectRatio="none">
+        <defs>
+          <linearGradient id="dd-hill" x1="0" y1="0" x2=".85" y2="1"><stop stop-color="#c9ee99"/><stop offset="1" stop-color="#83d798"/></linearGradient>
+          <path id="dd-tree" d="M0 0l-8 1 5-8-4 1 5-8h-3l5-10 5 10H2l5 8-4-1 5 8Z"/>
+        </defs>
+        <g fill="#fff" opacity=".85"><path d="M163 47q1-7 9-7 5-16 18-6 8-3 11 5 11 0 10 8Z"/><path d="M321 26q4-9 12-7 7-15 18-6 5 3 4 6 9 0 10 7Z"/></g>
+        <path d="M0 124Q24 108 89 121T199 110Q250 82 308 102T400 68V178H0Z" fill="#b2e6d6"/>
+        <path d="M0 140Q51 130 129 134T257 124Q292 112 345 95T400 87V178H0Z" fill="#82d1b1"/>
+        <g fill="#40a781"><use href="#dd-tree" transform="translate(355 106)"/><use href="#dd-tree" transform="translate(368 104) scale(1.5)"/><use href="#dd-tree" transform="translate(388 103) scale(1.15)"/></g>
+        <path d="M0 139Q60 122 136 140T280 125Q330 101 400 95V178H0Z" fill="url(#dd-hill)"/>
+        <path d="M0 161C80 130 158 159 205 147S310 113 400 131V178H0Z" fill="#d8f4ae"/>
+        <path d="M0 130C37 155 136 143 200 178H0Z" fill="#64c994"/>
+        <path d="M0 149C38 160 69 156 108 178H0Z" fill="#23aa80"/>
+        <path d="M317 178Q349 154 400 151V178Z" fill="#74cb82"/>
+        <ellipse cx="191" cy="138" rx="14" ry="3" fill="#7dc582"/>
+        <path d="M191 138V93" stroke="#368563" stroke-width="2" stroke-linecap="round"/>
+        <path d="M192 93l22 7-22 7Z" fill="#ff865b"/>
+      </svg>
+      <div class="dd-welcome"><h2>안녕하세요,<br>디디예요!</h2><span>뭘 도와드릴까요?</span></div>
+    </div><section class="dd-starters" aria-label="추천 질문"><h3>이렇게 물어보세요</h3></section>`;
+    start.querySelector('.dd-hero').append(face);
+    const starters=start.querySelector('.dd-starters');
+    for(const [key,title,q] of [
+      ['calendar','내일 순번이랑 날씨 알려줘','내일 순번이랑 날씨 알려줘'],
+      ['graph','월별 수익을 그래프로 보여줘','지금까지 내 월별 수익을 그래프로 보여줘'],
+      ['rest','쉬기 좋은 날을 추천해 줘','휴무 쓸 날을 세 개 추천해줘'],
+      ['map','디디 기능 마인드맵 보기','디디 기능을 마인드맵으로 보여줘']
+    ]){
+      const b=action(starters,'',()=>ask(q),'dd-ask');
+      b.innerHTML='<i class="dd-i-'+key+'">'+icon(key)+'</i><span></span>'+icon('arrow');
+      b.querySelector('span').textContent=title;
+    }
+    log.append(start);
+    log.scrollTop=0;
+    pose('wave');
+    fitText();
+  }
+  for(const [key,title,q] of [
+    ['photo','사진 비교','오늘 카트와 클럽 전후 사진 비교해 줘'],
+    ['pdf','수익 PDF','이번 달 수익 PDF'],
+    ['swap','대바 추천','대바 상대 추천해줘'],
+    ['calendar','내일 순번','내일 순번'],
+    ['map','기능 지도','디디 기능을 마인드맵으로 보여줘']
+  ]){
+    const b=action(get('.dd-quick'),'',()=>ask(q),'dd-ask');
+    b.innerHTML=icon(key)+'<span></span>';
+    b.querySelector('span').textContent=title;
+  }
+  launch.onclick=()=>showView('didi');
+  get('[data-close]').onclick=()=>showView('today');
+  get('[data-new]').onclick=()=>{resetPage();welcome();get('#dd-title').focus({preventScroll:true});};
+  get('[data-help]').onclick=()=>ask('도움말');
   get('form').onsubmit=e=>{e.preventDefault();ask(field.value);};
-  for(const b of box.querySelectorAll('.dd-quick button')) b.onclick=()=>ask(b.textContent);
-  new MutationObserver(()=>{ if(home.hidden && box.open) box.close(); }).observe(home,{attributes:true,attributeFilter:['hidden']});
+  // The app router owns the Didi page. Only photo dialogs push extra entries.
+  window.addEventListener('popstate',()=>{
+    const depth=history.state?.didi?Number(history.state.depth)||0:0;
+    while(layers.length>depth)layers.pop().close();
+  });
+  page.addEventListener('didi-view',()=>{
+    if(pageActive()){
+      welcome();get('#dd-title').focus({preventScroll:true});
+    } else {
+      resetPage();
+      if(!home.hidden)launch.focus({preventScroll:true});
+    }
+  });
+  window.addEventListener('pagehide',()=>{if(pageActive())resetPage();});
+  window.addEventListener('pageshow',()=>{if(pageActive())welcome();});
+  if(pageActive())welcome();
 })();

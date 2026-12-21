@@ -71,7 +71,86 @@ export function settlementOptions(s,context,selected) {
   };
 }
 
-export function settlement(deps,uid,period,pdf,options) {
+// The optional view uses the same filtered snapshot as the plain answer.
+// Only approved labels and reconciled aggregates leave these helpers.
+const moneyValue=n=>Number.isSafeInteger(n)&&n>=0;
+const inSpan=(r,p)=>validPeriod(r?.date)&&r.date.length===10&&r.date.startsWith(p+'-');
+const matches=(rows,key,total)=>moneyValue(total)&&rows.every(r=>moneyValue(r[key]))&&
+  rows.reduce((n,r)=>n+r[key],0)===total;
+const validWages=(s,p)=>Array.isArray(s.rows)&&s.rows.length>0&&s.rows.every(r=>inSpan(r,p))&&
+  new Set(s.rows.map(r=>r.date)).size===s.rows.length&&matches(s.rows,'revenue',s.workRevenue);
+const validCosts=(s,p)=>Array.isArray(s.expenses)&&s.expenses.every(r=>inSpan(r,p))&&matches(s.expenses,'amount',s.expTotal);
+const plainPay=/글로만|텍스트로만|말로만|결론만|한줄|짧게|간단히|금액만|총액만|합계만|그림없이|(?:표|차트|그래프|마인드맵)(?:는|은)?(?:빼|제외|없이|보여주지마)/;
+const payView=s=>/마인드맵|mindmap|생각지도|개념도|흐름도|순서도|관계도|다이어그램|도식/.test(s)?'map':
+  /그래프|차트/.test(s)?'bars':/(?<!목)표(?:로|를|형태|만|보기|보여|$)|도표|테이블/.test(s)?'table':null;
+
+// A share is meaningful only for a partition of one positive total. In
+// particular a negative net income must never be clamped to a 0% bar.
+function composition(title,totalLabel,parts,q,shift=false) {
+  const total=parts.reduce((n,p)=>n+p.amount,0);
+  if(parts.length<2||!moneyValue(total)||!total)return;
+  const bars=parts.map(p=>Math.round(p.amount/total*100));
+  const values=parts.map(p=>[...(shift?[p.count+'회']:[]),won(p.amount)]);
+  return {title,summary:totalLabel+'은 '+won(total)+'이에요.',
+    subtitle:(shift?'팁을 제외한 캐디피 기준이에요. ':'')+'비중은 반올림했어요.',
+    columns:['항목',...(shift?['횟수']:[]),'금액','비중'],
+    rows:parts.map((p,i)=>[p.name,...values[i],bars[i]+'%']),bars,unit:'%',
+    map:{root:totalLabel+' '+won(total),branches:parts.map((p,i)=>({
+      label:p.name,items:[values[i].join(' · '),bars[i]+'%']}))},defaultView:payView(q)||'table'};
+}
+
+function costParts(s) {
+  const parts=[];
+  for(const name of ['주유','톨비','식대','주차','기타']){
+    const amount=s.expByCat?.[name]??0;
+    if(!matches(s.expenses.filter(r=>r.category===name),'amount',amount))return;
+    if(amount)parts.push({name,amount});
+  }
+  if(matches(parts,'amount',s.expTotal))return parts.sort((a,b)=>b.amount-a.amount);
+}
+
+export function ledgerPresentation(id,s,period,label,shifts,q) {
+  if(period.length===10||plainPay.test(q))return;
+  if(id==='costs'&&validCosts(s,period)) {
+    const parts=costParts(s);
+    if(parts)return composition(label+' 지출 구성','등록한 지출',parts,q);
+  }
+  if(id!=='breakdown'||!validWages(s,period))return;
+  const all=['1','2','3'].map(p=>({name:p+'부',key:p,count:s.byPart?.[p]?.days,amount:s.byPart?.[p]?.amount}));
+  if(!matches(all,'amount',s.workRevenue)||!all.every(p=>moneyValue(p.count)&&
+    p.count===s.rows.filter(r=>Array.isArray(r.parts)&&r.parts.some(k=>String(k)===p.key)).length&&
+    (p.count>0||!p.amount)))return;
+  const parts=all.filter(p=>shifts.length?shifts.includes(p.key):p.count);
+  if(parts.some(p=>!p.count))return; // Keep the reader's explicit missing-shift message.
+  return composition(label+' 부별 캐디피',shifts.length?'요청하신 부의 합계 금액':'캐디피 합산 금액',parts,q,true);
+}
+
+function payPresentation(s,period,label,{tip,exp},q,showCosts) {
+  if(plainPay.test(q)||!validWages(s,period)||tip&&!matches(s.rows,'tip',s.tipTotal))return;
+  const earnings=[{name:'캐디피',amount:s.workRevenue}];
+  if(tip)earnings.push({name:'팁',amount:s.tipTotal});
+  const total=s.workRevenue+(tip?s.tipTotal:0);
+  if(!moneyValue(total)||tip&&s.revenueTotal!=null&&s.revenueTotal!==total)return;
+  if(!exp) {
+    if(showCosts||!payView(q)&&/총수입|총수익|얼마|합계/.test(q)&&!/내역|구성|항목|상세/.test(q))return;
+    return composition(label+' 수입 구성','총수입',earnings,q);
+  }
+  if(!validCosts(s,period)||tip&&s.netProfit!=null&&s.netProfit!==total-s.expTotal)return;
+  const costs=showCosts&&s.expTotal?costParts(s):[{name:'등록 지출',amount:s.expTotal}];
+  if(!costs)return;
+  const net='순수익 '+won(total-s.expTotal);
+  const detail=p=>p.name+' '+won(p.amount);
+  const spending=costs.map(detail);
+  if(spending.length>4)spending.splice(3,2,spending.slice(3).join(' · '));
+  return {title:label+' 정산',summary:'순수익은 '+won(total-s.expTotal)+'이에요.',
+    subtitle:(tip?'수입 ':'팁 제외 캐디피 ')+won(total)+'에서 등록한 지출 '+won(s.expTotal)+'을 뺐어요.',
+    columns:['구분','항목','금액'],rows:[...earnings.map(p=>['수입',p.name,won(p.amount)]),
+      ...costs.map(p=>['지출',p.name,won(p.amount)])],
+    map:{root:net,branches:[{label:tip?'수입':'수입 · 팁 제외',items:earnings.map(detail)},
+    {label:'지출',items:spending}]},cashflow:{income:total,expense:s.expTotal},defaultView:payView(q)||'table'};
+}
+
+export function settlement(deps,uid,period,pdf,options,q='',showCosts=false) {
   const [year,month,day]=period.split('-').map(Number);
   const S=deps.ledger.summary({year,month},uid);
   const rows=S.rows.filter(r=>!day || r.date===period);
@@ -91,7 +170,10 @@ export function settlement(deps,uid,period,pdf,options) {
     '정산표에 아직 확정된 수입 내역이 없어요.\n지출 '+won(exp)+'만 반영한 순수익은 '+won(total-exp)+'이에요.':
     options.exp?'순수익은 '+won(total-exp)+'이에요.\n'+income+' '+won(total)+'에서 지출 '+won(exp)+'을 뺐어요.'+breakdown:
     income+(options.tip?'은 ':'는 ')+won(total)+'이에요.'+breakdown);
-  if (!pdf) return {answer,context,action:'pdf'};
+  if (!pdf) {
+    const presentation=!day&&payPresentation(S,period,label,options,q,showCosts);
+    return {answer,context,action:'pdf',...(presentation?{presentation}:{})};
+  }
   // Same ledger snapshot for the displayed figure and file. No receipt, URL, notes or other dates.
   const profile=deps.workSettings(uid);
   return {answer,context:{...context,pdf:true},report:{
@@ -138,5 +220,5 @@ export function didiTools(deps,uid,question,context,now) {
   const span=period || (revenuePrev&&earlier?earlier:today.slice(0,7));
   if (optionOnly.test(s) && context?.options?.tip===context?.options?.exp)
     return {answer:'팁과 지출 중 어느 항목을 빼 드릴까요? “팁 빼고” 또는 “지출 제외”처럼 말씀해 주세요.',uncertain:true};
-  return settlement(deps,uid,span,pdf,settlementOptions(s,context));
+  return settlement(deps,uid,span,pdf,settlementOptions(s,context),s);
 }

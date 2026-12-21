@@ -214,8 +214,13 @@ export async function runAnalysis(input){
   remember({from,until,metric,tip,focus,analysis:true,ranked:!!rank,whatIf:remembered(assumption)});
   if(!answers.length)return ask('이 계산에 필요한 정산 자료를 확인하지 못했어요.');
   if(answers.length===1)return answers[0];
+  // Preserve the other requested conclusions when the client replaces a
+  // compound answer with the short summary above its primary visual.
+  const primary=answers.find(a=>a.presentation);
+  const presentation=primary&&!missing.length?{...primary.presentation,
+    summary:answers.map(a=>a===primary?a.presentation.summary:a.answer).join('\n')}:undefined;
   return reply([...new Set(answers.map(a=>a.answer))].join('\n'),{
     detailsLabel:'판단 근거 보기',details:answers.map(a=>a.details).filter(Boolean).join('\n'),
-    uncertain:!!missing.length
+    uncertain:!!missing.length,...(presentation?{presentation}:{})
   });
 }
