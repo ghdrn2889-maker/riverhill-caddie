@@ -85,10 +85,11 @@ export function createDialogue(){
     const expired=!!key&&!room;
     const history=room?.frames||[];
     const active=expired?undefined:context;
-    const state={history,active,expired,picks:room?.picks||[],previousTone:room?.tone};
+    const state={history,active,expired,picks:room?.picks||[],previousTone:room?.tone,
+      personal:room?.personal,lastPrompt:room?.promptInfo};
     function remember(out) {
       const next=frame(out.context);
-      if(!next&&!room)return out;
+      if(!next&&!room&&!state.keep)return out;
       if(room&&rooms.get(key)!==room)return out; // closed during an async lookup
       const id=room?key:randomUUID();
       if(!room&&rooms.size>=512)remove(rooms.keys().next().value);
@@ -97,7 +98,8 @@ export function createDialogue(){
       if(room)remove(id);
       const timer=setTimeout(()=>remove(id),life);
       timer.unref?.();
-      rooms.set(id,{uid,frames,picks,expires:now+life,timer,tone:state.tone});
+      rooms.set(id,{uid,frames,picks,expires:now+life,timer,tone:state.tone,
+        personal:state.personal,promptInfo:state.promptInfo});
       const current=out.context||active;
       return current?{...out,context:{...current,thread:id}}:out;
     }
@@ -106,13 +108,21 @@ export function createDialogue(){
   return {open,close};
 }
 
-function prompt(state,frames,correction=false) {
+function prompt(state,frames,correction=false,mode='vague') {
   const seen=new Set();
-  const picks=frames.filter(f=>!seen.has(title(f))&&seen.add(title(f))).slice(0,2);
+  const options=frames.filter(f=>!seen.has(title(f))&&seen.add(title(f))).slice(0,2);
+  const repeat=frames===state.picks;
+  const picks=repeat?options:state.rank?.(options,correction?'repair':mode)||options;
+  if(repeat)state.promptInfo=state.lastPrompt;
+  state.issue=correction?'correction':'clarify';
   state.choices=picks;
   const names=picks.map(title);
   const intro=correction?'아, 제가 다른 뜻으로 알아들었나 봐요. ':state.expired?'이전 대화가 끝나서 다시 여쭐게요. ':'';
-  const question=picks.length===2?'혹시 '+names[0]+' 말씀이세요, 아니면 '+names[1]+' 쪽일까요?':
+  const preferred=picks.findIndex(f=>f.kind===state.preferredKind);
+  const question=preferred>=0&&picks.length===2&&!correction?
+    (preferred===1?names[0]+' 말고 아까 고르신 '+names[1]+' 이야기일까요?':
+      '아까 고르신 '+names[0]+' 이야기일까요? '+names[1]+'도 다시 볼 수 있어요.'):
+    picks.length===2?'혹시 '+names[0]+' 말씀이세요, 아니면 '+names[1]+' 쪽일까요?':
     picks.length?'아까 보던 '+names[0]+' 이야기일까요?':
     correction?'어느 부분을 다르게 봐 드릴까요?':'어떤 얘기인지 한마디만 더 들려주실래요?';
   return {reply:{answer:intro+question,uncertain:true,
@@ -142,7 +152,7 @@ export function resolveDialogue(state,q,now) {
   const explicit=cueKind(s),cue=priorCue.test(s);
   if(/이야기로돌아가자$/.test(s)&&explicit){
     const f=h.find(item=>s===clean(title(item))+'이야기로돌아가자');
-    if(f)return recall(f,'repeat',s);
+    if(f){state.picked?.(f);return recall(f,'repeat',s);}
     if(/^\d/.test(s))return prompt(state,h);
   }
   const first=/^(?:그럼|그러면)?(?:첫번째|첫째|첫번|앞에거|처음거|전자|처음꺼|위에거|앞에꺼)(?:이야기로돌아가자|로|꺼|거|요|말이야|보여줘|걸로|거요|가맞아)*$/;
@@ -151,12 +161,17 @@ export function resolveDialogue(state,q,now) {
   if(picks.length){
     const picked=first.test(s)?picks[0]:second.test(s)?picks[1]:
       picks.length===1&&yes.test(s)?picks[0]:null;
-    if(picked)return recall(picked,'repeat',s);
-    const filtered=picks.filter(f=>f.kind===explicit||dateName(f.date)&&s.includes(clean(dateName(f.date))));
-    if(filtered.length===1&&s.length<14&&!/말고|빼|앞에|대신|내일|모레|이번|지난|후만|전만|그다음/.test(s)&&!/\d/.test(s))
+    if(picked){state.picked?.(picked);return recall(picked,'repeat',s);}
+    const filtered=picks.filter(f=>f.kind===explicit);
+    if(filtered.length===1&&/^(?:그럼|응|아니)?(?:날씨|예보|근무|순번|근무순번|정산|수익|사진|휴무|일지|근무일지)(?:쪽|이야기|얘기|이요|요|말이야|맞아|쪽이요)*$/.test(s)){
+      state.picked?.(filtered[0]);
       return recall(filtered[0],'repeat',s);
+    }
     if(yes.test(s)||first.test(s)||second.test(s))return prompt(state,picks);
   }else if(/^(?:첫|두)번째이야기로돌아가자$/.test(s))return prompt(state,h);
+  // Pause the old task after help, except for named returns or a choice.
+  if(ctx?.intent==='help'&&h.length&&!cue&&!/이야기로돌아가자$/.test(s))
+    return resolveDialogue({...state,history:[],picks:[]},q,now);
   const act=why.test(s)?'explain':classifyFollowup(q);
   const mood=!explicit&&!ctx?.awaiting&&reaction(q);
   if(mood){
@@ -182,7 +197,10 @@ export function resolveDialogue(state,q,now) {
   }
   if(act==='correct'||/^(?:아니|아니야|근데|그냥)*(?:이거|이것|그거|그것|그게|이게|그얘기|그런거)(?:말고|아니야|아닌데|아니라|말구|아냐)(?:요|다른거)?$/.test(s))return prompt(state,h,true);
   const corrected=q.match(/^(?:아니\s*|그럼\s*)?(?:근무\s*순[번서]|순번|날씨|예보|배치|휴무|수익|정산|사진)(?:이|가)?\s*(?:말고|말구|아니라|아니고)\s*(.+)$/);
-  if(corrected&&cueKind(clean(corrected[1])))return {context:ctx,question:corrected[1],local:true};
+  if(corrected&&cueKind(clean(corrected[1]))){
+    state.issue='correction';
+    return {context:ctx,question:corrected[1],local:true};
+  }
   const off=h.find(f=>f.kind==='off');
   const currentDay=when(ctx);
   const specific=periodOf(s,today,currentDay);
@@ -223,7 +241,7 @@ export function resolveDialogue(state,q,now) {
     return recall(off,'recommend',s);
   if(!explicit&&(vague.test(s)||act==='unclear'||act==='resume'||cue&&/다시|하던|보던|그거|이야기|얘기/.test(s))){
     if(act==='resume'&&h.length===1&&!['photo','money'].includes(h[0].kind))return recall(h[0],act,s);
-    return prompt(state,h);
+    return prompt(state,h,false,cue?'back':'vague');
   }
   if(!explicit&&act==='repeat'){
     if(!recent||recent.kind==='money'||recent.kind==='photo')return prompt(state,h);

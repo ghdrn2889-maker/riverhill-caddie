@@ -34,7 +34,8 @@ function lunarISO(year,name) {
   return null;
 }
 const names=Object.keys({...fixed,...lunar}).sort((a,b)=>b.length-a.length).join('|');
-const event=new RegExp('(?:(20\\d\\d|\\d{2})\\s*년\\s*|(올해|올해의|금년|내년|작년|지난해|지난|다가오는|돌아오는|오는|이번)\\s*)?('+names+')(?:\\s*(이브|eve))?(?:\\s*날)?','gi');
+// Leave the next word intact in both “성탄절 날씨” and “성탄절날 날씨”.
+const event=new RegExp('(?:(20\\d\\d|\\d{2})\\s*년\\s*|(올해|올해의|금년|내년|작년|지난해|지난|다가오는|돌아오는|오는|이번)\\s*)?('+names+')(?:\\s*(이브|eve))?(?:\\s*날(?!씨|짜))?','gi');
 const shift=(iso,n)=>kst(Date.parse(iso),n);
 const WEEK='월화수목금토일';
 export function calendarQuestion(raw,now) {
@@ -66,7 +67,7 @@ export function calendarQuestion(raw,now) {
       }
       return date(iso);
     })
-    .replace(/(이번|다음|다다음|저번|지난|지지난)?\s*(?:주(?:에|의)?\s*)?([월화수목금토일])요일(?:날)?/g,(_,which,wd)=>{
+    .replace(/(이번|다음|다다음|저번|지난|지지난)?\s*(?:주(?:에|의)?\s*)?([월화수목금토일])요일(?:날(?!씨|짜))?/g,(_,which,wd)=>{
       const delta=WEEK.indexOf(wd)-(new Date(today).getUTCDay()+6)%7;
       const weeks=({이번:0,다음:1,다다음:2,저번:-1,지난:-1,지지난:-2})[which]??(delta<0?1:0);
       return date(shift(today,delta+weeks*7));

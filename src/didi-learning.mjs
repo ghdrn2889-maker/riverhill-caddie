@@ -4,6 +4,7 @@
 import {randomUUID} from 'node:crypto';
 import {validPeriod} from './didi-dates.mjs';
 import {catalog} from './didi-catalog.mjs';
+import {createAdaptiveStore} from './didi-adaptive.mjs';
 const paths={
   work:['근무 순번','내 근무 순번 알려줘'],timeoff:['휴무 신청 판단','휴무 신청을 하면 좋을까?'],
   leave:['출발 시간','출발 시간 알려줘'],weather:['날씨','골프장 날씨 알려줘'],
@@ -64,6 +65,7 @@ export function createLearning({db,clock=Date.now}) {
     return d;
   }
   let nextCleanup=0;
+  const adaptive=createAdaptiveStore({storage,clock});
   function cleanup(now) {
     for(const [key,row] of pending)if(row.expire<=now)pending.delete(key);
     if(now>=nextCleanup){
@@ -111,7 +113,14 @@ export function createLearning({db,clock=Date.now}) {
     const body=req.body||{},now=clock();
     try{
       cleanup(now);
+      if(typeof body.adaptive==='boolean'){
+        if(req.user.role==='tester')return res.sendStatus(403);
+        if(Object.keys(body).some(k=>k!=='adaptive'&&!(body.adaptive&&k==='style')))return res.sendStatus(400);
+        if(!adaptive.set(uid,body.adaptive,body.style))return res.sendStatus(400);
+        return res.json({ok:true});
+      }
       if(body.reset===true&&Object.keys(body).length===1){
+        adaptive.set(uid,false);
         storage().prepare('DELETE FROM didi_preferences WHERE member=?').run(uid);
         for(const [key,row] of pending)if(row.uid===uid)pending.delete(key);
         return res.json({ok:true});
@@ -129,5 +138,5 @@ export function createLearning({db,clock=Date.now}) {
       return res.json({ok:true,question:row.options.get(choice)});
     }catch{return res.sendStatus(503);}
   }
-  return {offer,feedback};
+  return {offer,feedback,adaptive};
 }

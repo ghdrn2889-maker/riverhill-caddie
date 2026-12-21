@@ -1,6 +1,6 @@
 import { kst } from './didi-ai.mjs';
 import { validPeriod, dateFollowup, periodOf } from './didi-dates.mjs';
-import { forecastWindow, forecastGoals } from './didi-turn.mjs';
+import { forecastWindow, forecastGoals, forecastTurn } from './didi-turn.mjs';
 import { menuIds } from './didi-catalog.mjs';
 import { offAdvice } from './didi-off.mjs';
 import { inferReason } from './didi-reason-model.mjs';
@@ -48,14 +48,20 @@ export function recognizedGoal(question,context,model) {
   if(stayOut.test(s)||nav.test(s)||/내역을?보여|일지|카트|클럽|사진|급여명세/.test(s))return;
   const reason=consultationReason(s,context);
   const carry=isPrior(context);
+  if(carry&&!leave.test(s)&&/총몇팀|(?:오늘|내일|모레|그날|일)은?일이?많(?:아|을까|나요)$/.test(s))return;
   if(carry&&!leave.test(s)&&/[?？]\s*$/.test(question)&&/(?:[비눈](?:가|이|는)?(?:온대|온다고|내린대)|춥대|덥대)(?:요)?$/.test(s))return;
   // A reply to our one question can be a fragment. Do not treat a new
   // request for another tool as the user's reason for taking time off.
   const other=/수익|수입|지출|목표|장비|분석|정산|날씨(?:는|어때|알려)|예보보여|몇도|우산|옷차림|순번알려|내일몇번|로그인|도움말|고마워|그만|^됐어|안녕|출발|티오프|당번|근무순서|근무몇번|순번몇번|운행거리|pdf/.test(s);
   if(carry&&!other&&deadline.test(s))return 'timeoff';
   if(carry&&!leave.test(s)&&/몇번|몇부|일해[요.]?$|일하니|배치표|순서|순번|날씨(?:좀|어때|궁금|알려|부터|는)|준비물|입을까|챙겨|당번|기온|기상|몇도|[비눈](?:가|는|도)?(?:올까|오나|와요|와|오니|오나요)[요.]*$/.test(s))return;
-  if(carry&&!other&&(reason==='unwell'||reason==='private'||proceed.test(s)||
-    context.awaiting==='reason'&&(reason!=='unknown'||(!/해줘|보여|알려|어디|어떻게|얼마|뭐야|누르|찾아|몇시|몇번|열어|언제야/.test(s)&&s.length<=80))))return 'timeoff';
+  const forecast=forecastGoals(s);
+  const weatherReason=reason==='weather'&&/때문|온대서|온다길|온다고|온다니|추워서|까봐|더워서|그래서|걱정|싫어서|올것같아서|어쩌나/.test(s);
+  if(carry&&!leave.test(s)&&!weatherReason&&(
+    forecast.some(k=>k!=='work')||/바람|강수|풍속|[비눈]는몇|캐디피|번돈|얼마나벌|앞에몇|근무는|일할수있/.test(s)))return;
+  if(carry&&!other&&(reason==='unwell'||reason==='private'||proceed.test(s)&&
+    !/무슨|무엇|어떤|어떻게|할수있|할줄|해줄수|뭘|뭐/.test(s)||
+    context.awaiting==='reason'&&reason!=='unknown'))return 'timeoff';
   const decision=advice.test(s)||details.test(s)||reason!=='unknown';
   if(/쉬어도(?:돼|되|괜찮|좋|될)|쉴수있을까|쉬면(?:어때|안될까|될까|좋을까)|쉬는건어때/.test(s)&&
       !/쉬는시간|라운드중|몇분|몇시간|중간에|끝나고/.test(s))return 'timeoff';
@@ -68,7 +74,8 @@ export function recognizedGoal(question,context,model) {
   if(/목표|목돈/.test(s)&&/따라|페이스|진도|잘벌|잘하고|괜찮|가능|점검|채울|모자|부족|달성할/.test(s))return 'review';
   if(objectiveIds.includes(model)&&!/(취소|승인해|예약해|등록해|신청해$|신청할게|신청하자|신청할래)/.test(s)){
     if(model==='review'&&!/돈|목표|수익|수입|정산|번거|벌|모으|모을|살림|지출|경비/.test(s))return;
-    if(model==='timeoff'&&/휴무야|휴무인지|쉬는날이야|휴무로되어|휴무로됐|휴무맞|어제|했었/.test(s))return;
+    // A model guess alone must never elicit someone's private reason.
+    if(model==='timeoff'&&(!leave.test(s)||/휴무야|휴무인지|쉬는날이야|휴무로되어|휴무로됐|휴무맞|어제|했었/.test(s)))return;
     return model;
   }
 }
@@ -149,8 +156,11 @@ function decisionText({advice:a,reason,unwellNow,workload,date,status,wx,iso,int
   if(reason==='weather'){
     const rain=wx?.[iso]?.pop;
     const impact=Number.isFinite(a.prob)?'순번 계산기에서 '+(a.facts.weatherApplied?'날씨까지 반영한 ':'')+'근무 가능성은 '+a.prob+'%로 예상돼요.':'';
+    const tip=rain>=60&&Number.isFinite(a.prob)?
+      '날씨에 따라 예약이 취소될 수 있어요. 일정에 여유가 있다면 휴무는 아껴 두고, 결정은 경기과 공지를 본 뒤에 하셔도 좋겠어요.':
+      '날씨에 따라 근무가 취소될 수 있어요. 휴무 결정은 경기과 공지도 함께 보시면 한결 수월하실 거예요.';
     return reply(Number.isFinite(rain)?'예보를 보니 '+date+' 강수 확률은 '+rain+'%예요.':
-      date+' 예보는 아직 확인하기 어려워요.',impact,'날씨에 따라 근무가 취소될 수 있어요. 휴무 결정은 경기과 공지도 함께 보시면 한결 수월하실 거예요.');
+      date+' 예보는 아직 확인하기 어려워요.',impact,tip);
   }
   if(!Number.isFinite(a.prob))return reply(date+'은 '+[a.note,a.lead].filter(Boolean).join(' '));
   if(unwellNow){
@@ -204,8 +214,11 @@ export async function timeoffTurn({question,context,now,deps,uid,menus,answer,ra
   const narrative=(unwellNow||explicit==='rest')&&prior&&carry&&!/휴무|쉴까|대신|다시|바꿔|로해줘|오늘은어때/.test(s);
   const dates=s.replace(/(?:어제|오늘|요즘|그제|며칠전|최근|지난주)부터|오늘따라|요즘|최근/g,'')
     .replace(/(?:그저께|어제|오늘|그제)(?:아침|저녁|밤)?/g,m=>narrative?'':m);
-  let iso=forecastDate(dates,today,prior);
-  if(iso===undefined&&prior&&(carry||/그날|그때|그러면|그럼/.test(s)))iso=prior;
+  // Dialogue may prepend 그날 to continue a forecast. Only eligible future
+  // forecasts transfer implicitly. A user-specified reference still wins.
+  const anchor=carry||prior>today&&forecastTurn(context)||/그날|그때|같은날|해당일|이날|전날|다음날|이튿날/.test(compact(raw))?prior:undefined;
+  let iso=forecastDate(dates,today,anchor);
+  if(iso===undefined&&anchor&&(carry||/그날|그때|그러면|그럼/.test(s)))iso=anchor;
   const single=iso?.length===10;
   const ctx={...pending,...(single?{iso,period:iso}:{})};
   const date=single?shortDate(iso,today):'';
@@ -215,13 +228,14 @@ export async function timeoffTurn({question,context,now,deps,uid,menus,answer,ra
   const answered=carry&&!fresh&&context.awaiting==='reason';
   // One conversational question before consulting any data source. A
   // non-answer is valid too. Do not require a private reason or a category.
-  if(reason==='unknown'&&!answered&&!detail&&!proceed.test(s)&&(!carry||fresh)){
+  const lowWork=/일(?:이)?별로없|한가|일(?:이)?적|근무가능성(?:이)?낮/.test(s);
+  if((single||lowWork)&&reason==='unknown'&&!answered&&!detail&&!proceed.test(s)&&(!carry||fresh)){
     const head=single?replyName(raw,iso,today)+'에 무슨 일 있으세요?':
-      (/일(?:이)?별로없|한가|일(?:이)?적|근무가능성(?:이)?낮/.test(s)?'근무가 적다면 휴무를 아껴 둘 수도 있어요. ':'')+'어떤 이유로 쉬고 싶으세요?';
+      '근무가 적다면 휴무를 아껴 둘 수도 있어요. 어떤 이유로 쉬고 싶으세요?';
     return {answer:head,context:{...ctx,awaiting:'reason'},uncertain:false};
   }
   if(!single) {
-    return {answer:[intro,workload,'어느 날 근무를 살펴봐 드릴까요?'].filter(Boolean).join('\n'),
+    return {answer:[intro,workload,'어느 날 쉬실 생각이세요?'].filter(Boolean).join('\n'),
       context:{...ctx,awaiting:'date'},uncertain:true,...(reason==='rest'?{choices:askMenu}:{})};
   }
   const window=forecastWindow(now,iso);

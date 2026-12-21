@@ -650,6 +650,12 @@
     const user=typeof meState!=='undefined' && meState?.user;
     const key=user?.id && user.role!=='tester'?'dd-prefs-v1-'+user.id:null;
     const signals=(j.signals||[]).slice(0,4);
+    const help=Array.isArray(j.signals)&&!signals.length&&!j.lookup;
+    if(help) {
+      // Only the newest help message should offer account changes.
+      log.querySelectorAll('.dd-adapt,.dd-reset').forEach(el=>el.remove());
+      if(key&&typeof j.adaptation?.enabled==='boolean') addAdaptation(bubble,user.id);
+    }
     let historyMap={};
     try { if(key) historyMap=JSON.parse(localStorage.getItem(key)||'{}')||{}; } catch {}
     const items=j.choices.filter(a=>!a.menu||menus().some(x=>x.k===a.menu));
@@ -682,12 +688,12 @@
         else ask(item.question);
       },'dd-ask');
     }
-    if(key && Array.isArray(j.signals) && !signals.length && !j.lookup) {
+    if(key && help) {
       const group=document.createElement('span'), details=document.createElement('details');
       const summary=document.createElement('summary'), status=document.createElement('small');
       group.className='dd-dates dd-reset';
       summary.textContent='추천 초기화';
-      details.append(summary,'내 계정의 디디 답변 평가와 이 기기의 추천 기록을 지울까요? 근무 기록과 사진은 그대로예요.');
+      details.append(summary,'디디의 기억을 끄고 내 말투 설정과 학습 기록, 답변 평가, 이 기기의 추천 기록을 지울까요? 근무 기록과 사진은 그대로예요.');
       status.setAttribute('role','status');
       status.tabIndex=-1;
       const controls=document.createElement('span');
@@ -702,12 +708,14 @@
         try {
           const response=await postFeedback({reset:true},controller.signal);
           if(!response.ok||(await response.json())?.ok!==true) throw Error();
-          if(pending!==controller) return;
+          if(pending!==controller||!box.open||!group.isConnected||meState?.user?.id!==user.id) return;
+          forgetThread();
+          refreshAdaptation({enabled:false,style:'normal'});
           historyMap={};
           group.replaceChildren(status);
           try {
             localStorage.removeItem(key);
-            status.textContent='디디 답변 평가와 추천 기록을 지웠어요.';
+            status.textContent='디디의 기억을 끄고 말투 설정과 학습 기록, 답변 평가, 추천 기록을 지웠어요.';
           } catch {
             status.textContent='계정의 답변 평가는 지웠지만 이 기기의 추천 기록은 지우지 못했어요.';
           }
@@ -733,6 +741,81 @@
       method:'POST',mode:'same-origin',redirect:'error',cache:'no-store',signal,
       headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)
     });
+  }
+  function refreshAdaptation({enabled,style}) {
+    const panel=log.querySelector('.dd-adapt');
+    if(!panel) return;
+    for(const button of panel.querySelectorAll('[data-style]')) {
+      const current=button.dataset.style===style;
+      button.setAttribute('aria-pressed',String(current));
+      button.style.backgroundColor=current?'#096248':'';
+      button.style.color=current?'white':'';
+    }
+    panel.querySelector('small').textContent=enabled?'다음 대화에도 기억해요.':'지금은 이 대화에서만 기억해요.';
+    const toggle=panel.querySelector('[data-memory]');
+    toggle.dataset.memory=enabled?'on':'off';
+    toggle.textContent=enabled?'끄고 학습 기록 지우기':'다음 대화에도 기억하기';
+    panel.querySelector('[role="status"]').textContent='';
+  }
+  function addAdaptation(bubble,uid) {
+    const group=document.createElement('span'), details=document.createElement('details');
+    const summary=document.createElement('summary'), mode=document.createElement('small');
+    const row=document.createElement('span'), status=document.createElement('small');
+    group.className='dd-dates dd-adapt';
+    summary.textContent='디디 말투와 기억 설정';
+    details.ontoggle=()=>{
+      if(details.open&&details.isConnected&&details.getBoundingClientRect().bottom>log.getBoundingClientRect().bottom)
+        summary.scrollIntoView({block:'start'});
+    };
+    row.className='dd-dates';
+    row.setAttribute('role','group');
+    row.setAttribute('aria-label','디디 말투');
+    status.setAttribute('role','status');
+    status.tabIndex=-1;
+    const active=()=>box.open&&group.isConnected&&meState?.user?.id===uid&&meState.user.role!=='tester';
+    for(const [style,label,q] of [['warm','다정하게','더 다정하게 말해 줘'],
+      ['brief','짧게','짧게 말해 줘'],['normal','평소처럼','평소처럼 말해 줘']]) {
+      const b=action(row,label,()=>{
+        if(!pending&&details.open&&active()) ask(q);
+      },'dd-ask');
+      b.style.flexBasis='4.6rem';
+      b.dataset.style=style;
+    }
+    details.append(summary,mode,row,
+      '켜면 현재 말투와 대화 주제 조합, 선택·정정 유형을 내 계정에 마지막 선택부터 최대 90일간 저장해요. 학습 기록에 대화 원문과 금액, 휴무 사유는 남기지 않아요.\n'+
+      '3명 이상이 반복해서 고른 결과는 안내 순서에만 반영해요. 끄면 내 학습 기록을 지워요.');
+    const toggle=action(details,'',async()=>{
+      if(pending||!details.open||!active()) return;
+      const adaptive=toggle.dataset.memory==='off';
+      const selected=row.querySelector('[aria-pressed="true"]')?.dataset.style;
+      const style=adaptive&&['warm','brief'].includes(selected)?selected:'normal';
+      const controller=pending=new AbortController();
+      const timer=setTimeout(()=>controller.abort(),10000);
+      busy(true);
+      status.textContent='기억 설정을 바꾸고 있어요…';
+      try {
+        const response=await postFeedback(adaptive?{adaptive:true,style}:{adaptive:false},controller.signal);
+        if(!response.ok||(await response.json())?.ok!==true) throw Error();
+        if(pending!==controller||!active()) return;
+        if(!adaptive) forgetThread();
+        refreshAdaptation({enabled:adaptive,style});
+        status.textContent=adaptive?'이제부터 말투와 선택을 기억할게요.':'기억을 끄고 학습 기록을 지웠어요. 새 이야기로 시작할게요.';
+      } catch {
+        if(pending===controller&&active()) status.textContent='변경 여부를 확인하지 못했어요. 도움말에서 다시 확인해 주세요.';
+      } finally {
+        clearTimeout(timer);
+        if(pending===controller) {
+          pending=null;
+          busy(false);
+          if(active()&&details.open) status.focus();
+        }
+      }
+    },'dd-ask');
+    toggle.dataset.memory='off';
+    toggle.style.marginTop='.65rem';
+    details.append(status);
+    group.append(details);
+    bubble.append(group);
   }
   function addFeedback(bubble,learning,replyContext) {
     const ticket=learning?.ticket;
@@ -845,7 +928,7 @@
     const bubble=say(j.answer);
     if(typeof j.details==='string'&&j.details.trim()){
       const more=document.createElement('details'), title=document.createElement('summary');
-      title.textContent='근무와 신청 현황 보기';
+      title.textContent=j.detailsLabel==='자세히 보기'?'자세히 보기':'근무와 신청 현황 보기';
       title.style.cssText='cursor:pointer;min-height:44px;line-height:1.4;padding:12px 0 6px;box-sizing:border-box;font-weight:600';
       more.append(title,document.createTextNode(j.details));
       bubble.append(more);
@@ -893,6 +976,7 @@
       bubble.append(next);
     }
     if(j.choices?.length) choices(bubble,j);
+    if(j.adaptation) refreshAdaptation(j.adaptation);
     if(!reconsider && (j.lookup||j.retryAI) && !j.planned) {
       action(bubble,'질문을 다시 해석해 줘',()=>ask(q,true,previousContext),'dd-ask dd-retry');
     }
@@ -1006,16 +1090,19 @@
     if (box.open && !history.state?.didi) box.close();
   });
   get('[data-close]').onclick=()=>box.close();
+  function forgetThread() {
+    if(context?.thread){
+      fetch('/api/didi/chat',{method:'POST',cache:'no-store',keepalive:true,
+        headers:{'Content-Type':'application/json'},body:JSON.stringify({forget:context.thread})}).catch(()=>{});
+    }
+    context=null;
+  }
   box.onclose=()=>{
     const steps=layers.length+1;
     while(layers.length) layers.pop().close();
     if(history.state?.didi) history.go(-steps);
     resizeChat(false);
-    if(context?.thread){
-      fetch('/api/didi/chat',{method:'POST',cache:'no-store',keepalive:true,
-        headers:{'Content-Type':'application/json'},body:JSON.stringify({forget:context.thread})}).catch(()=>{});
-    }
-    pending?.abort(); pending=null; context=null;
+    pending?.abort(); pending=null; forgetThread();
     log.replaceChildren(); field.value=''; busy(false);
   };
   window.addEventListener('pagehide',()=>{if(box.open) box.close();});

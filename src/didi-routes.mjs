@@ -81,6 +81,21 @@ export function decisionPrompt(choice) {
   return {allowed, prompt:'캐디가 쓸 앱 기능을 골라요. 단서와 가장 맞는 기능 코드 하나만 답해요. 문서가 필요하면 조회보다 발급을 우선해요.\n단서 '+hints.join(', ')+'\n'+allowed.map(id=>id+' '+services[id][0]).join('\n')};
 }
 
+// Questions about the assistant are independent of the last unfinished task.
+// Require a generic object + ability/usage question. "내일 일할 수 있어?"
+// or "수익도 뽑아 줄 수 있어?" must still reach the appropriate reader.
+export function asksCapabilities(question) {
+  const s=clean(question).replace(/[~…ᄏᄒ]/gu,'')
+    .replace(/^(?:아니|근데|그러면|그럼|저기|혹시|디디야?|휴무(?:얘기)?말고|그거말고)+/,'');
+  if(!s||sensitive.test(s.replace(/누구(?:야|니|세요)$/,'')))return false;
+  if(/^(?:너는|넌|너|는|가|넌대체)?(?:어떤비서야|무슨일해|뭐하는애야|뭐하는거야|뭐해|뭐가돼|기능|기능목록|사용법|도움말|자기소개(?:해줘|해주세요)?)$/.test(s))return true;
+  if(/아까|앞에서|이전에|오늘|내일|어제|모레|이번|지난|그날|날짜|\d|근무|출근|퇴근|배치|순번|일끝|휴무|휴가|쉬어|쉴까|날씨|기온|신청|수익|지출|정산|수입|일지|카트|클럽|사진|pdf|대바|당번|보험|설정/i.test(s))return false;
+  if(/기능|사용법|이용법|도움말|업무범위|자기소개|(?:너의|네|디디의?)역할|어떻게(?:쓰|사용|이용)/.test(s))return true;
+  const object=/뭘|뭐|무엇|무슨|어떤|어디까지|어떻게|어떤거|할수있는일|할줄아는|하는일/;
+  const ability=/할수있|할줄|해줄|도와|도움|가능|하는일|물어보면|물어봐도|부탁|질문|지원|어떤일을?해|무슨일을?해|해주는|해줄수/;
+  return object.test(s)&&ability.test(s);
+}
+
 export async function recommendations({question,context,menus,uid,ai}) {
   const s=clean(question);
   const direct=shortcutRequest(question,menus);
@@ -89,7 +104,7 @@ export async function recommendations({question,context,menus,uid,ai}) {
   if (/카트|클럽/.test(s) || (context?.intent==='photos' && /인수|반납|찍|촬영|운행|라운드|기억|모르/.test(s))) return null;
   if (sensitive.test(s)) return null;
   const hits=cues.filter(([,test])=>test.test(s));
-  const help=/^(디디야?)?(도움말|뭐가돼|기능|기능목록|어떤기능이있어|뭐할수있어|뭐해줄수있어|뭘해줄수있어|뭘할줄알아|사용법)$/.test(s);
+  const help=asksCapabilities(question);
   if(!help && !hits.length) return null;
   // Direct requests use a deterministic executor. Suggestions handle the less explicit cases.
   if(!help && !/분석|목표|신청|어디|설정|등록|메뉴|옵션|그래프|추세|비교|증빙|세무|영수증/.test(s)
@@ -105,6 +120,6 @@ export async function recommendations({question,context,menus,uid,ai}) {
     const [label,q]=services[id];
     return q?{id,label,question:(date?date+' ':'')+q}:{id,label,menu:id};
   });
-  return {answer:help?'디디가 도와드릴 수 있는 일이에요. 원하는 걸 눌러 보세요!':'제가 알맞은 기능을 골라봤어요. 원하는 걸 눌러 주세요!',
+  return {answer:help?'저는 캐디님 곁에서 일정을 챙기는 디디예요!\n근무 순번과 골프장 날씨를 살펴보고, 휴무 고민도 함께 나눌 수 있어요. 카트·클럽 전후 사진을 비교하거나 수익을 PDF로 뽑아 드릴 수도 있고요.\n“내일 몇 번이야?”처럼 편하게 물어보세요.':'제가 알맞은 기능을 골라봤어요. 원하는 걸 눌러 주세요!',
     source:ids.includes(winner)?'gemini':'local',choices,signals:help?[]:signals};
 }

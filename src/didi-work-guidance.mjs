@@ -18,7 +18,7 @@ function specialist(s,ctx) {
   if(/단부제/.test(s)&&/(?:순번|배치)(?:이|에서|표에)?(?:밖|없|빠|제외)|배치휴무|휴무쓴/.test(s))return 'placement';
   if(/휴무|휴가|쉬고싶|쉴까|대바|신청|얼마벌|캐디피|수입|일지/.test(s))return;
   if(/(?:몇시|언제|시간|시각).*(?:끝나|끝날|마쳐|마치|종료|퇴근)|(?:끝나는|마치는|마칠|마쳐|종료|퇴근).*(?:시각|시간|언제|몇시)|쉬는시간|휴식시간|얼마나쉴/.test(s))return 'end';
-  if(/(?:예약|부킹).*(?:몇팀|팀수|현황|상황|잡혔|잡혀|얼마|들어왔|많아)|(?:몇팀|팀수).*(?:예약|부킹)|예상팀수/.test(s)&&
+  if(/(?:예약|부킹).*(?:몇팀|팀수|현황|상황|잡혔|잡혀|얼마|들어왔|많아)|(?:몇팀|팀수).*(?:예약|부킹)|예상팀수|총몇팀|(?:오늘|내일|모레|그날|일)은?일이?많(?:아|을까|나요)$/.test(s)&&
     !/더|추가|필요|몇팀.*내차례/.test(s))return 'bookings';
   if(/(?:3부반|삼부반).*(?:하우스|[12]부|조출|순번|통합)|통합순번/.test(s))return 'third';
   if(/(?:몇|한|두|세|[123])탕|(?:두|세)부(?:뛰|돌|근무|야|인가)|몇부(?:나|를)?(?:뛰|돌|일했|근무했)|(?:18|36|54)홀(?:이야|뛰|돌|근무)/.test(s))return 'rounds';
@@ -53,7 +53,7 @@ function bookings(f,day,iso,part,single,now) {
     const n=sum(keys.map(p=>slots[p]?.board??(board?f.board?.[p]?.teams:null)));
     return count(n)?'본배치 기준 '+head+n+'팀이에요. 당일 바뀔 수 있어요.':'본배치의 팀 수를 아직 확인할 수 없어요.';
   }
-  if(!day||part==='3')return '그날의 예약 팀 수를 확인할 수 없어요.';
+  if(!day||part==='3')return '예약 팀 수는 아직 확인할 수 없어요.';
   const all=(!part||single)?day.line?.all:null;
   const n=all?.booked??sum(keys.map(p=>slots[p]?.booked));
   const estimate=all?.pred??sum(keys.map(p=>slots[p]?.pred));

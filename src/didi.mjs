@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import {createDialogue,resolveDialogue,clarifyRecent} from './didi-dialogue.mjs';
+import {adaptDialogue} from './didi-adaptive.mjs';
+import {styleRequest,styleReply} from './didi-style.mjs';
 import { interpret } from './didi-intent.mjs';
 import { didiTools } from './didi-tools.mjs';
-import { recommendations, shortcutRequest } from './didi-routes.mjs';
+import { recommendations, shortcutRequest, asksCapabilities } from './didi-routes.mjs';
 import { executeRequest, directEarnings } from './didi-plan.mjs';
 import { canInterpret, selectServices } from './didi-semantic.mjs';
 import { kst } from './didi-ai.mjs';
@@ -257,8 +259,46 @@ export function didiChat(dataSources, ai) {
       const deps=turnData(dataSources),calendar=calendarQuestion(raw,now);
       let question=prepareQuestion(calendar.text,now);
       const {state,remember}=dialogue.open(uid,incoming,now);
+      const adaptation=adaptDialogue(state,req.user.role!=='tester'?deps.learning?.adaptive:undefined,uid);
+      const custom=adaptation.style!=='normal';
+      const send=value=>{
+        const problem=state.issue||(req.body.reconsider===true?'retry':value.lookup?'unknown':null);
+        if(problem)adaptation.issue(problem);
+        const out=custom?styleReply(value,adaptation.style,adaptation.variant()):value;
+        return res.json(remember(out));
+      };
+      const preference=styleRequest(raw);
+      if(preference){
+        state.keep=true;
+        state.choices=state.picks;
+        state.promptInfo=state.lastPrompt;
+        // "길어" can refer to the wait, "딱딱해" to a frozen green.
+        // Never persist an ambiguous reaction without a deliberate choice.
+        if(!/말투|어투|답변|대답|설명|말이|말은|답이|답은/.test(raw.replace(/\s/g,''))&&/길[어다]|딱딱/.test(raw)){
+          const brief=preference==='brief';
+          return res.json(remember({source:'local',answer:brief?'제 답이 길었다면 짧게 줄여 드릴게요.':'제 말투가 딱딱했다면 더 다정하게 바꿀 수 있어요.',
+            followups:[brief?{label:'답을 짧게',question:'짧게 말해 줘'}:{label:'말투를 다정하게',question:'더 다정하게 말해 줘'}],
+            context:state.active?undefined:{intent:'help'}}));
+        }
+        const saved=adaptation.change(preference);
+        const line={
+          warm:'그럼요! 곁에서 같이 이야기 나누듯, 좀 더 다정하게 말씀드릴게요.',
+          brief:'네, 다음 답부터 핵심만 짧게 말씀드릴게요.',
+          normal:'네, 다시 평소 말투로 이야기할게요.'
+        }[preference];
+        return res.json(remember({answer:saved?line:'말투를 저장하지 못했어요. 잠시 뒤에 다시 말씀해 주세요.',
+          source:'local',context:state.active?undefined:{intent:'help'},adaptation:adaptation.status}));
+      }
+      const identity=/^(?:디디야?)?(?:넌|너는|너|디디는)?누구(?:야|세요|니)$/.test(raw.replace(/[\s!?,.]/g,''));
+      if(identity&&(!state.active||state.active.objective==='timeoff'||state.active.intent==='help'))
+        return send({answer:smallTalk.who,source:'local',context:{intent:'help'}});
+      if(asksCapabilities(raw)||state.active?.intent==='help'&&/^(?:다시|한번더|다시한번)(?:알려줘|보여줘|말해줘)?$/.test(raw.replace(/[\s!?.,]/g,''))){
+        const help=await recommendations({question:'도움말',menus:req.body.menus});
+        return send({...help,capabilities:true,context:{intent:'help'},adaptation:adaptation.status});
+      }
+      if(/^(?:아니|이제|그|휴무|얘기|이야기|상담|는|은|잠깐)*(?:그만|그만하자|됐어|다른얘기할게|다른질문할게)(?:요)?$/.test(question.replace(/[\s!?.]/g,'')))
+        return send({source:'local',answer:'네, 여기서 멈출게요. 다른 얘기도 편하게 꺼내 주세요.',context:{intent:'help'}});
       const turn=req.body.reconsider===true?null:resolveDialogue(state,question,now);
-      const send=value=>res.json(remember(value));
       if(turn?.reply)return send({...turn.reply,source:'local'});
       const context=turn?.context||state.active;
       if(turn?.question)question=turn.question;
@@ -320,7 +360,7 @@ export function didiChat(dataSources, ai) {
       const guidance=await workGuidance({deps,uid,question,context,now,menus,answer});
       if(guidance)return respond({...guidance,source:'local'});
       const shortcut=shortcutRequest(question,menus);
-      if(shortcut) return res.json(shortcut);
+      if(shortcut) return send({...shortcut,context:{intent:'help'}});
       const reconsider=req.body.reconsider===true;
       const interpretMore=!turn?.local && deps.understand && !directEarnings(question) && (!directGoal||reconsider) && (reconsider||!fastFollowup(question,context)) && canInterpret(question,reconsider);
       let selected;
@@ -330,9 +370,10 @@ export function didiChat(dataSources, ai) {
         try {selected=await selectServices({deps,uid,question,context,menus,ai,signal:controller.signal,plans,reconsider});}
         catch { /* The regular app readers remain available. */ }
         if(controller.signal.aborted)return;
-        if(selected?.reply) return res.json(selected.reply);
+        if(selected?.reply) return send({...selected.reply,context:{intent:'help'}});
       }
       const objective=directGoal||recognizedGoal(question,context,selected?.objective);
+      if(selected?.objective==='timeoff'&&!objective)selected=undefined;
       if(objective==='timeoff')return await advise();
       if(objective==='prepare'||objective==='review'){
         const review=objective==='review';
@@ -343,16 +384,19 @@ export function didiChat(dataSources, ai) {
       if(result) return respond({...result,source:selected?.source||'local',planned:!!selected,
         retryAI:!selected&&!!result.uncertain&&!result.photos?.length&&canInterpret(question,true)});
       const suggestion = turn?.local?null:await recommendations({uid,question,context,menus,ai:interpretMore?null:ai});
-      if (suggestion) return res.json(suggestion);
+      if (suggestion) return send({...suggestion,context:{intent:'help'}});
       const tool = didiTools(deps,uid,question,context,now);
       if (tool) return respond({...tool,source:'local'});
       const plan = interpret({question,context,now});
-      if(plan.lookup&&state.history.length&&!reconsider)return send({...clarifyRecent(state),source:'local'});
+      if(plan.lookup&&state.history.length&&!reconsider&&state.active?.intent!=='help'&&
+        /아까|그거|그걸|그건|그쪽|다시|이전|방금|그날|그때|저거|이거/.test(question))
+        return send({...clarifyRecent(state),source:'local'});
+      if(plan.lookup)return respond({answer:plan.text,uncertain:true,source:'local',lookup:true,context:{intent:'help'}});
       if (plan.text) return respond({answer:plan.text,uncertain:true,source:'local',lookup:plan.lookup});
       const previous = context?.intent;
       if (plan.chat) {
-        const draft = await ai({uid,intent:plan.chat,previous,slots:{}});
-        return res.json({answer:draft || smallTalk[plan.chat],source:draft?'gemini':'fallback',uncertain:false});
+        const draft = custom?null:await ai({uid,intent:plan.chat,previous,slots:{}});
+        return send({answer:draft || smallTalk[plan.chat],source:draft?'gemini':'fallback',uncertain:false});
       }
       const {iso,intent} = plan, slots = {},basis=[];
       const data = await answer(deps,uid,now,plan,slots,basis);
@@ -360,7 +404,7 @@ export function didiChat(dataSources, ai) {
       const uncertain = /없어요|못했어요|등록하면|미정|미확인|않았어요/.test(data);
       const canGenerate = !uncertain && !!ready(plan,slots);
       let reused=false;
-      const draft = canGenerate && !turn?.local ? await ai({uid,intent,previous,slots,onReuse:()=>{reused=true;}}) : null;
+      const draft = canGenerate && !turn?.local && !custom ? await ai({uid,intent,previous,slots,onReuse:()=>{reused=true;}}) : null;
       const source = draft && !reused ? 'gemini' : canGenerate ? 'fallback' : 'local';
       let reply=draft || data;
       if (!draft && canGenerate && slots.대기 && slots.앞) {
