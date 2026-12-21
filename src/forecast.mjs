@@ -572,7 +572,7 @@ function ringFor(ps, apps, boardISO) {
 }
 // ★배지 칸(줄보다 먼저 나가는 팀) 어림 — 12/14~20 근태 7일 실측(12/19 사용자 확인):
 //  조출은 신청하면 거의 다 받아 준다(29건 중 27, 하루 평균 3.9명), 찾근도(평균 1.3명). 팀 수와 뚜렷한 관계는 없었다.
-//  그래서 '신청한 만큼, 조출은 많아야 6·찾근은 많아야 2'. 단 조출·찾근 글은 그날 2~4일 전에 몰려 올라오므로(중간 2.6일 전)
+//  그래서 '신청한 만큼, 조출은 많아야 6·찾근도 많아야 6'(★12/21 — 1·2부 날 11/23~12/20 15일 중 3일 찾근 3~5명, 2명 제한을 풂). 단 조출·찾근 글은 그날 2~4일 전에 몰려 올라오므로(중간 2.6일 전)
 //  4일 넘게 남은 날은 아직 안 올라온 신청이 있다 — 지금 신청자 수와 평균(조출 4·찾근 1~2) 중 큰 쪽으로 센다.
 //  지난 기록(badgeDraw)이 있으면 그걸 쓰고, 없으면 이 셈.
 function tagRule(applies, leadDays, danbu = false) {
@@ -580,7 +580,7 @@ function tagRule(applies, leadDays, danbu = false) {
   const jo = nm('조출'), ch = nm('찾근'), far = leadDays > 4;
   const joN = Math.min(6, far ? Math.max(jo, 4) : jo);
   // ★단부제는 조출+찾근 합쳐 6명(12/21 — 자율 근무 수칙 + 지난 두 겨울 단부제 73일 중 합이 6을 넘은 날 0). 찾근도 따로 2명에 묶지 않는다.
-  const chCap = danbu ? 6 : 2, cap = (n) => (danbu ? Math.min(6, n) : n);
+  const chCap = 6, cap = (n) => (danbu ? Math.min(6, n) : n);
   const chOf = (two) => Math.min(chCap, far ? Math.max(ch, two ? 2 : 1) : ch);
   const P2 = 0.35;   // 먼 날 찾근이 2명일 몫(평균 1.3)
   return { draw: (rnd) => cap(joN + chOf(rnd() < P2)), mean: far ? (1 - P2) * cap(joN + chOf(false)) + P2 * cap(joN + chOf(true)) : cap(joN + chOf(false)), jo, ch, far };

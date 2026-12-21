@@ -707,8 +707,8 @@
     if (d.danbu) { dj = { '조출': 0, '찾근': 0 };
       (G['조출'] || []).concat(G['찾근'] || []).sort(function (x, y) { return x.o - y.o; }).slice(0, 6).forEach(function (x) { dj[x.g]++; }); }
     Object.keys(G).forEach(function (g) {
-      // 받아 주는 수 기본값(12/19 실측 — 신청하면 거의 다 받아 줌): 조출은 많아야 6, 찾근은 많아야 2(단부제는 둘 합쳐 6), 휴무·후출 등은 신청 전원. 사람마다 고칠 수 있다.
-      var dflt = dj && dj[g] != null ? dj[g] : g === '조출' ? Math.min(G[g].length, 6) : g === '찾근' ? Math.min(G[g].length, 2) : G[g].length;
+      // 받아 주는 수 기본값(12/19 실측 — 신청하면 거의 다 받아 줌): 조출은 많아야 6, 찾근도 많아야 6(12/21 — 1·2부 날 찾근 3~5명인 날 있음, 단부제는 둘 합쳐 6), 휴무·후출 등은 신청 전원. 사람마다 고칠 수 있다.
+      var dflt = dj && dj[g] != null ? dj[g] : g === '조출' ? Math.min(G[g].length, 6) : g === '찾근' ? Math.min(G[g].length, 6) : G[g].length;
       var k = K[g] != null ? K[g] : dflt;
       G[g].forEach(function (x, i) { var o = O[x.name + '|' + g]; x.on = o != null ? !!o : i < k; });
     });
