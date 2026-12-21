@@ -1,5 +1,6 @@
 import { kst } from './didi-ai.mjs';
 import { dateFollowup, validPeriod } from './didi-dates.mjs';
+import { departureQuestion } from './didi-routes.mjs';
 
 // Resolve relative dates before Korean spacing is collapsed. In particular,
 // "3일 전" is a relative day, "11월 3일 전 사진" is the before view on Nov 3.
@@ -50,7 +51,7 @@ export function forecastGoals(s) {
   if(/순번|근무순서|내순서|배치표|몇순위|내차례는|내배치|몇번째|몇번스페어/.test(s)) ids.push('work');
   if(/앞에?(?:대기|기다리는사람|사람|남은사람|대기자)?(?:이|가|는)?(?:몇명|몇사람|몇분)|앞사람|앞에.*인원/.test(s)) ids.push('ahead');
   if(/몇팀.*(?:더|들어|늘|추가)|(?:더|추가|예약).*몇팀/.test(s)) ids.push('gap');
-  if(/출발시간|출발시각|언제출발|언제나가|언제집에서|몇시에?출발|출발은|백대기|언제나서/.test(s)) ids.push('leave');
+  if(departureQuestion.test(s)) ids.push('leave');
   if(/날씨|기온|기상|예보|강수|바람|풍속|몇도|비올|비가올|눈올/.test(s)) ids.push('weather');
   if(/옷차림|준비물|뭐입|복장|패딩|외투|핫팩/.test(s)) ids.push('gear');
   if(/우산|우비/.test(s)) ids.push('rain');

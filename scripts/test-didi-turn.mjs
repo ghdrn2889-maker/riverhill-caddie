@@ -11,7 +11,7 @@ const record=(date,no,list)=>({date,carts:[{no}],photos:Object.fromEntries(
 const pairs='intake exit club_pre club_post';
 const archive=[record('2026-12-19',28,''),record('2026-12-17',28,'intake'),
   record('2026-12-10',27,pairs),record('2026-12-07',28,pairs),record(day,28,pairs),record('2026-11-26',28,pairs)];
-function fixture({understand,ai,weather=true}={}){
+function fixture({understand,ai,weather=true,board,card}={}){
   const hits={wx:0,hourly:0,ledger:0,archive:0,board:0};
   let wages=100000;
   const deps={now:()=>now,understand,retainDays:()=>45,danbuPartOn:()=>'',
@@ -20,7 +20,8 @@ function fixture({understand,ai,weather=true}={}){
       if(!weather)throw Error('weather offline');
       return {[tomorrow]:{lo:0,hi:10,pop:80,code:61},[later]:{lo:-7,hi:2,pop:0,code:1}};
     },getHourly:async()=>{hits.hourly++;return {hours:[{date:tomorrow,wind:34}]};}},
-    forecastFor:()=>{hits.board++;return {ok:true,boardISO:tomorrow,mine:{no:37,part:2,work:true,tee:'10:00'}};},
+    forecastFor:()=>{hits.board++;return board??{ok:true,boardISO:tomorrow,mine:{no:37,part:2,work:true,tee:'10:00'}};},
+    provisionalCardFor:()=>card,
     getProfile:id=>({board_name:'본인'+id}),commute:()=>({leave:'08:45',arrive:'09:20',standby:'09:40'}),
     cartcheck:{photoHistory:id=>{hits.archive++;return id===12?archive:[];}},
     ledger:{summary:({month},id)=>{
@@ -81,6 +82,29 @@ test('근무·날씨·출발·옷차림·우산을 한 번에 조회하며 중�
   assert.match((await ask('모레도 똑같이 알려줘',r)).answer,/-7°C/);
   const partial=await fixture({weather:false}).ask('내일 출발시간이랑 날씨 알려줘');
   assert.ok(partial.uncertain);assert.match(partial.answer,/08:45/);
+});
+test('배치 예상치로 출발 시각을 지어내지 않고 날씨와 함께 미정 사유를 설명한다',async()=>{
+  const board={ok:true,me:'본인12',days:[{iso:later,line:{rows:[{name:'본인12',prob:70}]}}]};
+  const {ask}=fixture({board});
+  const r=await ask('모레 근무 순번이랑 출발시간, 날씨랑 우산 알려줘');
+  for(const text of ['70%','미정','출발 시간을 계산할 수 없어요','본배치','-7°C','우산'])assert.ok(r.answer.includes(text),r.answer);
+  const next=await ask('그럼 몇 시에 나가야 돼?',r);
+  assert.equal(next.context.iso,later);
+  assert.match(next.answer,/아직 출발/);
+  assert.doesNotMatch(next.answer,/08:45/);
+  assert.ok(next.uncertain);
+  const fixed=await fixture().ask('내일 몇 시쯤 집에서 나서야 돼? 날씨는?');
+  assert.match(fixed.answer,/08:45 출발/);
+  assert.match(fixed.answer,/80%/);
+});
+test('가배치 티오프와 실제 출발 시각을 구분한다',async()=>{
+  const {ask}=fixture({board:{ok:true},card:{date:tomorrow,part:'2부',pos:4,tee:'10:15'}});
+  const r=await ask('내일 언제 나서야 해?');
+  assert.match(r.answer,/가배치.*10:15/);
+  assert.match(r.answer,/아직 출발 시간을 계산할 수 없어요/);
+  assert.doesNotMatch(r.answer,/08:45/);
+  assert.ok(r.uncertain);
+  assert.doesNotMatch((await ask('내일 내 근무 순번 알려줘')).answer,/출발/);
 });
 test('일반 답변과 AI 분류 사이에 날짜를 보존하며 명시한 새 날짜가 우선이다',async()=>{
   const {ask}=fixture({understand:async()=>['기온날씨','옷차림'],ai:async()=>['gear','weather']});

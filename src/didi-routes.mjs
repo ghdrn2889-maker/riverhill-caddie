@@ -14,6 +14,7 @@ const services = {
   overview:['하루 요약','오늘 하루 요약해줘']
 };
 const clean = question => question.normalize('NFKC').replace(/[\s!?.,]/g,'');
+export const departureQuestion = /출발시간|출발시각|(?:언제|몇시에?)(?:쯤)?(?:집에서|집을)?(?:출발|나가|나서|가야|출근)|출발은|백대기/;
 const sensitive = /타인|동료|다른(사람|분|캐디)|누구|누가|명단|남의|비밀번호|개인정보|전송|삭제|취소해|연락처|전화번호|계좌|관리자|계정전환/;
 const enabled = (menus,id) => Array.isArray(menus) && menus.includes(id);
 // Specific screens precede general ones. Never carry user text, dates or
@@ -92,7 +93,7 @@ export async function recommendations({question,context,menus,uid,ai}) {
   if(!help && !hits.length) return null;
   // Direct requests use a deterministic executor. Suggestions handle the less explicit cases.
   if(!help && !/분석|목표|신청|어디|설정|등록|메뉴|옵션|그래프|추세|비교|증빙|세무|영수증/.test(s)
-    && /사진|수익|수입|피디에프|pdf|순서|근무순번|날씨|티오프|출발|우산|핫팩/i.test(s)) return null;
+    && (departureQuestion.test(s)||/사진|수익|수입|피디에프|pdf|순서|근무순번|날씨|티오프|출발|우산|핫팩/i.test(s))) return null;
   const ids=[...new Set(help?Object.keys(services):hits.flatMap(x=>x[2]))]
     .filter(id=>services[id][1] || enabled(menus,id));
   if(!ids.length) return null;

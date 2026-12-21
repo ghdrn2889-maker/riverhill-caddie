@@ -1,6 +1,7 @@
 import { kst, intents } from './didi-ai.mjs';
 import { dateFollowup, periodOf } from './didi-dates.mjs';
 import { forecastTurn } from './didi-turn.mjs';
+import { departureQuestion } from './didi-routes.mjs';
 
 const help = '근무 순번, 날씨, 일지, 사진, 정산을 물어보세요. “어제 탄 카트 번호랑 클럽 전후 사진 보여줘”처럼 한 번에 부탁해도 돼요.';
 const scope = '본인 기록만 확인할 수 있어요. 신청이나 변경은 해당 화면에서 직접 확인해 주세요.';
@@ -17,6 +18,7 @@ const direct = {
 };
 function fallbackFor(s, prev) {
   const work = direct.work.test(s), wx = direct.weather.test(s);
+  if (departureQuestion.test(s)) return 'leave';
   if (work && (wx || direct.wind.test(s))) return 'both';
   if (direct.ahead.test(s)) return 'ahead';
   if (direct.gap.test(s)) return 'gap';

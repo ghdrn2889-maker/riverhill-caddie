@@ -9,9 +9,12 @@ import { prepareQuestion, turnData, fastFollowup } from './didi-turn.mjs';
 const positive = n => Number.isInteger(n) && n > 0;
 function duty(f, card, iso, intent, commute, minutes, slots) {
   const day = f?.days?.find(d => d.iso === iso);
+  const pending = message => intent === 'leave'
+    ? message + '\n아직 출발 시간을 계산할 수 없어요. 본배치에서 티오프가 정해지면 다시 물어봐 주세요.'
+    : message;
   if (f?.boardISO === iso || day?.isBoard) {
     const m = f?.mine;
-    if (f.boardISO !== iso || !positive(m?.no)) return '본배치에서 내 순번을 확인하지 못했어요. 배치표를 확인해 주세요.';
+    if (f.boardISO !== iso || !positive(m?.no)) return pending('본배치에서 내 순번을 확인하지 못했어요. 배치표를 확인해 주세요.');
     const part = day?.danbu ? '단부제' : m.part ? m.part + '부' : '';
     const intro = '본배치 기준 ' + part + ' ' + m.no + '번이에요.';
     const board = (part ? part + ' ' : '') + '배치표 ' + m.no + '번';
@@ -30,7 +33,7 @@ function duty(f, card, iso, intent, commute, minutes, slots) {
         : '\n출발 시각은 아직 확인되지 않았어요.') : '';
       return intro + '\n근무 배치' + (time ? ' · 티오프 ' + time : '') + detail;
     }
-    if (!positive(m.cut) || m.no <= m.cut) return intro + '\n근무 여부는 아직 확인되지 않았어요.';
+    if (!positive(m.cut) || m.no <= m.cut) return pending(intro + '\n근무 여부는 아직 확인되지 않았어요.');
     const rank = m.no - m.cut;
     const ahead = rank === 1 ? '바로 다음 차례예요.' : '앞에 ' + (rank-1) + '명이 대기 중이에요.';
     const spare = '스페어 ' + rank + '번';
@@ -48,16 +51,16 @@ function duty(f, card, iso, intent, commute, minutes, slots) {
   if (card?.date === iso && positive(card.pos)) {
     const status = card.status === 'spare' && positive(card.spareRank) ? '대기 ' + card.spareRank + '번째' :
       card.tee ? '티오프 ' + card.tee : positive(card.cut) && card.pos <= card.cut ? '근무 예상' : '티오프 미정';
-    return '가배치 기준 ' + card.part + ' ' + card.pos + '번이에요. ' + status + '. 본배치에서 바뀔 수 있어요.';
+    return pending('가배치 기준 ' + card.part + ' ' + card.pos + '번이에요. ' + status + '. 본배치에서 바뀔 수 있어요.');
   }
   if (!f?.me) return '내 배치표 이름을 확인할 수 없어요. 프로필을 확인해 주세요.';
   const rows = day?.line?.rows ?? [];
   const me = rows.find(r => r.name === f.me);
-  if (me?.gaOff) return '가배치에서 근무 순번 제외로 표시돼 있어요. 본배치를 확인해 주세요.';
-  if (!me) return '아직 내 순번을 확인할 수 없어요. 휴무로 확정된 건 아니에요.';
+  if (me?.gaOff) return pending('가배치에서 근무 순번 제외로 표시돼 있어요. 본배치를 확인해 주세요.');
+  if (!me) return pending('아직 내 순번을 확인할 수 없어요. 휴무로 확정된 건 아니에요.');
   const pos = rows.filter(r => !r.gaOff).indexOf(me) + 1;
-  return '순번 계산기에서 근무 가능성 순으로 ' + pos + '번째예요.' +
-    (Number.isFinite(me.prob) ? ' 근무 가능성은 ' + me.prob + '%예요.' : '') + ' 실제 배치 순서는 아직 미정이에요.';
+  return pending('순번 계산기에서 근무 가능성 순으로 ' + pos + '번째예요.' +
+    (Number.isFinite(me.prob) ? ' 근무 가능성은 ' + me.prob + '%예요.' : '') + ' 실제 배치 순서는 아직 미정이에요.');
 }
 
 function outlook(w, hours, slots) {
