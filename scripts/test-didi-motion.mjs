@@ -152,14 +152,15 @@ test('a brief reaction settles into listening without interrupting a new questio
 });
 
 // Run the actual SVG pose calculations and retain the attributes across frames.
-function renderExercise(kind){
+function renderExercise(kind,dir=1){
   const j=Object.fromEntries([...source.matchAll(/data-j="(\w+)"/g)].map(([,id])=>[id,{}]));
   j.body.insertBefore=()=>{};
+  j.travel.insertBefore=(node,next)=>node.nextElementSibling=next;
   const hubs=[{},{}];
   const src=source.slice(source.indexOf('const rad=Math.PI'),source.indexOf('const feet='))+
     source.slice(source.indexOf('const halfArc='),source.indexOf('const reduce=matchMedia('));
-  const render=runInNewContext(src+"(t=>{const p=sample('listen',t,false);exercise(p,kind,t);draw(p);})",{
-    j,kind,hubs,feet:[{},{}],attr:(n,k,v)=>n[k]=v,move:(n,v)=>n.transform=v,show:(n,v)=>n.visible=v
+  const render=runInNewContext(src+"(t=>{const p=sample('listen',t,false);exercise(p,kind,t,dir);draw(p);return p;})",{
+    j,kind,dir,hubs,initial:'listen',feet:[{},{}],attr:(n,k,v)=>n[k]=v,move:(n,v)=>n.transform=v,show:(n,v)=>n.visible=v
   });
   return {render,j,hubs};
 }
@@ -183,20 +184,73 @@ test('both arms keep their width and move continuously while taking and releasin
   assert.equal(j.practice.visible,false);
 });
 
-test('the cart carries Didi forward on turning wheels and leaves the stage clear',()=>{
+test('cart rolls in at a constant size, stops for boarding, and stays parked during the pan',()=>{
   const {render,j,hubs}=renderExercise('cart');
-  render(1);
-  const start=j.travel.transform, wheel=hubs[0].transform;
-  render(2.5);
+  const arrival=render(.35);
+  assert.ok(arrival.road<0);
+  assert.equal(j.rider.nextElementSibling,null);
+  const start=render(1.1), wheel=hubs[0].transform;
+  assert.equal(start.road,render(1.55).road);
+  assert.equal(wheel,hubs[0].transform);
+  const drive=render(2.5);
+  assert.equal(j.rider.nextElementSibling,j.cartFront);
   assert.equal(j.steering.visible,true);
   assert.equal(j.cartFront.visible,true);
-  assert.notEqual(j.travel.transform,start);
+  assert.ok(drive.road>start.road);
   assert.notEqual(hubs[0].transform,wheel);
   assert.equal(hubs[0].transform,hubs[1].transform);
-  render(4.3);
-  for(const part of [j.cartFront,j.cartBack,j.steering,j.wheels,j.track])assert.equal(part.visible,false);
-  assert.equal(j.travel.transform,'translate(0 0)');
+  const stop=render(4.08), ground=render(4.84),pan=render(5.61);
+  assert.equal(ground.road,stop.road);
+  assert.equal(j.rider.nextElementSibling,null);
+  assert.ok(pan.road<ground.road);
+  assert.equal(pan.roll,stop.roll);
+  for(let frame=0;frame<365;frame++){
+    const p=render(frame/60);
+    assert.match(j.wheels.transform,/scale\(\.75\)/);
+    if(p.cart)assert.equal(j.cartFront.opacity,1);
+  }
+});
+
+test('Didi shades the eyes, runs in both directions and takes the ball back to the bag',()=>{
+  const {render,j}=renderExercise('cart');
+  const right=render(5.95),left=render(7.09);
+  assert.ok(right.dx>40&&left.dx< -40&&right.gazeX>0&&left.gazeX<0);
+  assert.equal(right.shade,1);
+  assert.equal(left.shade,1);
+  const xy=j.armR.d.slice(1).replace('C','').split(/[,\s]+/).map(Number);
+  assert.ok(xy[12]>110&&xy[12]<155&&xy[13]<108);
+  assert.equal(j.cartFront.visible,false);
+  render(7.39);
+  assert.equal(j.ball.visible,true);
+  assert.equal(j.gleam.visible,true);
+  const ball=j.ball.transform;
+  assert.equal(render(8.4).collect,1);
+  assert.notEqual(j.ball.transform,ball);
+  render(9.25);
+  for(const part of [j.cartFront,j.cartBack,j.steering,j.wheels,j.track,j.ball,j.gleam])assert.equal(part.visible,false);
   assert.equal(j.rider.transform,'translate(0 0)');
+});
+
+test('the welcome card uses its outside edge without mirroring Didi or the bag',()=>{
+  const {render,j}=renderExercise('cart',-1);
+  assert.ok(render(0).road< -360);
+  assert.equal(j.travel.mask,'none');
+  const ride=render(2.7);
+  assert.match(j.wheels.transform,/scale\(-\.75 \.75\)/);
+  assert.ok(ride.size>0&&ride.gazeX<0);
+  assert.ok(render(5.95).dx< -40&&render(7.09).dx>40);
+  render(7.4);
+  assert.match(j.ball.transform,/translate\(33 211\)/);
+  const bag=render(8.56);
+  assert.equal(bag.collect,1);
+  const across=(parseFloat(j.ball.transform.slice(10))-120-bag.dx)/bag.size;
+  assert.ok(across>10&&across<55);
+  for(let frame=0;frame<=555;frame++){
+    render(frame/60);
+    for(const part of [j.armL.d,j.armR.d,j.rider.transform,j.ball.transform]){
+      assert.doesNotMatch(part,/NaN|Infinity/);
+    }
+  }
 });
 
 test('Didi warms up between replies and stops on the first Korean composition event',()=>{
@@ -232,8 +286,8 @@ test('Didi warms up between replies and stops on the first Korean composition ev
   }
   assert.deepEqual(seen.sort(),['cart','steps','stretch','swing']);
   tick(12500);assert.ok(host.dataset.exercise);
-  tick(4400);assert.equal(host.dataset.exercise,undefined);
-  tick(13400);assert.equal(host.dataset.exercise,undefined);
+  tick(9400);assert.equal(host.dataset.exercise,undefined);
+  tick(8400);assert.equal(host.dataset.exercise,undefined);
   tick(14000);assert.ok(host.dataset.exercise);
   visible(false);assert.equal(frame,null);
   now+=60000;visible(true);tick(300);
