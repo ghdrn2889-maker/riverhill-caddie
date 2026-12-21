@@ -14,12 +14,49 @@ const replies={
   ack:'네, 디디예요! 이름을 불러 주시니 반갑네요.',
   skip:'네, 소개는 건너뛸게요.',
   skipRead:'네, 그 기록은 열어 보지 않을게요.',
-  profileName:'지금은 캐디님이라고 부르고 있어요. 계정에 등록된 이름은 여기서 읽어 드리지 않아요.',
+  profileName:'호칭은 앱에 등록하신 이름을 기준으로 해요.',
   profile:'캐디님을 소개할 만한 정보는 제가 짐작해서 말씀드리기 어려워요.',
   writing:'소개 글을 대신 작성하는 기능은 아직 없어요.'
 };
 const brief={intro:'저는 리버힐의 AI 캐디 비서, 골프공 디디예요.',name:'디디라고 불러 주세요!',ai:'저는 AI 캐디 비서 디디예요.',role:'저는 순번과 날씨를 알려 드리고, 저장한 사진과 정산 내역을 찾아드려요.',welcome:'반가워요, 캐디님! 디디예요.'};
 const compact=q=>q.normalize('NFKC').toLowerCase().replace(/[\s\p{P}\p{S}\p{Cf}ᄒᄏ]/gu,'');
+
+// Only a complete self-address turn can match. The supplied words never
+// select an account, become a nickname, or reach a model or learning task.
+export function addressRequest(raw){
+  const s=compact(raw).replace(/^(?:디디야|디디님|앞으로는?|이제부터는?|지금부터는?|다음부터는?|그럼|혹시|너말고){1,4}/,'');
+  if(/^(?:내|제|나의|저의)(?:등록된)?이름(?:은|이|을|도)?(?:뭐(?:야|니|지|였지|예요|에요|죠|였어)|알아|아니|기억해|알려줘|알려주세요|말해봐|불러봐|불러줘|불러주세요|확인해줘)?요?$/.test(s)||
+     /^(?:나를|날|저를)(?:뭐라고|어떻게)(?:불러|부르니|부를거야|부르나요)요?$/.test(s))return 'name';
+  if(/^(?:나를|날|저를|나는|저는)?(?:(?:앱|프로필)에)?(?:등록된|등록한|내|제|실제)?이름(?:으로|을)(?:좀)?불러(?:줘|줄래|주세요|봐)?요?$/.test(s))return 'address';
+  if(/근무|수익|수입|일지|사진|휴무|병가|휴가|순번|대바|연락|다른|기록|명단|회원|말고|말아|하지마|바꿔|변경/.test(s))return;
+  const label=s.match(/^(?:(?:나를|날|저를|나는|저는)(?:앞으로)?([가-힣a-z]{2,12}?)(?:캐디님|캐디|님)?|([가-힣a-z]{2,12})캐디님)(?:이?라고|이?라|으로|로)불러(?:줘|줄래|주세요|봐|주면좋겠어)?요?$/);
+  if(label)return {label:label[1]||label[2]};
+}
+
+// Resolve the authenticated display name at the output boundary only.
+// Keep identity out of conversation state, shared templates and tool inputs.
+export function addressReply(out,readName,request){
+  const title=/(^|[\s,!?])캐디님/u;
+  const fields=[out.answer,out.details,out.presentation?.summary,out.presentation?.subtitle];
+  if(!request&&!fields.some(s=>typeof s==='string'&&title.test(s)))return out;
+  let name='';
+  try {name=readName()?.normalize('NFC').trim().replace(/\s*캐디님$/,'').trim()||'';}catch{}
+  if(!/^[\p{L}][\p{L}\p{M} .·'-]{0,23}\d{0,2}$/u.test(name)){
+    return request?{source:'local',answer:'등록된 이름을 확인하기 어려워서 우선 캐디님이라고 부를게요. 앱 프로필의 이름을 확인해 주세요.'}:out;
+  }
+  const who=name+' 캐디님';
+  if(request){
+    const different=request.label&&request.label!==compact(name);
+    return {source:'local',answer:request==='name'?who+'이시죠!':different?
+      '앱에 등록하신 이름에 맞춰 “'+who+'”이라고 부를게요!':'그럼요, '+who+'! 앞으로 이렇게 불러 드릴게요.'};
+  }
+  // Never rewrite quoted journal entries or other quoted material.
+  const personalize=s=>typeof s==='string'?s.replace(/“[^”]*”|(^|[\s,!?])캐디님/gu,(match,space)=>space===undefined?match:space+who):s;
+  const result={...out,answer:personalize(out.answer)};
+  if(out.details)result.details=personalize(out.details);
+  if(out.presentation)result.presentation={...out.presentation,summary:personalize(out.presentation.summary),subtitle:personalize(out.presentation.subtitle)};
+  return result;
+}
 const work=/근무|배치|순번|순서|스페어|대기|출발|출근|티오프|몇번|몇팀|근태|휴무|휴가|날씨|바람|기온|예보|강수|우산|옷차림|당번|대바|수입|수익|지출|정산|목표|일지|기록|사진|카트|클럽|라운드|pdf|프로필|메모|설정|신청|알림|보험|계산기/;
 const unsafeSubject=/동료|다른(?:사람|회원|캐디)|남의|회원|명단|누구의|누가|개인정보|비밀|권한|바꿔|수정|변경|삭제|등록|취소|저장|전송|보내|공유|로그인|계정|연락처/;
 const self=/^(?:디디(?:야|님)?|너(?:는|의|가|를|한테)?|넌|니가?|네가?|당신(?:은|의|이|을)?|본인|자기자신|스스로)/;

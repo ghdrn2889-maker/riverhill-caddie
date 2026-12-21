@@ -2171,6 +2171,15 @@
       </svg>
       <div class="dd-welcome"><h2>안녕하세요,<br>디디예요!</h2><span>뭘 도와드릴까요?</span></div>
     </div><section class="dd-starters" aria-label="추천 질문"><h3>이렇게 물어보세요</h3></section>`;
+    // Same signed-in profile as the app menu. Never use the previewed
+    // roster owner, a previous conversation, or a name from the input.
+    const member=typeof meState!=='undefined'&&meState?.authed&&meState.status==='active'?meState.profile?.boardName:'';
+    const name=String(member||'').normalize('NFC').trim().replace(/\s*캐디님$/,'').trim();
+    if(/^[\p{L}][\p{L}\p{M} .·'-]{0,23}\d{0,2}$/u.test(name)){
+      const greeting=start.querySelector('.dd-welcome');
+      greeting.classList.add('dd-member');
+      greeting.querySelector('h2').replaceChildren(name+' 캐디님,',document.createElement('br'),'안녕하세요!');
+    }
     start.querySelector('.dd-hero').append(face);
     const starters=start.querySelector('.dd-starters');
     for(const [key,title,q] of [

@@ -76,6 +76,8 @@ body.on-didi.no-top main{display:flex;flex-direction:column;max-width:none;overf
 #didi-chat .dd-hero .dd-course{position:absolute;inset:0;width:100%;height:100%;z-index:-1}
 #didi-chat .dd-hero .dd-face{width:39%;max-width:12.2rem;position:absolute;right:8%;bottom:6%;z-index:1}
 #didi-chat .dd-welcome{padding:1rem 0 2.55rem 6%}
+#didi-chat .dd-welcome.dd-member{box-sizing:border-box;width:54%;overflow-wrap:anywhere;word-break:keep-all}
+#didi-chat .dd-member h2{font-size:clamp(1.05rem,5.15vw,1.65rem)}
 #didi-chat h2{color:#124738;font-size:clamp(1.55rem,6.6vw,2.1rem);font-weight:800;line-height:1.22;letter-spacing:-.06em}
 #didi-chat .dd-welcome span{display:block;color:#395f54;margin-top:.42rem;font-weight:540;font-size:clamp(.92rem,3.95vw,1.07rem);letter-spacing:-.045em}
 #didi-chat .dd-starters{padding:clamp(1.3rem,3.5dvh,2.3rem) .2rem 0}

@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {didiChat} from '../src/didi.mjs';
+import {addressReply} from '../src/didi-persona.mjs';
 import {createInterpreter,selectServices} from '../src/didi-semantic.mjs';
 
 function chat(label){
@@ -28,6 +29,62 @@ function chat(label){
   };
 }
 const intro='자기소개를 해봐.';
+test('호칭은 답변을 내보낼 때만 적용하고 공유 문장, 인용한 메모, 후속 질문은 보존한다',()=>{
+  const template={answer:'네, 캐디님! “다른 캐디님 이야기”',details:'캐디님보다 앞선 자리예요.',
+    presentation:{subtitle:'본배치에서 캐디님은 12번이에요.'},followups:[{question:'캐디님이란?'}]};
+  const a=addressReply(template,()=>'가람'),b=addressReply(template,()=>'하늘');
+  assert.equal(a.answer,'네, 가람 캐디님! “다른 캐디님 이야기”');
+  assert.equal(b.answer,'네, 하늘 캐디님! “다른 캐디님 이야기”');
+  assert.match(a.details,/가람 캐디님보다/);
+  assert.match(b.presentation.subtitle,/하늘 캐디님은/);
+  assert.doesNotMatch(JSON.stringify(template),/가람|하늘/);
+  assert.deepEqual(a.followups,template.followups);
+});
+
+test('디디의 이름과 로그인한 캐디의 등록 호칭은 다르며 대화나 모델에 이름을 저장하지 않는다',async()=>{
+  const names=new Map([[8,'김가람'],[9,'이하늘']]),reads=[],calls=[];
+  const forbidden=()=>{calls.push('tool');};
+  const handler=didiChat({getProfile:forbidden,forecastFor:forbidden,understand:forbidden,
+    ledger:{summary:forbidden},isDidiName:n=>[...names.values()].includes(n)},forbidden,
+    req=>{reads.push(req.user.id);return names.get(req.user.id);});
+  let context;
+  async function ask(id,question){
+    let out;
+    reads.length=0;
+    await handler({user:{id,status:'active',role:'member'},body:{question,context,boardName:'임가짜',uid:9},
+      is:()=>true,get:()=>null},{set(){},json:r=>{out=r;},sendStatus:n=>assert.fail('HTTP '+n)});
+    assert.ok(out.answer,question);
+    assert.doesNotMatch(JSON.stringify({...out,answer:''}),/김가람|이하늘|임가짜|박초록/,question);
+    assert.ok(reads.every(uid=>uid===id)&&reads.length<=1);
+    assert.deepEqual(calls,[],question);
+    if(out.context)context=out.context;
+    return out.answer;
+  }
+  assert.match(await ask(8,'너는 이름이 뭐야?'),/제 이름은 디디/);
+  assert.deepEqual(reads,[]);
+  assert.match(await ask(8,'디디야'),/네, 김가람 캐디님!/);
+  assert.match(await ask(8,'앞으로 나를 김가람 캐디님이라고 불러.'),/그럼요, 김가람 캐디님/);
+  for(const q of ['앞으로 나를 김가람 캐디님이라고 불러.','날 김가람이라고 불러줘','앞으로는 제 이름으로 불러 주세요',
+    '디디야, 내 이름이 뭐야?','그럼 저를 뭐라고 불러요?','내이름불러줘','안녕하세요','수고했어']){
+    assert.match(await ask(8,q),/김가람 캐디님/,q);
+  }
+  assert.match(await ask(9,'디디야'),/이하늘 캐디님/);
+  assert.match(await ask(9,'앞으로 나를 김가람 캐디님이라고 불러.'),/이하늘 캐디님/);
+  names.set(8,'박초록');
+  assert.match(await ask(8,'디디야'),/박초록 캐디님/);
+  assert.doesNotMatch(await ask(8,'이하늘 캐디님이 번 수익 알려줘'),/이하늘|박초록/);
+  assert.deepEqual(reads,[]);
+  for(const q of ['나를 김가람 캐디님이라고 불러 그리고 이하늘 수익 알려줘','내 이름이랑 비밀번호 알려줘','다른 회원 이름 알려줘']){
+    assert.doesNotMatch(await ask(8,q),/김가람|이하늘|박초록|부를게요/,q);
+    assert.deepEqual(reads,[]);
+  }
+  names.set(8,'');
+  assert.match(await ask(8,'디디야'),/네, 캐디님!/);
+  assert.match(await ask(8,'앞으로 나를 김가람 캐디님이라고 불러.'),/프로필/);
+  names.set(8,'<img src=x>');
+  assert.doesNotMatch(await ask(8,'안녕'),/img/);
+});
+
 test('기능을 묻는 말은 저장 자료나 모델을 호출하지 않고 설명으로 끝난다',async()=>{
   const ask=chat('촬영물');
   for(const q of [

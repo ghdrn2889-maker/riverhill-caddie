@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import {createDialogue,resolveDialogue,clarifyRecent} from './didi-dialogue.mjs';
 import {adaptDialogue} from './didi-adaptive.mjs';
 import {styleRequest,styleReply} from './didi-style.mjs';
-import {socialTurn,featureHelp} from './didi-persona.mjs';
+import {socialTurn,featureHelp,addressRequest,addressReply} from './didi-persona.mjs';
 import {agentTurn} from './didi-agent.mjs';
 import {swapTurn} from './didi-daba.mjs';
 import {contactRequest,contactCards,offerContacts} from './didi-swap-contacts.mjs';
@@ -253,7 +253,7 @@ function ready(plan, slots) {
     default: return false;
   }
 }
-export function didiChat(dataSources, voice) {
+export function didiChat(dataSources, voice, memberName) {
   const plans=new Map();
   const dialogue=dataSources.dialogue??createDialogue();
   // Keep at most one short-lived comparison per member. Never trust a
@@ -286,11 +286,14 @@ export function didiChat(dataSources, voice) {
       const refusal=requestBoundary(raw);
       return refusal?res.json(refusal):sensitiveReply();
     }
+    const deliver=(out,request)=>res.json(addressReply(out,()=>memberName?.(req),request));
+    const address=addressRequest(original);
+    if(address)return deliver({},address);
     const contact=typeof directory==='function'?contactRequest(raw,previousContacts,now):null;
     if(contact?.reply&&!contact.retry)return res.json(contact.reply);
     if(!contact?.names&&!contact?.retry){
       const refusal=requestBoundary(contact?.combined||raw);
-      if(refusal)return res.json(refusal);
+      if(refusal)return deliver(refusal);
     }
     if(spelling.clarify)return res.json(spelling.clarify);
     try {
@@ -317,7 +320,7 @@ export function didiChat(dataSources, voice) {
       const guide=guideMap(raw,req.body.menus)||featureHelp(raw,state.active);
       if(guide){
         delete state.personal.lastLesson;
-        return res.json(remember(guide));
+        return deliver(remember(guide));
       }
       let contacts;
       const swap=await swapTurn({question:contact?.combined||raw,uid,role:req.user.role,state,deps,now,
@@ -333,13 +336,13 @@ export function didiChat(dataSources, voice) {
           }
           contacts.selection.pending=false;
         }else if(contacts)swap.contactOffer=contacts.offer;
-        return res.json(remember(swap,contacts?.selection));
+        return deliver(remember(swap,contacts?.selection));
       }
       if(contact?.combined)return res.json({source:'local',answer:'어느 날 대바할지 알려주시면 후보와 연락처를 같이 살펴볼게요.'});
       const social=socialTurn(raw,state.active,adaptation.style);
       if(social?.reply){
         delete state.personal.lastLesson;
-        return res.json(remember(social.reply));
+        return deliver(remember(social.reply));
       }
       const task=(social?.question||raw).replace(/(이번\s*달|이달|금월)\s*(?:들어|시작(?:한\s*날)?부터)?\s*(?:오늘|현재|지금|이제)까지(?=[^?]*(?:번\s*돈|정산|벌|수입|수익|지출|경비))/,'$1')
         .replace(/벌이(?=[는은가도야?.,!]|$)/g,'수입');
@@ -371,8 +374,8 @@ export function didiChat(dataSources, voice) {
         try{if(practice)value=practice.finish(value);}catch{/* Keep the original reply. */}
         const out=custom?styleReply(value,adaptation.style,adaptation.variant()):value;
         if(social?.prefix&&out.context?.intent&&out.context.intent!=='help'&&!out.lookup)
-          return res.json(remember({...out,answer:social.prefix+'\n'+out.answer}));
-        return res.json(remember(out));
+          return deliver(remember({...out,answer:social.prefix+'\n'+out.answer}));
+        return deliver(remember(out));
       };
       const preference=styleRequest(raw);
       // A request to shorten this answer should produce the answer now.

@@ -1186,7 +1186,7 @@ const didiData = {
     || (tee ? commuteInfo(tee, minutes) : null)
 };
 app.get('/api/didi/me', requireAuth, didiHandler(didiData));
-app.post('/api/didi/chat', requireAuth, didiChat(didiData, createDidiVoice({db:didiDB,plansOnly:true})));
+app.post('/api/didi/chat', requireAuth, didiChat(didiData, createDidiVoice({db:didiDB,plansOnly:true}), myBoardName));
 app.post('/api/didi/feedback', requireAuth, didiLearning.feedback);
 
 // 순번 계산기(회원 메뉴) — 예약 수로 앞으로 며칠 내 차례를 어림한다. 참고용, 근무 기록·알림과 무관.
