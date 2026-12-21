@@ -607,6 +607,12 @@
   //  화면엔 신청자마다 반영·반려만. 위 칸·머리는 가배치에 실제로 반영된 수(카페 글 없이 경기과로 낸 사람도 들어 있다).
   function famOf(k) { return /휴가/.test(k) ? '휴가' : /병가/.test(k) ? '병가' : /휴무/.test(k) ? '휴무' : /조출|프조|포조|당조/.test(k) ? '조출' : /찾/.test(k) ? '찾근' : /후출/.test(k) ? '후출' : k; }
   function gaResult(d) {
+    // 본배치 날(12/21 사용자 "반려 표시가 다시 안 뜬다") — 본배치 근무표로 서버가 가른 반영·반려. 휴가·병가는 수만 온다.
+    if (d.isBoard && d.res) {
+      var bo = {}, bt = {}, by = d.res.by || {};
+      Object.keys(by).forEach(function (n) { if (by[n] === '휴무') bo[n] = '휴무'; else bt[n] = by[n]; });
+      return { lbl: '본배치', cnt: d.res.cnt || {}, off: bo, tag: bt, ok: function (a) { return a.res === 'ok'; } };
+    }
     if (!d.line || !d.line.gaOrder) return null;
     var off = {}, tag = {}, cnt = {};
     ((d.ga && d.ga.off) || []).forEach(function (x) { off[x.name] = famOf(x.reason || '휴무'); });
@@ -614,7 +620,7 @@
     Object.keys(off).forEach(function (n) { cnt[off[n]] = (cnt[off[n]] || 0) + 1; });
     Object.keys(tag).forEach(function (n) { cnt[tag[n]] = (cnt[tag[n]] || 0) + 1; });
     var isOff = function (f) { return f === '휴무' || f === '휴가' || f === '병가'; };
-    return { cnt: cnt, off: off, tag: tag, ok: function (a) { var f = famOf(a.group || a.kind); return isOff(f) ? !!off[a.name] : tag[a.name] === f; } };
+    return { lbl: '가배치', cnt: cnt, off: off, tag: tag, ok: function (a) { var f = famOf(a.group || a.kind); return isOff(f) ? !!off[a.name] : tag[a.name] === f; } };
   }
   function apBand(d) {
     var all = d.applies || [], A = all.filter(function (a) { return !a.cancelled && !a.cancelOnly; });
@@ -652,7 +658,7 @@
     var k = APOPEN ? APK : '', tot = 0, no = {};
     A.forEach(function (a) { if (!GR.ok(a)) no[a.name] = 1; });
     var cells = gs.map(function (g) { var c = GR.cnt[g] || 0; tot += c;
-      return '<li class="' + kcOf(g) + (c ? '' : ' z') + (APOPEN && APK === g ? ' on' : '') + '"><button type="button" data-apk="' + e(g) + '" aria-pressed="' + (APOPEN && APK === g) + '" aria-label="가배치 ' + e(g) + ' ' + c + '명"><b>' + c + '</b><span>' + e(g) + '</span></button></li>'; }).join('');
+      return '<li class="' + kcOf(g) + (c ? '' : ' z') + (APOPEN && APK === g ? ' on' : '') + '"><button type="button" data-apk="' + e(g) + '" aria-pressed="' + (APOPEN && APK === g) + '" aria-label="' + GR.lbl + ' ' + e(g) + ' ' + c + '명"><b>' + c + '</b><span>' + e(g) + '</span></button></li>'; }).join('');
     var nNo = Object.keys(no).length, body = '';
     if (APOPEN) {
       var L = A.slice();
@@ -669,11 +675,11 @@
       var li = L.map(function (a, i) { var ok = GR.ok(a); return row(i + 1, ok ? 'ok' : 'no', a.name, md(a.at), ok ? '반영' : '반려', a.kind); })
         .concat(X.map(function (x, i) { return row(L.length + i + 1, 'ok ex', x.name, '확인 불가', '반영', x.f); }));
       body = '<div class="fc-apl ga">' + (li.length ? '<ol>' + li.join('') + '</ol>'
-        : '<p class="fc-apt-e">' + (k ? e(k) + ' 신청도, 가배치 반영도 없었어요.' : '신청 글이 없었어요.') + '</p>')
+        : '<p class="fc-apt-e">' + (k ? e(k) + ' 신청도, ' + GR.lbl + ' 반영도 없었어요.' : '신청 글이 없었어요.') + '</p>')
         + monthLine(d) + '</div>';
     }
-    return '<section class="fc-apb' + (APOPEN ? ' open' : '') + '" aria-label="' + e(d.label) + ' 가배치 반영 ' + tot + '명">'
-      + '<button type="button" class="fc-apbh" data-apall aria-expanded="' + APOPEN + '"><b>가배치 반영 <em>' + tot + '</em>명</b>'
+    return '<section class="fc-apb' + (APOPEN ? ' open' : '') + '" aria-label="' + e(d.label) + ' ' + GR.lbl + ' 반영 ' + tot + '명">'
+      + '<button type="button" class="fc-apbh" data-apall aria-expanded="' + APOPEN + '"><b>' + GR.lbl + ' 반영 <em>' + tot + '</em>명</b>'
       + '<span>' + (nNo ? '반려 ' + nNo : '') + '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span></button>'
       + '<ul class="fc-apbg' + (gs.length > 4 ? ' m' : '') + '">' + cells + '</ul>'
       + body + '</section>';

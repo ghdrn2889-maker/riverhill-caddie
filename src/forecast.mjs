@@ -765,6 +765,20 @@ export function forecastFor(me, { labelToISO = () => '', now = Date.now(), wx = 
           if (lim != null && c && c.out >= lim) a.full = 1;   // 그달 한도만큼 이미 나감
         }
       }
+      // ★본배치 날도 신청자마다 반영·반려(12/21 사용자 "반려된 신청 표시가 다시 안 뜬다") — 가배치가 빠지면서 같이 사라졌다.
+      //  본배치 근무표(rollcall-crew.json, 이름→근무칸 글자)에 신청한 글자가 찍혔으면 반영, 아니면 반려.
+      //  휴가·병가는 이름을 내보내지 않는다 — 신청 글마다 반영/반려 표시와 종류별 인원수만.
+      if (day.isBoard) {
+        let rec = null;
+        try { rec = (loadJSON('rollcall-crew.json', {}) || {})[d.iso.replace(/-/g, '')] || null; } catch { rec = null; }
+        if (rec && Object.keys(rec).length) {
+          const fam = (t) => { t = String(t || ''); return /휴가/.test(t) ? '휴가' : /병가/.test(t) ? '병가' : /휴무|프리/.test(t) ? '휴무' : /조출|당조|프조|포조/.test(t) ? '조출' : /찾/.test(t) ? '찾근' : /후출/.test(t) ? '후출' : ''; };
+          const by = {}, cnt = {};
+          for (const [n, t] of Object.entries(rec)) { const f = fam(t); if (!f) continue; cnt[f] = (cnt[f] || 0) + 1; if (f !== '휴가' && f !== '병가') by[n] = f; }
+          for (const a of day.applies) { if (a.cancelled || a.cancelOnly) continue; const g = fam(a.kind) || kindGroup(a.kind); a.res = fam(rec[a.name]) === g ? 'ok' : 'no'; }
+          day.res = { by, cnt };
+        }
+      }
     }
     if (!day.isBoard && st && !stopped) {
       const x = lineDay(d);
