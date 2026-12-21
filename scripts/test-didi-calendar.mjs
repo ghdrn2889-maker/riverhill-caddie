@@ -38,6 +38,16 @@ test('KST 기준 명절과 요일은 모델이 없어도 같은 날짜의 자료
     assert.match((await ask('성탄절 근무')).answer,/72%/);
   }
 });
+test('순번 계산기와 같은 조 순서를 쓰고 가배치 제외 인원을 세지 않는다',async()=>{
+  const {ask,days}=fixture();
+  const rows=[{name:'제외',prob:95,seq:1,gaOff:true},{name:'회원',prob:62,seq:4},
+    {name:'다른사람',prob:50,seq:3},{name:'또다른사람',prob:10,seq:2}];
+  days[4].line.rows=rows;
+  const r=await ask('크리스마스 근무 순번은?');
+  assert.match(r.answer,/예상 조 순서로 3번째.*62%.*미정/);
+  assert.doesNotMatch(r.answer,/다른사람|제외/);
+  assert.deepEqual(rows.map(r=>r.seq),[1,4,3,2]);
+});
 test('짧은 답변에서 날짜를 고치고 전날·다음날로 옮겨도 날짜와 대상이 유지된다',async()=>{
   const {ask}=fixture();
   const first=await ask('내일 내 근무 순번은?');

@@ -61,8 +61,14 @@ function duty(f, card, iso, intent, commute, minutes, slots) {
     ? '이전 가배치 기준으로 예상 순번에서 빠져 있어요. 해당 날짜의 본배치는 아직 미정이에요.'
     : '가배치에서 근무 순번 제외로 표시돼 있어요. 본배치를 확인해 주세요.');
   if (!me) return pending('아직 내 순번을 확인할 수 없어요. 휴무로 확정된 건 아니에요.');
-  const pos = rows.filter(r => !r.gaOff).indexOf(me) + 1;
-  return pending('순번 계산기에서 근무 가능성 순으로 ' + pos + '번째예요.' +
+  // Match the number on the calculator's tile (public/fc.js lineGrid).
+  // The API returns rows sorted by probability, independent of crew order.
+  const byCrew = rows.every(r => positive(r.seq));
+  const visible = rows.filter(r => !r.gaOff);
+  visible.sort(byCrew ? (a,b)=>a.seq-b.seq : (a,b)=>b.prob-a.prob);
+  const pos = visible.indexOf(me) + 1;
+  const basis = byCrew ? '예상 조 순서로' : '근무 가능성 순으로';
+  return pending('순번 계산기에서 ' + basis + ' ' + pos + '번째예요.' +
     (Number.isFinite(me.prob) ? ' 출근한다고 가정한 근무 가능성은 ' + me.prob + '%예요.' : '') + ' 실제 배치 순서는 아직 미정이에요.');
 }
 
