@@ -10,6 +10,31 @@
       </g>
       <!-- A fixed, feathered edge keeps the passing cart inside its own lane. -->
       <defs>
+        <!-- Separate paint IDs for Didi on the home page and in chat. -->
+        <linearGradient id="dd-pearl-${initial}" x2=".1" y2="1">
+          <stop stop-color="#fff"/><stop offset=".52" stop-color="#fafdfb"/>
+          <stop offset=".84" stop-color="#e2ebea"/><stop offset="1" stop-color="#c1d2d3"/>
+        </linearGradient>
+        <linearGradient id="dd-side-${initial}" x2=".35" y2="1">
+          <stop stop-color="#a3bfbe"/><stop offset=".28" stop-color="#d9e4e4"/>
+          <stop offset="1" stop-color="#f4faf8"/>
+        </linearGradient>
+        <linearGradient id="dd-glass-${initial}" x2=".18" y2="1">
+          <stop stop-color="#60939b" stop-opacity=".93"/><stop offset=".31" stop-color="#a2d5df" stop-opacity=".84"/>
+          <stop offset=".68" stop-color="#d2f1f4" stop-opacity=".74"/><stop offset="1" stop-color="#80b2be"/>
+        </linearGradient>
+        <linearGradient id="dd-cushion-${initial}" x2=".04" y2="1">
+          <stop stop-color="#fff3d8"/><stop offset=".46" stop-color="#e4ccaa"/>
+          <stop offset="1" stop-color="#bc9e7e"/>
+        </linearGradient>
+        <linearGradient id="dd-trim-${initial}" x2=".02" y2="1">
+          <stop stop-color="#587077"/><stop offset=".32" stop-color="#364d52"/>
+          <stop offset="1" stop-color="#1b2a31"/>
+        </linearGradient>
+        <linearGradient id="dd-alloy-${initial}" x1="0" y1="0" x2=".78" y2="1">
+          <stop stop-color="#becfd5"/><stop offset=".35" stop-color="white"/>
+          <stop offset=".68" stop-color="#93aab0"/><stop offset="1" stop-color="#edf7fa"/>
+        </linearGradient>
         <linearGradient id="lane-${initial}">
           <stop stop-color="white" stop-opacity="0"/><stop offset=".06" stop-color="white"/>
           <stop offset=".94" stop-color="white"/><stop offset="1" stop-color="white" stop-opacity="0"/>
@@ -23,36 +48,53 @@
         <g data-j="grass"><path d="M-8 0l-3-5M-3 0l3-10M3 0l6-4"/></g>
       </g>
       <g data-j="travel">
-      <g data-j="cartBack" stroke="#173936" stroke-width="5">
-        <ellipse cx="122" cy="220" rx="136" ry="9" fill="#163931" opacity=".22" stroke="none"/>
-        <!-- Far running gear, the rear club rack, two rows of warm grey seats. -->
-        <path d="M8 170H235V197H8Z" fill="#2c4141"/>
-        <ellipse cx="233" cy="189" rx="20" ry="23" fill="#273537"/>
-        <path d="M13 121L-12 60M15 98L0 51"/>
-        <path d="M-13 60L-25 63Q-31 53-22 51L-14 49ZM0 51L-12 53Q-17 43-7 42H-1Z" fill="#c6dae0" stroke-width="4"/>
-        <path d="M-15 91L9 83L29 151L7 158Z" fill="#128a6c"/>
-        <path d="M-11 101L11 95" stroke="#ffd772" stroke-width="5"/>
-        <path d="M-21 109L-16 115H18M-1 161L-4 10M39 127L37 8" fill="none"/>
-        <path d="M23 71Q17 71 19 83L24 109Q25 115 33 115H68V71Z" fill="#958c81"/>
-        <path d="M9 74Q8 67 17 67H28Q37 67 38 76L41 107Q41 114 33 114H23Q15 114 14 106Z" fill="#d1c4ae"/>
-        <path d="M15 147L12 134Q11 125 22 124H58Q66 124 66 135V147Z" fill="#c9baa6"/>
-        <path d="M48 90Q47 83 55 83H66L82 142H58Z" fill="#b2a694"/>
-        <path d="M54 136H127V163H58Z" fill="#b5a996"/>
-        <path d="M-3 12L1 149M139 12L181 137" fill="none" stroke-width="9"/>
-        <path d="M-3 12L1 149M139 12L181 137" fill="none" stroke="#e9f1f2" stroke-width="3"/>
-        <!-- Split windshield and rounded, overhanging white canopy. -->
-        <path d="M141 8L218 10L262 129L180 137Z" fill="#afd7dd" fill-opacity=".75"/>
-        <path d="M154 19L175 18L227 124L205 126ZM184 17L192 17L242 122L234 122Z" stroke="none" fill="white" opacity=".54"/>
-        <path d="M161 72L239 68M180 132L261 125" stroke-width="5"/>
-        <path d="M217 14L260 127" stroke-width="9"/>
-        <path d="M217 14L260 127" stroke="#f1f8f7" stroke-width="4"/>
-        <path d="M-18 5Q-15-7 0-8Q98-19 216-6Q227-5 230 7L229 13L139 17L-16 13Z" fill="#fffffd"/>
-        <path d="M-14 7L138 9L225 5V10L139 14L-14 10Z" fill="#c3d4d6" stroke="none"/>
-        <path d="M139 14L143-1L210-4" fill="none" stroke="#b2c9cc" stroke-width="3"/>
-        <g data-j="steering" fill="none" stroke-width="7">
-          <path d="M188 133L163 95M149 113L177 77"/>
-          <path d="M151 109L173 81" stroke="#9abab7" stroke-width="2.5"/>
+      <g data-j="cartBack" stroke="#153936" stroke-width="4.5">
+        <!-- The axles and step converge toward the rear bench. -->
+        <path d="M-1 170L196 158L263 157L256 187L204 196L17 195Z" fill="#182c2e"/>
+        <path d="M218 179L257 174Q257 200 238 201Q219 202 218 179Z" fill="#233639"/>
+        <path d="M227 190Q239 200 250 188" stroke="#41565a" stroke-width="3" fill="none"/>
+        <path d="M103 128L150 120L185 118L172 177L107 182Z" fill="url(#dd-trim-${initial})"/>
+        <path d="M116 146L156 141L146 166L116 170Z" stroke="none" fill="#718586"/>
+        <!-- Rear carrier and club heads are behind the seat rails. -->
+        <path d="M7 150H-13L-21 106M-25 105H3" fill="none" stroke-width="6"/>
+        <path d="M-13 93L-25 49M-8 91L-12 37M-2 92L-6 55" stroke-width="4" fill="none"/>
+        <path d="M-24 51Q-37 57-36 47L-33 41Q-25 36-23 44ZM-11 40L-21 38Q-25 36-21 29Q-19 26-12 29Z" fill="url(#dd-alloy-${initial})" stroke-width="3.5"/>
+        <path d="M-24 81Q-25 77-20 76L-2 73L11 141L-11 145Z" fill="#087e60" stroke-width="4"/>
+        <path d="M-20 88L-3 85M-12 135L1 133" stroke="#ffcf50" stroke-width="4"/>
+        <path d="M-18 98L-14 118" stroke="#46c7a0" stroke-width="3"/>
+        <path d="M37 5L40 102M1 5L3 136" fill="none" stroke-width="8"/>
+        <path d="M2 7L4 131M38 9L39 79" stroke="#d8e5e1" stroke-width="3"/>
+        <!-- Rear seat and front seat backs, with an open handrail. -->
+        <path d="M10 100L14 129M46 98L49 128M58 87L66 134" fill="none" stroke-width="7"/>
+        <path d="M8 83Q7 76 15 75L48 74Q56 74 56 83L57 97Q57 103 49 104L17 105Q10 105 10 98Z" fill="url(#dd-cushion-${initial})"/>
+        <path d="M16 82L46 81" stroke="#fff7de" stroke-width="3"/>
+        <path d="M53 87Q51 76 61 76H75L83 127L64 130Z" fill="url(#dd-cushion-${initial})"/>
+        <path d="M13 122Q15 115 23 115H49Q55 115 56 128H11Z" fill="#9a816b" stroke-width="3"/>
+        <!-- Sloping two-panel glass, sky reflection and a deep dashboard. -->
+        <path d="M146 1L217 2L264 119L181 126Z" fill="url(#dd-glass-${initial})"/>
+        <path d="M155 8L172 8L239 115L213 117ZM180 8H187L251 115L242 115Z" fill="#fff" opacity=".37" stroke="none"/>
+        <path d="M149 6L219 7L223 18L152 16Z" fill="#274d5c" opacity=".22" stroke="none"/>
+        <path d="M164 62L240 59" stroke="#264747" stroke-width="4.2"/>
+        <path d="M166 65L239 62" stroke="#efffff" opacity=".7" stroke-width="1.6"/>
+        <path d="M171 120L168 114Q167 109 174 109L254 105L266 126L180 135Z" fill="url(#dd-trim-${initial})"/>
+        <path d="M217 7L263 119M145 5L184 123" fill="none" stroke-width="8.5"/>
+        <path d="M218 8L262 118M146 6L183 120" stroke="#f7fbf9" stroke-width="4"/>
+        <path d="M165 60L165 65M237 56L240 62" stroke-width="6"/>
+        <g data-j="steering">
+          <path d="M187 125L161 102" fill="none" stroke-width="9"/>
+          <path d="M182 119L161 100" fill="none" stroke="#768784" stroke-width="3"/>
+          <g transform="translate(162 101) rotate(-54)">
+            <ellipse rx="19" ry="8.5" fill="none" stroke-width="5"/>
+            <path d="M-16-2L0 2L16-2M0 0V8" fill="none" stroke-width="3.2"/>
+            <ellipse rx="5" ry="3.5" fill="#c8d9d8" stroke-width="3"/>
+          </g>
         </g>
+        <!-- Single rolled canopy with a shaded lip over the windshield. -->
+        <path d="M-9-1Q45-15 139-11L222-3L216 7L145 10L-8 8Z" fill="#537375"/>
+        <path d="M-18 0Q-15-11-1-12Q90-25 203-12Q221-10 225-2Q228 3 222 4L145 7L-14 5Q-19 5-18 0Z" fill="url(#dd-pearl-${initial})"/>
+        <path d="M-7-4Q67-13 138-8L148 3L-11 1Z" fill="#e2eeee" stroke="none"/>
+        <path d="M-6-6Q55-15 137-11M152-7L208-6" fill="none" stroke="white" stroke-width="3.5"/>
+        <path d="M145 5Q145-3 154-5" fill="none" stroke="#b0c7cb" stroke-width="2.5"/>
       </g>
       <g data-j="rider">
       <g data-j="feet"></g>
@@ -105,6 +147,7 @@
         </g>
         <!-- One continuous pair of arms from rest through the grip and release. -->
         <path data-j="armL"/><path data-j="armR"/>
+        <path data-j="hello" d="M7-11Q15 0 7 11M17-17Q28 0 17 17" fill="none" stroke="#12825c" stroke-width="4.5"/>
         <g data-j="visor">
         <g data-j="leaf" fill="#bbed36" stroke-width="4">
           <path d="M111 60Q106 12 165 15Q132 24 121 58Z"/>
@@ -137,24 +180,49 @@
         <g data-j="mark"><circle r="17" fill="#008857" stroke="white" stroke-width="3"/><path d="M-8 0l6 6 11-13" fill="none" stroke="white"/></g>
       </g>
       </g>
-      <g data-j="cartFront" stroke="#173936" stroke-width="5">
-        <!-- Open step, pearl bodywork and charcoal wraparound bumper. -->
-        <path d="M-5 139H114L117 173H148L165 137L181 131L262 124Q270 132 271 159V174L211 188H-4Z" fill="#fcfdf8"/>
-        <path d="M-2 150H46L53 181H-2Z" fill="#c7d8d9" stroke="none"/>
-        <path d="M52 140L61 181H81L77 141ZM117 171H149L161 181H117Z" fill="#324742" stroke="none"/>
-        <path d="M-9 139Q-9 127 3 127H40Q51 127 51 140ZM65 140Q65 133 73 133H116Q121 133 121 140Z" fill="#d3c5af" stroke-width="4"/>
-        <path d="M2 127V108Q2 102 9 102H40Q49 102 49 116V140" fill="none"/>
-        <path d="M-4 185C-4 144 54 144 56 185H157C159 144 210 143 217 177V191H-4Z" fill="#253c38"/>
-        <path d="M59 184H152" stroke="#dbe7e4" stroke-width="6"/>
-        <path d="M179 137L260 130M207 160L267 156" stroke="#d0dfdd" stroke-width="5"/>
-        <path d="M207 166L269 161Q278 161 277 170L275 179Q274 183 267 183L211 187Z" fill="#324140"/>
-        <path d="M216 172L268 168" stroke="#738689" stroke-width="3"/>
-        <path d="M-6 149H6" stroke="#ed714a" stroke-width="6"/>
-        <circle cx="230" cy="145" r="4" fill="#537371" stroke="none"/>
+      <g data-j="cartFront" stroke="#153936" stroke-width="4.5">
+        <!-- Raised sill, footwell and wheel arches sit on the same baseline. -->
+        <path d="M-7 141Q-7 132 4 131L109 133Q118 134 118 144L117 168L145 169L164 126Q168 118 179 118L259 113Q269 112 271 124L276 155L271 177L211 189L6 186Q-7 185-7 173Z" fill="url(#dd-side-${initial})"/>
+        <path d="M63 140L111 141L109 163Q109 170 102 170H63Z" fill="url(#dd-side-${initial})" stroke="none"/>
+        <path d="M73 150L72 162M80 150L79 162M87 150L86 162" stroke="#a4bdbf" stroke-width="2.4"/>
+        <path d="M47 136L64 137L60 172L46 170Z" fill="url(#dd-trim-${initial})" stroke="none"/>
+        <path d="M-9 185C-8 146 55 142 60 183L147 184C153 139 211 141 219 184L214 194L-8 189Z" fill="#1d3032"/>
+        <path d="M-7 175Q3 146 32 151Q53 154 60 180M149 179Q160 140 200 157" fill="none" stroke="#f8ffff" stroke-width="4"/>
+        <path d="M58 175L151 176L148 188L60 186Q54 185 58 175Z" fill="url(#dd-pearl-${initial})" stroke-width="3.5"/>
+        <path d="M64 178L143 179" stroke="white" stroke-width="2.2"/>
+        <path d="M-6 140H6Q10 140 9 145L7 149H-6Z" fill="#ff7554" stroke-width="2.8"/>
+        <!-- Padded seats and a single, continuous grab rail. -->
+        <path d="M-3 131Q-4 122 7 122H40Q49 122 51 134L-2 135Z" fill="url(#dd-cushion-${initial})" stroke-width="4"/>
+        <path d="M8 122L5 106Q5 99 13 99H37Q44 99 45 106L49 126" fill="none" stroke-width="4.8"/>
+        <g data-j="seatPad">
+          <path d="M62 134Q60 124 72 124L118 125Q131 125 131 134Q130 140 121 140L67 139Q61 139 62 134Z" fill="url(#dd-cushion-${initial})"/>
+          <path d="M72 129L117 130" stroke="#fff0d3" stroke-width="2.7"/>
+        </g>
+        <!-- Broad pearl nose with a stamped crease and a small sprout badge. -->
+        <path d="M144 171L162 127Q165 118 180 118L257 114Q270 114 272 126L276 150Q278 160 267 161L217 166Q209 166 204 160Q191 143 171 151Q158 156 154 171Z" fill="url(#dd-pearl-${initial})"/>
+        <path d="M169 127Q173 123 183 123L259 119Q265 119 266 123" fill="none" stroke="white" stroke-width="5"/>
+        <path d="M201 145Q209 156 219 156L273 151L272 157L215 162Z" fill="#bacbcb" stroke="none"/>
+        <path d="M147 169L165 129Q167 125 172 124L188 124L174 145Q159 148 152 169Z" stroke="none" fill="#d5e4e3"/>
+        <path d="M156 156Q169 136 193 146" fill="none" stroke="white" stroke-width="3.5"/>
+        <ellipse cx="233" cy="137" rx="6.5" ry="6" fill="#335956" stroke="#f6ffff" stroke-width="2"/>
+        <path d="M230 140Q229 134 237 134Q237 140 230 140Z" fill="#e5fbee" stroke="none"/>
+        <path d="M212 164Q214 160 222 161L272 157Q281 157 281 166L280 173Q279 180 271 181L218 186L207 169Z" fill="url(#dd-trim-${initial})"/>
+        <path d="M218 166L274 162" fill="none" stroke="#899b9d" stroke-width="3"/>
+        <path d="M218 180L272 175" fill="none" stroke="#152e32" stroke-width="3"/>
       </g>
-      <g data-j="wheels"></g>
+      <g data-j="wheels" stroke="none">
+        <ellipse cx="121" cy="216" rx="130" ry="10" fill="#163931" opacity=".20"/>
+        <ellipse cx="26" cy="215" rx="30" ry="4" fill="#17352e" opacity=".35"/>
+        <ellipse cx="182" cy="219" rx="33" ry="4" fill="#17352e" opacity=".38"/>
+      </g>
+      </g>
+      <g data-j="dash" fill="none" stroke="#218d68">
+        <path d="M-4 0H-42M-10 15H-30" stroke-width="4.5"/>
+        <path d="M-15-14H-27" stroke-width="3"/>
       </g>
       <g data-j="ball">
+        <ellipse cx="0" cy="12" rx="19" ry="4.6" fill="#366e47" opacity=".22" stroke="none"/>
+        <path d="M-14 9l-6-7M-13 9l-2-12M14 10l6-5" fill="none" stroke="#429259" stroke-width="3.2"/>
         <circle r="12" fill="white" stroke-width="3.5"/>
         <path d="M-7 3Q-2 12 7 5" fill="none" stroke="#c1d8d2" stroke-width="3"/>
         <path d="M0 1h.1M5-2h.1M5 4h.1" stroke="#88ae9c" stroke-width="2.6"/>
@@ -209,16 +277,28 @@
       j.feet.insertAdjacentHTML('beforeend','<g><path fill="#ffd342" d="M-17 1Q-16-10 0-10T18 2Q20 11 1 11T-17 1Z"/><path d="M-8-3l5-2" stroke="white" stroke-width="3"/></g>');
       return j.feet.lastChild;
     });
-    const hubs=[26,186].map(x=>{
-      j.wheels.insertAdjacentHTML('beforeend','<g transform="translate('+x+' 195)" stroke="#192e2e"><circle r="25" fill="#2d3b3b"/><circle r="16" fill="#e3ebed" stroke-width="3.5"/><g><path d="M0-12V12M-10-6L10 6M-10 6L10-6" stroke="#708589" stroke-width="4"/><circle r="5" fill="#fafcfd" stroke-width="2.6"/></g></g>');
-      return j.wheels.lastChild.lastChild;
+    // Only the machined spokes turn. Sidewall and rim highlights face the sky.
+    const hubs=[[26,190,.94],[182,192,1]].map(([x,y,k])=>{
+      j.wheels.insertAdjacentHTML('beforeend',`
+        <g transform="translate(${x} ${y}) scale(${k})">
+          <ellipse rx="26" ry="27" fill="#263539" stroke="#112a2a" stroke-width="4"/>
+          <path d="M-21-10A24 24 0 0 1 20-12" fill="none" stroke="#52656a" stroke-width="3"/>
+          <circle r="19.5" fill="#111f25"/>
+          <circle r="16" fill="#43565c" stroke="url(#dd-alloy-${initial})" stroke-width="4"/>
+          <g>
+            <path d="M-2-15H2L3-6L11-12L14-8L6-2L15 1L14 6L5 3L7 14L2 16L0 6L-5 15L-10 12L-4 3L-14 5L-15 0L-6-2L-13-9L-9-12L-3-6Z" fill="#d4e3e7"/>
+            <circle r="6.5" fill="url(#dd-alloy-${initial})" stroke="#263c42" stroke-width="1.6"/>
+            <circle r="3.2" fill="#536a71"/>
+          </g>
+        </g>`);
+      return j.wheels.lastChild.lastElementChild;
     });
     // Round shoulders share the exact tangent of the ball, folding inward for a two-hand grip.
     const halfArc=Math.asin(25/73);
     function limb(side,angle,sweep,reach,fold,club,shade=0) {
-      const lift=ease(shade*2);
-      angle=mix(angle,-26,lift);
-      sweep=mix(sweep,-13,lift);
+      const lift=ease(shade/.78);
+      angle=mix(angle,-21,lift);
+      sweep=mix(sweep,-6,lift);
       const a=angle*rad,u=cos(a),v=sin(a);
       const pt=(r,s)=>[120+side*(u*r-v*s),133+v*r+u*s];
       const join=(sign,k)=>pt(73*cos(halfArc)-sign*k*sin(halfArc),25*sign+k*cos(halfArc));
@@ -251,13 +331,13 @@
                      mix(points[i][1],mix(v,dy,second),first)];
         }
       }
-      if(shade>.5){
-        // Curl the same arm over the brim, passing through a vertical palm.
-        const up=[[182,111],[183,103],[178,84],[180,76],[181,68],[185,61],[194,61],
-          [203,61],[209,68],[209,76],[211,101],[204,123],[192,139]];
-        const brow=[[182,107],[179,100],[166,98],[151,101],[139,104],[126,102],[125,92],
-          [124,82],[137,78],[151,76],[190,70],[216,99],[192,144]];
-        const u=ease(shade*4-2),v=ease(shade*4-3);
+      if(shade>.28){
+        // Roll the short mitten against the outer corner of the cap.
+        const up=[[180,101],[184,96],[178,91],[178,85],[178,77],[183,72],[191,72],
+          [199,72],[205,78],[205,86],[206,106],[197,123],[193,133]];
+        const brow=[[183,110],[181,105],[176,103],[169,104],[162,105],[155,101],[155,94],
+          [155,86],[161,81],[170,81],[190,81],[201,110],[192,145]];
+        const u=ease((shade-.28)/.45),v=ease((shade-.59)/.41);
         for(let i=0;i<points.length;i++){
           points[i]=points[i].map((x,k)=>mix(mix(x,up[i][k],u),brow[i][k],v));
         }
@@ -306,75 +386,79 @@
       const distance=dir<0?376:258;
       p.dir=dir;
       const pulse=(start,duration)=>t>start&&t<start+duration?sin(PI*(t-start)/duration):0;
-      const arrive=1-(1-clamp(t/1.07))**2;
-      const aboard=rise(1.02,.58),off=rise(4.12,.61),seat=aboard-off;
-      const cruise=rise(1.65,2.37),speed=rise(1.65,.53)*(1-rise(3.36,.66));
-      const bump=sin(cruise*PI*8)*speed+1.6*pulse(1.51,.24)+pulse(3.92,.22);
-      const turn=rise(.05,.25)*(1-rise(.88,.4)),wave=rise(2.03,.26)*(1-rise(3.15,.3));
-      const stepAside=rise(.2,.61),hop=pulse(1.02,.58)+pulse(4.12,.61);
+      const arrive=1-(1-clamp(t/.76))**2;
+      const aboard=rise(.69,.52),off=rise(4.12,.61),seat=aboard-off;
+      const cruise=rise(1.38,2.64),speed=rise(1.38,.53)*(1-rise(3.36,.66));
+      const turn=rise(.03,.17)*(1-rise(.66,.32)),wave=rise(1.96,.28)*(1-rise(3.15,.3));
+      const stepAside=rise(.08,.39),hop=pulse(4.12,.61);
+      // Plant the inside shoe on the step, draw the other one in and settle.
+      const lean=pulse(.45,.51),push=rise(.68,.27)-aboard,tuck=pulse(.82,.36);
+      const land=pulse(1.14,.18),spring=pulse(1.32,.18);
+      const bump=sin(cruise*PI*8)*speed+2*land-.85*spring+pulse(3.92,.22);
+      p.step=rise(.49,.21)*(1-rise(.69,.27));
+      p.follow=pulse(.68,.36);
+      p.load=land-.4*spring;
       // After parking, follow the first dash. The parked wheels stay still.
-      const pan=rise(5.13,.94);
+      const pan=rise(5.07,.64);
       p.cart=pan<1?1:0;
       p.road=-distance+(distance-9)*arrive+15*cruise-(distance+12)*pan;
-      p.roll=((distance-9)*arrive+368*cruise)/(.75*25*rad);
+      p.roll=((distance-9)*arrive+368*cruise)/(.75*28*rad);
       p.seat=seat;
       p.speed=speed;
       p.bump=bump;
-      p.size=1-.18*stepAside-.355*seat-.12*off+.30*rise(8.65,.60);
+      p.size=1-.25*stepAside-.295*seat-.05*off+.30*rise(8.86,.39);
       p.dx=dir*mix(34*stepAside,p.road-13,seat);
-      p.dy=-seat*(65-2*bump)-37*hop;
-      p.tilt=mix(p.tilt,dir*(3+2*bump),seat)+dir*(-9*turn+10*(off-aboard)*hop);
+      p.dy=-seat*(61-1.4*bump)-33*push-14*p.step-7*tuck+2*land-30*hop;
+      p.tilt=mix(p.tilt,dir*(3+1.4*bump),seat)+dir*(-5*turn-10*lean+6*tuck+10*(off-aboard)*hop);
       p.gazeX=mix(p.gazeX,6*dir,seat)-dir*8*turn;
-      p.gazeY=mix(p.gazeY,-1+bump,seat);
+      p.gazeY=mix(p.gazeY,-1+bump,seat)+6*lean;
       p.smile=mix(p.smile,.85,seat);
-      p.leaf-=dir*(12*speed+4*bump+7*hop);
+      p.leaf+=18*tuck+10*hop-dir*(12*speed+4*bump+7*hop-11*lean);
+      p.bag+=dir*(9*lean-7*tuck+6*land);
+      p.blink=Math.max(p.blink,.94*pulse(1.145,.14));
       const steer=dir>0?['b','z','w']:['a','s','r'];
       const free=dir>0?['a','s']:['b','z'];
-      p[steer[0]]=mix(p[steer[0]],9,seat)-30*hop;
-      p[steer[1]]=mix(p[steer[1]],0,seat)-17*hop;
+      p[steer[0]]=mix(p[steer[0]],9,seat)-30*hop-21*lean+14*tuck;
+      p[steer[1]]=mix(p[steer[1]],0,seat)-17*hop-8*lean;
       p[steer[2]]=mix(p[steer[2]],99,seat);
-      p[free[0]]=mix(p[free[0]],20-22*wave,seat)-28*hop;
-      p[free[1]]=mix(p[free[1]],6-22*wave+9*wave*sin(12*t),seat)-15*hop;
+      p[free[0]]=mix(p[free[0]],20-22*wave,seat)-28*hop-19*lean-35*tuck;
+      p[free[1]]=mix(p[free[1]],6-22*wave+9*wave*sin(12*t),seat)-15*hop-10*lean-14*tuck;
       p.happy=wave;
-      p.stretch+=.05*hop-.09*(pulse(.86,.2)+pulse(4.69,.2));
-      p.h+=8*pulse(.2,.61);
+      p.stretch-=.04*hop+.075*pulse(.39,.25)+.088*tuck+.09*(land+pulse(4.69,.2));
       p.air+=.7*hop;
       if(t<4.12)return;
 
-      // Eyes lead the turn. Three short runs have distinct footfalls and stops.
-      const right=rise(5.14,.78),left=rise(6.24,.84),back=rise(7.44,.65);
-      const dash=pulse(5.14,.78)-pulse(6.24,.84)+pulse(7.44,.65);
-      const stride=sin(PI*(right*4+left*4+back*4));
-      const run=Math.abs(dash),scan=rise(4.78,.48)-2*rise(5.95,.31)+2*rise(7.13,.3);
-      const look=scan*(1-rise(8.08,.32)),reach=rise(7.78,.29)*(1-rise(8.14,.24));
-      const found=pulse(8.39,.49);
-      p.shade=rise(4.83,.46)*(1-rise(7.59,.43));
-      p.pick=rise(8.13,.43)*(1-rise(8.65,.5));
-      p.ball=rise(6.93,.29)*(1-rise(8.49,.18));
-      p.collect=rise(8.06,.13);
-      p.gleam=pulse(7.18,.55);
-      p.dx+=dir*off*(-30+49*right-104*left+77*back-26*rise(8.41,.72));
-      p.h+=14*stride*stride*run+27*found;
-      p.air+=.55*stride*stride*run+.75*found;
-      p.tap+=Math.max(0,stride)*run;
-      p.heel+=Math.max(0,-stride)*run;
+      // Look first, skim across the grass, brake on the outside foot.
+      const right=rise(5.13,.35),left=rise(6.10,.43),back=rise(7.17,.34);
+      const dash=pulse(5.13,.35)-pulse(6.10,.43)+pulse(7.17,.34);
+      const brake=pulse(5.48,.19)-pulse(6.53,.22)+pulse(7.51,.17);
+      const run=Math.abs(dash),scan=rise(4.78,.32)-2*rise(5.86,.23)+2*rise(7.01,.18);
+      const look=scan*(1-rise(7.59,.33));
+      const found=rise(7.53,.34)*(1-rise(8.76,.37));
+      const wag=sin(PI*5.1*(t-7.81));
+      p.shade=rise(4.80,.54)*(1-rise(7.48,.36));
+      p.ball=rise(6.79,.26)*(1-rise(8.88,.37));
+      p.gleam=pulse(7.05,.63);
+      p.dx+=dir*off*(-30+49*right-104*left+51*back+4*brake);
+      p.dash=dir*dash;
+      p.stride=run*sin(2*PI*(right+2*left+back));
       p.stance=run;
-      p.tilt=mix(p.tilt,0,p.shade)+dir*(13*look+7*dash+6*reach+2*stride*run);
+      p.tilt=mix(p.tilt,0,p.shade)+dir*(11*look+13*dash-8*brake);
       p.gazeX+=dir*9*look;
-      p.gazeY+=4*p.shade+6*rise(7.25,.45)*(1-rise(8.22,.36));
+      p.gazeY+=4*p.shade+6*rise(7.09,.34)*(1-rise(7.62,.32));
       p.round=p.shade;
       p.smile+=.7*found;
       p.happy=found;
-      p.a+=25*stride*run-14*dir*look;
-      p.s-=18*run;
-      p[free[0]]-=29*found;
-      p[free[1]]-=15*found;
-      p[steer[0]]=mix(p[steer[0]],25,reach);
-      p[steer[1]]=mix(p[steer[1]],12,reach);
-      p[steer[2]]=mix(p[steer[2]],108,reach);
-      p.stretch+=.05*run*(2*stride*stride-1)-.07*reach+.06*found;
-      p.leaf-=14*dir*dash+12*found;
-      p.bag+=10*stride*run-8*dir*look;
+      p.a+=12*p.stride-10*dir*look;
+      p.s-=12*run;
+      // Signal the find from a standstill. The ball is part of the ground.
+      p.b=mix(p.b,-9-12*wag,found);
+      p.z=mix(p.z,-14-13*wag,found);
+      p.w=mix(p.w,99,found);
+      p.hello=found*(.65+.35*wag);
+      p.stretch-=.06*run+.036*Math.abs(brake);
+      p.leaf-=dir*(22*dash-10*brake);
+      p.bag+=dir*(14*dash-8*look-9*brake);
     }
     function exercise(p,kind,t,dir=1){
       const rise=(start,duration)=>ease((t-start)/duration);
@@ -456,7 +540,7 @@
         grip:+query, pan,q,question:+(puzzled||thinking), waveLines:lift*ease((-wag+.9)/1.75),
         tap:lift*ease((rock+.1)/1.1),heel:0,stance:0,club:0,angle:0,trail:0,hearing:+attend,
         cart:0,road:0,roll:0,speed:0,bump:0,seat:0,size:1,dx:0,dy:0,dir:1,
-        shade:0,pick:0,ball:0,collect:0,gleam:0,
+        shade:0,ball:0,gleam:0,step:0,follow:0,load:0,dash:0,stride:0,hello:0,
         sheen:joy ? flare : 0, badge:joy ? (still ? 1 : ease((t-.13)/.2)) : 0,
         signal:+talking, ripple:still ? .4 : (1-cos(2*PI*t/1.35))*.5
       };
@@ -486,18 +570,26 @@
       const {cart,seat,road,roll,speed,bump,size,dx,dy}=p;
       for(const node of [j.cartBack,j.cartFront,j.wheels,j.steering])show(node,cart>0);
       show(j.track,speed>.01);
+      const rush=Math.abs(p.dash);
+      show(j.dash,rush>.08);
+      if(rush>.08){
+        const dir=Math.sign(p.dash);
+        move(j.dash,'translate('+(120+dx-dir*64)+' 175) scale('+(dir*rush)+' 1)');
+        attr(j.dash,'opacity',rush*.73);
+      }
       move(j.rider,size===1&&!dx&&!dy?'translate(0 0)':
         'translate('+(120+dx)+' '+(220+dy)+') scale('+size+') translate(-120 -220)');
       attr(j.travel,'mask',cart&&p.dir>0?'url(#road-'+initial+')':'none');
       if(!cart)return;
       // Cross the sill only while both feet are in the air. From the ground
       // the entire character stands in front of the parked vehicle.
-      const next=seat>.67?j.cartFront:null;
+      const next=seat>.79?j.cartFront:null;
       if(j.rider.nextElementSibling!==next)j.travel.insertBefore(j.rider,next);
       const axle='translate('+(120+p.dir*road)+' 218) '+(p.dir>0?'scale(.75)':'scale(-.75 .75)')+' translate(-120 -220)';
       const chassis=axle+' translate(0 '+(1.6*bump)+')';
       move(j.cartBack,chassis);
       move(j.cartFront,chassis);
+      move(j.seatPad,'translate(0 139) scale(1 '+(1-.10*seat-.19*p.load)+') translate(0 -139)');
       move(j.wheels,axle);
       for(const node of [j.cartBack,j.cartFront,j.wheels])attr(node,'opacity',cart);
       for(const hub of hubs)move(hub,'rotate('+roll+')');
@@ -505,17 +597,12 @@
       move(j.track,(p.dir<0?'translate(240 0) scale(-1 1) ':'')+'translate('+(road*.4+4*bump)+' 0)');
       move(j.grass,'translate('+(223-216*((roll/370)%1))+' 220)');
     }
-    function drawBall(p,tip,sx,sy){
+    function drawBall(p){
       show(j.ball,p.ball>0);
       show(j.gleam,p.gleam>.01);
       if(!p.ball)return;
-      // Use the same pose as the palm so the ball travels back to the bag.
-      const a=p.tilt*rad,u=tip[0]-120,v=tip[1]-133;
-      const handX=120+p.dx+p.size*(p.shift+sx*(u*cos(a)-v*sin(a)));
-      const handY=220+p.dy+p.size*(-14-p.h+sy*(u*sin(a)+v*cos(a)-73));
-      const x=mix(120+p.dir*(87+16*(1-p.ball)),handX,p.collect);
-      const y=mix(211-10*sin(PI*p.ball),handY,p.collect);
-      move(j.ball,'translate('+x+' '+y+') scale('+(.77*p.ball)+')');
+      move(j.ball,'translate('+(120+87*p.dir)+' 211) scale(.77)');
+      attr(j.ball,'opacity',p.ball);
       if(p.gleam>.01)move(j.gleam,'translate('+(120+91*p.dir)+' 177) scale('+p.gleam+')');
     }
     function draw(p){
@@ -537,15 +624,25 @@
       attr(j.mouth,'d','M'+(120-mouthWidth)+' 142q'+mouthWidth+' '+rim+' '+(2*mouthWidth)+' 0q-'+mouthWidth+' '+lip+' -'+(2*mouthWidth)+' 0Z');
       if(p.round>.65)attr(j.mouth,'d','M116 144a4 5 0 1 0 8 0a4 5 0 1 0-8 0');
       const club=drawClub(p);
-      const palm=p.pick?{x:149,y:178+4*p.dir,amount:p.pick}:club;
-      const left=limb(-1,p.a,p.s,p.r,grip,p.dir<0?palm:club);
-      const right=limb(1,p.b,p.z,p.w,grip,p.dir>0?palm:club,p.shade);
+      const left=limb(-1,p.a,p.s,p.r,grip,club);
+      const right=limb(1,p.b,p.z,p.w,grip,club,p.shade);
       attr(j.armL,'d',left.path);
       attr(j.armR,'d',right.path);
-      drawBall(p,p.dir>0?right.tip:left.tip,sx,sy);
+      show(j.hello,p.hello>.01);
+      if(p.hello>.01){
+        move(j.hello,'translate('+(right.tip[0]+8)+' '+(right.tip[1]-6)+') rotate(-22)');
+        attr(j.hello,'opacity',p.hello);
+      }
+      drawBall(p);
       for(const [i,foot] of feet.entries()){
         const side=i?1:-1, compress=Math.min(0,stretch),toe=i?p.heel:p.tap;
-        move(foot,'translate('+(120+side*(27*sx+air*2.2+7*p.stance)+shift*.32)+' '+(210-h-air*4-11*compress-(p.stance?6:4)*toe)+') rotate('+(side*(air*19+4-17*toe))+') scale('+(1-compress)+' '+(1+compress)+')');
+        const lead=side===-p.dir,step=lead?p.step:0,follow=lead?0:p.follow;
+        const plane=step>0?j.rider:j.feet;
+        if(foot.parentNode!==plane)plane.append(foot);
+        const x=120+side*(27*sx+air*2.2+7*p.stance+15*p.stride)+shift*.32-p.dir*(23*step+7*follow);
+        const y=210-h-air*4-11*compress-(p.stance?6:4)*toe-17*step-4*follow-13*p.seat;
+        const angle=side*(air*19+4-17*toe+10*p.stride)+p.dir*(16*follow-12*step);
+        move(foot,'translate('+x+' '+y+') rotate('+angle+') scale('+(1-compress)+' '+(1+compress)+')');
       }
       show(j.hearing,p.hearing>.01);
       if(p.hearing>.01){
@@ -631,7 +728,6 @@
           // angle instead of sweeping it back across the character.
           if(key==='angle'&&!value.club){value.angle=previous.angle;continue;}
           if(key==='dir'||((key==='road'||key==='roll')&&!value.cart)){value[key]=previous[key];continue;}
-          if(key==='collect'&&!value.ball){value[key]=previous[key];continue;}
           if(key==='q' && !value.question) value.q=previous.q;
           else value[key]=mix(previous[key],value[key],blend);
         }
