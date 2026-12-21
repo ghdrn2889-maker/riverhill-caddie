@@ -45,11 +45,13 @@ function rotation(day, names, ptr, counts) {
   const apps = day.applies ?? [], absences = day.ga?.off ?? [];
   if (!Array.isArray(apps) || !Array.isArray(absences)) return null;
   const picks = new Map(['휴무','휴가','병가','찾근','조출','후출'].map(k => [k,new Set()]));
+  const firstOrder = new Map();
   for (const a of apps.filter(x => x && !x.cancelled && !x.cancelOnly)
                       .sort((a,b) => (a.order || 0) - (b.order || 0))) {
     const group = picks.get(a.group || a.kind);
     if (!group) continue;
     if (!isName(a.name)) return null;
+    if (!group.has(a.name)) firstOrder.set((a.group || a.kind)+a.name,a.order || 0);
     group.add(a.name);
   }
   const off = new Set([...picks.get('휴무'), ...picks.get('휴가'), ...picks.get('병가')]);
@@ -59,7 +61,13 @@ function rotation(day, names, ptr, counts) {
   }
   // Acceptance limits apply before removing absences.
   const early = (group, n) => [...picks.get(group)].slice(0,n).filter(name => !off.has(name));
-  const jo = early('조출',6), ch = early('찾근',2);
+  // Single shift has a common six-seat queue. For equal order keys,
+  // preserve the calculator's 조출-then-찾근 stable tie break.
+  const single = day.danbu && ['조출','찾근'].flatMap(kind =>
+    [...picks.get(kind)].map(name => ({kind, order:firstOrder.get(kind+name)}))
+  ).sort((a,b)=>a.order-b.order).slice(0,6);
+  const cap = (kind,regular) => single ? single.filter(x=>x.kind===kind).length : regular;
+  const jo = early('조출',cap('조출',6)), ch = early('찾근',cap('찾근',2));
   const skip = new Set([...off, ...jo, ...ch]);
   const late = [...picks.get('후출')].filter(name => !skip.has(name));
   for (const name of late) skip.add(name);

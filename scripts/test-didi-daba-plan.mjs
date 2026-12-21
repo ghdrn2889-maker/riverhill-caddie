@@ -47,6 +47,7 @@ test('단부제와 두 부의 조출·찾근·후출 배치, 선착순과 취소
     const f = forecast(day(first,9,3,{applies,danbu,ga}));
     const p = parity(f);
     assert.equal(p.assigned[0],names[danbu ? 10 : 7]);
+    if(danbu)assert.deepEqual(p.assigned.slice(0,6),[10,11,12,7,8,9].map(i=>names[i]));
     assert.equal(p.assigned.at(-1), names[6]);
     assert.deepEqual(p.spare,names.slice(16,22));
   }
