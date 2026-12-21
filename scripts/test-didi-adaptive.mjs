@@ -104,7 +104,7 @@ test('대화 안에서만 말투와 고른 순서를 반영하고 다른 대화�
   await ask(wx);
   const next=await ask(back);
   assert.deepEqual(look(next),['날씨','근무 순번']);
-  assert.match(next.answer,/아까 고르신 .*근무 순번/);
+  assert.match(next.answer,/아까처럼 .*근무 순번을/);
   assert.deepEqual(f.calls,[]);
   assert.match((await ask('순번')).answer,/18번/);
   await ask(wx);await ask(help);
@@ -113,6 +113,34 @@ test('대화 안에서만 말투와 고른 순서를 반영하고 다른 대화�
   assert.deepEqual(look(await offer(f.thread())),['날씨','근무 순번']);
   assert.deepEqual(f.rows(),[]);
   assert.equal(f.db.prepare('SELECT count(*) AS n FROM didi_adaptation').get().n,0);
+});
+
+test('한 주제를 짚어 확인할 때만 짧은 긍정을 받아들이고 추천에 대한 동의를 재학습하지 않는다',async t=>{
+  const f=mock(t);
+  await f.enable(1);
+  const ask=f.thread();
+  await offer(ask);
+  const unclear=await ask('응');
+  assert.equal(unclear.followups.length,2);
+  assert.deepEqual(f.calls,[]);
+  await ask('순번');
+  for(const yes of ['응','맞아','네 맞아요','응 그거','응 보여줘']){
+    await ask(wx);
+    const confirm=await ask(back);
+    assert.match(confirm.answer,/아까처럼 .*근무 순번을/);
+    const out=await ask(yes);
+    assert.match(out.answer,/18번/);
+    assert.equal(out.context.iso,'2026-12-22');
+  }
+  assert.equal(f.rows().filter(r=>r.pattern==='back/weather/work').length,1);
+  await ask(wx);await ask(back);
+  const denied=await ask('아니');
+  assert.deepEqual(look(denied),['날씨','근무 순번']);
+  assert.deepEqual(f.calls,[]);
+  assert.match((await ask('날씨')).answer,/74%/);
+  await ask(work);await ask(wx);
+  assert.match((await ask(back)).answer,/날씨를 다시/);
+  assert.match((await ask('응')).answer,/74%/);
 });
 
 test('개인화 참여자만 재시작 후 유지한다. 다른 사람·시연 계정·보안 입력은 제외한다',async t=>{

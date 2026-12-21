@@ -118,10 +118,16 @@ function prompt(state,frames,correction=false,mode='vague') {
   state.choices=picks;
   const names=picks.map(title);
   const intro=correction?'아, 제가 다른 뜻으로 알아들었나 봐요. ':state.expired?'이전 대화가 끝나서 다시 여쭐게요. ':'';
+  // A yes/no follow-up is valid only for the single ordinary forecast
+  // explicitly named in this question, never for an inferred sensitive tool.
   const preferred=picks.findIndex(f=>f.kind===state.preferredKind);
-  const question=preferred>=0&&picks.length===2&&!correction?
-    (preferred===1?names[0]+' 말고 아까 고르신 '+names[1]+' 이야기일까요?':
-      '아까 고르신 '+names[0]+' 이야기일까요? '+names[1]+'도 다시 볼 수 있어요.'):
+  const focus=picks[preferred];
+  const confirm=focus&&picks.length===2&&!correction&&state.promptInfo&&
+    ['weather','work'].includes(focus.kind)&&!focus.ctx.objective&&
+    (focus.ctx.ids||[focus.ctx.intent]).every(k=>['weather','work','wind','rain','gear','ahead','gap','both','leave','why'].includes(k));
+  if(state.promptInfo)state.promptInfo={...state.promptInfo,confirm:confirm?focus.kind:undefined};
+  const question=confirm?
+    '아까처럼 '+names[preferred]+(focus.kind==='weather'?'를':'을')+' 다시 살펴볼까요?':
     picks.length===2?'혹시 '+names[0]+' 말씀이세요, 아니면 '+names[1]+' 쪽일까요?':
     picks.length?'아까 보던 '+names[0]+' 이야기일까요?':
     correction?'어느 부분을 다르게 봐 드릴까요?':'어떤 얘기인지 한마디만 더 들려주실래요?';
@@ -157,8 +163,19 @@ export function resolveDialogue(state,q,now) {
   }
   const first=/^(?:그럼|그러면)?(?:첫번째|첫째|첫번|앞에거|처음거|전자|처음꺼|위에거|앞에꺼)(?:이야기로돌아가자|로|꺼|거|요|말이야|보여줘|걸로|거요|가맞아)*$/;
   const second=/^(?:그럼|그러면)?(?:두번째|둘째|뒤에거|후자|아래거|뒤에꺼|나중거)(?:이야기로돌아가자|로|꺼|거|요|말이야|보여줘|걸로|거요|가맞아)*$/;
-  const yes=/^(?:응|네|맞아|그래|어|웅|맞아요|그거|그걸로|ㅇㅇ)$/;
+  const yes=/^(?:응|네|맞아|그래|어|웅|맞아요|그거|그걸로|ㅇㅇ|응맞아|네맞아요|응그거|그래그거|응보여줘|네보여주세요)$/;
   if(picks.length){
+    const confirmed=state.lastPrompt?.confirm;
+    if(confirmed&&state.lastPrompt.epoch===state.personal?.epoch&&yes.test(s)){
+      const f=picks.find(x=>x.kind===confirmed);
+      // Do not turn agreement with our own suggestion into a new vote.
+      if(f)return recall(f,'repeat',s);
+    }
+    if(confirmed&&/^(?:아니|아니요|아뇨|아니야|그거말고|그게아니야|그건아니야)$/.test(s)){
+      state.personal?.lastChoice.delete(state.lastPrompt.key);
+      // Keep the original pair for an explicit correction on the next turn.
+      return prompt(state,picks,true);
+    }
     const picked=first.test(s)?picks[0]:second.test(s)?picks[1]:
       picks.length===1&&yes.test(s)?picks[0]:null;
     if(picked){state.picked?.(picked);return recall(picked,'repeat',s);}
