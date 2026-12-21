@@ -782,8 +782,9 @@
       b.dataset.style=style;
     }
     details.append(summary,mode,row,
-      '켜면 현재 말투와 대화 주제 조합, 선택·정정 유형을 내 계정에 마지막 선택부터 최대 90일간 저장해요. 학습 기록에 대화 원문과 금액, 휴무 사유는 남기지 않아요.\n'+
-      '3명 이상이 반복해서 고른 결과는 안내 순서에만 반영해요. 끄면 내 학습 기록을 지워요.');
+      '처음엔 이 대화에서만 기억해요. 직접 켜면 말투와 주제 조합, 선택·정정 유형만 내 계정에 최대 90일간 저장해요. 끄면 이 기록을 지워요.\n'+
+      '3명 이상이 이틀 이상 같은 뜻으로 바로잡으면 최소 3일간 검증한 뒤 다른 분에게도 그 뜻을 먼저 제안할 수 있어요.\n'+
+      '질문 원문과 금액, 휴무 사유는 학습 기록에 남기지 않아요. 신청이나 기록을 자동으로 바꾸지 않아요.');
     const toggle=action(details,'',async()=>{
       if(pending||!details.open||!active()) return;
       const adaptive=toggle.dataset.memory==='off';
@@ -897,7 +898,16 @@
     disclosure.textContent='평가하면 기능 선택과 질문 유형을 계정에 90일간 저장해 추천에 써요. 도움말에서 지울 수 있어요.';
     disclosure.style.display='block';
     group.append(row,panel,disclosure,status);
-    bubble.append(group);
+    if(learning.compact!==true) return bubble.append(group);
+    const details=document.createElement('details'), summary=document.createElement('summary');
+    summary.textContent='답변 평가하기';
+    summary.style.cssText='cursor:pointer;min-height:44px;box-sizing:border-box;padding:.7rem 0;color:#416257;font-size:.9rem';
+    details.append(summary,group);
+    details.ontoggle=()=>{
+      if(details.open&&details.isConnected&&details.getBoundingClientRect().bottom>log.getBoundingClientRect().bottom)
+        summary.scrollIntoView({block:'start'});
+    };
+    bubble.append(details);
   }
   const pdfRequest=(period,options)=>period+' 수익 PDF'+(options.exp?' 지출 포함':' 지출 제외')+(options.tip?' 팁 포함':' 팁 제외');
   async function deliver(j,controller,waiting,q,reconsider,previousContext) {
@@ -906,8 +916,8 @@
       if(selected.length) {
         j.choices=selected;
         j.signals=['guide-'+selected.map(x=>x.id).sort().join('-')];
-        j.answer='앱 안내에서 관련 내용을 찾았어요. 여기서 바로 열어 보세요!';
-      } else {
+        if(j.recovery!==true) j.answer='앱 안내에서 관련 내용을 찾았어요. 여기서 바로 열어 보세요!';
+      } else if(j.recovery!==true) {
         j.answer='어떤 도움이 필요하세요? “이번 달 수익 PDF”나 “어제 클럽 사진”처럼 말씀해 보세요. “도움말”을 누르면 더 보여드릴게요.';
         j.choices=[{id:'help',label:'도움말',question:'도움말'}]; j.signals=[];
       }

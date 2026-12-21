@@ -266,7 +266,10 @@ export function didiChat(dataSources, ai) {
       const deps=turnData(dataSources);
       const adaptation=adaptDialogue(state,req.user.role!=='tester'?deps.learning?.adaptive:undefined,uid);
       const social=socialTurn(raw,state.active,adaptation.style);
-      if(social?.reply)return res.json(remember(social.reply));
+      if(social?.reply){
+        delete state.personal.lastLesson;
+        return res.json(remember(social.reply));
+      }
       const task=social?.question||raw;
       if(social?.question){
         const denial=requestBoundary(task);
@@ -275,10 +278,16 @@ export function didiChat(dataSources, ai) {
       }
       const calendar=calendarQuestion(task,now);
       let question=prepareQuestion(calendar.text,now);
+      let practice;
+      if(['member','admin'].includes(req.user.role)&&deps.learning?.practice){
+        try{practice=deps.learning.practice({state,uid,adaptation,now,question,reconsider:req.body.reconsider===true});}
+        catch{/* Optional, never required to read a record. */}
+      }
       const custom=adaptation.style!=='normal';
       const send=value=>{
         const problem=state.issue||(req.body.reconsider===true?'retry':value.lookup?'unknown':null);
         if(problem)adaptation.issue(problem);
+        try{if(practice)value=practice.finish(value);}catch{/* Keep the original reply. */}
         const out=custom?styleReply(value,adaptation.style,adaptation.variant()):value;
         if(social?.prefix&&out.context?.intent&&out.context.intent!=='help'&&!out.lookup)
           return res.json(remember({...out,answer:social.prefix+'\n'+out.answer}));
@@ -322,13 +331,20 @@ export function didiChat(dataSources, ai) {
       const explicitPair=!calendar.unknown&&offDatePair(question,state.active,now);
       const agentController=new AbortController();
       let agent;
-      if(!explicitPair&&!recap&&process.env.DIDI_AGENT_OFF!=='1'){
+      if(!practice?.confirmed&&!practice?.carry&&!explicitPair&&!recap&&process.env.DIDI_AGENT_OFF!=='1'){
         res.once?.('close',()=>agentController.abort());
         agent=await agentTurn({question:task,state,deps,uid,now,menus:req.body.menus,answer,signal:agentController.signal});
         if(agentController.signal.aborted)return;
-        if(agent?.reply)return send(agent.reply);
+        if(agent?.reply){
+          let out=agent.reply;
+          if(out.agent&&deps.learning&&req.user.role!=='tester'){
+            try{out=deps.learning.offer(uid,task,out);}catch{/* Optional feedback. */}
+          }
+          return send(out);
+        }
       }
-      const turn=agent?.question?agent:req.body.reconsider===true||explicitPair||recap?null:resolveDialogue(state,question,now);
+      const turn=practice?.confirmed||practice?.carry?{question:practice.confirmed||practice.carry,context:{intent:'help'},local:true}:
+        agent?.question?agent:req.body.reconsider===true||explicitPair||recap?null:resolveDialogue(state,question,now);
       if(turn?.reply)return send({...turn.reply,source:'local'});
       const context=turn?.context||state.active;
       if(turn?.question)question=turn.question;

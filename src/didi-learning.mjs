@@ -5,7 +5,10 @@ import {randomUUID} from 'node:crypto';
 import {validPeriod} from './didi-dates.mjs';
 import {catalog} from './didi-catalog.mjs';
 import {createAdaptiveStore} from './didi-adaptive.mjs';
+import {createPractice} from './didi-practice.mjs';
 const paths={
+  find_days:['휴무 쓸 날','휴무를 쓰면 좋을 날을 골라줘'],save_days:['휴무 아낄 날','휴무를 아낄 날을 찾아줘'],
+  monthly:['두 달 정산 비교','지난달과 이번 달 순수익을 비교해 줘'],
   work:['근무 순번','내 근무 순번 알려줘'],timeoff:['휴무 신청 판단','휴무 신청을 하면 좋을까?'],
   leave:['출발 시간','출발 시간 알려줘'],weather:['날씨','골프장 날씨 알려줘'],
   prepare:['출근 준비','출근 준비 어떻게 할까?'],gear:['옷차림','옷차림 알려줘'],
@@ -38,6 +41,7 @@ function category(s,chosen) {
   return Object.keys(groups).find(k=>groups[k].includes(chosen))||'general';
 }
 function target(result) {
+  if(['find_days','save_days','monthly','candidate','multi_period'].includes(result.agent?.operation))return result.agent.operation;
   const c=result.context;
   if(c?.objective&&Object.hasOwn(paths,c.objective))return c.objective;
   if(result.report)return 'pdf';
@@ -51,6 +55,12 @@ function target(result) {
   return Object.hasOwn(paths,id)?id:({both:'work',ahead:'work',gap:'work',why:'work',wind:'weather'})[id];
 }
 const enabled=new Set(catalog.map(t=>t.id));
+const alternatives={
+  find_days:['save_days','work','weather'],save_days:['find_days','work','weather'],
+  candidate:['find_days','save_days'],monthly:['net','pay','costs','pdf'],
+  multi_period:['journal','compare','pay','prepare']
+};
+const participate=createPractice({target,paths,category,form});
 const ttl=15*60000,retention=90*86400000;
 export function createLearning({db,clock=Date.now}) {
   let initialized=false;
@@ -78,17 +88,19 @@ export function createLearning({db,clock=Date.now}) {
     const initial=target(result)||(result.lookup?'unknown':'');
     if(!initial||typeof initial!=='string')return result;
     const clean=question.toLowerCase().replace(/\s/g,'');
-    const family=category(clean,initial),shape=form(clean);
-    const ids=groups[family].filter(k=>k!==initial&&enabled.has(k));
+    const compact=Object.hasOwn(alternatives,initial);
+    if(compact&&process.env.DIDI_PRACTICE_OFF==='1')return result;
+    const family=compact?(initial==='monthly'?'money':initial==='multi_period'?'general':'duty'):category(clean,initial),shape=form(clean);
+    const ids=compact?[...alternatives[initial]]:groups[family].filter(k=>k!==initial&&enabled.has(k));
     const c=result.context;
-    const period=validPeriod(c?.period)?c.period:validPeriod(c?.iso)?c.iso:'';
+    const period=compact?'':validPeriod(c?.period)?c.period:validPeriod(c?.iso)?c.iso:'';
     const now=clock();
     cleanup(now);
-    const prefs=storage().prepare('SELECT choice,count(*) AS n,max(member=?) AS mine FROM didi_preferences WHERE family=? AND form=? AND initial=? AND stamp>=? GROUP BY choice ORDER BY n DESC')
-      .all(uid,family,shape,initial,now-retention);
+    const prefs=storage().prepare("SELECT p.choice,sum(u.role='member') AS n,max(p.member=?) AS mine FROM didi_preferences p JOIN users u ON u.id=p.member AND u.status='active' AND (u.role='member' OR (u.role='admin' AND u.id=?)) WHERE p.family=? AND p.form=? AND p.initial=? AND p.stamp>=? GROUP BY p.choice ORDER BY n DESC")
+      .all(uid,uid,family,shape,initial,now-retention);
     const mine=prefs.find(p=>p.mine)?.choice;
     const votes=prefs.reduce((n,p)=>n+p.n,0);
-    const best=mine||(prefs[0]?.n>=3&&prefs[0]?.n/votes>=0.6?prefs[0].choice:null);
+    const best=mine||(!compact&&initial!=='unknown'&&prefs[0]?.n>=3&&prefs[0]?.n/votes>=0.6?prefs[0].choice:null);
     const prefix=id=>period&&(period.length===10||family==='money'||['journal','mileage'].includes(id))
       ?(id==='goal'||id==='review'?period.slice(0,7):period)+' ':'';
     const pick=id=>prefix(id)+paths[id][1];
@@ -103,20 +115,20 @@ export function createLearning({db,clock=Date.now}) {
     if(pending.size>=1024)pending.delete(pending.keys().next().value);
     const ticket=randomUUID(), offered=ids.slice(0,4);
     pending.set(ticket,{uid,family,shape,initial,expire:now+ttl,options:new Map(offered.map(id=>[id,pick(id)]))});
-    return {...result,learning:{ticket,choices:offered.map(id=>({id,label:paths[id][0]}))}};
+    return {...result,learning:{ticket,...compact?{compact:true}:{},choices:offered.map(id=>({id,label:paths[id][0]}))}};
   }
   function feedback(req,res) {
     res.set('Cache-Control','private, no-store');
     const uid=req.user?.id;
-    if(req.user?.status!=='active'||!Number.isSafeInteger(uid)||uid<1)return res.sendStatus(403);
+    if(req.user?.status!=='active'||req.user?.role==='tester'||!Number.isSafeInteger(uid)||uid<1)return res.sendStatus(403);
     if(!req.is('application/json')||req.get('sec-fetch-site')==='cross-site')return res.sendStatus(400);
     const body=req.body||{},now=clock();
     try{
       cleanup(now);
       if(typeof body.adaptive==='boolean'){
-        if(req.user.role==='tester')return res.sendStatus(403);
         if(Object.keys(body).some(k=>k!=='adaptive'&&!(body.adaptive&&k==='style')))return res.sendStatus(400);
         if(!adaptive.set(uid,body.adaptive,body.style))return res.sendStatus(400);
+        if(!body.adaptive)for(const [key,row] of pending)if(row.uid===uid)pending.delete(key);
         return res.json({ok:true});
       }
       if(body.reset===true&&Object.keys(body).length===1){
@@ -132,11 +144,29 @@ export function createLearning({db,clock=Date.now}) {
       if(choice!=='yes'&&choice!=='no'&&!row.options.has(choice))return res.sendStatus(400);
       storage().prepare('INSERT INTO didi_preferences(member,family,form,initial,choice,stamp) VALUES(?,?,?,?,?,?) ON CONFLICT(member,family,form,initial) DO UPDATE SET choice=excluded.choice, stamp=excluded.stamp')
         .run(uid,row.family,row.shape,row.initial,choice,now);
+      if(row.lesson&&choice!=='yes')try{
+        const {epoch,key,offered}=row.lesson;
+        const member=adaptive.connect(uid);
+        if(epoch&&member?.epoch===epoch)member.evidence.learn(key,choice==='no'?'none':choice,offered);
+      }catch{/* A failed optional lesson never blocks a valid correction. */}
       for(const [key,other] of pending){
         if(other.uid===uid&&other.family===row.family&&other.shape===row.shape&&other.initial===row.initial)pending.delete(key);
       }
       return res.json({ok:true,question:row.options.get(choice)});
     }catch{return res.sendStatus(503);}
   }
-  return {offer,feedback,adaptive};
+  function practice(input){
+    const step=participate(input);
+    if(!step)return;
+    return {...step,finish(out){
+      const value=step.finish(out);
+      const ticket=pending.get(value.learning?.ticket);
+      const {lastLesson:lesson,epoch}=input.state.personal;
+      if(epoch&&ticket&&lesson&&ticket.uid===input.uid){
+        ticket.lesson={epoch,key:lesson.key,offered:lesson.applied===lesson.key?lesson.offered:''};
+      }
+      return value;
+    }};
+  }
+  return {offer,feedback,adaptive,practice};
 }

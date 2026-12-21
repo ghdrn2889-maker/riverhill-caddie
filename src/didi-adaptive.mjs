@@ -1,6 +1,7 @@
 // Closed vocabulary online ranking. No transcript, text features, facts,
 // query dates, tools or reason for leave cross this boundary.
 import {randomUUID} from 'node:crypto';
+import {initEvidence,evidenceFor} from './didi-evidence.mjs';
 const days=86400000, keep=90*days;
 const topics=['off','work','weather','photo','money','notes'];
 const modes=['back','vague','repair'];
@@ -49,10 +50,12 @@ export function createAdaptiveStore({storage,clock=Date.now,disabled=process.env
       d.exec('CREATE TABLE IF NOT EXISTS didi_adaptation(member INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, epoch TEXT NOT NULL, style TEXT NOT NULL, stamp INTEGER NOT NULL);'+
         'CREATE TABLE IF NOT EXISTS didi_signals(member INTEGER NOT NULL REFERENCES didi_adaptation(member) ON DELETE CASCADE, pattern TEXT NOT NULL, choice INTEGER NOT NULL, applied INTEGER NOT NULL, stamp INTEGER NOT NULL);'+
         'CREATE INDEX IF NOT EXISTS didi_signal_key ON didi_signals(pattern,member,stamp)');
+      initEvidence(d);
       initialized=true;
     }
     if(now>=next){
       d.prepare('DELETE FROM didi_signals WHERE stamp<=?').run(now-keep);
+      d.prepare('DELETE FROM didi_lessons WHERE stamp<=? OR member IN (SELECT member FROM didi_adaptation WHERE stamp<=?)').run(now-keep,now-keep);
       d.prepare('DELETE FROM didi_adaptation WHERE stamp<=?').run(now-keep);
       next=now+days;
     }
@@ -62,10 +65,12 @@ export function createAdaptiveStore({storage,clock=Date.now,disabled=process.env
     if(!styles.includes(style)||typeof enabled!=='boolean'||disabled&&enabled)return false;
     const d=open();
     if(enabled){
+      d.prepare('DELETE FROM didi_lessons WHERE member=? AND NOT EXISTS (SELECT 1 FROM didi_adaptation WHERE member=? AND stamp>?)').run(uid,uid,clock()-keep);
       d.prepare('DELETE FROM didi_adaptation WHERE member=? AND stamp<=?').run(uid,clock()-keep);
       d.prepare('INSERT INTO didi_adaptation(member,epoch,style,stamp) VALUES(?,?,?,?) ON CONFLICT(member) DO UPDATE SET style=excluded.style,stamp=excluded.stamp')
         .run(uid,randomUUID(),style,clock());
     }else {
+      d.prepare('DELETE FROM didi_lessons WHERE member=?').run(uid);
       d.prepare('DELETE FROM didi_signals WHERE member=?').run(uid);
       d.prepare('DELETE FROM didi_adaptation WHERE member=?').run(uid);
     }
@@ -86,7 +91,7 @@ export function createAdaptiveStore({storage,clock=Date.now,disabled=process.env
       if(validPair(pattern))d.prepare('UPDATE didi_adaptation SET stamp=? WHERE member=? AND epoch=?').run(now,uid,epoch);
       d.prepare('DELETE FROM didi_signals WHERE rowid IN (SELECT rowid FROM didi_signals WHERE member=? AND pattern=? ORDER BY rowid DESC LIMIT -1 OFFSET 5)').run(uid,pattern);
     }
-    return {epoch,style:saved?.style,record,
+    return {epoch,style:saved?.style,record,evidence:evidenceFor(d,uid,epoch,clock),
       voice(style){
         if(epoch&&styles.includes(style))return d.prepare('UPDATE didi_adaptation SET style=?,stamp=? WHERE member=? AND epoch=?')
           .run(style,clock(),uid,epoch).changes===1;
@@ -112,8 +117,8 @@ export function adaptDialogue(state,store,uid){
     {epoch,style:'normal',order:new Map(),lastChoice:new Map(),variant:0};
   state.personal=local;
   if(epoch)local.style=member.style;
-  const issue=code=>{
-    const topic=state.history[0]?.kind||'other';
+  const issue=(code,subject)=>{
+    const topic=subject||(state.agent?.current==='days'?'off':state.agent?.current==='money'?'money':state.history[0]?.kind||'other');
     try{member?.record(code+'/'+topic);}catch{}
   };
   state.rank=(picks,mode)=>{
@@ -142,6 +147,7 @@ export function adaptDialogue(state,store,uid){
     try{member?.record(info.key,Number(older),info.applied);}catch{}
   };
   return {
+    evidence:member?.evidence,
     get style(){return local.style;},
     get status(){return member?{enabled:!!epoch,style:local.style}:undefined;},
     variant(){const v=local.variant;local.variant=(v+1)%3;return v;},

@@ -33,10 +33,47 @@ const skies=new Map([
 ]);
 const numbers=s=>(s.match(/-?\d+(?:[./:,]\d+)*[°%]?/g)||[]).join('|');
 
+// Agent answers put evidence in details. Only restyle the approved lead,
+// leaving caveats, the evidence itself and follow-up actions intact.
+function agentStyle(out,warm,pick){
+  if(!out.planned||out.source!=='local'||out.context?.intent!=='help'||!out.details||
+     out.choices?.length||out.action||out.report||out.photos)return out;
+  const {answer,agent:{operation}}=out;
+  let text=answer;
+  if(operation==='monthly'&&out.detailsLabel==='자세히 보기'){
+    text=answer
+      .replace(/^((?:\d{4}년 )?\d+월 (?:순수익|총수입|등록한 지출)은 (?:\d{4}년 )?\d+월보다 [\d,]+원) (늘었|줄었)어요\.(?=\n|$)/,
+        (_,facts,change)=>warm?pick('정산을 보니 ','함께 비교해 보니 ','두 달을 살펴보니 ')+facts+' '+change+'네요.':
+          facts+(change==='늘었'?' 증가':' 감소'))
+      .replace(/^((?:\d{4}년 )?\d+월과 (?:\d{4}년 )?\d+월)의 (순수익|총수입|등록한 지출)은 (-?[\d,]+원)으로 같아요\.(?=\n|$)/,
+        warm?'$1의 $2은 $3으로 같네요.':'$1 $2은 각각 $3');
+  }else if(operation==='candidate'&&out.detailsLabel==='판단 근거 보기'){
+    text=answer
+      .replace(/^(\d+월 \d+일은 (?:통합 순번 기준으로 )?)근무 가능성이 (\d+%)로 예상돼요\./,
+        warm?pick('다시 보니 ','순번을 보니 ','다시 살펴보니 ')+'$1근무 가능성이 $2로 예상돼요.':'$1근무 예상 $2예요.')
+      .replace(/^(\d+월 \d+일은 (?:통합 순번 기준으로 )?)아까는 (\d+%)였는데 지금은 (\d+%)로 바뀌었어요\./,
+        warm?'다시 보니 $1아까 $2에서 지금 $3로 바뀌었네요.':'$1아까 $2에서 지금 $3로 바뀌었어요.');
+  }else if(['find_days','save_days'].includes(operation)&&out.detailsLabel==='판단 근거 보기'){
+    const known=answer.replace(/^이번 달 남은 휴무 횟수는 확인되지 않아요\. /,'').replace(/^통합 순번이라면 /,'');
+    if(!/^(?:\d+월 \d+일\([일월화수목금토]\)|근무 가능성 (?:70% 이상|30% 미만)인 날은 없어요\. 그중 )/.test(known))return out;
+    text=answer
+      .replace(/(일\([일월화수목금토]\))에 일이 잡힐 가능성이 높아요\./,
+        warm?'$1엔 일이 잡힐 가능성이 높아 보여요.':'$1엔 근무 가능성이 높아요.')
+      .replace(/(일\([일월화수목금토]\))엔 (?:일이 잡힐 가능성|근무 가능성)이 낮아 휴무를 아끼셔도 좋겠어요\./,
+        warm?'$1엔 일이 잡힐 가능성이 낮아 휴무를 아껴 두셔도 좋겠어요.':'$1엔 근무 가능성이 낮아 휴무를 아껴 볼 만해요.')
+      .replace('꼭 쉬셔야 한다면 미리 휴무를 생각해 보세요.',
+        warm?'꼭 쉬셔야 한다면 미리 휴무를 생각해 두셔도 좋겠어요.':'꼭 쉬실 땐 미리 휴무를 고려해 보세요.')
+      .replace('조금 더 지켜봐도 좋겠어요.',warm?'조금 더 같이 지켜봐요.':'더 지켜봐도 돼요.');
+  }
+  return text!==answer&&numbers(text)===numbers(answer)&&(warm||text.length<answer.length)?{...out,answer:text}:out;
+}
+
 export function styleReply(out,style,previousVariant=0){
-  if((style!=='warm'&&style!=='brief')||typeof out?.answer!=='string'||out.lookup||out.details)return out;
+  if((style!=='warm'&&style!=='brief')||typeof out?.answer!=='string'||out.lookup)return out;
   const warm=style==='warm', variant=[1,2].includes(previousVariant)?previousVariant:0;
   const pick=(...lines)=>lines[variant];
+  if(out.agent)return agentStyle(out,warm,pick);
+  if(out.details)return out;
   const {answer,context:c}=out;
   if(out.capabilities===true){
     const [intro,body,example,...rest]=answer.split('\n');
