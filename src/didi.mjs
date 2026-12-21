@@ -271,6 +271,9 @@ export function didiChat(dataSources, ai) {
         return res.json(remember(social.reply));
       }
       const task=social?.question||raw;
+      const compactTask=task.replace(/\s/g,'');
+      if(/수입|수익|정산|지출|목표|캐디피|만원|원.*벌/.test(compactTask)&&/(?:보|보여주|알려주|조회하|읽|찾아보|계산하|열어보|불러오|확인하)지(?:는)?(?:마|말)/.test(compactTask))
+        return res.json({source:'local',uncertain:true,answer:'네, 정산 기록은 열지 않을게요.'});
       if(social?.question){
         const denial=requestBoundary(task);
         if(denial)return res.json(denial);

@@ -3,7 +3,7 @@ import { dateFollowup } from './didi-dates.mjs';
 import { createHmac, randomBytes } from 'node:crypto';
 import { localRules } from './didi-policy.mjs';
 import { modelSocialReply } from './didi-persona.mjs';
-import {agentSchema,agentGuide,validatedPlan} from './didi-planner.mjs';
+import {agentSchema,agentGuide,amountSchema,amountGuide,validatedPlan} from './didi-planner.mjs';
 
 // Process-local only. The caches contain bounded lists of known labels, never
 // answers, documents, dates, questions, member data or app records.
@@ -155,7 +155,7 @@ export function createInterpreter({send=fetch,clock=Date.now}={}) {
       finish(true); // Expired, disconnected and cooldown requests fall through.
     }
   }
-  const interpret=async ({uid,question,context,signal,reconsider,menus},planning=false,summary='')=>{
+  const interpret=async ({uid,question,context,signal,reconsider,menus,hasAmount=false},planning=false,summary='')=>{
     const now=clock();
     if(!Number.isSafeInteger(uid)||uid<1||signal?.aborted)return null;
     const local=question.normalize('NFKC').replace(/[\u0000-\u001f]/g,' ').replace(/\d+/g,'#').slice(0,180);
@@ -179,13 +179,13 @@ export function createInterpreter({send=fetch,clock=Date.now}={}) {
       const combined=signal?AbortSignal.any([signal,timer]):timer;
       const r=await send(endpoint,{method:'POST',redirect:'error',
         headers:{'content-type':'application/json'},signal:combined,
-        body:JSON.stringify({model:'qwen2.5vl:7b',stream:false,keep_alive:'20m',format:planning?agentSchema:format,
-          options:{temperature:0,num_predict:planning?150:100},system:planning?agentGuide:handbook,
+        body:JSON.stringify({model:'qwen2.5vl:7b',stream:false,keep_alive:'20m',format:planning?(hasAmount?amountSchema:agentSchema):format,
+          options:{temperature:0,num_predict:planning?150:100},system:planning?(hasAmount?amountGuide:agentGuide):handbook,
           prompt:planning?'Conversation state: '+summary+'\n'+prompt:prompt})});
       if(!r.ok) throw Error('interpreter unavailable');
       const data=await r.json();
       if(combined.aborted||typeof data.response!=='string'||data.response.length>600) return null;
-      if(planning)return validatedPlan(JSON.parse(data.response));
+      if(planning)return validatedPlan(JSON.parse(data.response),hasAmount);
       const {topics}=JSON.parse(data.response);
       if(!Array.isArray(topics)||!topics.length||topics.length>12||!topics.every(x=>tags.includes(x)))return null;
       const refined=await refine(topics,local,send,combined);
@@ -258,6 +258,22 @@ export async function selectServices({deps,uid,question,context,menus,ai,signal,
   // In the catalogue "leave" means departing for work. A model label
   // alone is insufficient evidence of a commute during a day-off query.
   const s=question.replace(/\s/g,'');
+  // An ungrounded follow-up can cause the interpreter to list the whole
+  // catalogue. Don't read a member's private records just because several
+  // unrelated domains were proposed. Keep explicit compound queries intact.
+  const domains=[
+    [['개인메모','근무기록','당번','장비점검','주행거리'],/메모|기분|일지|당번|장비|점검|거리|운행|근태|일한|일했|근무일/],
+    [['번돈','남은돈','쓴돈','서류발급','부별내역','월목표'],/돈|벌|남|정산|수익|수입|지출|경비|피디에프|pdf|비용|캐디피|팁|금액|목표|얼마|만\s*원/i],
+    [['순번배치','기온날씨','출발시각','우천대비','옷차림','앞사람','추가팀'],/순번|배치|날씨|예보|우산|시간|출발|출근|순서|몇번|날[씨은]|준비|근무|날짜|기온|몇팀/],
+    [['촬영물','차량번호','카트','골프채','전후대조'],/카트|클럽|사진|차량|번호|골프|전후|찍|모습/]
+  ].filter(([keys])=>keys.some(k=>topics.includes(k)));
+  if(domains.length>=3&&!/하루요약|하루정리|오늘요약|전체요약/.test(s)){
+    const grounded=domains.filter(([,hint])=>hint.test(s));
+    if(!grounded.length)return {reply:{answer:'제가 어느 기록을 봐야 할지 놓쳤어요. 어떤 내용을 확인할까요?',uncertain:true,source:'local'}};
+    // Discard the entire speculative bundle for a single clear subject.
+    // Direct readers can still resolve e.g. a dated shift question.
+    if(grounded.length===1)return null;
+  }
   if(/휴무|휴가|연차|쉴까|쉴지|쉬는게|쉬고싶/.test(s)&&
      !/출발|백대기|도착|티오프|준비|(?:언제|몇시).*(?:나가|출근|나서|가야)/.test(s)){
     topics=topics.filter(t=>t!=='출발시각'&&t!=='출근준비');

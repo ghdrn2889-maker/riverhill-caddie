@@ -41,7 +41,7 @@ function category(s,chosen) {
   return Object.keys(groups).find(k=>groups[k].includes(chosen))||'general';
 }
 function target(result) {
-  if(['find_days','save_days','monthly','candidate','multi_period'].includes(result.agent?.operation))return result.agent.operation;
+  if(['find_days','save_days','monthly','income_target','candidate','multi_period'].includes(result.agent?.operation))return result.agent.operation;
   const c=result.context;
   if(c?.objective&&Object.hasOwn(paths,c.objective))return c.objective;
   if(result.report)return 'pdf';
@@ -58,6 +58,7 @@ const enabled=new Set(catalog.map(t=>t.id));
 const alternatives={
   find_days:['save_days','work','weather'],save_days:['find_days','work','weather'],
   candidate:['find_days','save_days'],monthly:['net','pay','costs','pdf'],
+  income_target:['goal','pay','net','monthly'],
   multi_period:['journal','compare','pay','prepare']
 };
 const participate=createPractice({target,paths,category,form});
@@ -90,7 +91,7 @@ export function createLearning({db,clock=Date.now}) {
     const clean=question.toLowerCase().replace(/\s/g,'');
     const compact=Object.hasOwn(alternatives,initial);
     if(compact&&process.env.DIDI_PRACTICE_OFF==='1')return result;
-    const family=compact?(initial==='monthly'?'money':initial==='multi_period'?'general':'duty'):category(clean,initial),shape=form(clean);
+    const family=compact?(['monthly','income_target'].includes(initial)?'money':initial==='multi_period'?'general':'duty'):category(clean,initial),shape=form(clean);
     const ids=compact?[...alternatives[initial]]:groups[family].filter(k=>k!==initial&&enabled.has(k));
     const c=result.context;
     const period=compact?'':validPeriod(c?.period)?c.period:validPeriod(c?.iso)?c.iso:'';

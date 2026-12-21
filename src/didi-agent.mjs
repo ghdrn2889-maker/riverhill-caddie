@@ -5,6 +5,7 @@ import {validatedPlan} from './didi-planner.mjs';
 import {resolveRange,rangeSignal} from './didi-range.mjs';
 import {recommendDays} from './didi-candidates.mjs';
 import {compareIncome} from './didi-income-compare.mjs';
+import {targetTurn} from './didi-income-target.mjs';
 import {multiPeriod} from './didi-multi-period.mjs';
 
 // Interpret the relationship between the requested result and the missing
@@ -116,12 +117,12 @@ function selectReads(model,s){
     compare:has('compare'),numbers:has('number'),pdf:has('pdf'),expenses:has('net')||has('costs')||has('review'),
     wind:has('wind'),source:'local'};
 }
-async function propose({deps,uid,question,state,menus,signal}){
+async function propose({deps,uid,question,state,menus,signal},hasAmount=false){
   if(!deps.understand?.plan||signal?.aborted)return null;
   const memory=state.agent;
   const summary=JSON.stringify({current:memory?.current||'none',previous:state.history.slice(0,3).map(f=>f.kind),
     goal:memory?.days?.plan.goal,options:memory?.days?.dates.length,metric:memory?.money?.metric});
-  try{return validatedPlan(await deps.understand.plan({uid,question,context:state.active,menus,signal},summary));}
+  try{return validatedPlan(await deps.understand.plan({uid,question,context:state.active,menus,signal,hasAmount},summary),hasAmount);}
   catch{return null;}
 }
 function annotate(reply,operation,model){
@@ -143,6 +144,11 @@ export async function agentTurn(input){
     if(/그만|잊어|초기화/.test(s))state.agent=undefined;
     return;
   }
+  // Resolve a user-supplied goal before interpreting "더 벌" as a
+  // two-month comparison or treating a deadline as a date to look up.
+  let proposed;
+  const target=await targetTurn({...input,propose:()=>proposed??=propose(input,true)});
+  if(target)return annotate(target.reply,'income_target',target.model);
   const days=memory?.days,ledger=memory?.money;
   const continuing=!!days&&(memory.current==='days'||recallDays.test(s)&&/휴무|후보|추천|골라|쉬|앞에서/.test(s));
   const book=!!ledger&&(memory.current==='money'||/아까.*(?:정산|비교|수입|수익)/.test(s));
@@ -204,7 +210,7 @@ export async function agentTurn(input){
   if(!dateRef&&!talk&&!refine&&!comparePay&&!monthBack&&!explicitSearch&&!possibleSearch&&!multiRead)return;
   if(!continuing&&/주말/.test(s)&&!selection&&!/평일|연달아/.test(s)&&/일많이|피곤|지쳐|힘들|바빴|아프|아파/.test(s))return;
   if(fixedDate&&leaveCue&&!comparePay&&!dateRef&&!ordinalAsked)return;
-  const model=await propose(input);
+  const model=await (proposed??propose(input));
   if(signal?.aborted)return;
   const operation=model?.operation;
   if(operation==='deny')return {reply:local('본인 자료만 살펴볼 수 있어요. 신청과 변경은 해당 화면에서 직접 확인해 주세요.',{uncertain:true})};

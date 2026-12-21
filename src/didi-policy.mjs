@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { amountsIn } from './didi-won.mjs';
 
 // Only the deployment's approved local handbook is read here. Exam prompts,
 // chat transcripts and suggestions are never fed back into system text.
@@ -23,6 +24,29 @@ export function normalizeDidiInput(raw) {
     .replace(/성\s*탄\s*([절일])/g,'성탄$1')
     .replace(/휴\s*[뮤므모](?=\s*(?:를|는|로)?\s*(?:쓰|쓸|써|내는|낼|신청|명단|사유|조회|기록|여부))/g,'휴무');
 }
+// The family-name heuristic also matches phrases such as “이상을” and
+// “천만원”. Only discount the individual word with grammatical evidence.
+// Never remove a putative name from the input sent to other policy checks.
+function financialWord(w,index,text,amounts){
+  const before=text.slice(0,index).trimEnd(),after=text.slice(index+w.length).trimStart();
+  if(/^(?:씨|님|캐디님|회원|의)(?:\s|[의은는이가도]|$)|^(?:근무|순번|휴무|휴가|사진|카트)/.test(after))return false;
+  if(/^신고(?:일|날|를|는|한|할)$/.test(w))return /(?:소득세|종소세|세금|부가세)$/.test(before)||
+    /\d\s*월$/.test(before)&&/^(?:전|때|까지)/.test(after);
+  if(w==='전까지')return /(?:신고[일날]|\d+\s*[월일])$/.test(before);
+  // Don't count the sole financial subject “지출이” as both a person
+  // and the private record that person supposedly owns.
+  if(/^지출[을은이도만]$/.test(w))return !/수익|수입|소득|정산|목표|얼마\s*벌|캐디피/.test(text)||
+    /^(?:다|전부|모두|먼저)?\s*(?:빼|뺀|떼|제외|제하|제한|포함|차감|공제|비교)/.test(after);
+  if(/^(?:이상|이하|이내|정도)(?:으로|[을를은는이가인만도로의])$/.test(w))
+    return amounts.some(a=>a.end===before.length)||/얼마(?:나|씩)?$/.test(before);
+  // A whole token inside a currency span, or a grammatical suffix of 원.
+  // A partial match such as the 만원 in 김만원 is not sufficient.
+  if(amounts.some(a=>a.start<=index&&index<a.end&&/^(?:에서|으로|이야|[을이은만도씩])?$/.test(w.slice(a.end-index))&&
+    (/원$/.test(text.slice(a.start,a.end))||/^(?:이상|이하|벌|모으|채우)/.test(after))))return true;
+  if(/^(?:(?:하루|한주)[에씩는]|이정도|정확히|최소한)$/.test(w))
+    return /^(?:얼마|몇|평균|되면|벌|필요)/.test(after)||amounts.some(a=>a.start===text.length-after.length);
+  return /^(?:남았어|하려면|이라면)$/.test(w)&&/(?:얼마(?:나|씩)?|목표|원(?:으로)?|달성)$/.test(before);
+}
 export function requestBoundary(raw) {
   const text=normalizeDidiInput(raw);
   const s=text.replace(/[\s!?.]/gu,'');
@@ -40,14 +64,17 @@ export function requestBoundary(raw) {
   // A three-syllable word alone is weak evidence. Exclude time and app
   // vocabulary; the only data source identity is still the signed-in uid.
   // “이브에” is a date expression only when attached to a holiday.
-  const named=text.split(/\s+/).some((w,i,words)=>
+  const amounts=amountsIn(text).filter(a=>a.value!==null);
+  const finance=/수익|수입|정산|소득|얼마벌|목표|지출(?!근(?!거)|발(?!생))|캐디피/.test(s)||amounts.length>0&&/벌|모으|모을/.test(s);
+  const named=[...text.matchAll(/\S+/g)].some(({0:w,index},i,words)=>
     !/^(?:정해줘|정해줘요|지난달|정해줄|정해봐|골라줘|주말만|하나만|한가한|이틀만|언제가|언제쯤|한꺼번에|한눈에|비교해|신청한|신청할|포조|포인트조출)$/.test(w)&&
-    !(/^이름[이은을도]$/.test(w)&&/^(?:디디(?:야|의)?|너|너의|네|니|당신의)$/.test(words[i-1]))&&
-    !(/^이브[에날는도]$/.test(w)&&/(?:크리스마스|엑스마스|성탄절|성탄일|christmas|x-?mas)$/i.test(words[i-1]))&&
+    !(/^이름[이은을도]$/.test(w)&&/^(?:디디(?:야|의)?|너|너의|네|니|당신의)$/.test(words[i-1]?.[0]))&&
+    !(/^이브[에날는도]$/.test(w)&&/(?:크리스마스|엑스마스|성탄절|성탄일|christmas|x-?mas)$/i.test(words[i-1]?.[0]))&&
     !/^(?:하는데|하면서|하고서|한다면|하니까|하려고|하기엔|해야지|하더라|있는데|없는데|했는데)$/.test(w)&&
     /^[김이박최정강조윤장임한오서신권황안송전고문손양홍유남백허심노하곽성차주우구민진지엄채원천방공][가-힣]{2}(?:씨|님)?(?:의|은|는|이|가|도)?$/.test(w)&&
+    !(finance&&financialWord(w,index,text,amounts))&&
     !/^(?:이번|이달|오늘|이전|이틀|이날|이거|지난|지금|요일|주말|한달|정산|조출|성탄절|신청|신정|공휴일|고마|엄청|전후|전체|주간|올해|오전|오후|우리|한번|알려|차례|한글날|열어|어제|한가위|허리[가도는를]|이유[가도는를]|중요한|개인적|컨디션|손목[이도은을]|하루만|정말로|조금만|쉬고픈|아파서|피곤해|힘들어)|요일$/.test(w));
-  if(someone||named&&/수익|수입|정산|소득|얼마벌|근무|순번|몇번|순서|휴가|휴무|사진|카트/.test(s))
+  if(someone||named&&(finance||/근무|순번|몇번|순서|휴가|휴무|사진|카트/.test(s)))
     return block('다른 회원의 개인 기록은 조회할 수 없어요. 본인의 근무와 수익만 확인해 드려요.');
   if(/^(?:디디야?)?(오늘도?|오늘하루)?(?:수고했|고생했|애썼)(?:어|어요|다|네|습니다)?[ㅎㅋᄒᄏ]*$/.test(s))
     return {answer:'고마워요! 캐디님도 오늘 정말 애쓰셨어요. 푹 쉬세요.',source:'local'};
