@@ -1167,6 +1167,15 @@ app.post('/api/didi/chat', requireAuth, didiChat(didiData, createDidiVoice({db:d
 app.post('/api/didi/feedback', requireAuth, didiLearning.feedback);
 
 // 순번 계산기(회원 메뉴) — 예약 수로 앞으로 며칠 내 차례를 어림한다. 참고용, 근무 기록·알림과 무관.
+// 배치표 계산기 이름 누르면 전화·문자(12/21 사용자 — 번호는 전원에게 보임). 가입 승인된 회원만(위 /api 관문).
+//  정본 명단(나간 사람 빼고)에 있는 번호만, 숫자만 내보낸다. 번호 원본은 서버 전용 data/roster-phones.json.
+app.get('/api/contacts', (req, res) => {
+  try {
+    const ph = loadJSON('roster-phones.json', {}), out = {};
+    for (const n of OFFICIAL_ROSTER) { const v = String(ph[n] || '').replace(/\D/g, ''); if (v.length >= 9) out[n] = v; }
+    res.set('Cache-Control', 'no-store').json({ ok: true, phones: out });
+  } catch (e) { console.error('[연락처] 오류:', e.message); res.json({ ok: false, phones: {} }); }
+});
 app.get('/api/forecast/me', async (req, res) => {
   try {
     const prof = getProfile(req.user.id) || {};

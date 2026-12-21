@@ -41,6 +41,8 @@ FAKE = r"""
     '/api/me': function () { return { ok: true, authed: true, googleEnabled: true, status: 'active',
       user: { id: 1, role: 'member', name: '김홍구' }, profile: { boardName: '김홍구', part: '3', caddieType: 'part3', commuteMin: 40 }, prefs: { texts: {} } }; },
     '/api/forecast/me': function () { return FC; },
+    // 연락처 — 샘플은 가짜 번호(010-0000-0001부터). 진짜 번호는 서버에서만
+    '/api/contacts': function () { var o = {}, k = 0; JSON.stringify(FC).replace(/"(?:name|holder)":"([가-힣]{2,4})"/g, function (m, n) { if (!o[n]) o[n] = '0100000' + String(++k + 10000).slice(1); return m; }); return { ok: true, phones: o }; },
     // 한도 저장 — 샘플에선 이 화면 안에서만 바뀐다(서버엔 안 감)
     '/api/forecast/quota': function (opt) {
       var q = {}; try { q = JSON.parse(opt.body); } catch (e) { /* 무해 */ }

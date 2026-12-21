@@ -414,10 +414,48 @@
   // 상태 배지 색은 신청 배지와 같은 집안 색(휴무 주황·조출 분홍·찾근 초록·후출 파랑) + 한 번 더·확인 필요(12/21 사용자 "상태 고유의 색")
   function bdgCls(t) { return t === '한 번 더' ? 'k-ag' : t === '확인 필요' ? 'k-uk' : t === '프휴' ? 'k-off' : kcOf(t); }
   function bdg(t) { return t ? '<u class="ap ' + bdgCls(t) + '">' + e(t) + '</u>' : ''; }
-  function tile(k, html, cls, label) {
+  // 배치표 계산기에서 이름을 누르면 전화·문자(12/21 사용자) — 번호는 서버에서 한 번 받아 이 화면에만 둔다
+  var CT = null, CTW = null;
+  function nmAttr(nm) { return MODE === 'bp' && nm && nm !== J.me ? ' data-nm="' + e(nm) + '" tabindex="0"' : ''; }
+  function ctLoad(cb) {
+    if (CT) return cb(CT);
+    (CTW = CTW || fetch('/api/contacts', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) { CT = (j && j.phones) || {}; return CT; })
+      .catch(function () { CTW = null; return null; })).then(cb);
+  }
+  function telFmt(v) { return v.length === 11 ? v.slice(0, 3) + '-' + v.slice(3, 7) + '-' + v.slice(7) : v.length === 10 ? v.slice(0, 3) + '-' + v.slice(3, 6) + '-' + v.slice(6) : v; }
+  var IC_TEL = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6.6 3.5h2.6l1.5 4-2 1.3a11 11 0 0 0 6.5 6.5l1.3-2 4 1.5v2.6a2 2 0 0 1-2.2 2A16.5 16.5 0 0 1 4.6 5.7a2 2 0 0 1 2-2.2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>';
+  var IC_SMS = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 5.5h16v10.5H9.5L5 19.5V16H4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>';
+  function ctClose() { var o = document.getElementById('fcCt'); if (o) o.remove(); document.removeEventListener('keydown', ctKey); }
+  function ctKey(ev) { if (ev.key === 'Escape') ctClose(); }
+  function ctOpen(nm) {
+    ctClose();
+    var o = document.createElement('div'); o.id = 'fcCt'; o.className = 'fc-ct'; o.setAttribute('data-theme', 'fc');
+    o.innerHTML = '<div class="fc-ctbg" data-ctx></div><div class="fc-cts" role="dialog" aria-modal="true" aria-label="' + e(nm) + '에게 연락"><b class="nm">' + e(nm) + '</b><p class="no">번호 불러오는 중</p><div class="bt"></div>'
+      + '<button type="button" class="x" data-ctx>닫기</button></div>';
+    document.body.appendChild(o); document.addEventListener('keydown', ctKey);
+    o.querySelectorAll('[data-ctx]').forEach(function (b) { b.addEventListener('click', ctClose); });
+    ctLoad(function (P) {
+      if (!o.isConnected) return;
+      var v = P && P[nm], no = o.querySelector('.no'), bt = o.querySelector('.bt');
+      if (!P) { no.textContent = '번호를 못 불러왔어요. 잠시 뒤 다시 눌러 주세요.'; return; }
+      if (!v) { no.textContent = '등록된 번호가 없어요.'; return; }
+      no.textContent = telFmt(v);
+      bt.innerHTML = '<a class="call" href="tel:' + v + '">' + IC_TEL + '<span>전화하기</span></a><a class="sms" href="sms:' + v + '">' + IC_SMS + '<span>메시지 보내기</span></a>';
+      var a = bt.querySelector('a'); if (a) a.focus();
+    });
+  }
+  function ctBind(root) {
+    if (MODE !== 'bp') return;
+    root.querySelectorAll('[data-nm]').forEach(function (li) {
+      var go = function () { ctOpen(li.getAttribute('data-nm')); };
+      li.addEventListener('click', go);
+      li.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); go(); } });
+    });
+  }
+  function tile(k, html, cls, label, nm) {
     var key = SEL + '|' + k, sig = cls + html, ch = PREV[key] != null && PREV[key] !== sig;
     PREV[key] = sig;
-    return '<li class="fc-tl ' + cls + (ch ? ' chg' : '') + '" aria-label="' + e(label) + '">' + html + '</li>';
+    return '<li class="fc-tl ' + cls + (ch ? ' chg' : '') + '"' + nmAttr(nm) + ' aria-label="' + e(label) + '">' + html + '</li>';
   }
   // 긴 줄은 lim 번째 칸까지만 펼치고 나머지는 '더 보기'로 접는다(칸 순서·번쩍임은 그대로)
   function splitList(h, lim) {
@@ -448,7 +486,7 @@
       var bg = r.unsure ? '확인 필요' : r.tag ? kShort(r.tag) : '';
       var bot = r.work && r.tee ? teeEm(r.tee) : r.work ? '' : up ? '<em>근무 유력</em>' : '<em>스페어</em>';
       h += tile(main + ':' + r.no, '<s>' + r.no + '</s><b>' + e(shown) + bdg(bg) + '</b>' + bot, cls,
-        r.no + '번 ' + shown + (r.work ? ' 근무' : up ? ' 스페어, 본배치 뒤 늘어난 예약으로 근무 유력' : ' 스페어'));
+        r.no + '번 ' + shown + (r.work ? ' 근무' : up ? ' 스페어, 본배치 뒤 늘어난 예약으로 근무 유력' : ' 스페어'), r.holder || r.name);
       if (r.no === b.cut) h += cutRow('본배치 근무선 · ' + b.cut + '팀');
     });
     var mineNo = 0; b.rows.forEach(function (r) { if (r.name === J.me || r.holder === J.me) mineNo = Math.max(mineNo, r.no); });
@@ -785,12 +823,12 @@
         var t0 = tl && tl[no - 1] ? tl[no - 1].split(' ') : null;
         var tt = tl ? (t0 ? teeEm(tl[no - 1]) : '<em>예상</em>') : '<em>줄</em>';
         var bg = r.tag ? kShort(r.tag) : r.again ? '한 번 더' : '';   // 상태(조출·찾근·한 번 더)는 이름 옆 배지
-        return '<li class="fc-tl w' + (mine ? ' me' : '') + '"><s>' + (i + 1) + (r.jo ? ' <span>' + r.jo + '조</span>' : '') + '</s><b>' + e(r.name) + bdg(bg) + '</b>' + tt + '</li>'; }).join('');
+        return '<li class="fc-tl w' + (mine ? ' me' : '') + '"' + nmAttr(r.name) + '><s>' + (i + 1) + (r.jo ? ' <span>' + r.jo + '조</span>' : '') + '</s><b>' + e(r.name) + bdg(bg) + '</b>' + tt + '</li>'; }).join('');
       return '<div class="fc-lh fc-ph p' + (pt.p === '단부제' ? 'd' : pt.p.charAt(0)) + '"><b>' + e(pt.p) + ' ' + pt.n + '팀</b><span>' + (pt.rows.length < pt.n ? '사람이 ' + (pt.n - pt.rows.length) + '명 모자라요' : bk ? '지금 예약 그대로' : '어림 팀 수 그대로') + '</span></div><ol class="fc-grid">' + h + '</ol>';
     }).join('');
     var tw = P.twice ? '<p class="fc-tagnote">가용 인원을 한 바퀴 다 돌고도 자리가 ' + P.twice + '개 남아, 그날 첫 주자부터 다시 채웠어요(\'한 번 더\' 칸).</p>' : '';
     var sp = P.spare.length ? '<div class="fc-lh"><b>스페어</b><span>다음 차례</span></div><ol class="fc-grid">' + P.spare.map(function (r, i) {
-      return '<li class="fc-tl s' + (r.name === J.me ? ' me' : '') + '"><s>' + (i + 1) + (r.jo ? ' <span>' + r.jo + '조</span>' : '') + '</s><b>' + e(r.name) + '</b><em>스페어</em></li>'; }).join('') + '</ol>' : '';
+      return '<li class="fc-tl s' + (r.name === J.me ? ' me' : '') + '"' + nmAttr(r.name) + '><s>' + (i + 1) + (r.jo ? ' <span>' + r.jo + '조</span>' : '') + '</s><b>' + e(r.name) + '</b><em>스페어</em></li>'; }).join('') + '</ol>' : '';
     return lmBar + ctlBox + '<div class="fc-plb">' + bd + tw + (P.spare.length ? sp : '<div class="fc-lh"><b>스페어</b><span>없음 · 가용 인원 모두 근무</span></div>') + '</div>';
   }
   function plOpen() { try { return localStorage.getItem('fcPlOpen') === '1'; } catch (x) { return false; } }
@@ -914,6 +952,7 @@
         .catch(function () { bt.disabled = false; bt.textContent = '다시 저장'; });
     });
     planBind(root);
+    ctBind(root);
     var so = root.querySelector('[data-sortopen]');
     if (so) so.addEventListener('click', function () { SORTOPEN = !SORTOPEN; render(true); });
     // 선택창 밖 아무 데나 누르면 닫힌다(12/20 사용자) — 문서에 한 번만 건다

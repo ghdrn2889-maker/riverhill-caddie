@@ -1061,3 +1061,23 @@ body.bf-under > main { visibility:hidden; }
 .fc-plf { display:flex; justify-content:flex-end; padding:2px 4px 12px; }
 .fc-plf .fc-rst:disabled { opacity:.45; cursor:default; }
 @media (prefers-reduced-motion: reduce) { .fc-plx .cv { transition:none; } }
+/* 이름 누르면 전화·문자(12/21 사용자) — 배치표 계산기 칸은 눌리는 칸, 아래에서 올라오는 한 장 */
+#bpRoot .fc-tl[data-nm] { cursor:pointer; -webkit-tap-highlight-color:transparent; }
+#bpRoot .fc-tl[data-nm]:active { background:var(--soft) !important; }
+#bpRoot .fc-tl[data-nm]:focus-visible { outline:2px solid var(--txt); outline-offset:-2px; }
+.fc-ct { position:fixed; inset:0; z-index:9000; display:flex; flex-direction:column; justify-content:flex-end; font-family:'Pretendard',system-ui,sans-serif; }
+.fc-ctbg { position:absolute; inset:0; background:rgba(15,20,30,.45); animation:fcctf .18s ease-out both; }
+.fc-cts { position:relative; background:#fff; color:var(--txt); border-radius:20px 20px 0 0; padding:22px 20px calc(14px + env(safe-area-inset-bottom)); max-width:520px; width:100%; margin:0 auto; box-sizing:border-box; animation:fcctu .22s cubic-bezier(.2,.8,.3,1) both; }
+.fc-cts .nm { display:block; font-size:20px; font-weight:800; letter-spacing:-.02em; }
+.fc-cts .no { margin:4px 0 18px; font-size:15px; color:var(--mut); font-variant-numeric:tabular-nums; }
+.fc-cts .bt { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.fc-cts .bt:empty { display:none; }
+.fc-cts .bt a { display:flex; align-items:center; justify-content:center; gap:8px; min-height:54px; border-radius:14px; font-size:16px; font-weight:700; text-decoration:none; }
+.fc-cts .bt a.call { background:var(--txt); color:#fff; }
+.fc-cts .bt a.sms { background:#fff; color:var(--txt); box-shadow:inset 0 0 0 1px var(--line); }
+.fc-cts .bt a:active { transform:scale(.98); }
+.fc-cts .bt a:focus-visible, .fc-cts .x:focus-visible { outline:2px solid var(--amb); outline-offset:2px; }
+.fc-cts .x { display:block; width:100%; margin-top:10px; min-height:46px; border:0; background:transparent; color:var(--mut); font:inherit; font-size:15px; font-weight:600; cursor:pointer; }
+@keyframes fcctf { from { opacity:0; } }
+@keyframes fcctu { from { transform:translateY(100%); } }
+@media (prefers-reduced-motion: reduce) { .fc-ctbg, .fc-cts { animation:none; } }
