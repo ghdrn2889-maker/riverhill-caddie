@@ -992,6 +992,8 @@ function gaRecount(iso, x, d, d0, oldRows, st, _rnd, N) {
     delete r.gaOff;
     if (tags.has(n)) r.gaTag = tags.get(n); else delete r.gaTag;
     r.gaAt = at.get(n).map(([si, pos]) => [segs.length === 1 ? (v.parts[avail[0]] && v.parts[avail[0]].danbu ? 'd' : x.parts[0]) : segs[si].parts[0], pos]);
+    // 디디가 같은 숫자를 쓰게(12/21 사용자) — 처음 선 자리의 가배치 번호와 부(단부제·1·2)
+    r.gaPos = r.gaAt[0][1]; r.gaPart = r.gaAt[0][0] === 'd' ? '단부제' : r.gaAt[0][0];
     if (hasB) r.probB = at.get(n).some(([si, pos]) => pos <= B[si]) ? 100 : 0; else delete r.probB;
     if (W0) r.prob0 = Math.round(W0.get(n) / N * 100); else delete r.prob0;
     rows.push(r);
