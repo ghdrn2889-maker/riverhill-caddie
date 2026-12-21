@@ -5,6 +5,7 @@ import {validatedPlan} from './didi-planner.mjs';
 import {resolveRange,rangeSignal} from './didi-range.mjs';
 import {recommendDays} from './didi-candidates.mjs';
 import {compareIncome,incomeTrend} from './didi-income-compare.mjs';
+import {explainMonth} from './didi-income-reasons.mjs';
 import {targetTurn} from './didi-income-target.mjs';
 import {multiPeriod} from './didi-multi-period.mjs';
 
@@ -145,7 +146,12 @@ export async function agentTurn(input){
     return;
   }
   // Remember filters only. Each new turn reads a fresh personal ledger.
-  const trend=await incomeTrend({...input,previous:memory?.current==='trend'?memory.trend:undefined,
+  const previous=memory?.current==='trend'?memory.trend:undefined;
+  const last=state.history[0];
+  const reason=await explainMonth({s,today,now,uid,deps,previous,
+    last:state.active?.period===last?.date?last:undefined,remember:filters=>store(state,'trend',filters)});
+  if(reason)return annotate(reason,'monthly',null);
+  const trend=await incomeTrend({...input,previous:previous&&{...previous,focus:undefined,pendingReason:undefined},
     rememberTrend:filters=>store(state,'trend',filters)});
   if(trend)return annotate(trend,'monthly',null);
   // Resolve a user-supplied goal before interpreting "더 벌" as a

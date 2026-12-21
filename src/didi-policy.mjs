@@ -55,6 +55,16 @@ function financialWord(w,index,text,amounts){
 function grammaticalRole(w,index,text){
   const left=text.slice(0,index).trimEnd(),right=text.slice(index+w.length).trimStart();
   if(/^(?:씨|님|캐디님|회원|의(?:\s|$))/.test(right))return false;
+  // An adverb in "왜 이렇게 수익이 적지?" and a subject in "적은 원인은?"
+  // are not owner names. Check the local grammar, preserving every other token.
+  if(/수익|수입|순익|지출|캐디피|벌었|번\s*돈/.test(text)){
+    if(/^(?:이렇게|이리도|유난히|저렇게)$/.test(w))
+      return /(?:왜|어째서)$/.test(left)||/^(?:적|낮|많|높|줄|떨|올|늘|작|덜|못|차이)/.test(right);
+    if(/^(?:원인|이유)[은이을과와도는가]$/.test(w))
+      return /(?:수익|수입|지출|차이|감소|증가|하락|상승|[은한된는진든난운던])$/.test(left);
+    if(/^(?:하락한|저조한|증가한|감소한)$/.test(w))return /^(?:이유|원인|까닭)/.test(right);
+    if(/^전월[에과]$/.test(w))return /^(?:비해|비교|대비)/.test(right);
+  }
   if(/^성수기(?:는|가|의|도)?$/.test(w))
     return /(?:월|비수기|겨울|월별|달마다|[0-9]\s*팀)/.test(text)&&
       /^(?:시작|인|때|기준|감안|고려|반영|대비|절반|전|후|에|로|라|이|니까|\d+[%월]|$)/.test(right)&&

@@ -7,7 +7,8 @@ const matches=(declared,actual)=>safe(actual)&&(declared===undefined||declared==
 // One ledger.summary({}, uid) result covers every available year. Validate
 // totals against the full snapshot, but only chart records inside the window.
 export function monthlyHistory(snapshot,options){
-  const {metric,today,from,until,tip=true}=options??{};
+  const {metric,today,from,until,tip=true,throughDay=31}=options??{};
+  if(!Number.isInteger(throughDay)||throughDay<1||throughDay>31)return {error:true};
   if(!day(today)||typeof tip!=='boolean'||!['income','expenses','net'].includes(metric))return {error:true};
   const current=today.slice(0,7),last=until===undefined?current:until;
   if(!validMonth(last)||last>current||from!==undefined&&(!validMonth(from)||from>last))
@@ -17,7 +18,7 @@ export function monthlyHistory(snapshot,options){
   let first=last;
   function record(date,amount){
     const month=date.slice(0,7);
-    if(date>today||month>last||from!==undefined&&month<from)return;
+    if(date>today||month>last||from!==undefined&&month<from||Number(date.slice(8))>throughDay)return;
     if(month<first)first=month;
     values.set(month,(values.get(month)??0)+amount);
   }
