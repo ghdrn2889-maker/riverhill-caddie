@@ -501,7 +501,7 @@
       + (hasB ? '<div class="fc-lm" role="tablist">'
         + '<button type="button" role="tab" data-lm="pred" aria-selected="' + !bk + '" class="' + (bk ? '' : 'on') + '"><b>예상 팀 수로</b><span>약 ' + L0.all.pred + '팀</span></button>'
         + '<button type="button" role="tab" data-lm="book" aria-selected="' + bk + '" class="' + (bk ? 'on' : '') + '"><b>지금 예약으로</b><span>' + L0.all.booked + '팀</span></button></div>' : '')
-      + (L.gaOff ? '<p class="fc-tagnote">' + (L.gaCarry ? '가배치에서 휴가·병가였던 ' + L.gaOff + '명(' + outN.map(e).join(', ') + ')은 풀릴 때까지 줄에서 뺐어요.' : '가배치 근무표에서 휴무·휴가·병가인 ' + L.gaOff + '명(' + outN.map(e).join(', ') + ')을 줄에서 뺐어요.') + '</p>' : '')
+      // 가배치로 줄에서 뺀 사람 이름 나열 문구는 지웠다(12/21 사용자)
       + '<ol class="fc-grid">' + h + '</ol>';
     // 아래는 예전 설명(읽는 법으로 옮김) — 쓰지 않는다
     return '' + (L.tagged ? '<p class="fc-tagnote">조출·프조 같은 배지 칸 약 ' + L.tagged + '팀이 먼저 나가고, 줄은 그다음부터 차례로 나가요.</p>' : '')
@@ -550,8 +550,23 @@
   // 글자 줄임(12/20 사용자 — '프리휴무 신청'이 배지에서 잘림)
   function kShort(k) { return k === '프리휴무' ? '프휴' : k; }
   function kcOf(k) { return /휴무/.test(k) ? 'k-off' : /조출|프조|당조/.test(k) ? 'k-jo' : /찾/.test(k) ? 'k-ch' : /후출/.test(k) ? 'k-hu' : 'k-etc'; }
+  // ★가배치가 나온 날(12/21 사용자) — 결과가 발표됐으니 누가 언제 냈는지는 기록(d.applies)으로만 두고,
+  //  화면엔 신청자마다 반영·반려만. 위 칸·머리는 가배치에 실제로 반영된 수(카페 글 없이 경기과로 낸 사람도 들어 있다).
+  function famOf(k) { return /휴가/.test(k) ? '휴가' : /병가/.test(k) ? '병가' : /휴무/.test(k) ? '휴무' : /조출|프조|당조/.test(k) ? '조출' : /찾/.test(k) ? '찾근' : /후출/.test(k) ? '후출' : k; }
+  function gaResult(d) {
+    if (!d.line || !d.line.gaOrder) return null;
+    var off = {}, tag = {}, cnt = {};
+    ((d.ga && d.ga.off) || []).forEach(function (x) { off[x.name] = famOf(x.reason || '휴무'); });
+    (d.line.rows || []).forEach(function (r) { if (r.gaOff && !off[r.name]) off[r.name] = famOf(r.gaOff); if (r.gaTag) tag[r.name] = famOf(r.gaTag); });
+    Object.keys(off).forEach(function (n) { cnt[off[n]] = (cnt[off[n]] || 0) + 1; });
+    Object.keys(tag).forEach(function (n) { cnt[tag[n]] = (cnt[tag[n]] || 0) + 1; });
+    var isOff = function (f) { return f === '휴무' || f === '휴가' || f === '병가'; };
+    return { cnt: cnt, ok: function (a) { var f = famOf(a.group || a.kind); return isOff(f) ? !!off[a.name] : tag[a.name] === f; } };
+  }
   function apBand(d) {
     var all = d.applies || [], A = all.filter(function (a) { return !a.cancelled && !a.cancelOnly; });
+    var GR = gaResult(d);
+    if (GR) return apBandGa(d, A, GR);
     var by = {}, ppl = {};
     A.forEach(function (a) { var g = a.group || a.kind; (by[g] || (by[g] = {}))[a.name] = 1; ppl[a.name] = 1; });
     var gs = Object.keys(by);
@@ -572,6 +587,34 @@
     return '<section class="fc-apb' + (APOPEN ? ' open' : '') + '" aria-label="' + e(d.label) + ' 신청 ' + n + '명">'
       + '<button type="button" class="fc-apbh" data-apall aria-expanded="' + APOPEN + '"><b>신청 <em>' + n + '</em>명</b>'
       + '<span>' + (nx ? '취소 ' + nx : '') + '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span></button>'
+      + '<ul class="fc-apbg' + (gs.length > 4 ? ' m' : '') + '">' + cells + '</ul>'
+      + body + '</section>';
+  }
+  function apBandGa(d, A, GR) {
+    var by = {};
+    A.forEach(function (a) { var g = famOf(a.group || a.kind); (by[g] || (by[g] = [])).push(a); });
+    var gs = Object.keys(by);
+    ['휴무', '조출', '찾근', '후출'].forEach(function (g) { if (gs.indexOf(g) < 0) gs.push(g); });
+    gs.sort(function (x, y) { var i = AP_ORDER.indexOf(x), j = AP_ORDER.indexOf(y); return (i < 0 ? 99 : i) - (j < 0 ? 99 : j); });
+    var k = APOPEN ? APK : '', tot = 0, no = {};
+    A.forEach(function (a) { if (!GR.ok(a)) no[a.name] = 1; });
+    var cells = gs.map(function (g) { var c = GR.cnt[g] || 0; tot += c;
+      return '<li class="' + kcOf(g) + (c ? '' : ' z') + (APOPEN && APK === g ? ' on' : '') + '"><button type="button" data-apk="' + e(g) + '" aria-pressed="' + (APOPEN && APK === g) + '" aria-label="가배치 ' + e(g) + ' ' + c + '명"><b>' + c + '</b><span>' + e(g) + '</span></button></li>'; }).join('');
+    var nNo = Object.keys(no).length, body = '';
+    if (APOPEN) {
+      var L = A.slice();
+      if (k) L = L.filter(function (a) { return famOf(a.group || a.kind) === k; });
+      L.sort(function (x, y) { return (GR.ok(y) ? 1 : 0) - (GR.ok(x) ? 1 : 0) || (x.order || 0) - (y.order || 0); });
+      var hit = L.filter(GR.ok).length, extra = k ? (GR.cnt[k] || 0) - hit : 0;
+      body = '<div class="fc-apl ga">' + (L.length ? '<ol>' + L.map(function (a, i) { var me = a.name === J.me, ok = GR.ok(a);
+          return '<li class="' + (ok ? 'ok' : 'no') + (me ? ' me' : '') + '"><b>' + (i + 1) + '</b><span class="n">' + e(a.name) + '</span><span class="t">' + (ok ? '반영' : '반려') + '</span><u class="ap ' + kcOf(a.kind) + '">' + e(kShort(a.kind)) + '</u></li>'; }).join('') + '</ol>'
+        : '<p class="fc-apt-e">' + (k ? e(k) + ' 신청 글은 없었어요.' : '신청 글이 없었어요.') + '</p>')
+        + (extra > 0 ? '<p class="fc-apt-e">카페 신청 글 없이 가배치에 오른 사람 ' + extra + '명</p>' : '')
+        + monthLine(d) + '</div>';
+    }
+    return '<section class="fc-apb' + (APOPEN ? ' open' : '') + '" aria-label="' + e(d.label) + ' 가배치 반영 ' + tot + '명">'
+      + '<button type="button" class="fc-apbh" data-apall aria-expanded="' + APOPEN + '"><b>가배치 반영 <em>' + tot + '</em>명</b>'
+      + '<span>' + (nNo ? '반려 ' + nNo : '') + '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span></button>'
       + '<ul class="fc-apbg' + (gs.length > 4 ? ' m' : '') + '">' + cells + '</ul>'
       + body + '</section>';
   }
