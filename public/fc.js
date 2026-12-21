@@ -12,13 +12,20 @@
   MENU_ICONS.calc = '<rect x="5" y="2.8" width="14" height="18.4" rx="2.4"/><rect x="8" y="6" width="8" height="3.6" rx=".8"/>'
     + '<circle cx="9.2" cy="13.4" r="1" fill="currentColor" stroke="none"/><circle cx="14.8" cy="13.4" r="1" fill="currentColor" stroke="none"/>'
     + '<circle cx="9.2" cy="17.4" r="1" fill="currentColor" stroke="none"/><circle cx="14.8" cy="17.4" r="1" fill="currentColor" stroke="none"/>';
-  MENU_PAGES.fc = { t: '순번 계산기', html: '<div class="fc" id="fcRoot" data-theme="fc"><div class="fc-load">줄을 세는 중…</div></div>' };
+  MENU_PAGES.fc = { t: '근무 예측', html: '<div class="fc" id="fcRoot" data-theme="fc"><div class="fc-load">줄을 세는 중…</div></div>' };
   var at = MENU_ITEMS.findIndex(function (x) { return x.k === 'ask'; });
-  MENU_ITEMS.splice(at >= 0 ? at + 1 : MENU_ITEMS.length - 1, 0, { k: 'calc', t: '순번 계산기', go: open });
+  MENU_ITEMS.splice(at >= 0 ? at + 1 : MENU_ITEMS.length - 1, 0, { k: 'calc', t: '근무 예측', go: open });
+  // 배치표 계산기(12/21 사용자 "순번 계산기 안의 배치표 계산을 따로") — 메뉴 한 칸 더, 순번 계산기 바로 밑. 같은 자료(J)를 같이 쓴다.
+  MENU_ICONS.bpcalc = '<rect x="3.5" y="4" width="17" height="16" rx="2.2"/><path d="M3.5 9h17M9.5 9v11M3.5 14.5h17"/>';
+  MENU_PAGES.bp = { t: '배치표 계산기', html: '<div class="fc" id="bpRoot" data-theme="fc"><div class="fc-load">배치표를 그리는 중…</div></div>' };
+  var at2 = MENU_ITEMS.findIndex(function (x) { return x.k === 'calc'; });
+  MENU_ITEMS.splice(at2 + 1, 0, { k: 'bpcalc', t: '배치표 계산기', go: openBp });
 
-  var J = null, SEL = '', PREV = {}, timer = 0, OPEN = {}, REST = false;
-  function open() { openMenuPage('fc'); J = null; SEL = ''; PREV = {}; load(); clearInterval(timer); timer = setInterval(tick, 60000); }
-  function alive() { var r = $('fcRoot'), ov = $('mpgOv'); return !!(r && ov && !ov.hidden); }
+  var J = null, SEL = '', PREV = {}, timer = 0, OPEN = {}, REST = false, MODE = 'fc';
+  function open() { MODE = 'fc'; openMenuPage('fc'); J = null; SEL = ''; PREV = {}; load(); clearInterval(timer); timer = setInterval(tick, 60000); }
+  function openBp() { MODE = 'bp'; openMenuPage('bp'); J = null; SEL = ''; PREV = {}; load(); clearInterval(timer); timer = setInterval(tick, 60000); }
+  function rootEl() { return $(MODE === 'bp' ? 'bpRoot' : 'fcRoot'); }
+  function alive() { var r = rootEl(), ov = $('mpgOv'); return !!(r && ov && !ov.hidden); }
   function tick() { if (!alive()) { clearInterval(timer); return; } if (document.visibilityState === 'visible') load(); }
   function load() {
     fetch('/api/forecast/me', { cache: 'no-store' }).then(function (r) { return r.json(); })
@@ -26,6 +33,7 @@
       .catch(function () { if (!J) render(false); });
   }
   window.fcOpen = open;
+  window.bpOpen = openBp;
 
   function hm(ms) { if (!ms) return ''; var d = new Date(ms + 9 * 3600e3); return ('0' + d.getUTCHours()).slice(-2) + ':' + ('0' + d.getUTCMinutes()).slice(-2); }
   function partName(d, p) { return d && d.danbu ? '단부제' : String(p).split('+').join('·') + '부'; }
@@ -630,7 +638,7 @@
   //  숫자를 넣으면 먼저 올린 순서대로 앞에서부터 받고, 이름을 눌러 한 사람씩 바꿀 수 있다.
   //  겨울 두부: 1부 = 받아 준 찾근 → 조출, 2부 = 조편성표 차례 줄. 단부제: 한 줄에 찾근·조출 먼저.
   //  휴무는 차례를 날리고(줄이 지나친다), 찾근·조출·후출은 그날만 빠졌다 제자리로 돌아온다. 날마다 앞날 결과를 이어 받는다.
-  var VIEW = 'line', PG = ['휴무', '조출', '찾근', '후출', '휴가', '병가'];
+  var PG = ['휴무', '조출', '찾근', '후출', '휴가', '병가'];
   function plKey(iso) { return 'fcPlan:' + (J.me || '') + ':' + iso; }
   function plGet(iso) { try { return JSON.parse(localStorage.getItem(plKey(iso)) || '{}') || {}; } catch (x) { return {}; } }
   function plSet(iso, v) { try { localStorage.setItem(plKey(iso), JSON.stringify(v)); } catch (x) { /* 저장 못 해도 화면은 그린다 */ } }
@@ -723,11 +731,6 @@
       ptr = res.next; }
     return { stop: '이날은 그릴 수 없어요.' };
   }
-  function viewTabs(d) {
-    if (d.isBoard) return '';
-    return '<div class="fc-vt" role="tablist"><button type="button" role="tab" data-view="line" aria-selected="' + (VIEW === 'line') + '" class="' + (VIEW === 'line' ? 'on' : '') + '">예측</button>'
-      + '<button type="button" role="tab" data-view="plan" aria-selected="' + (VIEW === 'plan') + '" class="' + (VIEW === 'plan' ? 'on' : '') + '">배치표 계산</button></div>';
-  }
   function planView(d) {
     if (!/겨울/.test(d.frame || '')) return '<p class="fc-empty">배치표 계산은 지금 겨울 모양(1·2부, 단부제)만 그려요.</p>';
     // 예상 팀 수로 / 지금 예약으로 — 캐디 근무 예측과 같은 전환(같은 값을 같이 씀)
@@ -744,7 +747,7 @@
       return '<div class="fc-pc"><div class="fc-pc-h"><b>' + e(g) + '</b><span>신청 ' + L.length + '명 중</span>'
         + '<span class="fc-step"><button type="button" data-pk="' + e(g) + '" data-d="-1" aria-label="' + e(g) + ' 한 명 덜"' + (c ? '' : ' disabled') + '>−</button><output>' + c + '명</output>'
         + '<button type="button" data-pk="' + e(g) + '" data-d="1" aria-label="' + e(g) + ' 한 명 더"' + (c < L.length ? '' : ' disabled') + '>+</button></span></div>'
-        + '<div class="fc-chips">' + L.map(function (x, i) { return '<button type="button" class="' + (x.on ? 'on' : '') + '" data-pn="' + e(x.name) + '" data-pg="' + e(g) + '" aria-pressed="' + x.on + '"><i>' + (i + 1) + '</i>' + e(x.name) + (x.kind !== g ? '<small>' + e(kShort(x.kind)) + '</small>' : '') + '</button>'; }).join('') + '</div></div>';
+        + (/휴가|병가/.test(g) ? '' : '<div class="fc-chips">' + L.map(function (x, i) { return '<button type="button" class="' + (x.on ? 'on' : '') + '" data-pn="' + e(x.name) + '" data-pg="' + e(g) + '" aria-pressed="' + x.on + '"><i>' + (i + 1) + '</i>' + e(x.name) + (x.kind !== g ? '<small>' + e(kShort(x.kind)) + '</small>' : '') + '</button>'; }).join('') + '</div>') + '</div>';
     }).join('');
     var ctlBox = P.ga ? '' : '<div class="fc-plc"><div class="fc-lh"><b>받아 줄 사람 정하기</b>' + (touched ? '<button type="button" class="fc-rst" data-preset="1">처음대로</button>' : '<span>내 폰에만 저장</span>') + '</div>'
       + (ctl || '<p class="fc-empty">이날 휴무·조출 신청 글이 아직 없어요.</p>') + '</div>';
@@ -756,12 +759,11 @@
     var tw = P.twice ? '<p class="fc-tagnote">가용 인원을 한 바퀴 다 돌고도 자리가 ' + P.twice + '개 남아, 그날 첫 주자부터 다시 채웠어요(\'한 번 더\' 칸).</p>' : '';
     var sp = P.spare.length ? '<div class="fc-lh"><b>스페어</b><span>다음 차례</span></div><ol class="fc-grid">' + P.spare.map(function (r, i) {
       return '<li class="fc-tl s' + (r.name === J.me ? ' me' : '') + '"><s>' + (i + 1) + (r.jo ? ' <span>' + r.jo + '조</span>' : '') + '</s><b>' + e(r.name) + '</b><em>스페어</em></li>'; }).join('') + '</ol>' : '';
-    var offB = Object.keys(P.off).length ? '<div class="fc-ploff"><b>근무표</b>' + Object.keys(P.off).map(function (g) { return '<p><span>' + e(g) + ' ' + P.off[g].length + '</span>' + P.off[g].map(e).join(' · ') + '</p>'; }).join('') + '</div>' : '';
+    var offB = Object.keys(P.off).length ? '<div class="fc-ploff"><b>근무표</b>' + Object.keys(P.off).map(function (g) { return /휴가|병가/.test(g) ? '<p><span>' + e(g) + ' ' + P.off[g].length + '명</span></p>' : '<p><span>' + e(g) + ' ' + P.off[g].length + '</span>' + P.off[g].map(e).join(' · ') + '</p>'; }).join('') + '</div>' : '';
     return lmBar + ctlBox + '<div class="fc-plb">' + bd + tw + (P.spare.length ? sp : '<div class="fc-lh"><b>스페어</b><span>없음 · 가용 인원 모두 근무</span></div>') + offB + '</div>';
   }
   function planBind(root) {
     root.querySelectorAll('[data-lm]').forEach(function (b) { b.addEventListener('click', function () { LM = b.getAttribute('data-lm'); PREV = {}; render(true); }); });
-    root.querySelectorAll('[data-view]').forEach(function (b) { b.addEventListener('click', function () { VIEW = b.getAttribute('data-view'); render(true); }); });
     var d = J.days.filter(function (x) { return x.iso === SEL; })[0]; if (!d) return;
     root.querySelectorAll('[data-pk]').forEach(function (b) { b.addEventListener('click', function () {
       var g = b.getAttribute('data-pk'), S = plGet(d.iso), G = picks(d), L = G[g] || [];
@@ -841,7 +843,7 @@
   }
 
   function render(again) {
-    var root = $('fcRoot'); if (!root) return;
+    var root = rootEl(); if (!root) return;
     if (!J || !J.ok || !(J.days || []).length) { root.innerHTML = '<div class="mpg-c"><p>지금은 어림할 수 없어요. 잠시 뒤에 다시 열어 주세요.</p></div>'; return; }
     if (!SEL || !J.days.some(function (d) { return d.iso === SEL; })) {
       var nx = J.days.filter(function (d) { return !d.isBoard && d.line; })[0];
@@ -851,11 +853,13 @@
     if (!again) PREV = {};
     var sc = root.closest('.mpg-sc'), keep = sc ? sc.scrollTop : 0;
     var s1 = root.querySelector('.fc-days'), sx = s1 ? s1.scrollLeft : 0;
-    root.innerHTML =
-      strip()
+    root.innerHTML = MODE === 'bp'
+      // 배치표 계산기 — 날짜 띠 + 그날 배치표(본배치 날은 본배치 그대로)만
+      ? strip() + '<div class="fc-body">' + (d.isBoard ? boardGrid(d) : planView(d)) + '</div>'
+      : strip()
       + '<div class="fc-det">' + hero(d) + wxCard(d) + '</div>'   // 날씨 카드는 내 근무 가능성 바로 밑(12/20 사용자 — 줄 끝에 있어 안 보였다)
-      + '<div class="fc-body">' + viewTabs(d)
-      + (d.isBoard ? boardGrid(d) : VIEW === 'plan' ? planView(d) : d.line ? lineGrid(d) : '<p class="fc-empty">' + e(d.stop || '이날은 줄을 셀 수 없어요.') + '</p>')
+      + '<div class="fc-body">'
+      + (d.isBoard ? boardGrid(d) : d.line ? lineGrid(d) : '<p class="fc-empty">' + e(d.stop || '이날은 줄을 셀 수 없어요.') + '</p>')
       + '</div>'
       + (d.past || d.flow ? '<div class="fc-pcw">' + (d.past ? pastCard(d) : '') + flowCard(d) + '</div>' : '')
       + more(d);
