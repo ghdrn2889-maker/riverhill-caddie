@@ -8,7 +8,8 @@ import assert from 'node:assert/strict';
 const now=Date.parse('2026-12-21T11:00:00+09:00');
 const days=[['모레',2],['이번주 금요일',4],['12월 28일',7],['신정',11]];
 const openings=['{day}에 휴무 신청할까?', '디디야 {day} 하루 쉴까', '{day} 휴무 내는 게 좋을까요?', '{day}에휴무쓸까',
-  '디디야 {day} 하루 쉴까 말까', '{day}에 내가 휴무를 쓰는 게 나을까? 안 쓰는 게 나을까?'];
+  '디디야 {day} 하루 쉴까 말까', '{day}에 내가 휴무를 쓰는 게 나을까? 안 쓰는 게 나을까?',
+  '{day}에 휴무를 쓰는 게 좋을까?', '{day}에 쉬는 게 나을까?', '{day} 휴무 신청 어때?'];
 const reasons=[
   ['몸이 너무 안 좋아서 그래','care'],['며칠째 목소리가 안 나와서 그래','care'],
   ['가족 약속이 잡혔어','event'],['그날은 일해도 돼','flex'],
@@ -49,9 +50,11 @@ async function play(offset,q,reason,intent,initial,index){
     return {main:out.answer,details:out.details||'',all:[out.answer,out.details].filter(Boolean).join('\n')};
   }
   const first=await ask(q);
-  if(/말까|안 쓰는/.test(q)){
+  if(/말까|안 쓰는|좋을|나을|어때/.test(q)){
     assert.doesNotMatch(first.all,/[?？]|출발|옷차림|이유를/,'unrelated first response');
-    assert.ok(first.main.includes(initial+'%'),'compare immediately');
+    assert.ok(first.details.includes(initial+'%'),'ground the advice immediately');
+    assert.doesNotMatch(first.main,/%|번째|계산기|평균|기준|대바/,'unsolicited evidence');
+    assert.ok(first.main.length<=85&&(first.main.match(/\./g)||[]).length<=2,'long recommendation');
     assert.match(first.main,initial<30?/아껴/:initial>=70?/미리 휴무/:/기다려/);
     assert.equal(reads,1,'comparison forecast');
     assert.equal(applications,1,'comparison status');

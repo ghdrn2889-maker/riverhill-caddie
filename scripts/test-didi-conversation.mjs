@@ -135,8 +135,10 @@ test('여섯 날짜에 여러 사유와 말투를 교차해 중간 주제와 재
       assert.equal(r.context.iso,'2026-12-'+n,question+' → '+r.answer);
       assert.doesNotMatch(r.answer,/NaN|undefined|잘못된|어떤 도움이|고객님|!!|습니다\.|드리겠습니다|[😀-🙏]/u);
       context=r.context;turns++;
+      evidence=r.details||'';
       return r.answer;
     };
+    let evidence='';
     const intro=await ask(n+'일 쉬어도 돼?');
     assert.equal(intro.match(/\?/g)?.length,1);
     const reply=await ask(reason);
@@ -149,7 +151,7 @@ test('여섯 날짜에 여러 사유와 말투를 교차해 중간 주제와 재
     const again=await ask(follow);
     assert.equal(context.reason,expected);
     assert.ok(lookups()>count);
-    assert.match(again,/91%/);
+    assert.match(again+'\n'+evidence,/91%/);
     assert.doesNotMatch(again,/\?|무슨 일|어떤 이유|휴무로 확정/);
     const why=await ask('왜?');
     assert.notEqual(why,again);

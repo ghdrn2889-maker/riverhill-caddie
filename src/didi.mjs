@@ -271,7 +271,14 @@ export function didiChat(dataSources, ai) {
         return res.json(remember(out));
       };
       const preference=styleRequest(raw);
-      if(preference){
+      // A request to shorten this answer should produce the answer now.
+      // It is not consent to persist a different speaking style.
+      const wording=raw.replace(/[\s!?,.~…]/g,'');
+      const recap=state.active?.objective==='timeoff'&&state.active.iso&&
+        !/앞으로|다음부터|계속|이제부터|지금부터|말투|바꿔|설정|기억해/.test(wording)&&
+        (preference==='brief'||/^(?:그럼|그냥|그래서|좀|너무|답변이|말이|설명이)*(?:장황해|길잖아|짧게좀|요약해줘|결론은|답만|결론만|한줄요약|다시묻지마|묻지말고|사유묻지마|이유묻지마)(?:요|말해줘|해줘|알려줘)?$/.test(wording));
+      if(recap)question='휴무 결론만 말해줘';
+      if(preference&&!recap){
         state.keep=true;
         state.choices=state.picks;
         state.promptInfo=state.lastPrompt;
@@ -302,7 +309,7 @@ export function didiChat(dataSources, ai) {
       if(/^(?:아니|이제|그|휴무|얘기|이야기|상담|는|은|잠깐)*(?:그만|그만하자|됐어|다른얘기할게|다른질문할게)(?:요)?$/.test(question.replace(/[\s!?.]/g,'')))
         return send({source:'local',answer:'네, 여기서 멈출게요. 다른 얘기도 편하게 꺼내 주세요.',context:{intent:'help'}});
       const explicitPair=!calendar.unknown&&offDatePair(question,state.active,now);
-      const turn=req.body.reconsider===true||explicitPair?null:resolveDialogue(state,question,now);
+      const turn=req.body.reconsider===true||explicitPair||recap?null:resolveDialogue(state,question,now);
       if(turn?.reply)return send({...turn.reply,source:'local'});
       const context=turn?.context||state.active;
       if(turn?.question)question=turn.question;

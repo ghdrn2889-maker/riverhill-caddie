@@ -65,7 +65,7 @@ function sameDay(r,iso=christmas){
 
 test('날짜를 정한 휴무 고민은 한 가지만 묻고 추천과 평가 버튼을 붙이지 않는다',async()=>{
   const {ask,models}=fixture();
-  for(const [q,iso] of [[opening,christmas],['12월 26일 휴무 내는 게 좋을까?',date(26)]]){
+  for(const [q,iso] of [[opening,christmas],['12월 26일 휴무 낼까?',date(26)]]){
     const r=await ask(q);
     assert.equal(r.context?.iso,iso);
     assert.equal(r.context.objective,'timeoff');
@@ -77,6 +77,25 @@ test('날짜를 정한 휴무 고민은 한 가지만 묻고 추천과 평가 �
     assert.doesNotMatch(r.details||'',/[?？]/);
   }
   assert.deepEqual(models,[]);
+});
+
+test('날짜와 함께 조언을 청하면 사유를 되묻지 않고 한두 문장으로 답한다',async()=>{
+  for(const [q,iso,prob,action] of [
+    ['크리스마스에 휴무를 쓰는 게 좋을까?',christmas,83,/미리 휴무/],
+    ['12월 26일 휴무 내는 게 좋을까?',date(26),13,/아껴/]
+  ]){
+    const {ask,models,calls}=fixture();
+    const r=await ask(q);
+    sameDay(r,iso);
+    assert.ok(r.answer.length<=85);
+    assert.match(r.answer,action);
+    assert.doesNotMatch(r.answer,/%|번째|대바|시각|평균|피로|날씨|사정|이유/);
+    assert.ok(!r.followups?.length&&!r.learning&&!r.retryAI);
+    assert.equal(r.detailsLabel,'판단 근거 보기');
+    assert.match(r.details,new RegExp(prob+'%'));
+    assert.ok(calls.some(([k])=>k==='requests'));
+    assert.deepEqual(models,[]);
+  }
 });
 
 test('몸이 아픈 사용자를 먼저 다독이고 같은 날짜 자료를 확인한다',async()=>{

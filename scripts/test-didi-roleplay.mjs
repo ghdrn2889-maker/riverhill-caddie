@@ -112,6 +112,10 @@ const album=(d,kind,side)=>[day(d),source('photos'),check('사진 종류와 전�
 })];
 const opening=(q,d)=>[q,day(d),timeoff,quiet];
 const advice=(q,d,...criteria)=>[q,timeoff,...work(d),...criteria];
+const quick=(q,d)=>advice(q,d,noModel,source('application'),check('근거를 접고 두 문장 이내로 추천',
+  ({r,main})=>r.detailsLabel==='판단 근거 보기'&&r.details?.includes(chances[d]+'%')&&
+    main.length<=85&&(main.match(/\./g)||[]).length<=2&&!/%|번째|평균|기준|신청자|대바|이유|무슨 일/.test(main)&&
+    /아껴|기다려|미리|지켜/.test(main)));
 const noLookup=check('다시 조회하지 않고 듣기',x=>!x.reads.size&&!x.r.photos?.length&&!x.r.report);
 const clarify=check('한 질문과 두 선택지',x=>x.r.followups?.length===2&&(x.main.match(/\?/g)||[]).length===1);
 const noTip=check('월 정산 팁 제외 유지',x=>x.r.report?.key==='2026-12'&&x.r.report.o.tip===false&&/250,000원/.test(x.main));
@@ -122,17 +126,17 @@ const cases=[
     ['신청 마감은 언제까지야?',day(25),has('마감 확인',/경기과/),direct]
   ]],
   ['뒤늦게 이유를 바로잡음',[
-    opening('이번 주 금요일 하루 쉬는 게 나을까?',25),
+    quick('이번 주 금요일 하루 쉬는 게 나을까?',25),
     advice('허리가 좀 아파',25,care,noModel),
     advice('아픈 건 아니고 가족이랑 약속이 있어서',25,urgent,check('건강 오해 제거',x=>!/아프|아픈|아파|진료|건강/.test(x.main)))
   ]],
   ['일정 취소',[
-    opening('다음 주 월요일에 휴무 신청하면 좋을까?',28),
+    quick('다음 주 월요일에 휴무 신청하면 좋을까?',28),
     advice('그날 꼭 가야 하는 가족 행사가 있어',28,urgent),
     advice('약속이 취소됐어. 일해도 괜찮아',28,willing)
   ]],
   ['개인 사정',[
-    opening('26일 휴무 쓰는 게 낫나?',26),
+    quick('26일 휴무 쓰는 게 낫나?',26),
     advice('얘기하기 좀 그래. 그냥 알아봐 줘',26,willing),
     advice('왜 그렇게 생각해?',26)
   ]],
@@ -163,13 +167,13 @@ const cases=[
     advice('그 전날은 어때?',31)
   ]],
   ['답변 도중 정산으로 전환',[
-    opening('27일에 하루 쉬는 게 좋을까?',27),
+    quick('27일에 하루 쉬는 게 좋을까?',27),
     ['아 맞다, 이번 달 얼마 벌었어?',...income],
     ['이번 달 순수익 알려줘',...income,has('비용 뺀 수입',/243,?000원/)],
     ['지출 포함해서 수익 PDF 뽑아줘',...income,check('정산서와 지출',x=>x.r.report?.key==='2026-12'&&x.r.report?.S?.expenses?.[0]?.amount===27000)]
   ]],
   ['휴무에서 예보로 전환',[
-    opening('12월 25일 휴무 신청 어때?',25),
+    quick('12월 25일 휴무 신청 어때?',25),
     ['그날 날씨는 어때?',...weather(25)],
     ['그 다음날은?',...weather(26)]
   ]],
@@ -212,7 +216,7 @@ const cases=[
     ['내일 골프장 날씨 어때?',...weather(22)]
   ]],
   ['숫자 근거와 직접 신청',[
-    opening('이번 금요일 휴무 내면 좋을까?',25),
+    quick('이번 금요일 휴무 내면 좋을까?',25),
     advice('결혼식이 있어서 꼭 쉬어야 돼',25,urgent),
     ['그날 휴무 신청자 몇 명이야?',day(25),source('work'),has('취소와 휴가 제외',/7명/),direct],
     ['그럼 휴무 넣어줘',screen]

@@ -46,13 +46,45 @@ test('휴무 양자택일은 전 대화와 모델 출발 오분류에 관계없�
     assert.equal(r.context?.iso,'2026-12-25',text);
     assert.equal(r.context.objective,'timeoff');
     assert.match(r.answer,/12월 25일.*미리 휴무/);
-    assert.match(r.answer,/근무 가능성.*70%.*09:50/);
-    assert.match(r.answer,/4명/);
+    assert.equal(r.detailsLabel,'판단 근거 보기');
+    assert.match(r.details,/근무 가능성.*70%.*09:50/s);
+    assert.match(r.details,/4명/);
+    assert.doesNotMatch(r.answer,/70%|09:50|4명|평균|계산기/);
+    assert.ok(r.answer.length<=85);
     assert.doesNotMatch(r.answer,/[?？]|출발|스페어|출근 시간|신청했어요|승인 확률/);
     assert.deepEqual(r.choices.map(c=>[c.menu,c.date]),[['ask','2026-12-25']]);
     assert.ok(!r.followups?.length);
     assert.deepEqual(calls.sort(),['202612','work']);
   }
+});
+
+test('휴무 의견은 신청 추이와 근무 예상을 따르되 자세한 수치는 펼쳐 볼 때만 제공한다',async()=>{
+  const {ask,days}=sandbox();
+  const day=days[1],row=day.line.rows[0];
+  const question='크리스마스에 휴무를 쓰는 게 좋을까?';
+  row.prob=53;
+  row.seq=70;
+  day.line.rows.push(...Array.from({length:69},(_,i)=>({name:'모의'+i,seq:i+1,prob:81})));
+  day.applies=Array.from({length:19},(_,i)=>({name:'모의'+i,kind:'휴무'}));
+  const r=await ask(question);
+  assert.match(r.answer,/12월 25일.*많.*미리/);
+  assert.ok(r.answer.length<=80);
+  assert.doesNotMatch(r.answer,/[?？%]|번째|평균|19명|대바|시각|[0-9]:|사유|이유/);
+  assert.equal(r.detailsLabel,'판단 근거 보기');
+  for(const fact of ['70번째','53%','19명','09:50'])assert.equal(r.details.split(fact).length,2);
+  day.applies=[];
+  const flexible=await ask(question);
+  assert.match(flexible.answer,/기다려/);
+  assert.doesNotMatch(flexible.answer,/많|서두/);
+  row.prob=8;
+  const brief=await ask('그냥 결론만 말해줘');
+  assert.match(brief.answer,/12월 25일.*아껴/);
+  assert.equal(brief.answer.split('.').length,2);
+  assert.match(brief.details,/8%/);
+  assert.match((await ask('안 써도 될까?')).answer,/신청하지 않아도.*낮/);
+  const hypothetical=await ask('아프면?');
+  assert.match(hypothetical.answer,/12월 25일.*무리하지/);
+  assert.doesNotMatch(hypothetical.answer,/아프시다니|[?？]/);
 });
 
 test('비교 뒤에 이유, 신청 여부, 새 날짜와 새로운 주제를 구분한다',async()=>{
@@ -63,7 +95,8 @@ test('비교 뒤에 이유, 신청 여부, 새 날짜와 새로운 주제를 구
   assert.match((await ask('그럼 안 쓰면?')).answer,/신청하지 않아도.*낮아요/);
   assert.match((await ask('그럼 쓰면?')).answer,/승인 여부/);
   const low=await ask('그럼 26일은?');
-  assert.match(low.answer,/12월 26일.*29%/);
+  assert.match(low.answer,/12월 26일.*낮아/);
+  assert.match(low.details,/12월 26일.*29%/s);
   assert.match(low.answer,/아껴/);
   assert.match((await ask('그날 신청자 몇 명이야?')).answer,/12월 26일.*1명/);
   assert.match((await ask('너는 무슨 일들을 할 수 있어?')).answer,/디디.*순번/s);

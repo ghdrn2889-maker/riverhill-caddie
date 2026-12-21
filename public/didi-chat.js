@@ -926,12 +926,14 @@
     if(j.context) context=j.context;
     waiting.remove();
     const bubble=say(j.answer);
+    let choiceTarget=bubble;
     if(typeof j.details==='string'&&j.details.trim()){
       const more=document.createElement('details'), title=document.createElement('summary');
-      title.textContent=j.detailsLabel==='자세히 보기'?'자세히 보기':'근무와 신청 현황 보기';
+      title.textContent=['자세히 보기','판단 근거 보기'].includes(j.detailsLabel)?j.detailsLabel:'근무와 신청 현황 보기';
       title.style.cssText='cursor:pointer;min-height:44px;line-height:1.4;padding:12px 0 6px;box-sizing:border-box;font-weight:600';
       more.append(title,document.createTextNode(j.details));
       bubble.append(more);
+      if(j.detailsLabel==='판단 근거 보기') choiceTarget=more;
     }
     if (report && blob) {
       bubble.append(document.createTextNode('\n'+name));
@@ -975,7 +977,7 @@
       for(const item of j.followups) action(next,item.label,()=>ask(item.question,false,j.context||previousContext),'dd-ask');
       bubble.append(next);
     }
-    if(j.choices?.length) choices(bubble,j);
+    if(j.choices?.length) choices(choiceTarget,j);
     if(j.adaptation) refreshAdaptation(j.adaptation);
     if(!reconsider && (j.lookup||j.retryAI) && !j.planned) {
       action(bubble,'질문을 다시 해석해 줘',()=>ask(q,true,previousContext),'dd-ask dd-retry');
