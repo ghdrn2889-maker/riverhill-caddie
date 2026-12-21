@@ -614,7 +614,7 @@
       X.sort(function (x, y) { return AP_ORDER.indexOf(x.f) - AP_ORDER.indexOf(y.f); });
       var row = function (i, cls, name, w, t, kind) { return '<li class="' + cls + (name === J.me ? ' me' : '') + '"><b>' + i + '</b><span class="n">' + e(name) + '</span><span class="w">' + w + '</span><span class="t">' + t + '</span><u class="ap ' + kcOf(kind) + '">' + e(kShort(kind)) + '</u></li>'; };
       var li = L.map(function (a, i) { var ok = GR.ok(a); return row(i + 1, ok ? 'ok' : 'no', a.name, md(a.at), ok ? '반영' : '반려', a.kind); })
-        .concat(X.map(function (x, i) { return row(L.length + i + 1, 'ok ex', x.name, '카페 글 없음', '반영', x.f); }));
+        .concat(X.map(function (x, i) { return row(L.length + i + 1, 'ok ex', x.name, '확인 불가', '반영', x.f); }));
       body = '<div class="fc-apl ga">' + (li.length ? '<ol>' + li.join('') + '</ol>'
         : '<p class="fc-apt-e">' + (k ? e(k) + ' 신청도, 가배치 반영도 없었어요.' : '신청 글이 없었어요.') + '</p>')
         + monthLine(d) + '</div>';
