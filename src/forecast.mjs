@@ -834,12 +834,16 @@ export function forecastFor(me, { labelToISO = () => '', now = Date.now(), wx = 
         //  조편성표 고리 어림 대신 가배치에 실제로 선 자리(휴무·대바·조출이 이미 반영된 줄)로, 그 부 최종 팀 수가 그 자리까지 오는지 센다.
         //  팀 수 흔들림(예상 분포·날씨 반영)은 그대로. 이름이 줄과 잘 안 맞으면(판독 흐림) 예전 어림 그대로 둔다.
         const gaR = gaRecount(d.iso, x, d, wxAdj ? d0 : null, rows, st, rnd, N);
-        if (gaR) { rows.length = 0; rows.push(...gaR.rows); }
+        if (gaR) {
+          rows.length = 0; rows.push(...gaR.rows);
+          // ★다음 날들도 가배치 결과에서 이어 간다(12/21 사용자 "예측에도 그대로") — 표본마다 그날 일 못 한 첫 사람부터
+          for (let i = 0; i < N; i++) if (gaR.next[i] >= 0) ptr[i] = gaR.next[i];
+        }
         rows.sort((p, q) => q.prob - p.prob);
         day.line = { part: x.parts.join('+'), parts: x.parts, all: { pred: x.pred, lo: x.lo, hi: x.hi, booked: x.booked }, tagged: gB != null ? gB : bS ? st.tagged : Math.round(tR.mean * 10) / 10, tagGa: gB != null ? 1 : 0, tagJo: tR.jo, tagCh: tR.ch, tagFar: tR.far ? 1 : 0, badgeHist: !!bS, cut: visCut(reach(x.pred)), lo: visCut(reach(x.lo)), hi: visCut(reach(x.hi)), teams: usedOf(x.pred), cutB: hasB ? visCut(reach(x.booked)) : null,
           offPct: Math.round(qOff * 100), leaveN: lvE ? Math.round(lvE * L) : 0, offBy: offS.by, offN: offS.n, gaOff: rows.filter((r) => r.gaOff).length, gaCarry: day.ga && day.ga.carry ? 1 : 0, rows };
         if (gaR) Object.assign(day.line, { cut: gaR.cut, lo: gaR.lo, hi: gaR.hi, cutB: hasB ? gaR.cutB : null, offPct: 0, leaveN: 0, gaCarry: 0, gaOrder: { at: gaR.at } });
-        mp = (mp + reach(x.pred)) % L;
+        mp = gaR && gaR.nextPred >= 0 ? gaR.nextPred : (mp + reach(x.pred)) % L;
       }
     } else if (!day.isBoard && stopped) day.stop = stopped;
     days.push(day);
@@ -953,14 +957,26 @@ function gaRecount(iso, x, d, d0, oldRows, st, _rnd, N) {
     return xs.every((y) => y && y.raw && y.raw.length) ? partsDraw(xs) : null;
   };
   const segVal = (dd, k) => segs.map((sg) => sg.parts.reduce((a, p) => a + (Number(dd.parts && dd.parts[p] && dd.parts[p][k]) || 0), 0));
-  const count = (draw, seed0) => {
+  // 다음 날 출발점 = 마지막 줄에서 그날 일 못 한 첫 사람(배지·앞 줄에서 이미 일한 사람은 건너뜀) — ringFor 와 같은 규칙
+  const ringIx = new Map(st.order.map((n, i) => [n, i])), lastSeg = segs.length - 1;
+  const lastCells = segs[lastSeg].cells.map((c, k) => ({ ...gaCell(c), pos: k + 1 }));
+  const firstSpare = (T) => {
+    for (const c of lastCells) {
+      if (c.pos <= T[lastSeg] || !c.name || GA_OFF.test(c.duty) || GA_TAG.test(c.duty) || !ringIx.has(c.name)) continue;
+      if ((at.get(c.name) || []).some(([si, pos]) => pos <= T[si])) continue;
+      return ringIx.get(c.name);
+    }
+    return -1;
+  };
+  const next = new Int32Array(N).fill(-1);
+  const count = (draw, seed0, keep) => {
     const w = new Map(order.map((n) => [n, 0]));
     if (!draw) return null;
     let s = seed0; const rnd = () => { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x7fffffff; };
-    for (let i = 0; i < N; i++) { const T = draw(rnd); for (const n of order) if (at.get(n).some(([si, pos]) => pos <= T[si])) w.set(n, w.get(n) + 1); }
+    for (let i = 0; i < N; i++) { const T = draw(rnd); for (const n of order) if (at.get(n).some(([si, pos]) => pos <= T[si])) w.set(n, w.get(n) + 1); if (keep) next[i] = firstSpare(T); }
     return w;
   };
-  const W = count(segDraw(d), 4242);
+  const W = count(segDraw(d), 4242, true);
   if (!W) return null;
   const W0 = d0 ? count(segDraw(d0), 4242) : null;
   const B = segVal(d, 'booked'), hasB = B.some((b) => b > 0);
@@ -969,11 +985,13 @@ function gaRecount(iso, x, d, d0, oldRows, st, _rnd, N) {
   const rows = [];
   let seq = 0;
   for (const n of order) {
-    const base = old.get(n) || (ring.has(n) ? { name: n } : null);
-    if (!base) continue;   // 고리 줄에 없는 이름(판독 흐림 등)은 화면에 안 띄운다 — 자리는 센 그대로
+    // 고리 줄에 없어도 근무표에 있는 이름(휴가에서 돌아온 사람 등)은 가배치에 섰으니 띄운다. 모르는 이름(판독 흐림)만 뺀다 — 자리는 센 그대로
+    const base = old.get(n) || (known.has(n) ? { name: n, ...(st.joOf && st.joOf[n] ? { jo: st.joOf[n] } : {}) } : null);
+    if (!base) continue;
     const r = { ...base, seq: ++seq, prob: Math.round(W.get(n) / N * 100) };
     delete r.gaOff;
     if (tags.has(n)) r.gaTag = tags.get(n); else delete r.gaTag;
+    r.gaAt = at.get(n).map(([si, pos]) => [segs.length === 1 ? (v.parts[avail[0]] && v.parts[avail[0]].danbu ? 'd' : x.parts[0]) : segs[si].parts[0], pos]);
     if (hasB) r.probB = at.get(n).some(([si, pos]) => pos <= B[si]) ? 100 : 0; else delete r.probB;
     if (W0) r.prob0 = Math.round(W0.get(n) / N * 100); else delete r.prob0;
     rows.push(r);
@@ -985,6 +1003,7 @@ function gaRecount(iso, x, d, d0, oldRows, st, _rnd, N) {
     rows.push(why ? { ...r, seq: ++seq, prob: 0, probB: 0, gaOff: why } : { ...r, seq: ++seq, prob: 0, ...(hasB ? { probB: 0 } : {}) });
   }
   const tv = (k) => segVal(d, k);
-  return { rows, at: v.at || 0, cut: upTo(tv('pred')), lo: upTo(tv('lo')), hi: upTo(tv('hi')), cutB: hasB ? upTo(B) : null };
+  return { rows, at: v.at || 0, cut: upTo(tv('pred')), lo: upTo(tv('lo')), hi: upTo(tv('hi')), cutB: hasB ? upTo(B) : null,
+    next, nextPred: firstSpare(tv('pred')) };
 }
 function nextIso(iso) { if (!iso) return ''; return isoOfMs(Date.parse(`${iso}T12:00:00+09:00`) + 86400e3); }

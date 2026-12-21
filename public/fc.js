@@ -132,7 +132,7 @@
     var i = -1, n = 0; d.line.rows.forEach(function (r, k) { if (i >= 0) return; if (r.name === J.me) i = k; else if (!r.gaOff) n++; });
     if (i < 0) return null;
     var r0 = d.line.rows[i];
-    return r0.gaOff ? { off: r0.gaOff, prob: null } : { pos: n + 1, prob: r0.prob };
+    return r0.gaOff ? { off: r0.gaOff, prob: null } : { pos: d.line.gaOrder && r0.gaAt && r0.gaAt[0] ? r0.gaAt[0][1] : n + 1, prob: r0.prob };
   }
 
   // ── 관제판: 날마다 한 줄 ─────────────────────────
@@ -467,6 +467,7 @@
     var cutAt = vis(L.cut), outN = L.rows.filter(function (r) { return r.gaOff; }).map(function (r) { return r.name; });
     // 칸 번호는 어떤 순으로 세워도 그 사람의 조 순서 자리(빠진 사람 뺀 번호)
     var noOf = {}, nq = 0; bySeq.forEach(function (r) { if (!r.gaOff) noOf[r.name] = ++nq; });
+    if (L0.gaOrder) bySeq.forEach(function (r) { if (!r.gaOff && r.gaAt && r.gaAt[0]) noOf[r.name] = r.gaAt[0][1]; });   // 가배치 날은 가배치 번호 그대로
     // 전날 근무 가능성(12/20) — 앞 순번인데 %가 낮은 까닭: 전날 팀이 많으면 그 사람은 전날 근무가 되고 이날 줄은 그 뒤부터 선다
     var prevP = {}, ds = J.days || [], di = ds.indexOf(d), pd = di > 0 ? ds[di - 1] : null;
     if (pd && pd.line && !pd.isBoard) pd.line.rows.forEach(function (r) { if (!r.gaOff) prevP[r.name] = r.prob; });
@@ -600,7 +601,34 @@
     return G;
   }
   // bk = 이날은 지금 예약 팀 수로 셈(12/20 사용자 — 캐디 근무 예측처럼 두 셈 전환). 앞날 이어받기는 늘 예상 팀 수로.
+  // ★가배치가 나온 날은 발표된 그대로(12/21 사용자) — 가배치 순번 칸 자리·배지로 부마다 채우고, 신청 글 어림·받아 줄 사람 정하기는 안 쓴다.
+  //  다음 날은 마지막 부에서 그날 일 못 한 첫 사람부터 이어 간다(서버 예측과 같은 규칙).
+  function gaPlan(d, ptr, bk) {
+    var R = J.ring, t = d.teams || {}, tf = bk ? 'booked' : 'pred';
+    var rows = d.line.rows.filter(function (r) { return !r.gaOff && r.gaAt && r.gaAt.length; });
+    var keys = []; rows.forEach(function (r) { r.gaAt.forEach(function (a) { if (keys.indexOf(a[0]) < 0) keys.push(a[0]); }); });
+    keys.sort(function (a, b) { return a === 'd' ? 1 : b === 'd' ? -1 : Number(a) - Number(b); });
+    var nOf = function (k) { if (k !== 'd') return t[k] && t[k][tf]; var v = null; ['1', '2'].forEach(function (q) { if (t[q] && t[q][tf] != null) v = (v || 0) + t[q][tf]; }); return v; };
+    if (!keys.length || keys.some(function (k) { return nOf(k) == null; })) return { stop: bk ? '이날은 지금 예약 팀 수를 못 받았어요.' : '이날은 팀 수를 어림할 수 없어요.' };
+    var seen = {}, last = null, parts = keys.map(function (k) {
+      var n = nOf(k), list = [];
+      rows.forEach(function (r) { r.gaAt.forEach(function (a) { if (a[0] === k) list.push({ r: r, pos: a[1] }); }); });
+      list.sort(function (x, y) { return x.pos - y.pos; });
+      var out = list.filter(function (x) { return x.pos <= n; }).map(function (x) { var again = !!seen[x.r.name]; seen[x.r.name] = 1; return { name: x.r.name, jo: x.r.jo, tag: x.r.gaTag || '', again: again, pos: x.pos }; });
+      // 가배치엔 사람이 선 칸인데 이름을 못 알아본 칸(명단 밖 이름·흐린 판독) — 모자란 게 아니라 '확인 필요'로 자리만 둔다
+      var top = list.length ? list[list.length - 1].pos : 0, have = {}; out.forEach(function (x) { have[x.pos] = 1; });
+      for (var q = 1; q <= Math.min(n, top); q++) if (!have[q]) out.push({ name: '칸 확인 필요', tag: '', pos: q });
+      out.sort(function (x, y) { return x.pos - y.pos; });
+      last = { list: list, n: n };
+      return { p: k === 'd' ? '단부제' : k + '부', n: n, rows: out };
+    });
+    var spare = last.list.filter(function (x) { return x.pos > last.n && !seen[x.r.name] && !x.r.gaTag; }).slice(0, 6).map(function (x) { return { name: x.r.name, jo: x.r.jo }; });
+    var nx = spare.length ? R.names.indexOf(spare[0].name) : -1;
+    var offAll = {}; ((d.ga && d.ga.off) || []).forEach(function (x) { var g = /휴가|병가/.test(x.reason) ? x.reason : '휴무'; (offAll[g] || (offAll[g] = [])).push(x.name); });
+    return { parts: parts, spare: spare, off: offAll, G: {}, ga: d.line.gaOrder, next: nx >= 0 ? nx : ptr, twice: 0 };
+  }
   function planDay(d, ptr, bk) {
+    if (d.line && d.line.gaOrder) return gaPlan(d, ptr, bk);
     var R = J.ring, L = R.names.length, t = d.teams || {};
     var tf = bk ? 'booked' : 'pred';
     var t1 = t['1'] && t['1'][tf], t2 = t['2'] && t['2'][tf];
@@ -668,7 +696,7 @@
         + '<button type="button" data-pk="' + e(g) + '" data-d="1" aria-label="' + e(g) + ' 한 명 더"' + (c < L.length ? '' : ' disabled') + '>+</button></span></div>'
         + '<div class="fc-chips">' + L.map(function (x, i) { return '<button type="button" class="' + (x.on ? 'on' : '') + '" data-pn="' + e(x.name) + '" data-pg="' + e(g) + '" aria-pressed="' + x.on + '"><i>' + (i + 1) + '</i>' + e(x.name) + (x.kind !== g ? '<small>' + e(kShort(x.kind)) + '</small>' : '') + '</button>'; }).join('') + '</div></div>';
     }).join('');
-    var ctlBox = '<div class="fc-plc"><div class="fc-lh"><b>받아 줄 사람 정하기</b>' + (touched ? '<button type="button" class="fc-rst" data-preset="1">처음대로</button>' : '<span>내 폰에만 저장</span>') + '</div>'
+    var ctlBox = P.ga ? '<p class="fc-tagnote">가배치에 발표된 휴무·조출 그대로 그렸어요' + (P.ga.at ? ' (' + md(P.ga.at) + ' 가배치)' : '') + '.</p>' : '<div class="fc-plc"><div class="fc-lh"><b>받아 줄 사람 정하기</b>' + (touched ? '<button type="button" class="fc-rst" data-preset="1">처음대로</button>' : '<span>내 폰에만 저장</span>') + '</div>'
       + (ctl || '<p class="fc-empty">이날 휴무·조출 신청 글이 아직 없어요.</p>') + '</div>';
     var bd = P.parts.map(function (pt) {
       var h = pt.rows.map(function (r, i) { var mine = r.name === J.me;
