@@ -4406,6 +4406,34 @@ async function runDabaFor(article, tries = 0) {
   } finally { recheckBusy = false; }
 }
 
+// ── 저장만 되고 반영 못 한 '팀 취소·추가' 되살리기 ─────────────────────────────
+//  글로 온 캔슬·추가는 rel-adds.json에 먼저 적고, 그 부 배치표를 다시 읽을 때 반영된다(applyRelAdds).
+//  그 다시 읽기가 서버 재시작에 끊기면 그날 다시는 반영되지 않았다(12/21 "아웃 10시6분 캔슬" — 09:30 글,
+//  09:31 재시작으로 끊겨 2부가 5팀 그대로 남음). 그래서 켜질 때 '적어 둔 것과 저장된 배치표가 다른가'를 보고,
+//  다르면 그 배치표를 한 번 다시 읽게 한다. 이미 반영됐으면(칸이 맞으면) 아무것도 안 한다.
+async function resumeRelAdds() {
+  const all = loadJSON(REL_ADDS_FILE, {});
+  const today = _kstISO(Date.now());
+  let store = null;
+  try { store = loadBoardPartsStore(); } catch { return; }
+  const ids = new Set();
+  for (const [key, a] of Object.entries(all)) {
+    const [dayISO, part] = key.split('|');
+    if (!a || dayISO < today) continue;
+    const d = store?.parts?.[part];
+    if (!d || String(d._targetISO || '') !== dayISO) continue;
+    const grid = new Set((d.teeGrid || []).map((x) => `${_pad5(x.time)}|${String(x.course || '').toUpperCase()}`));
+    const pending = (a.drops || []).some((k) => grid.has(k)) || (a.keys || []).some((k) => !grid.has(k));
+    const src = String(a.articleId || d._articleId || '');
+    if (pending && /^\d+$/.test(src)) {
+      console.log(`·  [팀 변동 되살림] ${dayISO} ${part}부 — 적어 둔 ${[...(a.drops || []).map((k) => k + ' 뺌'), ...(a.keys || []).map((k) => k + ' 넣음')].join(', ')} 가 배치표에 아직 없어 #${src} 를 다시 읽습니다`);
+      ids.add(src);
+    }
+  }
+  for (const id of ids) await runDabaFor({ id });
+}
+setTimeout(() => { resumeRelAdds().catch((e) => console.error('[팀 변동 되살림 오류]', e.message)); }, 100 * 1000);
+
 // ── 댓글 감시(지움·고침) — 크롤러는 댓글 '수가 늘 때'만 안다 ─────────────────
 //  캐디가 댓글을 지우면 = 그 대바 취소. 고치면 = 내용이 바뀐 대바. 둘 다 수가 안 늘어 놓쳤다(사용자 11/24).
 //  지켜보는 배치표 글(3부 정본·1·2부 최신)의 댓글 글자를 1분마다 대조해 달라지면 대바를 다시 얹는다.
