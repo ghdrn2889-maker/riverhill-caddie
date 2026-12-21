@@ -51,6 +51,7 @@ let learning=true;
 if(daily){
   try{
     const suites=['verified','practice','owner','grounding','photo-scope','capacity','course-history','monthly-dialogue',
+      'daba-plan','daba-safety','daba-dialogue','daba',
       'compare-visual','visual','history','history-dialogue','calendar-facts','income-reasons','income-factors',
       'analysis','natural','scenario','v2-lab'];
     const filenames=suites.map(key=>fileURLToPath(new URL('../test-didi-'+key+'.mjs',import.meta.url)));

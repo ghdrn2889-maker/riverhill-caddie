@@ -4,6 +4,7 @@ import {adaptDialogue} from './didi-adaptive.mjs';
 import {styleRequest,styleReply} from './didi-style.mjs';
 import {socialTurn} from './didi-persona.mjs';
 import {agentTurn} from './didi-agent.mjs';
+import {swapTurn} from './didi-daba.mjs';
 import { interpret } from './didi-intent.mjs';
 import { didiTools } from './didi-tools.mjs';
 import { recommendations, shortcutRequest, asksCapabilities } from './didi-routes.mjs';
@@ -275,6 +276,11 @@ export function didiChat(dataSources, voice) {
       const {state,remember}=dialogue.open(uid,incoming,now);
       const deps=turnData(dataSources);
       const adaptation=adaptDialogue(state,req.user.role!=='tester'?deps.learning?.adaptive:undefined,uid);
+      const swap=await swapTurn({question:raw,uid,role:req.user.role,state,deps,now});
+      if(swap){
+        delete state.personal.lastLesson;
+        return res.json(remember(swap));
+      }
       const social=socialTurn(raw,state.active,adaptation.style);
       if(social?.reply){
         delete state.personal.lastLesson;
