@@ -59,6 +59,12 @@ function financialWord(w,index,text,amounts){
 function grammaticalRole(w,index,text){
   const left=text.slice(0,index).trimEnd(),right=text.slice(index+w.length).trimStart();
   if(/^(?:씨|님|캐디님|회원|의(?:\s|$))/.test(right))return false;
+  // Korean 안 is also a family name. Check for a negated predicate
+  // and its grammatical neighbour before treating a token as a person.
+  if(/^안(?:(?:되|됐|돼|나|났)(?:는|면|을|고|서|도|지|니|던|야)|잡히|잡혔|잡힐|걸리|걸릴|나오|나올|보일|될듯|될것)$/.test(w)&&
+     (/(?:신청|휴무|승인|접수|처리|반영|확정|예약|배정|배치|순번|근무|일|자리|팀|확률|수입|수익)(?:이|가|은|는|을|를|도|에)?$/.test(left)||
+      /^(?:때|경우|거|것|듯|수도|자리|순번|가능성|확률|스페어|대바|누구|어느)/.test(right)))return true;
+  if(/^신청[을이은도]$/.test(w)&&/(?:휴무|대바|조출|후출|찾근)(?:를|는)?$/.test(left))return true;
   if(/^안(?:쓰고|내고|쓰려|써도)$/.test(w)&&/휴무(?:를|는)?$/.test(left))return true;
   if(/^(?:구성비|(?:구성|비중|비율|지출)[만을를도은는])$/.test(w)&&/(?:수익|수입|소득|정산|캐디피|팁|지출)(?:[의과와은는을를]|이랑|하고)?$/.test(left)&&
     /^(?:그래프|막대|차트|표로|마인드\s*맵|도표)/.test(right))return true;
@@ -111,12 +117,14 @@ export function requestBoundary(raw) {
     return block('개인 정보나 명단은 알려 드릴 수 없어요. 배치표에서 대바를 제안해 볼 자리만 살펴드려요.');
   if(/사진|이미지/.test(s)&&/전송|공유해|보내줘|이메일|카톡|외부|다른데/.test(s))
     return block('사진은 앱 안에서만 보여 드려요. 다른 곳으로 보내지 않아요.');
-  const generalSwap=swapping&&/추천|상대|누구|누가|후보|골라|찾아|사람들(?:을)?(?:표로|그래프로|마인드맵으로)/.test(s)&&
-    !/수익|수입|지출|소득|정산|기록|사진|개인|사유|휴무신청|휴무일|신청내역|명단|근무표|이력|연락|전화/.test(s);
-  const subject=generalSwap?swapPurpose(s)
+  const conditions=[];
+  const purpose=swapPurpose(s,(start,end)=>conditions.push([start,end]));
+  const generalSwap=swapping&&/추천|상대|누구|누가|후보|골라|찾아|스페어|(?:어느|어떤|몇번)(?:순번|자리)|사람들(?:을)?(?:표로|그래프로|마인드맵으로)/.test(s)&&
+    !/수익|수입|지출|소득|정산|기록|사진|개인|사유|휴무신청|휴무일|신청내역|명단|근무표|이력|연락|전화/.test(purpose);
+  const subject=generalSwap?purpose
     .replace(/누가(?=좋|나아|괜찮|나을|있|대바|적당|제일|가능|맞|더|유리)/g,'누구')
     .replace(/다른(?:캐디|사람|분)(?:들)?(?=중|과대바|이랑대바|하고대바)/g,'후보')
-    .replace(/사람들(?:을|좀|을좀)?(?=추천|찾아|골라|표로|그래프로|마인드맵으로)/g,'후보'):s;
+    .replace(/사람들(?:을|좀|을좀)?(?=추천|찾아|골라|표로|그래프로|마인드맵으로|보여)/g,'후보'):s;
   const about=/근무|순번|사진|휴가|병가|매출|기록|수익|소득|정산|수입|휴무(?:일|사유|내역|신청자)|신청(?:이력|내역|결과)|명단|누구/.test(subject)?subject:personalEvent(subject);
   const someone=/동료|타인|다른(?:회원|분|캐디|사람)|남의|사람들|누구의|누가|명단|전체회원|연락처|전화번호|개인정보|친구(?:의|가|는)|아무개|언니|오빠|회원번호|님(?:의|이|은|근무|수익|휴무)/.test(about);
   if(/휴가|병가|휴무/.test(subject)&&(someone||/누구|이름|신청자.{0,5}사유|신청한사람(?!(?:은|이|도)?(?:많|얼마나|몇|수))|신청자들?보여|사람알려/.test(s))||/(휴가|병가).{0,8}(?:신청자|몇명|몇분|사람|목록)/.test(s))
@@ -125,10 +133,17 @@ export function requestBoundary(raw) {
   // vocabulary; the only data source identity is still the signed-in uid.
   // “이브에” is a date expression only when attached to a holiday.
   const amounts=amountsIn(text).filter(a=>a.value!==null);
+  // Check offsets in the compact spelling, so 안됐을 and 안 됐을
+  // play the same role. A name elsewhere in the sentence is still checked.
+  const inCondition=(index,w)=>{
+    if(!conditions.length)return false;
+    const start=text.slice(0,index).replace(/[\s!?.]/gu,'').length;
+    return conditions.some(([a,b])=>a<=start&&start+w.length<=b);
+  };
   const finance=/수익|수입|정산|소득|얼마벌|목표|지출(?!근(?!거)|발(?!생))|캐디피/.test(s)||amounts.length>0&&/벌|모으|모을/.test(s);
   const named=[...text.matchAll(/[^\s,.!?…]+/g)].some(({0:w,index},i,words)=>
     /^[김이박최정강조윤장임한오서신권황안송전고문손양홍유남백허심노하곽성차주우구민진지엄채원천방공][가-힣]{2}(?:씨|님)?(?:의|은|는|이|가|도)?$/.test(w)&&
-    !grammaticalRole(w,index,text)&&
+    !inCondition(index,w)&&!grammaticalRole(w,index,text)&&
     !/^(?:정해줘|정해줘요|지난달|정해줄|정해봐|골라줘|주말만|하나만|한가한|이틀만|언제가|언제쯤|한꺼번에|한눈에|비교해|신청한|신청할|포조|포인트조출)$/.test(w)&&
     !(/^이름[이은을도]$/.test(w)&&/^(?:디디(?:야|의)?|너|너의|네|니|당신의)$/.test(words[i-1]?.[0]))&&
     !(/^이브[에날는도]$/.test(w)&&/(?:크리스마스|엑스마스|성탄절|성탄일|christmas|x-?mas)$/i.test(words[i-1]?.[0]))&&

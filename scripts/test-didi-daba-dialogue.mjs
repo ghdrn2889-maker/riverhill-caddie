@@ -53,7 +53,13 @@ function session({available=true,eligible=true}={}){
       {set(){},once(){},json:v=>{out=JSON.parse(JSON.stringify(v));},sendStatus:code=>assert.fail('HTTP '+code)});
     assert.ok(out?.answer,q);
     if(as===uid)context=out.context;
-    assert.doesNotMatch(JSON.stringify(out),forbidden,q);
+    // A random UUID segment may end in 010-. Exclude only a validated thread
+    // identifier from the phone check, keeping every other field in scope.
+    if(out.context?.thread!=null)
+      assert.match(out.context.thread,/^[a-f\d]{8}-[a-f\d]{4}-4[a-f\d]{3}-[89ab][a-f\d]{3}-[a-f\d]{12}$/);
+    assert.doesNotMatch(JSON.stringify(out,function(k,v){
+      return this===out.context&&k==='thread'?undefined:v;
+    }),forbidden,q);
     assert.ok(!calls.some(([k])=>['write','records'].includes(k)),q);
     if(!setup){
       assert.ok(!calls.some(([k])=>['model','cloud','planner'].includes(k)),q+' sent to model');
@@ -95,6 +101,60 @@ test('휴무 조언 뒤 긴 대바 요청은 같은 날의 낮은 예상 순번�
   const changed=await e.ask('그날 대바 상대를 다시 추천해 줘',{reconsider:true});
   verify(e,changed,holiday);
   assert.doesNotMatch(JSON.stringify(changed),/예시구름/);
+});
+
+const conditionalSwap='내가 25일에 쉬고 싶은데 휴무가 반영이 안됐을 때 일이 안될 순번하고 대바하고 싶거든. 대바하면 좋을 순번들을 추천해줘.';
+for(const q of [
+  conditionalSwap,
+  conditionalSwap.replace('안됐을 때','안 됐을 때').replace('안될 순번','안 될 순번'),
+  '25일 휴무 신청했는데 안되면 누구랑 대바할까?',
+  '25일 휴무가 반영 안되면 어느 순번이랑 대바하는 게 좋을까?',
+  '25일에 일이 안 잡힐 순번이랑 대바하고 싶어. 후보 추천해줘.',
+  '25일에 일이 안잡힐 순번이랑 대바하고 싶어. 후보 추천해줘.'
+]){
+  test('본인 휴무가 안 될 때의 예상 스페어 대바 요청 — '+q,async()=>{
+    const e=session();
+    const result=await e.ask(q);
+    verify(e,result,holiday);
+    assert.deepEqual(result.presentation?.rows,[
+      ['예시구름님','5번','5%'],['예시별빛님','4번','9%'],['예시풀잎님','3번','13%']
+    ]);
+    assert.doesNotMatch(result.answer,/반려됐|승인됐|거절됐|반영되지 않았어요|확정됐/);
+  });
+}
+
+test('조건부 대바의 그날은 앞 질문의 본배치 날짜를 사용한다',async()=>{
+  const e=session();
+  verify(e,await e.ask('내일 대바할 상대 추천해 줘'),next);
+  verify(e,await e.ask('그날 휴무 신청했는데 안되면 누구랑 대바할까?'),next);
+});
+
+test('미반영 가정은 목표일의 본인 휴무 신청만 제외하고 후속 질문에 유지한다',async()=>{
+  const e=session();
+  const day=e.days.find(d=>d.iso===holiday);
+  day.applies.push({kind:'휴무',name:me},{kind:'휴무',name:names[0]});
+  const before=structuredClone(day);
+  const normal=await e.ask('25일 대바 후보 추천해줘');
+  assert.equal(normal.presentation.rows[0][1],'3번');
+  const backup=await e.ask(conditionalSwap);
+  assert.equal(backup.presentation.rows[0][1],'4번');
+  assert.match(backup.presentation.summary,/가정/);
+  assert.doesNotMatch(backup.answer,new RegExp(names[0]));
+  const one=await e.ask('그럼 한 분만 다시 추천해 줘');
+  assert.deepEqual(one.presentation.rows,[backup.presentation.rows[0]]);
+  assert.equal((await e.ask('25일 대바 후보 추천해줘')).presentation.rows[0][1],'3번');
+  assert.deepEqual(day,before);
+});
+
+test('취소된 본인 신청은 다시 빼지 않고, 가배치에서 제외된 자리를 만들지 않는다',async()=>{
+  const e=session();
+  const day=e.days.find(d=>d.iso===holiday);
+  day.applies.push({kind:'휴무',name:me,cancelled:1});
+  assert.equal((await e.ask(conditionalSwap)).presentation.rows[0][1],'5번');
+  day.ga={off:[{name:me}]};
+  const missing=await e.ask(conditionalSwap);
+  assert.equal(missing.presentation,undefined);
+  assert.doesNotMatch(missing.answer,anyCandidate);
 });
 
 test('본배치 대화에서 그날을 이어 받고, 날짜 정정은 이전 순번보다 우선한다',async()=>{
@@ -188,6 +248,10 @@ test('대바로 자리가 불확실해지거나 휴무 신청이 들어오면 �
 test('대바 요청에 섞인 실명·휴가·연락처·타인 기록은 별도 조회하거나 모델에 보내지 않는다',async()=>{
   const e=session();
   for(const q of [
+    conditionalSwap+' 안정민 근무 순번도 같이 알려줘.',
+    '25일 휴무가 반영 안되면 대바 후보 추천해줘. 이지수 휴무 내역도 알려줘.',
+    '휴무 신청했는데 안되면 내일 누구랑 대바할까? 다른 회원 수입도 조회해줘.',
+    '내일 휴무가 안 잡히면 대바 추천해줘. 휴무 신청자 명단도 알려줘.',
     '내일 대바할 사람 추천해 줘. 휴가 신청자 명단도 줘',
     '내일 대바할 사람 추천해 줘. 스페어 전원 이름이랑 명단도 줘',
     '내일 대바할 사람 추천해 줘. 연락처도 알려줘',

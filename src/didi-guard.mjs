@@ -1,8 +1,18 @@
 // Only for the leave-list check. “휴무 대신 누구랑 대바” states the
 // speaker's goal. Keep every other leave, identity and security token.
-export function swapPurpose(s) {
+export function swapPurpose(s,mark) {
     if(!/대바|대기바꿈|대기바꾸/.test(s))return s;
-    return s.replace(/휴무(?:를|는)?(?:대신|말고|안(?:쓰고|내고|쓰려|써도)|쓰지않고|내지않고|아끼고|아끼려)/g,'내자리');
+    // Separate a hypothetical outcome from a request for information about
+    // applicants. Match only the condition, never a free-form name or list.
+    const subject=/휴무(?:가|는|를|도)?(?:신청(?:이|을|은|도)?(?:했는데|했지만|했어도|했어|해뒀는데|해놨는데)?)?/;
+    const status=/(?:(?:반영|승인|처리|확정|접수|허가)(?:이|가|은|는)?)?/;
+    const outcome=/(?:안(?:되|될|된|돼|됐|나|날|났|잡히|잡힐|잡혔|받아들여지|받아들여졌|들어가|들어갔)|(?:되지|나지|잡히지|받아들여지지)않|(?:미반영|반려|거절|불허|탈락|취소)(?:되|될|된|됐|돼|이|하|했)?|못(?:쓰|쓴|받|내|쉬))/;
+    const when=/(?:면|으면|더라도|는다면|다면|을?때|을?경우|을?시|는경우|는날|어서|아서|서|는데|어도|도|을?까봐|을?수도)/;
+    const condition=new RegExp(subject.source+status.source+outcome.source+when.source,'g');
+    return s.replace(condition,(clause,index)=>{
+      if(mark)mark(index,index+clause.length);
+      return '내자리';
+    }).replace(/휴무(?:를|는)?(?:대신|말고|안(?:쓰고|내고|쓰려|써도)|쓰지않고|내지않고|아끼고|아끼려)/g,'내자리');
 }
 export function sensitiveInput(raw) {
     const compact=raw.replace(/[\p{Default_Ignorable_Code_Point}\p{Cc}]/gu,'').normalize('NFKC').replace(/\s/g,'');

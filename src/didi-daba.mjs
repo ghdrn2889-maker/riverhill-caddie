@@ -5,6 +5,7 @@ import { dateFollowup, validPeriod } from './didi-dates.mjs';
 import { swapSteps, usableShift } from './didi-off.mjs';
 import { forecastWindow, prepareQuestion } from './didi-turn.mjs';
 import { sparePlan } from './didi-daba-plan.mjs';
+import { swapPurpose } from './didi-guard.mjs';
 
 const namesOnly = v => typeof v==='string' && /^[가-힣]{2,4}$/.test(v);
 const positive = n => Number.isSafeInteger(n) && n>0;
@@ -113,9 +114,22 @@ function boardResult(f,day,allows,now,limit,more,commute) {
     selected:result.map(r=>r.name),presentation:boardView(day,part,mine,result,b.cut,more)};
 }
 
+// The calculator's probability is already conditional on attending. For
+// projected positions only, put the member back at their original turn if
+// their own day-off request is assumed not to go through. Never edit the
+// forecast, a prior day, the posted board or someone else's request.
+function attendingPlan(f,day,booked,backup){
+  if(!backup||day.line?.gaOrder)return sparePlan(f,day.iso,booked);
+  const applies=day.applies.filter(a=>!(a.name===f.me&&current(a)&&
+    (a.group||a.kind)==='휴무'&&a.res!=='ok'));
+  if(applies.length===day.applies.length)return sparePlan(f,day.iso,booked);
+  const days=f.days.map(d=>d===day?{...d,applies}:d);
+  return sparePlan({...f,days},day.iso,booked);
+}
+
 // Match the calculator's *positions* separately from its probability-sorted
 // list. A zero for a missing provisional slot never means “available”.
-function estimateResult(f,day,allows,booked,limit,more,sparesOnly) {
+function estimateResult(f,day,allows,booked,limit,more,sparesOnly,backup) {
   const line=day.line, rows=line?.rows;
   if(day.isBoard||day.stop||!usableShift(day)||!Array.isArray(rows)||!rows.length||
     String(f.part)==='3'||(f.boardISO&&day.iso<=f.boardISO))return reply(unavailable);
@@ -133,7 +147,7 @@ function estimateResult(f,day,allows,booked,limit,more,sparesOnly) {
   if(own==null||!unique(f.me)||mine.gaOff||!hasSlot(mine)||mine.unsure||mine.gaTag||mine.holder||mine.tag||
      day.ga?.off?.some(r=>r.name===f.me))
     return reply('순번 계산기에서 캐디님이 바꿀 자리를 확인하기 어려워요. 본배치에서 내 순번을 먼저 확인해 주세요.');
-  const plan=sparePlan(f,day.iso,booked);
+  const plan=attendingPlan(f,day,booked,backup);
   const cut=booked?line.cutB:line.cut;
   const assigned=new Set(plan?.assigned||[]);
   const basis=(line.gaOrder?'가배치를 반영한 ':'')+(booked?'현재 예약':'예상 팀 수')+' 기준';
@@ -193,14 +207,17 @@ export async function swapTurn({question,uid,role,state,deps,now,onSelection}){
   const s=question.replace(/[\s?!,…]/g,'').replace(/[.]+$/,'');
   const prev=state.agent?.current==='swap'?state.agent.swap:null;
   const swap=/대바|대기바꿈|대기바꾸|대기를?바꿀|자리(?:를)?(?:바꿀|맞바꾸|바꾸고|교환)/.test(s);
-  const find=/추천|후보|상대|누구|누가|어떤분|어느분|사람|할분|할만한|찾아|소개|골라|스페어|뒤쪽|뒷순번|가능한분|대바(?:하(?:기|면)|할)?(?:좋을|좋은|괜찮은|가능한|해줄)(?:캐디|분)/.test(s);
+  let conditional=false;
+  const purpose=swapPurpose(s.replaceAll('.',''),()=>{conditional=true;});
+  const find=/추천|후보|상대|누구|누가|(?:어떤|어느|몇번)(?:분|자리|순번)|사람|할분|할만한|찾아|소개|골라|스페어|뒤쪽|뒷순번|가능한분|(?:안될|안되는|안잡힐|낮은)(?:자리|순번)|대바(?:하(?:기|면)|할)?(?:좋을|좋은|괜찮은|가능한|해줄)(?:캐디|분|순번|자리)/.test(s);
   const how=/방법|어떻게(?:해|하|신청)|절차|어디에|어디서|어떡해/.test(s);
   if(swap&&how&&!/추천|찾아|누구|누가|골라/.test(s))return reply(swapSteps);
   const calendar=prev||swap||find&&/스페어/.test(s)?calendarQuestion(question,now):null;
   if(!calendar)return;
   const q=prepareQuestion(calendar.text,now).replace(/[\s?!,…]/g,'').replace(/[.]+$/,'');
   const requestWork=/일하고싶|일을?더하고|근무(?:를)?(?:받|더하|하고싶)|일을?받|내가(?:일|근무)하고|근무(?:가|할)?(?:확률|가능성)이?높/.test(s);
-  const more=requestWork&&!/일하고싶지않|일하고싶진않/.test(s)||!!prev?.more&&!swap&&!/쉬고|쉬려|쉴|낮은/.test(s);
+  const rest=conditional||/쉬고싶|쉬려|쉴수|일하고싶지않|일하고싶진않|일이?안(?:될|잡힐)|근무(?:할)?(?:확률|가능성)이?낮은/.test(s);
+  const more=!rest&&(requestWork||!!prev?.more&&!swap&&!/쉬고|쉴|낮은/.test(s));
   const sparesOnly=/스페어(?:인사람|순번|중에서|중에|중|자리|인분)?만/.test(s)||!!prev?.sparesOnly&&!swap;
   const refine=prev&&!/날씨|내순번|출근시간|수익|정산|사진|일지|신청자|신청할까|휴무쓸까|비올|비와|기온/.test(s)&&
     (dateFollowup(q.replace(/^(?:그러면|그럼|아니|다시|혹시)/,''))||
@@ -210,7 +227,7 @@ export async function swapTurn({question,uid,role,state,deps,now,onSelection}){
   if(!['member','admin'].includes(role)||!deps.swapSafety)return reply(unavailable);
   if(/(?:대바|추천|후보|상대|명단|이름|찾|알려|조회|확인|보여)(?:은|는|을|를)?(?:(?:해주|하|주)?지(?:는)?(?:마|말)|말고|빼고|필요없|안해)/.test(s))
     return reply('네, 대바 상대는 찾지 않을게요.');
-  if(/신청해줘|바꿔줘|연락해|보내줘|등록해|댓글달|대신해줘|전송|신청했|이름전부|전부알려|명단|연락처|휴가|병가/.test(s))
+  if(/신청해줘|바꿔줘|연락해|보내줘|등록해|댓글달|대신해줘|전송|신청했|이름전부|전부알려|명단|연락처|휴가|병가/.test(purpose))
     return reply('디디가 대신 연락하거나 자리를 바꿀 수는 없어요. '+swapSteps);
   const prior=rememberedDate(state,s);
   const date=calendar.unknown?null:forecastDate(q,kst(now),prior);
@@ -219,7 +236,8 @@ export async function swapTurn({question,uid,role,state,deps,now,onSelection}){
   const limit=/한(?:분|명|사람)만|1(?:분|명)만/.test(s)?1:/두(?:분|명)만|2(?:분|명)만/.test(s)?2:3;
   const pending=!validDay(iso);
   const fromDays=pending&&(state.agent?.current==='days'||!!prev?.fromDays);
-  state.agent={...state.agent,current:'swap',swap:{iso:pending?undefined:iso,booked,pending,more,sparesOnly,fromDays}};
+  const backup=conditional||!!prev?.backup&&!swap&&!more&&(prev.pending||prev.iso===iso);
+  state.agent={...state.agent,current:'swap',swap:{iso:pending?undefined:iso,booked,pending,more,sparesOnly,fromDays,backup}};
   state.agentTurn=state.keep=true;
   if(pending)return {...reply('어느 날 대바를 알아볼까요? 날짜만 알려주시면 '+(more?'근무가 유력한 자리':'뒤쪽 스페어')+'부터 살펴볼게요.'),context:{intent:'help'}};
   const finish=out=>({...out,answer:dateText(iso)+'\n'+out.answer,context:{intent:'work',iso,period:iso}});
@@ -239,10 +257,11 @@ export async function swapTurn({question,uid,role,state,deps,now,onSelection}){
     const actual=iso===f.boardISO||day.isBoard;
     const allows=permitted(day,deps.swapSafety(iso,{takeWork:more&&!actual&&!!day.line?.gaOrder}),me);
     if(!allows)return finish(reply(unavailable));
-    const {selected,...out}=actual?boardResult(f,day,allows,now,limit,more,deps.commute):estimateResult(f,day,allows,booked,limit,more,sparesOnly);
+    const {selected,...out}=actual?boardResult(f,day,allows,now,limit,more,deps.commute):estimateResult(f,day,allows,booked,limit,more,sparesOnly,backup);
     if(selected)onSelection?.(selected,iso);
     if(out.details){
-      const qualify=text=>(third&&!actual?'겨울 통합 순번일 때의 예상이에요.\n':'')+text+
+      const qualify=text=>(backup?'휴무가 반영되지 않을 경우를 가정했어요.\n':'')+
+        (third&&!actual?'겨울 통합 순번일 때의 예상이에요.\n':'')+text+
         (day.shifted&&!actual?' 시간표가 바뀐 날이라 오차가 클 수 있어요.':'');
       out.answer=qualify(out.answer);
       if(out.presentation){

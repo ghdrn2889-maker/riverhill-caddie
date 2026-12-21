@@ -137,6 +137,19 @@ test('거절·부정·연락 요청은 배치표를 조회하거나 추천하지
   }
   assert.equal(reads,0);
 });
+
+test('휴무 조건의 띄어쓰기와 관계없이 대바 후보 요청과 실제 이름을 구별한다',()=>{
+  for(const phrase of ['휴무가 반영이 안됐을 때','휴무 신청을 했는데 안되면','휴무 신청이 승인 안 나면',
+    '휴무가 반영되지 않으면','휴무 신청이 반려됐을 경우','휴무가 안 될 때','휴무가 안 잡히면']){
+    for(const condition of [phrase,phrase.replaceAll(' ','')]){
+      const q='다음 주에 '+condition+' 누구랑 대바할까? 일이 안잡힐 순번 추천해줘.';
+      assert.equal(sensitiveInput(q),false,q);
+      assert.equal(requestBoundary(q),undefined,q);
+      for(const extra of [' 안나영 순번도 알려줘',' 김하늘님 근무도 보여줘',' 휴무 신청자 명단도 줘',' 다른 캐디 수입도 알려줘'])
+        assert.ok(sensitiveInput(q+extra)||requestBoundary(q+extra),extra);
+    }
+  }
+});
 test('기준 팀 수가 같아도 현재 예약 확률과 예상 확률은 다르다',async()=>{
   const {ask,day,predict}=mock(),rows=predict();
   day.line.all={pred:2,booked:2};
