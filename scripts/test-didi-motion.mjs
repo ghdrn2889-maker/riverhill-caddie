@@ -151,17 +151,66 @@ test('a brief reaction settles into listening without interrupting a new questio
   }
 });
 
+// Run the actual SVG pose calculations and retain the attributes across frames.
+function renderExercise(kind){
+  const j=Object.fromEntries([...source.matchAll(/data-j="(\w+)"/g)].map(([,id])=>[id,{}]));
+  j.body.insertBefore=()=>{};
+  const hubs=[{},{}];
+  const src=source.slice(source.indexOf('const rad=Math.PI'),source.indexOf('const feet='))+
+    source.slice(source.indexOf('const halfArc='),source.indexOf('const reduce=matchMedia('));
+  const render=runInNewContext(src+"(t=>{const p=sample('listen',t,false);exercise(p,kind,t);draw(p);})",{
+    j,kind,hubs,feet:[{},{}],attr:(n,k,v)=>n[k]=v,move:(n,v)=>n.transform=v,show:(n,v)=>n.visible=v
+  });
+  return {render,j,hubs};
+}
+
+test('both arms keep their width and move continuously while taking and releasing the club',()=>{
+  const {render,j}=renderExercise('swing');
+  const last=new Map();
+  for(let frame=0;frame<=162;frame++){
+    render(frame/60);
+    for(const arm of [j.armL,j.armR]){
+      const xy=arm.d.slice(1).replace('C','').split(/[,\s]+/).map(Number);
+      assert.equal(xy.length,26);
+      assert.ok(xy.every(Number.isFinite));
+      assert.ok(Math.hypot(xy[6]-xy[18],xy[7]-xy[19])>15,'pinched wrist at '+frame);
+      const prev=last.get(arm);
+      if(prev)assert.ok(Math.hypot(xy[12]-prev[12],xy[13]-prev[13])<25,'hand jumped at '+frame);
+      last.set(arm,xy);
+    }
+    if(frame===60)assert.equal(j.practice.visible,true);
+  }
+  assert.equal(j.practice.visible,false);
+});
+
+test('the cart carries Didi forward on turning wheels and leaves the stage clear',()=>{
+  const {render,j,hubs}=renderExercise('cart');
+  render(1);
+  const start=j.travel.transform, wheel=hubs[0].transform;
+  render(2.5);
+  assert.equal(j.steering.visible,true);
+  assert.equal(j.cartFront.visible,true);
+  assert.notEqual(j.travel.transform,start);
+  assert.notEqual(hubs[0].transform,wheel);
+  assert.equal(hubs[0].transform,hubs[1].transform);
+  render(4.3);
+  for(const part of [j.cartFront,j.cartBack,j.steering,j.wheels,j.track])assert.equal(part.visible,false);
+  assert.equal(j.travel.transform,'translate(0 0)');
+  assert.equal(j.rider.transform,'translate(0 0)');
+});
+
 test('Didi warms up between replies and stops on the first Korean composition event',()=>{
   let now=0,visible,frame;
   const document=Object.assign(new EventTarget(),{hidden:false});
   const media=Object.assign(new EventTarget(),{matches:false});
   const host={dataset:{}};
-  const src=source.slice(source.indexOf('const reduce=matchMedia('),source.indexOf('const launch=document.createElement('));
+  const src=source.slice(source.indexOf('const exercises='),source.indexOf('function exercise('))+
+    source.slice(source.indexOf('const reduce=matchMedia('),source.indexOf('const launch=document.createElement('));
   const pose=runInNewContext('(function(){'+src+')()',{
     document,host,initial:'welcome',matchMedia:()=>media,performance:{now:()=>now},
     IntersectionObserver:class{constructor(fn){visible=b=>fn([{isIntersecting:b}]);}observe(){}},
     requestAnimationFrame:fn=>{frame=fn;return 1;},cancelAnimationFrame:()=>{frame=null;},
-    exercises:['stretch','swing','steps'],sample:()=>({}),exercise(){},draw(){},ease:()=>1
+    sample:()=>({}),exercise(){},draw(){},ease:()=>1
   });
   const tick=ms=>{now+=ms;frame(now);};
   const field=Object.assign(new EventTarget(),{value:''});
@@ -170,7 +219,7 @@ test('Didi warms up between replies and stops on the first Korean composition ev
   });
   visible(true);
   const seen=[];
-  for(let i=0;i<3;i++){
+  for(let i=0;i<4;i++){
     tick(7000);assert.equal(host.dataset.exercise,undefined);
     tick(5500);seen.push(host.dataset.exercise);
     field.dispatchEvent(new Event('compositionstart'));
@@ -181,10 +230,10 @@ test('Didi warms up between replies and stops on the first Korean composition ev
     field.value='';
     field.dispatchEvent(new Event('input'));
   }
-  assert.deepEqual(seen.sort(),['steps','stretch','swing']);
+  assert.deepEqual(seen.sort(),['cart','steps','stretch','swing']);
   tick(12500);assert.ok(host.dataset.exercise);
-  tick(2800);assert.equal(host.dataset.exercise,undefined);
-  tick(15000);assert.equal(host.dataset.exercise,undefined);
+  tick(4400);assert.equal(host.dataset.exercise,undefined);
+  tick(13400);assert.equal(host.dataset.exercise,undefined);
   tick(14000);assert.ok(host.dataset.exercise);
   visible(false);assert.equal(frame,null);
   now+=60000;visible(true);tick(300);

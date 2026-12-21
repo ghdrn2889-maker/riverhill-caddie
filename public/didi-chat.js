@@ -8,9 +8,33 @@
       <g data-j="dust" fill="none" stroke="#70b746" stroke-width="3.5">
         <path d="M59 215l-10-4m20-5-5-7M181 215l10-4m-20-5 5-7"/>
       </g>
+      <!-- The cart rides behind and in front of the same character. -->
+      <g data-j="track" stroke="#34996d" stroke-width="4" fill="none">
+        <path d="M1 143h18M-4 160h12M7 176h18"/>
+        <g data-j="grass">
+          <path d="M-8 0l-3-5M-3 0l3-10M3 0l6-4"/>
+        </g>
+      </g>
+      <g data-j="travel">
+      <g data-j="cartBack" stroke-width="5">
+        <path d="M48 5L56 156H178L151 5Z" fill="#d9f6ed" fill-opacity=".55" stroke="none"/>
+        <path d="M40 150L48 4M180 153L151 5" fill="none" stroke-width="8"/>
+        <path d="M40 150L48 4M180 153L151 5" fill="none" stroke="#79b9a6" stroke-width="2.5"/>
+        <path d="M36 153L30 100Q29 91 40 91H47Q55 91 56 100L63 139H111Q123 139 122 153Z" fill="#ffd449"/>
+        <path d="M39 100L42 119" stroke="#fff6be" stroke-width="4"/>
+        <path d="M22 3Q27-12 48-13H161Q178-12 188 0Q193 9 182 9H30Q19 9 22 3Z" fill="#009264"/>
+        <path d="M39-5H149" stroke="#7ee6af" stroke-width="4"/>
+        <path d="M34 9H179" stroke="#073624" stroke-width="5"/>
+        <path d="M26 118L16 53M31 114L30 70" stroke-width="5.5"/>
+        <path d="M17 53L7 55Q0 57 3 49L5 44Q8 40 16 43L19 45Z" fill="#bad7d6" stroke-width="4"/>
+        <path d="M30 70H20L19 61H33Z" fill="#ffdc5c" stroke-width="4"/>
+        <path d="M12 88L34 84L42 157L22 159Z" fill="#0aa36e" stroke-width="4"/>
+        <path d="M12 95L35 91" stroke="#ffdb54" stroke-width="5"/>
+      </g>
+      <g data-j="rider">
       <g data-j="feet"></g>
       <g data-j="body">
-        <path data-j="skin"/>
+        <circle data-j="skin" cx="120" cy="133" r="73"/>
         <path d="M52 151Q97 233 180 163Q162 205 119 203Q67 202 52 151" stroke="none" fill="#f6eae1"/>
         <g fill="#cfcbcd" opacity=".74" stroke="none">
           <ellipse cx="74" cy="110" rx="4" ry="3" transform="rotate(-48 74 110)"/><circle cx="83" cy="104" r="3.5"/>
@@ -31,14 +55,6 @@
           <rect x="145.5" y="172" width="11" height="13" rx="4.5" fill="#087852" stroke-width="3.3"/>
           <circle cx="151" cy="179" r="2.1" stroke="none" fill="#ffecad"/>
         </g>
-        <g data-j="leaf" fill="#bbed36" stroke-width="4">
-          <path d="M111 60Q106 12 165 15Q132 24 121 58Z"/>
-          <path data-j="blade" d="M118 59Q142 20 177 39Q142 38 126 62Z"/>
-        </g>
-        <path d="M63 85Q72 50 118 50Q164 49 177 81L167 94Q124 76 64 100Z" fill="#008653"/>
-        <path d="M73 79Q96 62 137 66" fill="none" stroke="#48bf83" stroke-width="3"/>
-        <path d="M111 73V57L129 62L113 67" fill="white" stroke="white" stroke-width="2.5"/>
-        <path d="M52 103Q100 66 174 78Q185 79 186 91Q183 98 172 94Q118 80 60 111Q47 115 52 103Z" fill="#0a9d62"/>
         <g data-j="look">
           <g fill="#ffb49c" stroke="none"><ellipse cx="79" cy="142" rx="10" ry="6"/><ellipse cx="161" cy="142" rx="10" ry="6"/></g>
           <g fill="#fff0d8" stroke="none"><circle cx="75" cy="141" r="1.9"/><circle cx="157" cy="141" r="1.9"/></g>
@@ -49,6 +65,36 @@
           <path data-j="wink" d="M155 121L143 128L155 132" fill="none" stroke-width="5"/>
           <path data-j="happy" d="M83 131q9-17 18 0m38 0q9-17 18 0" fill="none" stroke-width="5.5"/>
           <path data-j="mouth" fill="#ff907d" stroke-width="4"/>
+        </g>
+        <g data-j="practice" stroke-width="4.6">
+          <g data-j="driver">
+            <path data-j="shaft" stroke="#173f3d" stroke-width="7"/>
+            <path data-j="steel" stroke="#b2d7d7" stroke-width="2.6"/>
+            <path d="M0 -16V20" stroke-width="10"/>
+            <path d="M0 -16V20" stroke="#00875e" stroke-width="4"/>
+            <path d="M-3 17H3" stroke="#ffcf38" stroke-width="3.5"/>
+            <g data-j="head">
+              <path d="M-2-4Q5-11 18-9Q24-7 22 1Q21 8 13 8L1 7Q-6 6-2-4Z" fill="#2a5c5b"/>
+              <path d="M3 2L16 2" stroke="#ffd54b" stroke-width="3.6"/>
+              <path d="M8-4h8" stroke="white" stroke-width="2.6"/>
+            </g>
+          </g>
+        </g>
+        <g data-j="steering" fill="none" stroke-width="8">
+          <path d="M247 192L217 148M201 170L233 126"/>
+          <path d="M207 162L227 134" stroke="#77b8a2" stroke-width="2.5"/>
+        </g>
+        <!-- One continuous pair of arms from rest through the grip and release. -->
+        <path data-j="armL"/><path data-j="armR"/>
+        <g data-j="visor">
+        <g data-j="leaf" fill="#bbed36" stroke-width="4">
+          <path d="M111 60Q106 12 165 15Q132 24 121 58Z"/>
+          <path data-j="blade" d="M118 59Q142 20 177 39Q142 38 126 62Z"/>
+        </g>
+        <path d="M63 85Q72 50 118 50Q164 49 177 81L167 94Q124 76 64 100Z" fill="#008653"/>
+        <path d="M73 79Q96 62 137 66" fill="none" stroke="#48bf83" stroke-width="3"/>
+        <path d="M111 73V57L129 62L113 67" fill="white" stroke="white" stroke-width="2.5"/>
+        <path d="M52 103Q100 66 174 78Q185 79 186 91Q183 98 172 94Q118 80 60 111Q47 115 52 103Z" fill="#0a9d62"/>
         </g>
         <g data-j="gear">
           <g data-j="scope" stroke-width="4.5">
@@ -69,23 +115,19 @@
             <path d="M192 145C187 163 155 164 134 150C124 143 123 130 131 127C140 123 145 134 153 138Q162 142 171 139" fill="#fffdf8"/>
           </g>
         </g>
-        <!-- Practice swing. The two hands and the shaft share one moving grip. -->
-        <g data-j="practice" stroke-width="4.6">
-          <g data-j="driver">
-            <path data-j="shaft" stroke="#173f3d" stroke-width="7"/>
-            <path data-j="steel" stroke="#b2d7d7" stroke-width="2.6"/>
-            <path d="M0 -16V20" stroke-width="10"/>
-            <path d="M0 -16V20" stroke="#00875e" stroke-width="4"/>
-            <path d="M-3 17H3" stroke="#ffcf38" stroke-width="3.5"/>
-            <g data-j="head">
-              <path d="M-2-4Q5-11 18-9Q24-7 22 1Q21 8 13 8L1 7Q-6 6-2-4Z" fill="#2a5c5b"/>
-              <path d="M3 2L16 2" stroke="#ffd54b" stroke-width="3.6"/>
-              <path d="M8-4h8" stroke="white" stroke-width="2.6"/>
-            </g>
-          </g>
-          <path data-j="armL"/><path data-j="armR"/>
-        </g>
         <g data-j="mark"><circle r="17" fill="#008857" stroke="white" stroke-width="3"/><path d="M-8 0l6 6 11-13" fill="none" stroke="white"/></g>
+      </g>
+      </g>
+      <g data-j="cartFront">
+        <path d="M25 161H207V194H25Z" fill="#173f38"/>
+        <path d="M15 178V154Q15 141 29 141H91Q101 141 105 151L111 166H155L164 139Q167 128 180 128H193Q221 133 224 161V182Q224 190 215 190H22Q15 190 15 178Z" fill="#0ba36c"/>
+        <path d="M17 155H98L107 173H159L173 140Q176 134 184 134H202L213 143H186L168 181H100L90 164H17Z" stroke="none" fill="#9fe484"/>
+        <path d="M16 151Q17 141 31 141H89Q100 141 103 151Z" fill="#fff4d3" stroke-width="4"/>
+        <path d="M199 145L219 146L224 159H205Q199 159 199 153Z" fill="#ffdd54" stroke-width="4"/>
+        <path d="M17 160V170H25L27 160Z" fill="#ff8259" stroke-width="3"/>
+        <path d="M209 178H226Q233 178 231 185Q230 190 225 190H210Z" fill="#d7e6d9" stroke-width="4"/>
+      </g>
+      <g data-j="wheels"></g>
       </g>
       <g data-j="swoosh" stroke="#14a77c" fill="none" stroke-width="5">
         <path d="M14 158C27 216 155 248 224 174"/>
@@ -133,9 +175,13 @@
       j.feet.insertAdjacentHTML('beforeend','<g><path fill="#ffd342" d="M-17 1Q-16-10 0-10T18 2Q20 11 1 11T-17 1Z"/><path d="M-8-3l5-2" stroke="white" stroke-width="3"/></g>');
       return j.feet.lastChild;
     });
+    const hubs=[57,186].map(x=>{
+      j.wheels.insertAdjacentHTML('beforeend','<g transform="translate('+x+' 197)"><circle r="23" fill="#244942"/><circle r="14" fill="#f9fff7" stroke-width="3.5"/><g><path d="M0-11V11M-11 0H11" stroke="#80ad9c" stroke-width="4"/><circle r="5" fill="#ffd657" stroke-width="3"/></g></g>');
+      return j.wheels.lastChild.lastChild;
+    });
     // Round shoulders share the exact tangent of the ball, folding inward for a two-hand grip.
     const halfArc=Math.asin(25/73);
-    function limb(side,angle,sweep,reach,fold) {
+    function limb(side,angle,sweep,reach,fold,club) {
       const a=angle*rad,u=cos(a),v=sin(a);
       const pt=(r,s)=>[120+side*(u*r-v*s),133+v*r+u*s];
       const join=(sign,k)=>pt(73*cos(halfArc)-sign*k*sin(halfArc),25*sign+k*cos(halfArc));
@@ -151,8 +197,24 @@
           points[i]=points[i].map((x,k)=>mix(x,arc[k],fold));
         }
       }
-      if(side<0)points.reverse();
-      return {path:'A73 73 0 0 1 '+points[0]+' C'+points.slice(1).join(' '),tip:points[6]};
+      if(club){
+        // Turn the mitten through a palm-down pose. Directly interpolating
+        // opposite-facing outlines would pinch the wrist to a point.
+        const x=side*(club.x-120)+8,y=club.y-side*4;
+        const down=[[72,127],[83,137],[83,158],[79,176],[77,184],[73,191],[64,191],
+          [55,191],[49,184],[49,176],[49,167],[49,156],[46,151]];
+        const bent=clamp(x/41);
+        const held=[[72,143],[68,174-12*bent],[45+11*bent,mix(192,y+14,bent)],
+          [x+2,y+13],[x-7,y+13],[x-13,y+8],[x-13,y],[x-13,y-8],[x-6,y-13],[x+1,y-13],
+          [x+13-5*bent,y-13],[54,174-23*bent],[56,145]];
+        const first=clamp(club.amount*2),second=clamp(club.amount*2-1);
+        for(let i=0;i<points.length;i++){
+          const [u,v]=down[i],[dx,dy]=held[i];
+          points[i]=[mix(points[i][0],120+side*mix(u,dx,second),first),
+                     mix(points[i][1],mix(v,dy,second),first)];
+        }
+      }
+      return {path:'M'+points[0]+' C'+points.slice(1).join(' '),tip:points[6]};
     }
 
     // Three equal flights with short, elastic ground contacts. No height decay.
@@ -188,14 +250,39 @@
     }
     // Each exercise starts and ends in the resting pose. No independent animation
     // timers, so leaving the chat or starting a draft interrupts the whole rig.
-    const exercises=['stretch','swing','steps'];
+    const exercises=['swing','cart','stretch','steps'];
     function exercise(p,kind,t){
       const rise=(start,duration)=>ease((t-start)/duration);
       const hold=rise(0,.38)*(1-rise(2.18,.52));
       const blend=values=>{
         for(const [key,v] of Object.entries(values))p[key]=mix(p[key],v,hold);
       };
-      if(kind==='stretch'){
+      if(kind==='cart'){
+        const mount=rise(.12,.55),dismount=rise(3.63,.63);
+        const cruise=rise(.56,3.25),rolling=rise(.48,.5)*(1-rise(3.33,.48));
+        const bump=sin(cruise*PI*8)*rolling;
+        const hop=sin(PI*mount)+sin(PI*dismount);
+        const seated=mount-dismount;
+        p.cart=seated;
+        p.road=cruise;
+        p.roll=mount+dismount-1;
+        p.speed=rolling;
+        p.bump=bump;
+        p.h+=25*hop;
+        p.air+=.65*hop;
+        p.tilt=mix(p.tilt,3+2*bump,seated);
+        p.gazeX=mix(p.gazeX,6,seated);
+        p.gazeY=mix(p.gazeY,-1+1.2*bump,seated);
+        p.smile=mix(p.smile,.85,seated);
+        p.leaf-=12*rolling+4*bump;
+        p.b=mix(p.b,9,seated);
+        p.z=mix(p.z,0,seated);
+        p.w=mix(p.w,99,seated);
+        const hello=rise(1.4,.26)*(1-rise(2.5,.3));
+        p.a=mix(p.a,20-22*hello,seated);
+        p.s=mix(p.s,6-22*hello+9*hello*sin(12*t),seated);
+        p.happy=hello;
+      }else if(kind==='stretch'){
         const reach=rise(.16,.52)*(1-rise(2,.48));
         const bend=rise(.56,.44)-2*rise(1.15,.6)+rise(1.95,.4);
         blend({a:14-48*reach-bend*8,b:14-48*reach+bend*8,
@@ -212,7 +299,7 @@
         // Slow takeaway, fast downswing, weight on the lead foot at the finish.
         const back=rise(.46,.76),through=rise(1.34,.42),release=rise(2.06,.56);
         const turn=back-2*through+release,load=rise(.14,.35)-rise(1.46,.26);
-        blend({club:1,angle:29+122*back-307*through+115*release,
+        blend({club:1,angle:29+112*back-278*through+96*release,
           tilt:-12*turn,shift:-8*turn,stretch:-.061*load+.043*(through-release),
           stance:1,heel:Math.max(0,turn)*.6,tap:Math.max(0,-turn),
           gazeX:3*back+4*(through-release),gazeY:1-6*(through-release),smile:.34+.44*through,
@@ -266,36 +353,65 @@
         bulb:idea?1+.17*pop:0, rays:idea?ease((t-.09)/.13):0,
         grip:+query, pan,q,question:+(puzzled||thinking), waveLines:lift*ease((-wag+.9)/1.75),
         tap:lift*ease((rock+.1)/1.1),heel:0,stance:0,club:0,angle:0,trail:0,hearing:+attend,
+        cart:0,road:0,roll:0,speed:0,bump:0,
         sheen:joy ? flare : 0, badge:joy ? (still ? 1 : ease((t-.13)/.2)) : 0,
         signal:+talking, ripple:still ? .4 : (1-cos(2*PI*t/1.35))*.5
       };
     }
 
     function drawClub(p){
-      show(j.practice,p.club>.01);
+      const take=clamp(p.club*2-1);
+      // The shaft crosses in front of the brim, a raised arm passes behind it.
+      const next=p.club?j.practice:j.gear;
+      if(j.visor.nextElementSibling!==next)j.body.insertBefore(j.visor,next);
+      show(j.practice,take>0);
       show(j.swoosh,p.trail>.01);
       if(p.trail>.01)attr(j.swoosh,'opacity',.82*p.trail);
-      if(p.club<=.01)return;
+      if(!p.club)return null;
       const turn=sin(p.angle*rad/2),lift=turn*turn;
       const x=120-35*turn,y=174-16*lift;
       // Foreshorten the shaft as the head travels in front of the feet.
       const length=43+56*lift;
-      attr(j.practice,'opacity',p.club);
-      move(j.driver,'translate('+x+' '+y+') rotate('+(p.angle-p.tilt)+') scale('+(p.club*.35+.65)+')');
+      attr(j.practice,'opacity',ease(take*1.5));
+      move(j.driver,'translate('+mix(56,x,take)+' '+mix(176,y,take)+') rotate('+(p.angle-p.tilt)+') scale('+(.66+.34*take)+')');
       attr(j.shaft,'d','M0 0V'+length);
       attr(j.steel,'d','M0 18V'+length);
       move(j.head,'translate(0 '+length+')');
-      for(const side of [-1,1]){
-        const ex=x+side*8,ey=y-side*4;
-        const start=120+side*71,elbow=120+side*53;
-        const path='M'+start+' 143 Q'+elbow+' 192 '+(ex+side*4)+' '+(ey+12)+
-          ' q'+(-side*17)+' -2 '+(-side*16)+' -15 q'+(side*2)+' -15 '+(side*19)+' -9'+
-          ' Q'+elbow+' 174 '+(120+side*56)+' 145';
-        attr(side<0?j.armL:j.armR,'d',path);
+      return {x,y,amount:p.club};
+    }
+    function drawCart(p){
+      const {cart:k,road,roll,speed,bump}=p;
+      for(const node of [j.cartBack,j.cartFront,j.wheels,j.steering])show(node,k>0);
+      show(j.track,speed>.01);
+      if(!k){
+        move(j.travel,'translate(0 0)');
+        move(j.rider,'translate(0 0)');
+        return;
       }
+      // The steering column moves with the hand. The sprung chassis moves
+      // independently of the tires, which remain planted on the track.
+      const x=(-31+50*road)*k;
+      move(j.travel,'translate('+(120+x)+' 220) scale('+(1-(.17-.16*road)*k)+') translate(-120 -220)');
+      move(j.rider,'translate('+(120-16*k)+' '+(133-34*k+3*bump)+') scale('+(1-.32*k)+') translate(-120 -133)');
+      // Approach along the fairway and recede on the other side. Keep all
+      // wheels inside the face slot, including during a mid-ride interrupt.
+      const depth=1-Math.abs(roll);
+      const approach='translate('+(120+115*roll)+' '+(171+49*depth)+') scale('+depth+') translate(-120 -220)';
+      const chassis=approach+' translate(0 '+(1.6*bump)+')';
+      move(j.cartBack,chassis);
+      move(j.cartFront,chassis);
+      move(j.wheels,approach);
+      const fade=ease(k/.34);
+      for(const node of [j.cartBack,j.cartFront,j.wheels])attr(node,'opacity',fade);
+      attr(j.steering,'opacity',ease((k-.84)/.15));
+      for(const hub of hubs)move(hub,'rotate('+(road*1440+roll*115/23/rad)+')');
+      attr(j.track,'opacity',speed*(.75+.2*bump));
+      move(j.track,'translate('+(x*.4+4*bump)+' 0)');
+      move(j.grass,'translate('+(223-216*((road*3)%1))+' 220)');
     }
     function draw(p){
       const {tilt,h,air,flare,impact,stretch,shift,grip}=p;
+      drawCart(p);
       const sy=1+stretch, sx=sy**(-.79);
       move(j.body,'translate('+(120+shift)+' '+(206-h)+') scale('+sx+' '+sy+') translate(-120 -206) rotate('+tilt+' 120 133)');
       move(j.leaf,'rotate('+p.leaf+' 119 58)');
@@ -311,14 +427,14 @@
       move(j.mouth,'translate('+(-15*grip)+' '+(6*grip-5*p.club)+')');
       attr(j.mouth,'d','M'+(120-mouthWidth)+' 142q'+mouthWidth+' '+rim+' '+(2*mouthWidth)+' 0q-'+mouthWidth+' '+lip+' -'+(2*mouthWidth)+' 0Z');
       if(p.round>.65)attr(j.mouth,'d','M116 144a4 5 0 1 0 8 0a4 5 0 1 0-8 0');
-      const fold=grip+p.club;
-      const left=limb(-1,p.a,p.s,p.r,fold),right=limb(1,p.b,p.z,p.w,fold);
-      attr(j.skin,'d','M120 60'+right.path+' A73 73 0 0 1 120 206 '+left.path+' A73 73 0 0 1 120 60Z');
+      const club=drawClub(p);
+      const left=limb(-1,p.a,p.s,p.r,grip,club),right=limb(1,p.b,p.z,p.w,grip,club);
+      attr(j.armL,'d',left.path);
+      attr(j.armR,'d',right.path);
       for(const [i,foot] of feet.entries()){
         const side=i?1:-1, compress=Math.min(0,stretch),toe=i?p.heel:p.tap;
         move(foot,'translate('+(120+side*(27*sx+air*2.2+7*p.stance)+shift*.32)+' '+(210-h-air*4-11*compress-(p.stance?6:4)*toe)+') rotate('+(side*(air*19+4-17*toe))+') scale('+(1-compress)+' '+(1+compress)+')');
       }
-      drawClub(p);
       show(j.hearing,p.hearing>.01);
       if(p.hearing>.01){
         move(j.hearing,'translate('+(225+4*p.ripple)+' 107) rotate(-11) scale('+(p.hearing*(.86+.17*p.ripple))+')');
@@ -365,7 +481,8 @@
         attr(j.dust,'opacity',impact);
         move(j.dust,'translate(120 215) scale('+(1+.15*impact)+' '+impact+') translate(-120 -215)');
       }
-      attr(j.shadow,'rx',64*sx-air*22);
+      attr(j.shadow,'cx',120+(-31+50*p.road)*p.cart);
+      attr(j.shadow,'rx',64*sx-air*22+(26+15*p.road)*p.cart);
       attr(j.shadow,'ry',7-2.5*air);
       attr(j.shadow,'opacity',.15-air*.085);
     }
@@ -389,7 +506,7 @@
       }
       if(active){
         const elapsed=(now-exerciseStart)/1000;
-        if(elapsed<2.7)exercise(value,active,elapsed);
+        if(elapsed<(active==='cart'?4.3:2.7))exercise(value,active,elapsed);
         else {active='';delete host.dataset.exercise;}
       }
       if(previous && !still){
@@ -400,6 +517,7 @@
           // When a draft interrupts the swing, retract the club at the current
           // angle instead of sweeping it back across the character.
           if(key==='angle'&&!value.club){value.angle=previous.angle;continue;}
+          if((key==='road'||key==='roll')&&!value.cart){value[key]=previous[key];continue;}
           if(key==='q' && !value.question) value.q=previous.q;
           else value[key]=mix(previous[key],value[key],blend);
         }
@@ -409,7 +527,7 @@
       last=now;
     }
     function tick(now){
-      const idle=!active&&(state==='listen'||state==='attend'||state==='welcome'&&now-start>2250||
+      const idle=!active&&!previous&&(state==='listen'||state==='attend'||state==='welcome'&&now-start>2250||
         state==='wave' && (now-start)%6000>2250 && (now-start)%6000<5500);
       if(now-last>=(idle?32:15))paint(now);
       frame=requestAnimationFrame(tick);
