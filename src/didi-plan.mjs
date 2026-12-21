@@ -126,6 +126,13 @@ export async function executeRequest({deps,uid,question,context,now,answer,selec
   const subtract=/(?:쓴(?:돈|것|거|비용|금액)|나간(?:돈|금액)|들어간(?:돈|비용)|씀씀이|지출한(?:돈|금액))(?:들|은|는|이|을|를|도|만큼|다|모두|전부|싹)*(?:빼|뺀|제하|제한뒤|차감|공제|떼)/.test(s);
   const net=(netPay.test(s)||subtract)&&!/목표/.test(s);
   const split=shiftPay.test(s)&&/얼마|캐디피|수익|수입|번돈/.test(s);
+  // Shift totals exclude tips by definition. A planner must not silently
+  // substitute that reader for a gross/net amount or an edited tip filter.
+  if(selected?.readers?.includes('breakdown')&&!split&&money&&
+    !/부별|부마다|몇부|각부|[123]부|나눠|나누|따로따로|구분/.test(s)){
+    const readers=selected.readers.filter(k=>k!=='breakdown');
+    selected={...selected,readers:[...new Set([...readers,'pay'])]};
+  }
   const shifts=split?[...new Set([...s.matchAll(/(?<!\d)([123])(?=부|[,·/][123]부)/g)].map(m=>m[1]))]:
     repeat&&Array.isArray(context.shifts)?['1','2','3'].filter(p=>context.shifts.includes(p)):[];
   const fuel=net&&/기름값|주유비|유류비/.test(s)&&!/톨비|식대|주차|밥값/.test(s)||repeat&&context.fuel===true;

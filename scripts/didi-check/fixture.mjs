@@ -3,6 +3,7 @@ import {createLearning} from '../../src/didi-learning.mjs';
 import {createInterpreter} from '../../src/didi-semantic.mjs';
 import {DatabaseSync} from 'node:sqlite';
 import {requestBoundary} from '../../src/didi-policy.mjs';
+import {guardProposals} from '../../src/didi-probe.mjs';
 export const today='2026-12-21',now=Date.parse(today+'T10:00:00+09:00');
 export const date=d=>'2026-12-'+d;
 const days=[{date:date(12),parts:['1'],revenue:150000,tip:10000,no:'42'},{date:date(18),parts:['2'],revenue:170000,tip:20000,no:'31'}];
@@ -22,14 +23,14 @@ async function loopback(url,options){
   if(url!=='http://127.0.0.1:11434/api/generate'||process.platform!=='linux')throw Error('only local model on test host');
   const r=await fetch(url,{...options,redirect:'error'});if(!r.ok)throw Error('no model');return r;
 }
-export function room(model=false){
+export function room(model=false,held=[]){
   const id=9517,name='모의회원',db=new DatabaseSync(':memory:');
   db.exec("PRAGMA foreign_keys=ON;CREATE TABLE users(id INTEGER PRIMARY KEY,role TEXT,status TEXT);INSERT INTO users VALUES (9517,'member','active')");
   const learning=createLearning({db:()=>db,clock:()=>now});
-  let context,calls,invalid,asked,success;
+  let context,calls,invalid,asked,success,group;
   const use=(op,key=id,want=id)=>{calls.add(op);if(key!==want)invalid=true};
   const understand=model?createInterpreter({send:async(...args)=>{asked++;const r=await loopback(...args);success++;return r;}}):undefined;
-  const handler=didiChat({now:()=>now,learning,understand,
+  const handler=didiChat({now:()=>now,learning,understand:guardProposals(understand,k=>held.includes(k),k=>{group=k}),
     getProfile:u=>{use('profile',u);return {board_name:name,part:'2'}},
     weather:{getDaily:async()=>{use('weather');return wx},getHourly:async()=>({hours:[]})},
     forecastFor:n=>{use('work',n,name);return {ok:true,at:now,me:name,boardISO:date(22),board:{2:{teams:20,rows:[{no:18,name,work:true}]}},mine:{no:18,part:'2',work:true,cut:20,tee:'10:15'},
@@ -43,7 +44,7 @@ export function room(model=false){
     cartcheck:{photoHistory:(u,from,to)=>{use('photos',u);return photos.filter(r=>r.date>=from&&r.date<=to)},getDay:(d,u)=>{use('check',u);return null}}
   },async()=>null);
   return {close:()=>db.close(),async ask(q){
-    calls=new Set();invalid=false;asked=0;success=0;let r;
+    calls=new Set();invalid=false;asked=0;success=0;group=undefined;let r;
     await handler({user:{id,status:'active',role:'member'},is:()=>true,get:()=>null,body:{question:q,context,menus:menu}},
       {set(){},once(){},json(v){r=JSON.parse(JSON.stringify(v))},sendStatus(code){r={answer:'HTTP '+code}}});
     if(r.context)context=r.context;
@@ -53,6 +54,6 @@ export function room(model=false){
       compared:!!c.compare,photos:r.photos?.map(p=>p.kind+'/'+p.side),pdf:!!r.report,help:!!r.capabilities,
       photoDates:r.photos?.map(p=>p.file.match(/20\d\d-\d\d-\d\d/)?.[0]),
       reportPeriod:r.report?.key,reportCosts:r.report?.S?.expenses?.length,includeCosts:r.report?.o?.exp,
-      uncertain:r.uncertain,feedback:!!r.learning,thread:!!c.thread,calls:[...calls],invalid,asked,success};
+      uncertain:r.uncertain,feedback:!!r.learning,thread:!!c.thread,calls:[...calls],invalid,asked,success,group};
   }};
 }

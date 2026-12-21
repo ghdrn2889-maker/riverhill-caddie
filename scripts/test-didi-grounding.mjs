@@ -2,6 +2,18 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {room} from './didi-check/fixture.mjs';
 import {matchesPeriod} from '../src/didi-grounding.mjs';
+import {executeRequest} from '../src/didi-plan.mjs';
+
+test('a proposed shift breakdown cannot displace an explicit total including tips',async()=>{
+  const deps={ledger:{summary:()=>({rows:[{date:'2026-12-18',revenue:100000,tip:30000}],
+    expenses:[{date:'2026-12-18',amount:5000}]})}};
+  for(const question of ['12월 18일 팁을 포함해 총 얼마 받았어?','12월 18일 팁 포함 총수입은?']){
+    const v=await executeRequest({deps,uid:1,question,now:Date.parse('2026-12-21T00:00Z'),
+      selected:{readers:['breakdown'],subjects:[],expenses:true,noTip:true}});
+    assert.deepEqual(v.context.ids,['pay']);assert.match(v.answer,/130,000원/);
+    assert.doesNotMatch(v.answer,/125,000원/);
+  }
+});
 
 async function ask(...questions){
   const r=room();

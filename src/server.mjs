@@ -72,6 +72,7 @@ import { createDidiVoice } from './didi-ai.mjs';
 import { createInterpreter } from './didi-semantic.mjs';
 import { createLearning } from './didi-learning.mjs';
 import { startDidiChecks } from './didi-self-check.mjs';
+import { guardProposals } from './didi-probe.mjs';
 import { db as didiDB } from './db.mjs';
 import { ingestProvisional, provisionalCardFor, provisionalBoardFor, realBoardFor as provisionalHasRealBoard } from './gaboard.mjs';
 import { forecastFor } from './forecast.mjs';
@@ -1154,7 +1155,7 @@ const didiLearning=createLearning({db:didiDB,canPractice:didiChecks.allowed});
 const didiData = {
   learning:didiLearning,
   requestList:(name,month)=>reqReady()?listMine(name,month):null,
-  understand:createInterpreter(),
+  understand:guardProposals(createInterpreter(),didiChecks.hold),
   wd, journal, worklog, danbuPartOn, dutyForToday:dutyMod.dutyForToday,
   ledger, cartcheck, workSettings:worklog.getSettings, rounds:journal.getDay, retainDays:()=>ROUNDCHECK_RETAIN_DAYS,
   getProfile, forecastFor, provisionalCardFor, labelToISO: worklog.labelToISO, weather,
