@@ -238,10 +238,18 @@ export function canInterpret(question,force=false) {
 }
 
 export async function selectServices({deps,uid,question,context,menus,ai,signal,plans,reconsider=false}) {
-  const topics=await deps.understand({uid,question,context,signal,reconsider,menus});
+  let topics=await deps.understand({uid,question,context,signal,reconsider,menus});
   if(!Array.isArray(topics)||!topics.length||signal?.aborted) return null;
   if(topics.includes('다른회원')||topics.includes('실제변경'))
     return {reply:{answer:'본인 기록만 조회할 수 있어요. 변경이나 제출은 해당 화면에서 직접 확인해 주세요.',uncertain:true,source:'local'}};
+  // In the catalogue "leave" means departing for work. A model label
+  // alone is insufficient evidence of a commute during a day-off query.
+  const s=question.replace(/\s/g,'');
+  if(/휴무|휴가|연차|쉴까|쉴지|쉬는게|쉬고싶/.test(s)&&
+     !/출발|백대기|도착|티오프|준비|(?:언제|몇시).*(?:나가|출근|나서|가야)/.test(s)){
+    topics=topics.filter(t=>t!=='출발시각'&&t!=='출근준비');
+    if(!topics.length)return null;
+  }
   // Multi-step decisions have a local policy and never require a cloud call.
   const objective=catalog.find(t=>['timeoff','prepare','review'].includes(t.id)&&t.evidence.some(e=>topics.includes(e)));
   if(objective&&!topics.includes('화면이동')&&!topics.includes('지원외')&&!topics.includes('대상모름')){

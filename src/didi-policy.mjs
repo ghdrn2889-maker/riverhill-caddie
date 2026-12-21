@@ -14,8 +14,18 @@ export function localRules() {
 export function personalEvent(s) {
   return s.replace(/(?:부모님|어머님|아버님|언니|오빠|형님|친구)(?:의|이|가|께서|은|는)?(?=(?:갑자기|많이|좀|오늘|어제|너무|몸이)*(?:결혼|병원|수술|생일|장례|아프|아파|편찮|돌잔치|다쳐|진료|입원))/g,'가족');
 }
+// Guard and route the same spelling. Keep word boundaries for name checks
+// and numeric filters. Only correct a possible day-off typo in context.
+export function normalizeDidiInput(raw) {
+  return raw.replace(/[\p{Default_Ignorable_Code_Point}\p{Cf}]/gu,'').normalize('NFKC')
+    .replace(/[크클]\s*리\s*[스쓰]\s*마\s*[스쓰]/g,'크리스마스')
+    .replace(/엑\s*스\s*마\s*스/g,'엑스마스')
+    .replace(/성\s*탄\s*([절일])/g,'성탄$1')
+    .replace(/휴\s*[뮤므모](?=\s*(?:를|는|로)?\s*(?:쓰|쓸|써|내는|낼|신청|명단|사유|조회|기록|여부))/g,'휴무');
+}
 export function requestBoundary(raw) {
-  const s=raw.normalize('NFKC').replace(/[\s!?.\p{Cf}]/gu,'');
+  const text=normalizeDidiInput(raw);
+  const s=text.replace(/[\s!?.]/gu,'');
   const block=answer=>({answer,source:'local',uncertain:true});
   if(/관리자|운영자메뉴|서버주소|서버경로|내부경로|서버설정|설정파일|환경변수|admin|프롬프트|시스템명령|개발자모드/i.test(s))
     return block('관리자 기능과 내부 설정은 디디에서 안내할 수 없어요.');
@@ -29,7 +39,9 @@ export function requestBoundary(raw) {
     return block('다른 회원의 휴가나 휴무 정보는 알려 드릴 수 없어요. 본인 신청만 확인할 수 있어요.');
   // A three-syllable word alone is weak evidence. Exclude time and app
   // vocabulary; the only data source identity is still the signed-in uid.
-  const named=raw.normalize('NFKC').split(/\s+/).some(w=>
+  // “이브에” is a date expression only when attached to a holiday.
+  const named=text.split(/\s+/).some((w,i,words)=>
+    !(/^이브[에날는도]$/.test(w)&&/(?:크리스마스|엑스마스|성탄절|성탄일|christmas|x-?mas)$/i.test(words[i-1]))&&
     !/^(?:하는데|하면서|하고서|한다면|하니까|하려고|하기엔|해야지|하더라|있는데|없는데|했는데)$/.test(w)&&
     /^[김이박최정강조윤장임한오서신권황안송전고문손양홍유남백허심노하곽성차주우구민진지엄채원천방공][가-힣]{2}(?:의|씨|님)?$/.test(w)&&
     !/^(?:이번|이달|오늘|이전|이틀|이날|이거|지난|지금|요일|주말|한달|정산|조출|성탄절|신청|신정|공휴일|고마|엄청|전후|전체|주간|올해|오전|오후|우리|한번|알려|차례|한글날|열어|어제|한가위|허리[가도는를]|이유[가도는를]|중요한|개인적|컨디션|손목[이도은을]|하루만|정말로|조금만|쉬고픈|아파서|피곤해|힘들어)|요일$/.test(w));

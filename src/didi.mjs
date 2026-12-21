@@ -10,10 +10,11 @@ import { canInterpret, selectServices } from './didi-semantic.mjs';
 import { kst } from './didi-ai.mjs';
 import { prepareQuestion, turnData, fastFollowup, forecastGoals, forecastTurn, forecastWindow } from './didi-turn.mjs';
 import { calendarQuestion } from './didi-calendar.mjs';
-import { recognizedGoal, timeoffTurn, pendingOff } from './didi-coach.mjs';
+import { recognizedGoal, timeoffTurn, pendingOff, offDatePair } from './didi-coach.mjs';
 import { sensitiveInput } from './didi-guard.mjs';
-import { requestBoundary } from './didi-policy.mjs';
+import { requestBoundary, normalizeDidiInput } from './didi-policy.mjs';
 import { workGuidance } from './didi-work-guidance.mjs';
+import { usableShift } from './didi-off.mjs';
 import { validPeriod, dateFollowup } from './didi-dates.mjs';
 
 const positive = n => Number.isInteger(n) && n > 0;
@@ -69,7 +70,7 @@ function duty(f, card, iso, intent, commute, minutes, slots) {
   const parts=Array.isArray(day?.line?.parts)?day.line.parts.map(String):String(day?.line?.part||'').split('+').filter(Boolean);
   if(/^3(?:부)?$/.test(f.part)||parts.includes('3')||/3부/.test(day?.stop||''))
     return pending('3부는 순번 계산기에서 근무 가능성을 예측하지 않아요. 그날 배치표를 확인해 주세요.');
-  if(day?.stop||day?.danbu&&parts.length>1)return pending('그날 예상 순번은 아직 확인하기 어려워요. 본배치가 나오면 다시 살펴봐요.');
+  if(day?.stop||!usableShift(day))return pending('그날 예상 순번은 아직 확인하기 어려워요. 본배치가 나오면 다시 살펴봐요.');
   if (me?.gaOff) return pending(day?.ga?.carry || day?.line?.gaCarry
     ? '이전 가배치 기준으로는 예상 순번에서 빠져 있어요. 이날 본배치는 아직 미정이에요.'
     : '가배치에서는 근무 순번에서 빠져 있어요. 본배치가 나오면 한 번 더 확인해 주세요.');
@@ -243,15 +244,17 @@ export function didiChat(dataSources, ai) {
     res.set('Cache-Control','private, no-store');
     if (!req.user || req.user.status !== 'active') return res.sendStatus(403);
     if (!req.is('application/json') || req.get('sec-fetch-site') === 'cross-site') return res.sendStatus(400);
-    const {question:raw,context:incoming,forget} = req.body || {};
-    if(typeof forget==='string'&&forget.length===36&&raw===undefined){
+    const {question:input,context:incoming,forget} = req.body || {};
+    if(typeof forget==='string'&&forget.length===36&&input===undefined){
       dialogue.close(req.user.id,forget);
       return res.json({ok:true});
     }
-    if (typeof raw !== 'string' || !raw.trim() || raw.length > 160) return res.sendStatus(400);
+    if (typeof input !== 'string'||input.length>160) return res.sendStatus(400);
+    const raw=normalizeDidiInput(input);
+    if (!raw.trim() || raw.length > 160) return res.sendStatus(400);
     const refusal=requestBoundary(raw);
     if(refusal)return res.json(refusal);
-    if(sensitiveInput(raw))return res.json({source:'local',uncertain:true,
+    if(sensitiveInput(raw)||input!==raw&&sensitiveInput(input))return res.json({source:'local',uncertain:true,
       answer:'로그인 정보나 보안 관련 내용은 AI로 보내지 않아요. 민감한 내용을 빼고 다시 물어보세요.'});
     try {
       const uid = req.user.id, now = (dataSources.now || Date.now)();
@@ -298,14 +301,16 @@ export function didiChat(dataSources, ai) {
       }
       if(/^(?:아니|이제|그|휴무|얘기|이야기|상담|는|은|잠깐)*(?:그만|그만하자|됐어|다른얘기할게|다른질문할게)(?:요)?$/.test(question.replace(/[\s!?.]/g,'')))
         return send({source:'local',answer:'네, 여기서 멈출게요. 다른 얘기도 편하게 꺼내 주세요.',context:{intent:'help'}});
-      const turn=req.body.reconsider===true?null:resolveDialogue(state,question,now);
+      const explicitPair=!calendar.unknown&&offDatePair(question,state.active,now);
+      const turn=req.body.reconsider===true||explicitPair?null:resolveDialogue(state,question,now);
       if(turn?.reply)return send({...turn.reply,source:'local'});
       const context=turn?.context||state.active;
       if(turn?.question)question=turn.question;
-      if(turn?.compare){
-        const entries=await Promise.all(turn.compare.map(async c=>{
+      const pair=turn?.compare||explicitPair;
+      if(pair){
+        const entries=await Promise.all(pair.map(async c=>{
           const r=await timeoffTurn({question:'그냥 알아봐 줘',context:c,now,deps,uid,menus:req.body.menus,answer});
-          return {date:Number(c.iso.slice(5,7))+'월 '+Number(c.iso.slice(8))+'일',chance:r.chance,answer:r.answer};
+          return {date:Number(c.iso.slice(5,7))+'월 '+Number(c.iso.slice(8))+'일',chance:r.chance,answer:r.answer,context:r.context};
         }));
         const [a,b]=entries.sort((x,y)=>x.chance-y.chance);
         const available=entries.every(e=>Number.isFinite(e.chance));
@@ -313,7 +318,9 @@ export function didiChat(dataSources, ai) {
           (a.chance===b.chance?'두 날이 같아서, 쉬시기 편한 날을 고르셔도 좋겠어요.':
             '일정을 옮기실 수 있다면 '+a.date+' 쪽이 근무 가능성이 낮아요. 꼭 쉬셔야 한다면 본배치 전에 경기과에 확인해 주세요.'):
           '두 날짜에 같은 기준으로 나온 근무 예상이 없어요. 날짜별 상황을 따로 살펴봤어요.';
-        return send({source:'local',answer:note,details:entries.map(e=>e.answer).join('\n\n'),uncertain:true});
+        return send({source:'local',answer:note,details:entries.map(e=>e.answer).join('\n\n'),uncertain:true,
+          ...(available&&a.chance!==b.chance?{context:a.context}:{}),
+          followups:entries.map(e=>({label:e.date+' 자세히',question:e.context.iso+' 휴무 근거 자세히 알려줘'}))});
       }
       if(turn?.explainWork&&context?.iso){
         const {iso}=context;

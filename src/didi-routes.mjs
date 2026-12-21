@@ -26,7 +26,7 @@ const screens = [
   ['ask',/신청|휴무|휴가/], ['gear',/설정|프로필|내정보|이름(변경|수정|바꿔)/],
   ['notifications',/알림|알람/], ['board',/배치표|배치판|순번표|근무표|배정표/],
   ['cart',/카트|클럽|인수|반납/], ['worklog',/일지|근무(기록|메모|등록|입력|수정)|일기|달력|캘린더/],
-  ['receipt',/지출|영수증|경비|비용/], ['settle',/정산|가계부|수익|수입/]
+  ['receipt',/지출(?!근(?!거)|발(?!생))|영수증|경비|비용/], ['settle',/정산|가계부|수익|수입/]
 ];
 
 export function shortcutRequest(question,menus) {

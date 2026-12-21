@@ -110,7 +110,7 @@ export function didiTools(deps,uid,question,context,now) {
   const pdf=/pdf|피디에프|피디애프|피뎁|정산서|계산서|문서|인쇄|출력|뽑아|파일로/.test(s) ||
     repeatSettlementPdf(s,context);
   const namedPhoto=/클럽|골프채|카트|사진|찍은거|찍은것/.test(s) || /(?:몇번|\d+번).*탄적|언제탄지|언제탔는지/.test(s);
-  const money=/수익|수입|매출|번돈|얼마벌|얼마나벌|얼마받|벌었|캐디피|정산|순이익|순익|지출|경비|팁|남은돈|남는돈/.test(s);
+  const money=/수익|수입|매출|번돈|얼마벌|얼마나벌|얼마받|벌었|캐디피|정산|순이익|순익|지출(?!근(?!거)|발(?!생))|경비|팁|남은돈|남는돈/.test(s);
   const follow=dateOnly||/^(그럼|그러면)?(\d+부|전|후|라운드전|라운드후|끝나고|전부|모두)(은|는|도|꺼|거|것|만|으로|줘|보여줘|알려줘|어때|얼마야)*[.]*$/.test(s);
   const wantsPhoto=namedPhoto || (photoPrev && (follow || continuesPhotos(s)) && !money && !pdf && !/순번|날씨|순서|근무|티오프|출근|기온|몇팀/.test(s));
   if (!wantsPhoto && !money && !pdf && !same && !(revenuePrev && follow)) return null;

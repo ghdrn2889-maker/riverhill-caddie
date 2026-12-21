@@ -1,5 +1,6 @@
 import { kst } from './didi-ai.mjs';
 import { validPeriod } from './didi-dates.mjs';
+import { normalizeDidiInput } from './didi-policy.mjs';
 import { isHoliday } from './teamhist.mjs';
 
 // Resolve expressions to an actual day before selecting tools. All readers
@@ -45,7 +46,8 @@ export function calendarQuestion(raw,now) {
     if(!validPeriod(iso)||iso.length!==10){unknown=true;return ' ';}
     return ' '+iso+' ';
   };
-  const text=raw.normalize('NFKC')
+  const normalized=normalizeDidiInput(raw);
+  const text=normalized
     .replace(/(?:새해\s*첫(?:째)?\s*날|근로자의\s*날|부처님\s*오신\s*날|올해\s*마지막\s*날)/g,v=>v.replace(/\s/g,''))
     .replace(/(?:성탄절?|크리스마스)\s*전야/g,'크리스마스 이브')
     .replace(/설(?=에|때|은|근무|\s*(?:당일|연휴|전날|다음날)|\s*$)/g,'설날')
@@ -61,9 +63,9 @@ export function calendarQuestion(raw,now) {
       if(iso&&relative==='지난'&&iso>=today)iso=occurrence(yr-1);
       if(iso&&/오는/.test(relative)&&iso<today)iso=occurrence(yr+1);
       if(iso&&!y&&!relative&&iso<today&&today.slice(5,7)==='12'&&
-        !/지난|기록|사진|일지|수입|수익|했|였/.test(raw)) {
+        !/지난|기록|사진|일지|수입|수익|했|였/.test(normalized)) {
         const next=occurrence(yr+1);
-        if(next&&(next<=shift(today,11)||lunar[key]&&/근무|순번|출근|날씨|휴무|일할|일해|일\s*돼/.test(raw)))iso=next;
+        if(next&&(next<=shift(today,11)||lunar[key]&&/근무|순번|출근|날씨|휴무|일할|일해|일\s*돼/.test(normalized)))iso=next;
       }
       return date(iso);
     })

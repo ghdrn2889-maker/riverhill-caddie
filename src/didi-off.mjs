@@ -42,13 +42,24 @@ function demandFor(days,iso,time,count) {
   return {high,basis};
 }
 
-function prediction(f,day,row) {
+// A single winter shift can use both crews. Require the calculator's
+// combined demand or its validated provisional order for a mixed line.
+export function usableShift(day) {
   const line=day?.line;
   const parts=Array.isArray(line?.parts)?line.parts.map(String):String(line?.part||'').split('+').filter(Boolean);
-  if(/^3(?:부)?$/.test(f.part)||parts.includes('3')||/3부/.test(day?.stop||''))
-    return {note:'3부는 순번 계산기에서 근무 가능성을 예측하지 않아요.'};
+  if(parts.some(p=>p!=='1'&&p!=='2'))return false;
+  if(!day?.danbu||parts.length<=1)return true;
+  return parts.length===2&&new Set(parts).size===2&&
+    (!!line.gaOrder||Number.isFinite(line.all?.pred)&&line.all.pred>=0&&Number.isFinite(line.all.booked)&&line.all.booked>=0);
+}
+
+function prediction(f,day,row,card) {
+  const line=day?.line;
+  const parts=Array.isArray(line?.parts)?line.parts.map(String):String(line?.part||'').split('+').filter(Boolean);
+  if([f.part,card?.part,line?.gaOrder&&row?.gaPart,...parts].some(p=>/^3(?:부)?$/.test(p))||/3부/.test(day?.stop||''))
+    return {third:true,note:'3부는 순번 계산기에서 근무 가능성을 예측하지 않아요.'};
   if(day?.stop||!row||!Number.isFinite(row.prob)||row.prob<0||row.prob>100||
-    parts.some(p=>p!=='1'&&p!=='2')||day.danbu&&parts.length>1)
+    !usableShift(day))
     return {note:'아직 근무 가능성을 가늠하기 어려워요.'};
   const rows=list(line.rows);
   // The API sorts by probability. The calculator's displayed position uses
@@ -74,19 +85,31 @@ function roster(f,day,card,iso,row) {
     return {state:'check',note:prefix+'이지만 근무 여부를 확인할 수 없어요.'};
   }
   const excluded=row?.gaOff||list(day?.ga?.off).some(x=>x?.name===f.me);
-  const provisional=card?.date===iso&&positive(card.pos);
+  const direct=card?.date===iso&&positive(card.pos)?card:null;
+  const order=day?.line?.gaOrder;
+  const pos=direct?.pos||(order&&positive(row?.gaPos)?row.gaPos:null);
   if(excluded) {
-    if(provisional)return {state:'check',note:'가배치와 순번 계산기의 근무 표시가 달라요.'};
+    if(pos)return {state:'check',note:'가배치와 순번 계산기의 근무 표시가 달라요.'};
     return {state:'check',note:day.ga?.carry||day.line?.gaCarry
       ?'이전 가배치 기록 때문에 계산에서 빠져 있어요. 그날의 휴무 여부는 아직 몰라요.'
       :'가배치상 근무 순번에서 빠져 있어요. 본배치에서 다시 확인해 주세요.'};
   }
-  if(provisional) {
-    const work=card.status==='work'&&positive(card.cut)&&card.pos<=card.cut;
-    const spare=card.status==='spare'&&positive(card.spareRank);
-    return {state:'provisional',note:'가배치 '+card.pos+'번'+(work?'에 근무 예정이에요.':spare?'으로 대기 중이에요.':'이에요.')+' 본배치에서 달라질 수 있어요.'};
+  const estimate=prediction(f,day,row,direct);
+  const gaAt=validTime(order?.at)?order.at:direct?.at;
+  if(pos) {
+    const work=!estimate.third&&direct?.status==='work'&&positive(direct.cut)&&pos<=direct.cut;
+    const spare=direct?.status==='spare'&&positive(direct.spareRank);
+    const part=direct?.part||row?.gaPart;
+    const shift=day?.danbu||part==='단부제'?'단부제 ':/^[123](?:부)?$/.test(part)?String(part)[0]+'부 ':'';
+    const position=shift+'가배치 '+pos+'번'+(work?'에 근무 예정이에요.':spare?'으로 대기 중이에요.':'이에요.');
+    // A card alone does not prove that the calculator used this roster.
+    // Never substitute the display sequence for an actual slot number.
+    if(order&&Number.isFinite(estimate.prob))return {state:'provisional',position,prob:estimate.prob,gaAt};
+    return {state:'provisional',gaAt,note:position+' 본배치에서 달라질 수 있어요.'+(estimate.third?' '+estimate.note:'')};
   }
-  return prediction(f,day,row);
+  if(order&&Number.isFinite(estimate.prob))return {...estimate,gaAt,
+    position:'가배치 차례를 반영한 '+(estimate.position||'예상이에요.')};
+  return estimate;
 }
 
 const why='어떤 이유로 쉬고 싶으세요?';
@@ -105,7 +128,7 @@ function recommendation(job,posts,reason,myState,high) {
     return '꼭 쉬셔야 한다면 대바도 방법이에요. '+swapSteps;
   if(job.state==='check')return '새로 신청하기 전에 경기과에 내 근무 상태부터 확인해 보세요.';
   if(posts.pending)return '이미 휴무 신청 글이 있어요. 다시 신청하시기 전에 경기과에 결과부터 확인해 보세요.';
-  if(job.state==='provisional')return '쉬셔야 한다면 경기과에 지금 조정이 가능한지 물어보세요.';
+  if(job.state==='provisional'&&(job.prob==null||job.prob>=30))return '쉬셔야 한다면 경기과에 지금 조정이 가능한지 물어보세요.';
   if(job.prob<30){
     if(reason==='must')return '가능성은 낮지만 꼭 비워 두셔야 한다면 경기과에 미리 확인해 두시면 마음이 놓이실 거예요.';
     if(reason==='rest')return '회복이 먼저예요. 여유가 있다면 휴무는 아껴 두고 본배치를 기다려 보셔도 돼요.';
@@ -171,15 +194,17 @@ export function offAdvice({forecast:f,card,iso,now,reason='unknown',detail=false
   if(reason!=='weather'&&!known&&!posts.pending&&!lead.includes('대바')&&job.state!=='check'&&
       (reason==='unknown'||reason==='private'||job.prob>=70))facts.swap=swap;
   if(day?.wxAdj&&Number.isFinite(job.prob))facts.weatherApplied='날씨가 이미 반영된 순번 계산기 예상이에요.';
+  const provisional=validTime(job.gaAt)&&job.gaAt<=time;
+  const booked=validTime(day?.seenAt)&&day.seenAt<=time;
   if(validTime(time)) {
     const times=[];
-    if(job.prob!=null&&validTime(day.seenAt)&&day.seenAt<=time)times.push('예약 자료 기준 '+stamp(day.seenAt));
+    if(provisional)times.push('가배치 기준 '+stamp(job.gaAt));
+    if(job.prob!=null&&booked&&(!provisional||detail&&day.seenAt!==job.gaAt))times.push('예약 자료 기준 '+stamp(day.seenAt));
     if((detail||!times.length)&&validTime(f.at)&&f.at<=time)times.push('계산기 조회 시각 '+stamp(f.at));
     if(times.length)facts.timing=times.join(' · ')+' (한국 시간)';
   }
-  const booked=validTime(day?.seenAt)&&day.seenAt<=time;
-  const observed=booked?day.seenAt:validTime(f.at)&&f.at<=time?f.at:null;
-  return {answer:(ask?why+'\n':'')+write(lead),facts,lead,note:job.note,prob:job.prob,pending:posts.pending,
-    asOf:observed?stamp(observed):'',source:booked?'예약 자료':'계산기 조회',high:demand.high,count:posts.count,
+  const observed=provisional?job.gaAt:booked?day.seenAt:validTime(f.at)&&f.at<=time?f.at:null;
+  return {answer:(ask?why+'\n':'')+write(lead),facts,lead,note:job.note,state:job.state,prob:job.prob,pending:posts.pending,
+    asOf:observed?stamp(observed):'',source:provisional?'가배치':booked?'예약 자료':'계산기 조회',high:demand.high,count:posts.count,
     uncertain:!['work','spare'].includes(job.state)||myState==='ok'||myState==='wait'};
 }

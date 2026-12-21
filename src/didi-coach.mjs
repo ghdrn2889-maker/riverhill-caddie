@@ -10,7 +10,19 @@ const compact=q=>q.normalize('NFKC').toLowerCase().replace(/[\s!?ㅋㅎᄏᄒ~�
 const stayOut=/동료|다른(?:회원|캐디|사람|분)|타인|명단|남의|친구(?:의|가|는)|언니|오빠|누가|누구|비밀번호|님|연락처|전송|공유해|메일|대신|취소해|변경해|삭제|지워|올려줘|신청해줘|신청부탁|넣어줘|등록해|로그인/;
 const nav=/화면|메뉴|신청방법|어디서|어디로|열어|이동해|보여줘.*버튼/;
 const advice=/좋을|괜찮|될까|될지|해야|할까|말까|쓸까|쓸지|낫나|나을|나아|어때|어떨|유리|불리|추천|아끼|아까|아낄|고민|어떻게|필요|적당|해도|살펴|판단|해말아|빼둘|서둘|서두|빨리|미리|급해|빡빡|빡세|늦었|가능할|쉴까|쉬고싶|쉬어야|쉬려면|빼야|비워|신청하면|하면돼/;
-const leave=/휴무|휴가|연차|하루쉬|쉬는게|쉬려고|쉬려면|쉬고싶|쉬어야|쉴까|쉴수|하루빼|하루비워|날을?비워|일을?뺄|출근(?:을)?못|못나가|오프(?:를|쓸|신청|낼)/;
+const leave=/휴무|휴가|연차|하루를?쉬|쉬는(?:게|거|것|편|쪽|걸)|쉬려고|쉬려면|쉬고싶|쉬어야|쉴(?:까|수|지|래)|하루빼|하루비워|날을?비워|일을?뺄|출근(?:을)?못|못나가|오프(?:를|쓸|신청|낼)/;
+// A decision has two independent signals: the subject (taking time off)
+// and the alternatives/choice. "안 쓰는 게" still identifies the choice
+// if the preceding comparison adjective is misspelled or missing.
+const offSubject=s=>leave.test(s)||/쉬면.{0,10}(?:이득|손해|나아|나을|낫|좋|어때)|쉬어말아/.test(s);
+const yesOrNo=/(?:쓸|낼|쉴|할|넣을|갈|뺄)(?:까요?|지|래)[,.]*(?:아니면|혹은)?말(?:까|지|래|아)|(?:써|내|해|쉬어|넣어)말아|쓸까아닐까/;
+const skipLeave=/안(?:쓰|쓸|써|내(?:는|면|도|고)|낼|쉬|쉴|신청|하(?:는|면|고)|할|넣|나가|출근)|(?:쓰|내|쉬|신청하|하|넣|나가|출근하)지않/;
+const goToWork=/(?:일하|일을?나가|근무하|출근하|나가)(?:는게|는쪽|는편|는것|는거|면어떨)|(?:출근|근무)을?할(?:까|지)|일을?할(?:까|지)|나갈(?:까|지)/;
+const verdict=/결론|정해줘|결정해줘|골라|선택해|어느쪽|뭐가더|뭐가나|너라면|디디라면|네의견|니생각|추천|비교해|이득.{0,5}손해|손해.{0,5}이득/;
+const offChoice=s=>yesOrNo.test(s)||skipLeave.test(s)||goToWork.test(s)||verdict.test(s);
+const weigh=/(?:쓰|내|쉬|하|넣|빼)는(?:게|쪽|편|것|거|걸)|(?:낫|낳|났|나았)(?:지|겠|겟|을|니|냐|나|다)|나은|나으려|좋겠|맞을까|현명|손해|이득|낼지|신청할지/;
+const breakTime=/쉬는시간|라운드중|몇분동안|몇시간|중간에|끝나고/;
+const offFollow=s=>/^(?:그럼|그러면|그래서|그날|그때|만약|내가|그냥|휴무를?|신청을?|안)*(?:쓰면|쓴다면|내면|낸다면|신청하면|신청한다면|하면|쉰다면|쉬면|쓸까|낼까|안쓰는게|안내는게|쓸지말지|써말아|내말아)(?:은|요|어때|어떻게돼|되는거야|낫지|낫나|나아|나을까|좋겠어|[.])*$/.test(s);
 const details=/왜|근거|이유가|신청자|몇명|몇분|얼마나|몰렸|경쟁|많아|많이|마감|언제까지|급해|서둘|빨리|자세히|내역은|승인됐|반려|지금신청|다른날에?비해|다른날과비교/;
 const privateReason=/(?:말|얘기|설명|이야기)(?:하기|하고|하고싶지)(?:가|는)?(?:좀)?(?:싫|않|그래|어려|힘들|곤란)|(?:이유|사유|사정)(?:는|은|을)?(?:묻지|생략|비밀|말안|빼고|상관없|없이|없어|모르|필요없)|묻지마|캐묻지|비공개|비밀이|개인(?:적인)?사정|말못해|말하기좀|대답하기싫/;
 const bereavement=/부고|조문|장례|발인|상을당|상당했|돌아가셔|돌아가셨/;
@@ -48,6 +60,8 @@ export function recognizedGoal(question,context,model) {
   if(stayOut.test(s)||nav.test(s)||/내역을?보여|일지|카트|클럽|사진|급여명세/.test(s))return;
   const reason=consultationReason(s,context);
   const carry=isPrior(context);
+  if(!breakTime.test(s)&&!/(?:지난|휴무일수|휴가일수|며칠쉬었|신청했|신청됐|취소|안내해|안내부탁|몇시에|출발시[각간])/.test(s)&&
+     (offSubject(s)&&(offChoice(s)||weigh.test(s))||carry&&offFollow(s)))return 'timeoff';
   if(carry&&!leave.test(s)&&/총몇팀|(?:오늘|내일|모레|그날|일)은?일이?많(?:아|을까|나요)$/.test(s))return;
   if(carry&&!leave.test(s)&&/[?？]\s*$/.test(question)&&/(?:[비눈](?:가|이|는)?(?:온대|온다고|내린대)|춥대|덥대)(?:요)?$/.test(s))return;
   // A reply to our one question can be a fragment. Do not treat a new
@@ -57,6 +71,7 @@ export function recognizedGoal(question,context,model) {
   if(carry&&!leave.test(s)&&/몇번|몇부|일해[요.]?$|일하니|배치표|순서|순번|날씨(?:좀|어때|궁금|알려|부터|는)|준비물|입을까|챙겨|당번|기온|기상|몇도|[비눈](?:가|는|도)?(?:올까|오나|와요|와|오니|오나요)[요.]*$/.test(s))return;
   const forecast=forecastGoals(s);
   const weatherReason=reason==='weather'&&/때문|온대서|온다길|온다고|온다니|추워서|까봐|더워서|그래서|걱정|싫어서|올것같아서|어쩌나/.test(s);
+  if(carry&&weatherReason&&!other&&!/우산|챙겨|준비|몇시|옷/.test(s))return 'timeoff';
   if(carry&&!leave.test(s)&&!weatherReason&&(
     forecast.some(k=>k!=='work')||/바람|강수|풍속|[비눈]는몇|캐디피|번돈|얼마나벌|앞에몇|근무는|일할수있/.test(s)))return;
   if(carry&&!other&&(reason==='unwell'||reason==='private'||proceed.test(s)&&
@@ -81,6 +96,23 @@ export function recognizedGoal(question,context,model) {
 }
 export function pendingOff(reason='unknown') {
   return {intent:'bundle',ids:['work'],objective:'timeoff',reason};
+}
+// Resolve a choice between two dates separately from a date range and
+// from a choice between working and staying home on one day.
+export function offDatePair(question,context,now) {
+  const s=compact(question);
+  if(!/중|언제|어느|비교|추천|좋|나아|나은|나을|낫|골라|아니면|혹은/.test(s)||
+     /부터|까지|연속|기간|사이|말고|아니라/.test(s))return;
+  const days=s.match(/(?:20\d\d년)?\d{1,2}월\d{1,2}일|(?:20\d\d[./-])?\d{1,2}[./-]\d{1,2}|\d{1,2}일|내일|모레|오늘/g);
+  if(!days?.length)return;
+  const carry=isPrior(context)&&validPeriod(context.iso)&&context.iso.length===10;
+  if(days.length===1&&carry&&/(?:그날|그때|아까(?:얘기한|말한)날짜?)(?:이?랑|하고|[과와]|대신)/.test(s))days.unshift(context.iso);
+  if(days.length!==2||!/(?:쉬|쉴|휴무|연차|휴가|오프)/.test(s)&&!carry)return;
+  if(stayOut.test(s)||nav.test(s)||/카트|클럽|사진|일지|정산|수익|수입|지출|내역|신청자|승인|신청했|취소|출발|명단|날씨|비올|기온|더워|추워|몇팀|몇번|순번|옷차림|우산/.test(s))return;
+  const today=kst(now),a=forecastDate(days[0]+'휴무',today,context?.iso);
+  const b=forecastDate(days[1]+'휴무',today,a);
+  if(![a,b].every(d=>d?.length===10&&d>today)||a===b)return;
+  return [a,b].map(iso=>({...pendingOff('private'),iso,period:iso}));
 }
 export function forecastDate(s,today,prior) {
   const period=periodOf(s,today,prior);
@@ -149,6 +181,24 @@ function acknowledge(s,explicit,fatigue) {
   return '';
 }
 
+// The calculator estimates work if available, never approval of leave.
+function choiceText(a,reason,s) {
+  if(offFollow(s)&&/(?:면|다면)/.test(s)){
+    if(!skipLeave.test(s))return '휴무를 신청하신 뒤에 승인 여부까지 살펴보시면 돼요.';
+    return a.prob<30?'신청하지 않아도 근무가 잡힐 가능성은 낮아요. 꼭 쉬셔야 한다면 경기과에 미리 확인해 주세요.':
+      '신청하지 않으시면 근무가 잡힐 수 있어요. '+(a.state==='provisional'?'본배치가 나오기 전에 경기과에 조정을 문의해 보세요.':'꼭 쉬셔야 한다면 미리 신청해 두시는 편이 안심되실 거예요.');
+  }
+  if(a.prob<30&&reason==='private')return '저라면 휴무를 아껴 둘 것 같아요. 꼭 비워야 하는 날이라면 미리 경기과에 확인해 주세요.';
+  if(a.prob<30||reason==='flex'||reason==='must'||reason==='rest')return a.lead;
+  const provisional=a.state==='provisional'||a.source==='가배치';
+  if(a.prob>=70)return provisional
+    ?'꼭 쉬고 싶으시다면 지금 경기과에 조정을 부탁해 보세요.'
+    :'쉬고 싶으시다면 미리 휴무를 신청하는 쪽을 권해요.';
+  return provisional
+    ?'일정에 여유가 있으면 본배치를 조금 더 지켜보셔도 돼요. 꼭 쉬셔야 한다면 경기과에 미리 확인해 보세요.'
+    :'일정을 옮길 수 있다면 가배치가 나올 때까지 기다려 보셔도 좋겠어요. 꼭 비워 두셔야 한다면 미리 신청하는 편이 마음 편하실 거예요.';
+}
+
 function decisionText({advice:a,reason,unwellNow,workload,date,status,wx,iso,intro}) {
   const known=['ok','wait','no'].includes(status)||a.pending;
   const reply=(...parts)=>[intro,workload,...parts].filter(Boolean).join('\n');
@@ -162,7 +212,7 @@ function decisionText({advice:a,reason,unwellNow,workload,date,status,wx,iso,int
     return reply(Number.isFinite(rain)?'예보를 보니 '+date+' 강수 확률은 '+rain+'%예요.':
       date+' 예보는 아직 확인하기 어려워요.',impact,tip);
   }
-  if(!Number.isFinite(a.prob))return reply(date+'은 '+[a.note,a.lead].filter(Boolean).join(' '));
+  if(!Number.isFinite(a.prob))return reply(date+'은 '+[a.note,a.lead,a.facts.action].filter(Boolean).join(' '));
   if(unwellNow){
     const outlook=a.prob<30?'근무가 잡힐 가능성은 낮아 보여요.':
       a.prob>=70?'근무가 잡힐 가능성이 높아요.':'근무가 잡힐 수도 있어요.';
@@ -229,7 +279,8 @@ export async function timeoffTurn({question,context,now,deps,uid,menus,answer,ra
   // One conversational question before consulting any data source. A
   // non-answer is valid too. Do not require a private reason or a category.
   const lowWork=/일(?:이)?별로없|한가|일(?:이)?적|근무가능성(?:이)?낮/.test(s);
-  if((single||lowWork)&&reason==='unknown'&&!answered&&!detail&&!proceed.test(s)&&(!carry||fresh)){
+  const choosing=offChoice(s)||carry&&offFollow(s);
+  if((single||lowWork)&&reason==='unknown'&&!answered&&!detail&&!choosing&&!proceed.test(s)&&(!carry||fresh)){
     const head=single?replyName(raw,iso,today)+'에 무슨 일 있으세요?':
       '근무가 적다면 휴무를 아껴 둘 수도 있어요. 어떤 이유로 쉬고 싶으세요?';
     return {answer:head,context:{...ctx,awaiting:'reason'},uncertain:false};
@@ -258,7 +309,7 @@ export async function timeoffTurn({question,context,now,deps,uid,menus,answer,ra
   const known=advice.pending||['ok','wait','no'].includes(status);
   const chance=known?undefined:advice.prob;
   const why=/왜|근거|그렇게말한|어째서/.test(s);
-  const countOnly=askCount.test(s)&&!unwellNow&&!showWork.test(s);
+  const countOnly=!choosing&&askCount.test(s)&&!unwellNow&&!showWork.test(s);
   const facts={...advice.facts};
   if(facts.position)facts.position=facts.position.replace('예상 조 순서로','예상 순번은 앞에서');
   if(!detail&&!known&&Number.isFinite(chance)&&chance<30&&window.daily)delete facts.swap;
@@ -294,9 +345,16 @@ export async function timeoffTurn({question,context,now,deps,uid,menus,answer,ra
       '취소를 빼고 '+advice.count+'명이 카페에 휴무를 신청했어요.'+(advice.high?' 다른 날보다 많은 편이에요.':'');
     return {answer:date+'은 '+count,details:full,context:ctx,choices,uncertain:advice.count==null,chance};
   }
-  if(detail&&!why&&!unwellNow)return {answer:[displayDate(iso),advice.lead,...sections.slice(1)].filter(Boolean).join('\n'),context:ctx,choices,uncertain:advice.uncertain,chance};
+  if(detail&&!choosing&&!why&&!unwellNow)return {answer:[displayDate(iso),advice.lead,...sections.slice(1)].filter(Boolean).join('\n'),context:ctx,choices,uncertain:advice.uncertain,chance};
   let short=decisionText({advice,reason:effective,unwellNow,workload,date,status,wx,iso,intro});
-  if(why&&!unwellNow){
+  if(choosing&&!known&&!unwellNow&&effective!=='weather'&&Number.isFinite(chance)){
+    const action=choiceText(advice,effective,s);
+    const demand=advice.high?'취소를 빼도 '+advice.count+'명이 휴무를 신청해 다른 날보다 많은 편이에요.':'';
+    const change=priorChance?.iso===iso&&priorChance.chance!==chance;
+    const estimate=change?'근무 예상이 아까 '+priorChance.chance+'%에서 지금 '+chance+'%로 바뀌었어요.':
+      '휴무를 안 쓰시면 근무 가능성이 '+chance+'%로 예상돼요.';
+    short=[intro,workload,date+'은 '+action,estimate+(advice.asOf?' ('+advice.asOf+' '+advice.source+' 기준)':''),demand].filter(Boolean).join('\n');
+  }else if(why&&!unwellNow){
     const changed=Number.isFinite(chance)&&priorChance?.iso===iso&&priorChance.chance!==chance;
     const observation=changed?'근무 예상이 아까 '+priorChance.chance+'%에서 지금 '+chance+'%로 바뀌었어요.':
       Number.isFinite(chance)?'근무 가능성이 '+chance+'%로 예상돼요.':advice.note;
@@ -309,6 +367,8 @@ export async function timeoffTurn({question,context,now,deps,uid,menus,answer,ra
       else if(effective==='flex')explanation='일하셔도 괜찮다고 하셔서, 휴무를 꼭 필요한 날에 남겨 두시면 좋겠다 싶었어요.';
       else if(advice.high)explanation='취소를 빼도 '+advice.count+'명이 휴무를 신청해 다른 날보다 많은 편이에요. 선착순인지는 확인되지 않았어요.';
       else if(effective==='must')explanation='비워 두셔야 하는 날인데 본배치에서 근무가 잡히면 일정 조정이 어려울 수 있어서예요.';
+      else if(chance>=70)explanation='그날은 근무가 잡힐 가능성이 높아서요. 꼭 쉬고 싶으시다면 본배치 전에 확인해 두시는 편이 안심되실 거예요.';
+      else explanation='지금은 근무가 잡힐 수도, 안 잡힐 수도 있어요. 일정에 여유가 있으시면 배치가 나올 때까지 기다려 보셔도 좋겠어요.';
     }
     short=date+' '+[!known&&observation?observation+basis:'',explanation].filter(Boolean).join('\n');
   }

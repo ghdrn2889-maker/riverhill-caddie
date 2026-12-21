@@ -16,7 +16,8 @@ const readers=[
   ['check','점검',/체크리스트|점검|체크상태|체크했|미완료|체크항목|반납(은|을)?(상태|확인|완료|했|됐|처리)|인수(했|상태|확인)|충전(기|했|여부|상태)|고장|이상유무|반납증/],
   ['mileage','운행일지',/주행|운행(거리|일지)|유류비|기름값|몇킬로|몇km|누적거리/],
   ['goal','수입 목표',/목표(?!설정)|달성(률|율|했|도)/],
-  ['costs','지출',/지출|쓴돈|얼마썼|경비|소비내역|비용내역/],
+  // Removing whitespace joins “몇 시까지 출근” and “쉴지 출근할지”.
+  ['costs','지출',/지출(?!근(?!거)|발(?!생))|쓴돈|얼마썼|경비|소비내역|비용내역/],
   ['breakdown','부별 캐디피',/부별|부마다|부당수익|부당수입/]
 ];
 const allKinds=['cart','club'];
@@ -199,7 +200,12 @@ export async function executeRequest({deps,uid,question,context,now,answer,selec
     // The only model effects are validated reader IDs and bounded options.
     // All identifiers, dates, cart numbers, slots and data remain server-resolved.
     if(!selected.readers.includes('mileage')&&!/운행|주행|거리|km/.test(s))ids.delete('mileage');
-    for(const id of selected.readers) if(safeIds.includes(id)) ids.add(id);
+    const commuteOnly=/지출(?:근|발)/.test(s)&&!ids.has('costs')&&!money&&!net&&!subtract&&
+      !/영수증|얼마쓴|얼마나썼|씀씀이|지불|식대|주유|톨비|기름값|보고서|pdf|피디에프|정산서|명세서|차감/.test(s);
+    for(const id of selected.readers) {
+      if(commuteOnly&&(id==='costs'||id==='pay'))continue;
+      if(safeIds.includes(id))ids.add(id);
+    }
     if(selected.numbers) filters.numbers=true;
     if(selected.subjects.length && !browseFollow && !both && !/말고|빼고|아니라/.test(s) &&
       (!filters.subjects.length||!/클럽|카트|골프채|골프백|캐디백/.test(s)))filters.subjects=selected.subjects;
