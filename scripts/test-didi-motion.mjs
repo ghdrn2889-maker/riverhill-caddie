@@ -5,6 +5,7 @@ import {runInNewContext} from 'node:vm';
 
 const source=readFileSync(new URL('../public/didi-chat.js', import.meta.url),'utf8');
 const cuts=runInNewContext(source.slice(source.indexOf('const segmenter='),source.indexOf('function revealReply('))+'typingSteps');
+const timing=runInNewContext(source.slice(source.indexOf('function typingTimes('),source.indexOf('function revealReply('))+'typingTimes');
 const parts=text=>{
   let start=0;
   return Array.from(cuts(text),end=>{
@@ -29,6 +30,16 @@ test('long answers and newlines are covered completely with no clipped suffix',(
   const tokens=parts(text);
   assert.equal(tokens.join(''),text);
   assert.equal(tokens.length,text.length);
+});
+
+test('prose slows at punctuation and still completes a long reply in under three seconds',()=>{
+  const s='디디예요! 반가워요.\n내일은요?';
+  const times=timing(s,cuts(s));
+  assert.equal(times[0],0);
+  assert.equal(times[1],42);
+  assert.ok(times[5]-times[4]>times[1]*2);
+  const long=s.repeat(100),ms=timing(long,cuts(long));
+  assert.ok(ms.at(-1)>2400&&ms.at(-1)<2600);
 });
 
 // Execute the UI timeline with controlled timers. No API calls or wall-clock sleeps.
@@ -64,7 +75,11 @@ function activity(reduced=false){
 test('a quick answer lets Didi think and look through the scope before the light goes on',async()=>{
   const {ui,advance,stages,timers}=activity();
   const ready=ui.ready(false);
-  await advance(800);
+  await advance(600);
+  assert.deepEqual(stages,['think']);
+  await advance(100);
+  assert.deepEqual(stages,['think','search']);
+  await advance(1000);
   assert.deepEqual(stages,['think','search']);
   await advance(600);
   assert.equal(await ready,true);
@@ -122,7 +137,7 @@ test('a brief reaction settles into listening without interrupting a new questio
   let timer;
   const face={dataset:{}};
   const pose=runInNewContext(source.slice(source.indexOf('let settle;'),source.indexOf('let finishTyping;'))+'pose',{
-    face,animateFace(){},clearTimeout(){timer=null;},setTimeout(fn){timer=fn;return 1;}
+    face,field:{value:''},animateFace(){},clearTimeout(){timer=null;},setTimeout(fn){timer=fn;return 1;}
   });
   for(const state of ['unsure','ready']){
     pose(state);
@@ -134,4 +149,46 @@ test('a brief reaction settles into listening without interrupting a new questio
     assert.equal(timer,null);
     assert.equal(face.dataset.pose,'think');
   }
+});
+
+test('Didi warms up between replies and stops on the first Korean composition event',()=>{
+  let now=0,visible,frame;
+  const document=Object.assign(new EventTarget(),{hidden:false});
+  const media=Object.assign(new EventTarget(),{matches:false});
+  const host={dataset:{}};
+  const src=source.slice(source.indexOf('const reduce=matchMedia('),source.indexOf('const launch=document.createElement('));
+  const pose=runInNewContext('(function(){'+src+')()',{
+    document,host,initial:'welcome',matchMedia:()=>media,performance:{now:()=>now},
+    IntersectionObserver:class{constructor(fn){visible=b=>fn([{isIntersecting:b}]);}observe(){}},
+    requestAnimationFrame:fn=>{frame=fn;return 1;},cancelAnimationFrame:()=>{frame=null;},
+    exercises:['stretch','swing','steps'],sample:()=>({}),exercise(){},draw(){},ease:()=>1
+  });
+  const tick=ms=>{now+=ms;frame(now);};
+  const field=Object.assign(new EventTarget(),{value:''});
+  runInNewContext(source.slice(source.indexOf('function followDraft('),source.indexOf("field.addEventListener('keydown'")),{
+    field,pending:null,finishTyping:null,fitText(){},pose
+  });
+  visible(true);
+  const seen=[];
+  for(let i=0;i<3;i++){
+    tick(7000);assert.equal(host.dataset.exercise,undefined);
+    tick(5500);seen.push(host.dataset.exercise);
+    field.dispatchEvent(new Event('compositionstart'));
+    assert.equal(host.dataset.exercise,undefined);
+    field.value='내일';
+    field.dispatchEvent(new Event('compositionend'));
+    tick(60000);assert.equal(host.dataset.exercise,undefined);
+    field.value='';
+    field.dispatchEvent(new Event('input'));
+  }
+  assert.deepEqual(seen.sort(),['steps','stretch','swing']);
+  tick(12500);assert.ok(host.dataset.exercise);
+  tick(2800);assert.equal(host.dataset.exercise,undefined);
+  tick(15000);assert.equal(host.dataset.exercise,undefined);
+  tick(14000);assert.ok(host.dataset.exercise);
+  visible(false);assert.equal(frame,null);
+  now+=60000;visible(true);tick(300);
+  assert.equal(host.dataset.exercise,undefined);
+  media.matches=true;media.dispatchEvent(new Event('change'));
+  assert.equal(frame,null);
 });

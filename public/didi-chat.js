@@ -69,7 +69,27 @@
             <path d="M192 145C187 163 155 164 134 150C124 143 123 130 131 127C140 123 145 134 153 138Q162 142 171 139" fill="#fffdf8"/>
           </g>
         </g>
+        <!-- Practice swing. The two hands and the shaft share one moving grip. -->
+        <g data-j="practice" stroke-width="4.6">
+          <g data-j="driver">
+            <path data-j="shaft" stroke="#173f3d" stroke-width="7"/>
+            <path data-j="steel" stroke="#b2d7d7" stroke-width="2.6"/>
+            <path d="M0 -16V20" stroke-width="10"/>
+            <path d="M0 -16V20" stroke="#00875e" stroke-width="4"/>
+            <path d="M-3 17H3" stroke="#ffcf38" stroke-width="3.5"/>
+            <g data-j="head">
+              <path d="M-2-4Q5-11 18-9Q24-7 22 1Q21 8 13 8L1 7Q-6 6-2-4Z" fill="#2a5c5b"/>
+              <path d="M3 2L16 2" stroke="#ffd54b" stroke-width="3.6"/>
+              <path d="M8-4h8" stroke="white" stroke-width="2.6"/>
+            </g>
+          </g>
+          <path data-j="armL"/><path data-j="armR"/>
+        </g>
         <g data-j="mark"><circle r="17" fill="#008857" stroke="white" stroke-width="3"/><path d="M-8 0l6 6 11-13" fill="none" stroke="white"/></g>
+      </g>
+      <g data-j="swoosh" stroke="#14a77c" fill="none" stroke-width="5">
+        <path d="M14 158C27 216 155 248 224 174"/>
+        <path d="M126 227Q206 223 238 158" stroke-width="3.5"/>
       </g>
       <g data-j="sparkles" fill="#ffd444" stroke="#e6a62a" stroke-width="1">
         <path d="M0-12Q1-1 10 0Q1 1 0 12Q-1 1-10 0Q-1-1 0-12Z"/>
@@ -78,6 +98,10 @@
       </g>
       <g data-j="signals" fill="none" stroke="#109061" stroke-width="4">
         <path d="M23 112Q14 103 19 92"/><path d="M13 118Q-2 103 8 85"/>
+      </g>
+      <g data-j="hearing" fill="none" stroke="#00885c" stroke-width="5">
+        <path d="M-4-12Q6 0-4 12"/>
+        <path d="M6-20Q24 0 6 20"/>
       </g>
       <g data-j="waveLines" fill="none" stroke="#009461" stroke-width="4">
         <path d="M6 113Q1 103 5 93M14 101Q11 94 16 87"/>
@@ -162,12 +186,46 @@
       }
       return {h,stretch,flare,impact,air};
     }
+    // Each exercise starts and ends in the resting pose. No independent animation
+    // timers, so leaving the chat or starting a draft interrupts the whole rig.
+    const exercises=['stretch','swing','steps'];
+    function exercise(p,kind,t){
+      const rise=(start,duration)=>ease((t-start)/duration);
+      const hold=rise(0,.38)*(1-rise(2.18,.52));
+      const blend=values=>{
+        for(const [key,v] of Object.entries(values))p[key]=mix(p[key],v,hold);
+      };
+      if(kind==='stretch'){
+        const reach=rise(.16,.52)*(1-rise(2,.48));
+        const bend=rise(.56,.44)-2*rise(1.15,.6)+rise(1.95,.4);
+        blend({a:14-48*reach-bend*8,b:14-48*reach+bend*8,
+          s:8-24*reach,z:8-24*reach,r:96+10*reach,w:96+10*reach,
+          tilt:18*bend,shift:-6*bend,stretch:.107*reach-.07*(1-reach),
+          happy:reach,smile:.9*reach,leaf:-16*bend,bag:7-8*bend});
+      }else if(kind==='steps'){
+        const beat=sin(PI*3.2*(t-.2)),hop=beat*beat;
+        blend({a:13+19*beat,b:13-19*beat,s:4+14*beat,z:4-14*beat,
+          tap:Math.max(0,beat),heel:Math.max(0,-beat),h:6*hop,
+          stretch:.07*hop-.045,shift:7*beat,tilt:8*beat,smile:.65,
+          gazeX:3*beat,leaf:-10*beat,bag:7-8*beat});
+      }else{
+        // Slow takeaway, fast downswing, weight on the lead foot at the finish.
+        const back=rise(.46,.76),through=rise(1.34,.42),release=rise(2.06,.56);
+        const turn=back-2*through+release,load=rise(.14,.35)-rise(1.46,.26);
+        blend({club:1,angle:29+122*back-307*through+115*release,
+          tilt:-12*turn,shift:-8*turn,stretch:-.061*load+.043*(through-release),
+          stance:1,heel:Math.max(0,turn)*.6,tap:Math.max(0,-turn),
+          gazeX:3*back+4*(through-release),gazeY:1-6*(through-release),smile:.34+.44*through,
+          trail:rise(1.47,.13)*(1-rise(1.64,.29)),leaf:13*turn,bag:7-13*turn});
+      }
+    }
     function sample(state,t,still) {
-      const phase=t%6, wave=state==='wave';
+      const phase=state==='welcome'?Math.min(t,2.4):t%6, wave=state==='wave'||state==='welcome';
       const hello=wave ? (still?1:1-ease((phase-1.78)/.38)) : 0;
       const lift=wave ? hello+ease((phase-5.62)/.38)*(1-hello) : 0;
       const listen=state==='listen', query=state==='search', joy=state==='ready', puzzled=state==='unsure';
       const thinking=state==='think', idea=state==='idea', talking=state==='talk';
+      const attend=state==='attend';
       const nod=talking&&!still?sin(t*8.4):0;
       const glance=thinking?sin(t*5-.2):0;
       const pop=idea&&!still?sin(PI*clamp((t-.045)/.32)):0;
@@ -181,7 +239,7 @@
       const q=thinking?-.96+.05*glance:puzzled?(still?1:qpos(t)):0;
       const tip=puzzled?(still?1:qpos(t-.13)):0;
       const pan=query ? (still?0:sin(2.9*t-.4)):0;
-      const tilt=thinking ? -5-9*glance : idea ? 5*pop : talking ? 4+3*nod : listen ? -5+2*breath : query ? -3+pan*5 :
+      const tilt=attend ? 11+1.8*breath : thinking ? -5-9*glance : idea ? 5*pop : talking ? 4+3*nod : listen ? -5+2*breath : query ? -3+pan*5 :
         joy ? (jumping ? sin(2*PI*(t-launch)/period)*2.4 : 0) :
         puzzled ? 10*tip : mix(breath,3+rock*2.7,lift);
       const down=[24+breath*1.6,12+breath,98];
@@ -189,7 +247,7 @@
       const left=joy ? up : thinking ? [10-5*glance,-11-7*glance,95] : listen ? [12,-5+2.2*breath,95] :
         query ? [19,8,94] : puzzled ? [19+tip*8,5+tip*10,95] :
         [mix(down[0],7+wag*7,lift),mix(down[1],-17+12*wag,lift),mix(97,102+rock*1.4,lift)];
-      const right=joy||idea ? up : talking ? [3+5*nod,-16-5*nod,99] :
+      const right=attend ? [-15,-12+2*breath,91] : joy||idea ? up : talking ? [3+5*nod,-16-5*nod,99] :
         query ? [19,8,94] : puzzled ? [19-tip*8,5-tip*10,95] : down;
       const delayed=jumping ? jump(Math.max(0,t-.05)).stretch : 0;
       const settle=joy ? ease((t-landing-.32)/.25) : 1;
@@ -197,22 +255,45 @@
       return {
         a:left[0],s:left[1],r:left[2],b:right[0],z:right[1],w:right[2],
         tilt,h:h+18*pop,air:air+.55*pop,flare,impact,stretch:stretch+(listen ? .015 : .007)*breath*settle+.055*pop,
-        shift:wave ? rock*1.6*lift : puzzled ? 2*tip : query ? pan*1.8 : 0,
+        shift:attend ? 4 : wave ? rock*1.6*lift : puzzled ? 2*tip : query ? pan*1.8 : 0,
         leaf:3.7*sin(3.9*t)-tilt*.43+delayed*51+air*6,
         blade:2.6*sin(4.5*t-.75)-stretch*25,
         bag:7+1.9*sin(2.65*t-.72)-tilt*.33+delayed*22+flare*3,
-        gazeX:query ? 5 : thinking ? -5*glance : puzzled ? 4*q : talking ? 3 : listen ? 1.6+breath : 0,
-        gazeY:puzzled||thinking ? -5 : talking ? -3 : query ? -1 : -breath*.6*settle,
+        gazeX:attend ? 4 : query ? 5 : thinking ? -5*glance : puzzled ? 4*q : talking ? 3 : listen ? 1.6+breath : 0,
+        gazeY:attend ? 2 : puzzled||thinking ? -5 : talking ? -3 : query ? -1 : -breath*.6*settle,
         happy:+(joy||idea), smile:joy||idea ? 1 : talking ? .5+.38*sin(19*t) : listen ? .24 : lift,
         round:+(puzzled||thinking),blink,
         bulb:idea?1+.17*pop:0, rays:idea?ease((t-.09)/.13):0,
         grip:+query, pan,q,question:+(puzzled||thinking), waveLines:lift*ease((-wag+.9)/1.75),
-        tap:lift*ease((rock+.1)/1.1),
+        tap:lift*ease((rock+.1)/1.1),heel:0,stance:0,club:0,angle:0,trail:0,hearing:+attend,
         sheen:joy ? flare : 0, badge:joy ? (still ? 1 : ease((t-.13)/.2)) : 0,
         signal:+talking, ripple:still ? .4 : (1-cos(2*PI*t/1.35))*.5
       };
     }
 
+    function drawClub(p){
+      show(j.practice,p.club>.01);
+      show(j.swoosh,p.trail>.01);
+      if(p.trail>.01)attr(j.swoosh,'opacity',.82*p.trail);
+      if(p.club<=.01)return;
+      const turn=sin(p.angle*rad/2),lift=turn*turn;
+      const x=120-35*turn,y=174-16*lift;
+      // Foreshorten the shaft as the head travels in front of the feet.
+      const length=43+56*lift;
+      attr(j.practice,'opacity',p.club);
+      move(j.driver,'translate('+x+' '+y+') rotate('+(p.angle-p.tilt)+') scale('+(p.club*.35+.65)+')');
+      attr(j.shaft,'d','M0 0V'+length);
+      attr(j.steel,'d','M0 18V'+length);
+      move(j.head,'translate(0 '+length+')');
+      for(const side of [-1,1]){
+        const ex=x+side*8,ey=y-side*4;
+        const start=120+side*71,elbow=120+side*53;
+        const path='M'+start+' 143 Q'+elbow+' 192 '+(ex+side*4)+' '+(ey+12)+
+          ' q'+(-side*17)+' -2 '+(-side*16)+' -15 q'+(side*2)+' -15 '+(side*19)+' -9'+
+          ' Q'+elbow+' 174 '+(120+side*56)+' 145';
+        attr(side<0?j.armL:j.armR,'d',path);
+      }
+    }
     function draw(p){
       const {tilt,h,air,flare,impact,stretch,shift,grip}=p;
       const sy=1+stretch, sx=sy**(-.79);
@@ -227,14 +308,21 @@
       show(j.wink,wink);show(j.farEye,!wink);show(j.glint,!wink);
       const mouthWidth=8+3*p.smile-4*p.round;
       const rim=7-4*p.smile-9*p.round, lip=8+16*p.smile+2*p.round;
-      move(j.mouth,'translate('+(-15*grip)+' '+(6*grip)+')');
+      move(j.mouth,'translate('+(-15*grip)+' '+(6*grip-5*p.club)+')');
       attr(j.mouth,'d','M'+(120-mouthWidth)+' 142q'+mouthWidth+' '+rim+' '+(2*mouthWidth)+' 0q-'+mouthWidth+' '+lip+' -'+(2*mouthWidth)+' 0Z');
       if(p.round>.65)attr(j.mouth,'d','M116 144a4 5 0 1 0 8 0a4 5 0 1 0-8 0');
-      const left=limb(-1,p.a,p.s,p.r,grip),right=limb(1,p.b,p.z,p.w,grip);
+      const fold=grip+p.club;
+      const left=limb(-1,p.a,p.s,p.r,fold),right=limb(1,p.b,p.z,p.w,fold);
       attr(j.skin,'d','M120 60'+right.path+' A73 73 0 0 1 120 206 '+left.path+' A73 73 0 0 1 120 60Z');
       for(const [i,foot] of feet.entries()){
-        const side=i?1:-1, compress=Math.min(0,stretch),toe=i?0:p.tap;
-        move(foot,'translate('+(120+side*(27*sx+air*2.2)+shift*.32)+' '+(210-h-air*4-11*compress-1.5*toe)+') rotate('+(side*(air*19+4-11*toe))+') scale('+(1-compress)+' '+(1+compress)+')');
+        const side=i?1:-1, compress=Math.min(0,stretch),toe=i?p.heel:p.tap;
+        move(foot,'translate('+(120+side*(27*sx+air*2.2+7*p.stance)+shift*.32)+' '+(210-h-air*4-11*compress-(p.stance?6:4)*toe)+') rotate('+(side*(air*19+4-17*toe))+') scale('+(1-compress)+' '+(1+compress)+')');
+      }
+      drawClub(p);
+      show(j.hearing,p.hearing>.01);
+      if(p.hearing>.01){
+        move(j.hearing,'translate('+(225+4*p.ripple)+' 107) rotate(-11) scale('+(p.hearing*(.86+.17*p.ripple))+')');
+        attr(j.hearing,'opacity',p.hearing*(.54+.46*sin(PI*p.ripple)));
       }
       show(j.gear,grip>.02);
       if(grip>.02){
@@ -284,14 +372,34 @@
     const reduce=matchMedia('(prefers-reduced-motion: reduce)');
     let state=initial, start=performance.now(), visible=false, frame=0, last=-1;
     let previous=null, current=null;
+    let nextExercise=Infinity,exerciseStart=0,exerciseIndex=Math.random()<.5?0:1,active='';
+    function resetExercise(now){
+      active='';
+      delete host.dataset.exercise;
+      nextExercise=state==='listen'||state==='welcome'?now+7500+Math.random()*4000:Infinity;
+    }
     function paint(now){
       const t=Math.max(0,(now-start)/1000), still=reduce.matches;
       const value=sample(state,still ? .43:t,still);
+      if(!still&&now>=nextExercise){
+        active=host.dataset.exercise=exercises[exerciseIndex];
+        exerciseIndex=(exerciseIndex+1)%exercises.length;
+        exerciseStart=now;
+        nextExercise=now+19000+Math.random()*12000;
+      }
+      if(active){
+        const elapsed=(now-exerciseStart)/1000;
+        if(elapsed<2.7)exercise(value,active,elapsed);
+        else {active='';delete host.dataset.exercise;}
+      }
       if(previous && !still){
-        const blend=ease(t/(state==='idea' ? .15 : state==='ready' ? .185:.24));
+        const blend=ease(t/(state==='idea'||state==='attend' ? .15 : state==='ready' ? .185:.24));
         if(blend===1)previous=null;
         else for(const key in value){
           if(key==='q' && !previous.question)continue;
+          // When a draft interrupts the swing, retract the club at the current
+          // angle instead of sweeping it back across the character.
+          if(key==='angle'&&!value.club){value.angle=previous.angle;continue;}
           if(key==='q' && !value.question) value.q=previous.q;
           else value[key]=mix(previous[key],value[key],blend);
         }
@@ -301,12 +409,20 @@
       last=now;
     }
     function tick(now){
-      const idle=state==='listen'||state==='wave' && (now-start)%6000>2250 && (now-start)%6000<5500;
+      const idle=!active&&(state==='listen'||state==='attend'||state==='welcome'&&now-start>2250||
+        state==='wave' && (now-start)%6000>2250 && (now-start)%6000<5500);
       if(now-last>=(idle?32:15))paint(now);
       frame=requestAnimationFrame(tick);
     }
     function refresh(){
       cancelAnimationFrame(frame);
+      if(!visible||document.hidden||reduce.matches){
+        active='';
+        delete host.dataset.exercise;
+        nextExercise=Infinity;
+      }else if(nextExercise===Infinity&&(state==='welcome'||state==='listen')){
+        resetExercise(performance.now());
+      }
       if(!visible || document.hidden)return;
       paint(performance.now());
       if(!reduce.matches)frame=requestAnimationFrame(tick);
@@ -320,9 +436,10 @@
     reduce.addEventListener('change',refresh);
     paint(start);
     return next=>{
-      if(next==='listen' && state==='listen')return;
+      if(next===state&&(state==='listen'||state==='attend'))return;
       previous=current;
       state=next;start=performance.now();
+      resetExercise(start);
       paint(start);
       refresh();
     };
@@ -376,7 +493,7 @@
     face.dataset.pose=next;
     animateFace(next);
     if(next==='ready'||next==='unsure'){
-      settle=setTimeout(()=>pose('listen'),next==='ready'?2240:1500);
+      settle=setTimeout(()=>pose(field.value.trim()?'attend':'listen'),next==='ready'?2240:1500);
     }
   }
   let finishTyping;
@@ -392,7 +509,14 @@
     box.classList.toggle('dd-keyboard',!!vv&&innerHeight-vv.height>90);
   }
   window.visualViewport?.addEventListener('resize',syncKeyboard);
-  field.addEventListener('input',()=>{finishTyping?.();fitText();if(!pending)pose('listen');});
+  function followDraft(composing=false){
+    if(pending)return;
+    finishTyping?.();
+    pose(composing||field.value.trim()?'attend':'listen');
+  }
+  field.addEventListener('compositionstart',()=>followDraft(true));
+  field.addEventListener('compositionend',()=>followDraft());
+  field.addEventListener('input',event=>{fitText();followDraft(event.isComposing);});
   field.addEventListener('keydown',e=>{
     if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){
       e.preventDefault();
@@ -442,6 +566,8 @@
   function replyActivity(controller,listening) {
     const {row,label,skip}=statusLine();
     skip.hidden=true;
+    // Count time spent on the request toward both of the first two stages.
+    const thinkingMs=640,searchMs=1120,ideaMs=450;
     let skipped=instant(),searchTimer,timer,release,report=false,cancel;
     const start=performance.now();
     function stage(state,text){
@@ -466,7 +592,7 @@
     if(skipped)search();
     else {
       stage('think',listening?'제가 살펴볼게요':'생각하는 중');
-      searchTimer=setTimeout(search,400);
+      searchTimer=setTimeout(search,thinkingMs);
     }
     skip.onclick=fast;
     controller.signal.addEventListener('abort',fast);
@@ -483,11 +609,11 @@
       async ready(unsure){
         cancel?.remove();
         skip.hidden=skipped;
-        await pause(860-(performance.now()-start));
+        await pause(thinkingMs+searchMs-(performance.now()-start));
         clearTimeout(searchTimer);
         if(!skipped){
           stage(unsure?'unsure':'idea',unsure?'잠깐만요':'아하!');
-          await pause(410);
+          await pause(ideaMs);
         }
         return !skipped;
       },
@@ -514,6 +640,17 @@
     }
     return ends;
   }
+  // Take a breath between sentences without making a long answer crawl.
+  function typingTimes(text,ends){
+    let ms=0;
+    const times=ends.map(end=>{
+      const at=ms,unit=text[end-1];
+      ms+=unit==='\n'?125:/[.?!。…]/.test(unit)?105:/[,，]/.test(unit)?72:42;
+      return at;
+    });
+    const scale=Math.min(1,2550/ms);
+    return times.map(at=>at*scale);
+  }
   // Animate only the prose, keeping card layout, controls, and links live.
   function revealReply(bubble,animate){
     function done(){
@@ -527,7 +664,7 @@
       const walker=document.createTreeWalker(summary,NodeFilter.SHOW_TEXT);
       while(walker.nextNode())nodes.push(walker.currentNode);
     }else if(bubble.firstChild?.nodeType===Node.TEXT_NODE)nodes.push(bubble.firstChild);
-    const ends=typingSteps(nodes.map(n=>n.data).join(''));
+    const text=nodes.map(n=>n.data).join(''),ends=typingSteps(text);
     if(ends.length<2)return done();
     const parts=nodes.map(node=>{
       const wrap=document.createElement('span'),tail=document.createElement('span');
@@ -542,7 +679,7 @@
     pose('talk');
     bubble.classList.add('dd-writing');
     skip.onclick=finish;
-    const start=performance.now(),step=Math.min(33,1750/ends.length);
+    const start=performance.now(),times=typingTimes(text,ends);
     let frame,last=-1;
     function finish(){
       cancelAnimationFrame(frame);
@@ -556,7 +693,8 @@
       done();
     }
     function write(now){
-      const i=Math.max(0,Math.floor((now-start)/step));
+      let i=Math.max(0,last);
+      while(i+1<times.length&&times[i+1]<=now-start)i++;
       if(i>=ends.length-1||!bubble.isConnected)return finish();
       if(i!==last){
         let end=ends[i];
@@ -1719,7 +1857,7 @@
     }
     log.append(start);
     log.scrollTop=0;
-    pose('wave');
+    pose('welcome');
     fitText();
   }
   for(const [key,title,q] of [
