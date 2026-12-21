@@ -124,7 +124,7 @@ export function renderVoice(text, slots, intent) {
 export function createDidiVoice({db,key=process.env.DIDI_GEMINI_API_KEY,send=fetch,clock=Date.now}={}) {
   let pauseUntil=0;
   const inFlight=new Set();
-  return async ({uid, intent, previous, slots={}, choice, selection}) => {
+  return async ({uid, intent, previous, slots={}, choice, selection, signal}) => {
     const now=clock();
     if (!key || /^(0|false|off|no)$/i.test(process.env.DIDI_AI_ENABLED||'') ||
         now < pauseUntil || inFlight.has(uid) || !Number.isSafeInteger(uid) || uid <= 0) return null;
@@ -155,10 +155,11 @@ export function createDidiVoice({db,key=process.env.DIDI_GEMINI_API_KEY,send=fet
     });
     inFlight.add(uid);
     try {
-      if (!reserve(db(),uid,now)) return null;
+      if (signal?.aborted || !reserve(db(),uid,now)) return null;
+      const timeout=AbortSignal.timeout(5500);
       const r=await send('https://generativelanguage.googleapis.com/v1beta/models/'+MODEL+':generateContent',{
         method:'POST',redirect:'error',headers:{'content-type':'application/json','x-goog-api-key':key},
-        body,signal:AbortSignal.timeout(5500)
+        body,signal:signal?AbortSignal.any([signal,timeout]):timeout
       });
       if (!r.ok) {
         pauseUntil=clock()+(r.status===402?3600000:r.status===429?60000:300000);
@@ -181,7 +182,7 @@ export function createDidiVoice({db,key=process.env.DIDI_GEMINI_API_KEY,send=fet
       console.info('[didi] '+MODEL+' '+(reply?(routing?'selected':'generated'):'rejected')+' tokens='+Number(raw.usageMetadata?.totalTokenCount||0));
       return reply || null;
     } catch {
-      pauseUntil=clock()+30000;
+      if(!signal?.aborted)pauseUntil=clock()+30000;
       return null;
     } finally { inFlight.delete(uid); }
   };

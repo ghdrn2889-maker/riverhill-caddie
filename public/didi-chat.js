@@ -672,7 +672,8 @@
       catch {say('이 기기에서 추천 기록을 지울 수 없었어요.');}
     });
   }
-  async function deliver(j,controller,waiting,q,reconsider) {
+  const pdfRequest=(period,options)=>period+' 수익 PDF'+(options.exp?' 지출 포함':' 지출 제외')+(options.tip?' 팁 포함':' 팁 제외');
+  async function deliver(j,controller,waiting,q,reconsider,previousContext) {
     if (j.lookup) {
       const selected=findGuides(q);
       if(selected.length) {
@@ -711,10 +712,10 @@
         action(bubble,'공유하기',()=>lgDeliver(blob,name,'application/pdf'));
     } else if (report) {
       bubble.append(document.createTextNode('\nPDF를 만들지 못했어요. 잠시 후 다시 시도해 주세요.'));
-      action(bubble,'PDF 다시 만들기',()=>ask(report.period+' 수익 PDF'+(report.o.exp?' 지출 포함':'')+(report.o.tip?'':' 팁 제외')),'dd-ask');
+      action(bubble,'PDF 다시 만들기',()=>ask(pdfRequest(report.key,report.o),false,j.context),'dd-ask');
     } else if (j.action==='pdf') {
       const {period,options}=j.context;
-      action(bubble,'이 내역 PDF로 받기',()=>ask(period+' 수익 PDF'+(options.exp?' 지출 포함':'')+(options.tip?'':' 팁 제외')),'dd-ask');
+      action(bubble,'이 내역 PDF로 받기',()=>ask(pdfRequest(period,options),false,j.context),'dd-ask');
     }
     if(j.photoDates?.length) {
       const dates=document.createElement('section');
@@ -725,7 +726,7 @@
       const summary=document.createElement('summary');
       summary.textContent='다른 날짜 더 보기'; more.append(summary);
       for (const [i,item] of j.photoDates.entries()) {
-        const b=action(i<4?dates:more,item.label,()=>ask(item.question),'dd-ask');
+        const b=action(i<4?dates:more,item.label,()=>ask(item.question,false,j.context||previousContext),'dd-ask');
         if (j.photos?.length && item.date===j.context.period) {
           b.setAttribute('aria-current','date');
           b.textContent='✓ '+item.label;
@@ -737,12 +738,12 @@
     if(j.followups?.length) {
       const next=document.createElement('section'); next.className='dd-dates';
       next.setAttribute('aria-label','관련 기록');
-      for(const item of j.followups) action(next,item.label,()=>ask(item.question),'dd-ask');
+      for(const item of j.followups) action(next,item.label,()=>ask(item.question,false,j.context||previousContext),'dd-ask');
       bubble.append(next);
     }
     if(j.choices?.length) choices(bubble,j);
     if(!reconsider && (j.lookup||j.retryAI) && !j.planned) {
-      action(bubble,'질문을 다시 해석해 줘',()=>ask(q,true),'dd-ask dd-retry');
+      action(bubble,'질문을 다시 해석해 줘',()=>ask(q,true,previousContext),'dd-ask dd-retry');
     }
     if(j.planned && j.source==='gemini'){
       const note=document.createElement('small');
@@ -752,7 +753,7 @@
     log.scrollTop=j.photos?.length||j.photoDates?.length||j.choices?.length||j.followups?.length||bubble.offsetHeight>log.clientHeight?log.scrollTop+bubble.getBoundingClientRect().top-log.getBoundingClientRect().top-8:log.scrollHeight;
     pose(j.uncertain || (report && !blob)?'unsure':'ready');
   }
-  async function ask(raw,reconsider=false) {
+  async function ask(raw,reconsider=false,previousContext=context) {
     const q=raw.trim();
     if(!q || pending) return;
     log.querySelector('.dd-starters')?.remove();
@@ -772,14 +773,14 @@
       const r=await fetch('/api/didi/chat',{
         method:'POST',cache:'no-store',signal:controller.signal,
         headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({question:q,context,menus:menus().map(x=>x.k),...(reconsider?{reconsider:true}:{})})
+        body:JSON.stringify({question:q,context:previousContext,menus:menus().map(x=>x.k),...(reconsider?{reconsider:true}:{})})
       });
       if(!r.ok) throw Error(String(r.status));
       const j=await r.json();
       if (pending!==controller) return;
       if(!j.answer) throw Error();
       clearTimeout(slow);
-      await deliver(j,controller,waiting,q,reconsider);
+      await deliver(j,controller,waiting,q,reconsider,previousContext);
     } catch(err) {
       if(pending!==controller) return;
       waiting.remove(); pose('unsure');

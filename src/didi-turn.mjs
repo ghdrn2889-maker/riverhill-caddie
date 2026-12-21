@@ -1,0 +1,80 @@
+import { kst } from './didi-ai.mjs';
+import { dateFollowup, validPeriod } from './didi-dates.mjs';
+
+// Resolve relative dates before Korean spacing is collapsed. In particular,
+// "3일 전" is a relative day, "11월 3일 전 사진" is the before view on Nov 3.
+export function prepareQuestion(text, now) {
+  const today=kst(now);
+  const shift=n=>kst(Date.parse(today),n);
+  const days={사흘:3,이틀:2,나흘:4,일주일:7};
+  const q=text.normalize('NFKC').trim().replace(/내일\s*모레/g,'모레')
+    .replace(/(?:사흘|이틀|나흘|일주일|\d{1,4}\s*일|\d{1,2}\s*주(?:일)?)\s*(?:전(?!체|후|부터|까지|의?날짜)|뒤|후)/g,(v,index,source)=>{
+      const prefix=source.slice(0,index).trimEnd();
+      if(/(?:\d|월|달|년|[./-])$/.test(prefix))return v;
+      const unit=v.replace(/\s/g,'').slice(0,-1);
+      const count=days[unit]??(parseInt(unit,10)*(unit.includes('주')?7:1));
+      return ' '+shift(v.endsWith('전')?-count:count)+' ';
+    });
+  // A replacement is a new filter, not a request to edit a stored record.
+  return q.replace(/((?:\d{1,2}월\s*)?\d{1,2}일|어제|오늘|내일|모레|이번\s*달|지난\s*달|\d{1,2}월|\d{1,4}번(?:\s*카트)?|[123]부)\s*(?:이?아니라|말고|이?아니고)\s*(?=(?:\d|어제|오늘|내일|모레|이번\s*달|지난\s*달|저번\s*달))/g,
+    (v,old,i,source)=>old.includes('월')&&old.includes('일')&&/^\d{1,2}일/.test(source.slice(i+v.length))?old.split('월')[0]+'월 ':'');
+}
+
+// Never memoize a record across requests. A multi-reader turn can reuse one
+// immutable snapshot even when several tools ask for it with equal arguments.
+export function turnData(deps) {
+  const read=(owner,name)=>{
+    if(typeof owner?.[name]!=='function')return owner?.[name];
+    const hits=new Map();
+    return (...args)=>{
+      const key=JSON.stringify(args);
+      if(!hits.has(key)) hits.set(key,owner[name](...args));
+      return hits.get(key);
+    };
+  };
+  const view=(owner,names)=>owner&&Object.create(owner,Object.fromEntries(names.map(n=>[n,{value:read(owner,n)}])));
+  const data=view(deps,['rounds','getProfile','forecastFor','provisionalCardFor','dutyForToday']);
+  return Object.defineProperties(data,{
+    cartcheck:{value:view(deps.cartcheck,['photoHistory','getDay'])},
+    ledger:{value:view(deps.ledger,['summary'])},
+    weather:{value:view(deps.weather,['getDaily','getHourly'])}
+  });
+}
+
+export const forecastIds=['work','ahead','gap','leave','weather','gear','rain'];
+export const forecastTurn=c=>forecastIds.includes(c?.intent)||['wind','both','why','cancel'].includes(c?.intent)||
+  (c?.intent==='bundle'&&Array.isArray(c.ids)&&c.ids.some(id=>forecastIds.includes(id)));
+
+export function forecastGoals(s) {
+  const ids=[];
+  if(/순번|근무순서|내순서|배치표|몇순위|내차례는|내배치|몇번째|몇번스페어/.test(s)) ids.push('work');
+  if(/앞에?(?:대기|기다리는사람|사람|남은사람|대기자)?(?:이|가|는)?(?:몇명|몇사람|몇분)|앞사람|앞에.*인원/.test(s)) ids.push('ahead');
+  if(/몇팀.*(?:더|들어|늘|추가)|(?:더|추가|예약).*몇팀/.test(s)) ids.push('gap');
+  if(/출발시간|출발시각|언제출발|언제나가|언제집에서|몇시에?출발|출발은|백대기|언제나서/.test(s)) ids.push('leave');
+  if(/날씨|기온|기상|예보|강수|바람|풍속|몇도|비올|비가올|눈올/.test(s)) ids.push('weather');
+  if(/옷차림|준비물|뭐입|복장|패딩|외투|핫팩/.test(s)) ids.push('gear');
+  if(/우산|우비/.test(s)) ids.push('rain');
+  return ids;
+}
+
+export function fastFollowup(q,context) {
+  const s=q.replace(/[\s!?.,~]/g,'').replace(/^디디야?/,'');
+  if(!context||!['photos','ledger','bundle'].includes(context.intent))return false;
+  const album=context.intent==='photos'||(Array.isArray(context.ids)&&context.ids.includes('gallery'));
+  if(album && /^(?:아까|그럼|그러면|목록|중에?|그중에?|보여준|거|말인데|그거|사진|날짜|촬영일)*(?:첫|두|세|네|다섯|\d{1,2})번째(?:꺼|거|걸|만|로|도|보여줘|볼래|요)*$/.test(s))return true;
+  if(dateFollowup(q.replace(/[\s!?]/g,'')))return true;
+  const rest=s.replace(/아니|다시|그럼|그러면|이번엔|그날|그때|그중|그리고|말고|[123]부|\d{1,4}번|다른날|그전거|다음거|더이전|그이전|카트|클럽|골프채|전후|인수|반납|라운드전|라운드후|전부|전|후|모두|사진|비교|팁|수입|수익|경비|지출|순수익|순수입|pdf|포함|제외|빼고|빼줘|넣고|넣어|계산|정산|으로|만|은|는|도|해줘|해줄래|보여줘|줘|알려줘|부탁해|요/gi,'');
+  return s.length>0&&!rest;
+}
+
+export function inheritedPeriod(context,ids,s,today) {
+  const prior=validPeriod(context?.period)?context.period:validPeriod(context?.iso)?context.iso:null;
+  if(!prior)return;
+  const forecast=[...ids].some(id=>forecastIds.includes(id));
+  if(/그날|그때|그달|그중|해당일|같은날/.test(s))return prior;
+  if(forecast)return forecastTurn(context)&&prior.length===10?prior:undefined;
+  if(forecastTurn(context)&&prior>today)return;
+  if(!['bundle','ledger','photos'].includes(context.intent))return;
+  if(prior.length<10&&[...ids].some(id=>['gallery','memo','check'].includes(id)))return;
+  return prior;
+}

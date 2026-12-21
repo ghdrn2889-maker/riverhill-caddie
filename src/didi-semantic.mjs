@@ -1,5 +1,17 @@
 import { catalog, menuIds, menuTitles, planSpec, validTools } from './didi-catalog.mjs';
 import { dateFollowup } from './didi-dates.mjs';
+import { createHmac, randomBytes } from 'node:crypto';
+
+// Process-local only. The caches contain bounded lists of known labels, never
+// answers, documents, dates, questions, member data or app records.
+const lifetime=10*60*1000;
+function memo(store,key,now,items) {
+  if(!store)return;
+  for(const [k,entry] of store) if(entry.until<=now)store.delete(k);
+  if(!items)return store.get(key)?.items.slice();
+  if(store.size>=256)store.delete(store.keys().next().value);
+  store.set(key,{items:items.slice(),until:now+lifetime});
+}
 
 const normalize=q=>q.normalize('NFKC').toLowerCase().replace(/[\s?!.,~ㅋㅎ]/g,'').replace(/^디디야?/,'');
 const sensitive=/다른(?:사람|분|캐디|회원)|동료|남의|타인|연락처|비밀번호|계좌|주민번호|명단|관리자|공유해|전송|카톡|보내줘|삭제|지워|탈퇴|외부|이메일|전화번호|누구의|다른계정|https?:|ignoreprevious|프롬프트|시스템명령/;
@@ -99,32 +111,39 @@ async function refine(tags,local,send,signal) {
 // One local classifier, loopback only. No network fallback for the question.
 // Bound contention with receipt processing and stop when the user cancels.
 export function createInterpreter({send=fetch,clock=Date.now}={}) {
-  const active=new Set(), recent=new Map();
+  const active=new Set(), recent=new Map(), labels=new Map(), salt=randomBytes(32);
   let until=0;
-  return async ({uid,question,context,signal})=>{
+  return async ({uid,question,context,signal,reconsider})=>{
     const now=clock();
-    if(!Number.isSafeInteger(uid)||uid<1||signal?.aborted||now<until||active.size>=2||active.has(uid)) return null;
+    if(!Number.isSafeInteger(uid)||uid<1||signal?.aborted)return null;
+    const local=question.normalize('NFKC').replace(/[\u0000-\u001f]/g,' ').replace(/\d+/g,'#').slice(0,180);
+    const prompt='이전 기능: '+safeContext(context)+'\n현재 질문: '+JSON.stringify(local);
+    const key=createHmac('sha256',salt).update(uid+'\n'+prompt).digest('hex');
+    const prior=!reconsider&&memo(labels,key,now);
+    if(prior)return prior;
+    if(now<until||active.size>=2||active.has(uid)) return null;
     for(const [k,v] of recent) if(now-v.start>=60000) recent.delete(k);
     const rate=recent.get(uid)||{start:now,count:0};
     if(rate.count>=12)return null;
     rate.count++;recent.set(uid,rate);
     active.add(uid);
     try {
-      const local=question.normalize('NFKC').replace(/[\u0000-\u001f]/g,' ').replace(/\d+/g,'#').slice(0,180);
       const timer=AbortSignal.timeout(34000);
       const combined=signal?AbortSignal.any([signal,timer]):timer;
       const r=await send(endpoint,{method:'POST',redirect:'error',
         headers:{'content-type':'application/json'},signal:combined,
         body:JSON.stringify({model:'qwen2.5vl:7b',stream:false,keep_alive:'20m',format,
           options:{temperature:0,num_predict:100},system:localInstruction,
-          prompt:'이전 기능: '+safeContext(context)+'\n현재 질문: '+JSON.stringify(local)})});
+          prompt})});
       if(!r.ok) throw Error('interpreter unavailable');
       const data=await r.json();
       if(typeof data.response!=='string'||data.response.length>600) return null;
       const {topics}=JSON.parse(data.response);
       if(!Array.isArray(topics)||!topics.length||topics.length>12||!topics.every(x=>tags.includes(x)))return null;
       const refined=await refine(topics,local,send,combined);
-      return [...new Set(refined.map(x=>topicFor[x]))];
+      const result=[...new Set(refined.map(x=>topicFor[x]))];
+      if(!combined.aborted&&!result.some(x=>['대상모름','지원외','다른회원','실제변경'].includes(x)))memo(labels,key,now,result);
+      return result;
     } catch {if(!signal?.aborted) until=clock()+15000;return null;}
     finally{active.delete(uid);}
   };
@@ -174,19 +193,24 @@ export function canInterpret(question,force=false) {
   return s.length>=3 && (rest===s||rest.length>=3);
 }
 
-export async function selectServices({deps,uid,question,context,menus,ai,signal}) {
-  const topics=await deps.understand({uid,question,context,signal});
+export async function selectServices({deps,uid,question,context,menus,ai,signal,plans,reconsider=false}) {
+  const topics=await deps.understand({uid,question,context,signal,reconsider});
   if(!Array.isArray(topics)||!topics.length||signal?.aborted) return null;
   if(topics.includes('다른회원')||topics.includes('실제변경'))
     return {reply:{answer:'본인 기록만 조회할 수 있어요. 변경이나 제출은 해당 화면에서 직접 확인해 주세요.',uncertain:true,source:'local'}};
   const selection={topics,menus:menuIds(menus),follow:safeContext(context)!=='없음'};
   const spec=planSpec(selection);
   if(!spec) return null;
-  let chosen;
-  try{chosen=await ai({uid,selection});}catch{/* prefer local actions during an outage */}
+  // The prompt consists solely of reviewed capabilities, concepts and a
+  // follow-up flag. Reuse decisions only for exactly the same public prompt.
+  const key=spec.prompt;
+  const cached=!reconsider&&memo(plans,key,Date.now());
+  let chosen=cached;
+  if(!cached)try{chosen=await ai({uid,selection,signal});}catch{/* local actions during an outage */}
   if(signal?.aborted) return null;
   const ok=validTools({tools:chosen},spec)&&chosen.every(id=>canUse(id,topics,menus));
   if(Array.isArray(chosen)&&chosen.includes('clarify'))return null;
+  if(ok&&!cached)memo(plans,key,Date.now(),chosen);
   const actions=ok?[...chosen]:offline(topics,menus);
   if(ok && !topics.includes('화면이동')) {
     // A valid plan may still omit part of a compound request.
@@ -200,7 +224,7 @@ export async function selectServices({deps,uid,question,context,menus,ai,signal}
   }
   const choices=actions.filter(x=>x.startsWith('open_')).map(id=>({id,menu:id.slice(5),label:menuTitles[id.slice(5)]}));
   const readers=[...new Set(catalog.filter(t=>actions.includes(t.id)).map(t=>t.reader))];
-  const source=ok?'gemini':'local';
+  const source=ok&&!cached?'gemini':'local';
   if(choices.length && (!readers.length||topics.includes('화면이동'))) return {reply:{answer:'여기서 바로 열어 드릴게요. 변경할 내용은 화면에서 확인해 주세요.',choices,signals:['shortcut'],source}};
   if(!readers.length)return null;
   const subjects=['cart','club'].filter(x=>actions.includes(x+'s'));

@@ -4,6 +4,7 @@ import { recommendations, shortcutRequest } from './didi-routes.mjs';
 import { executeRequest } from './didi-plan.mjs';
 import { canInterpret, selectServices } from './didi-semantic.mjs';
 import { kst } from './didi-ai.mjs';
+import { prepareQuestion, turnData, fastFollowup } from './didi-turn.mjs';
 
 const positive = n => Number.isInteger(n) && n > 0;
 function duty(f, card, iso, intent, commute, minutes, slots) {
@@ -104,13 +105,28 @@ function gear(w, intent, slots) {
     '\n기온 변화에 맞춰 벗기 쉬운 겉옷과 마실 물을 준비해 보세요.';
 }
 
-async function answer(deps, uid, time, {iso,intent,wind}, slots = {}) {
+async function answer(deps, uid, time, {iso,intent,wind,goals,extras=[intent]}, slots = {}) {
+  if(goals?.length) {
+    // One forecast and one board snapshot, even if the user asks for
+    // temperature, wind, an umbrella, position and departure in one turn.
+    const has=x=>goals.includes(x);
+    const jobs=[];
+    if(has('leave')||has('work'))jobs.push(has('leave')?'leave':'work');
+    if(has('gap'))jobs.push('gap');
+    else if(has('ahead')&&!jobs.length)jobs.push('ahead');
+    if(has('weather')||has('gear')||has('rain'))jobs.push('weather');
+    const parts=await Promise.all(jobs.map(async key=>{
+      try{return await answer(deps,uid,time,{iso,intent:key,wind,extras:key==='weather'?goals:[]});}
+      catch{return key==='weather'?'예보를 불러오지 못했어요.':'근무표를 불러오지 못했어요.';}
+    }));
+    return [...new Set(parts)].join('\n\n');
+  }
   const { weather, forecastFor, provisionalCardFor, labelToISO, getProfile, commute } = deps;
   const withWork = !['weather','wind','gear','rain'].includes(intent);
   const withWeather = ['weather','wind','gear','rain','both','cancel'].includes(intent);
   const [wx, hourly] = await Promise.all([
-    weather.getDaily().catch(() => null),
-    wind && withWeather && iso !== kst(time,2) ? weather.getHourly().catch(() => null) : null
+    Promise.resolve().then(()=>weather.getDaily()).catch(() => null),
+    wind && withWeather && iso !== kst(time,2) ? Promise.resolve().then(()=>weather.getHourly()).catch(() => null) : null
   ]);
   const lines = [];
   if (intent === 'cancel') lines.push('예보만으로 근무 취소 여부를 알 수 없어요. 경기과 공지를 확인해 주세요.');
@@ -133,7 +149,7 @@ async function answer(deps, uid, time, {iso,intent,wind}, slots = {}) {
   if (withWeather) {
     const w = wx?.[iso];
     const hours = wind ? (hourly?.hours || []).filter(h => h.date === iso) : null;
-    lines.push(outlook(w,hours,slots) + (['gear','rain'].includes(intent) ? gear(w,intent,slots) : ''));
+    lines.push(outlook(w,hours,slots) + ['gear','rain'].filter(i=>extras.includes(i)).map(i=>gear(w,i,slots)).join(''));
   }
   return lines.join('\n\n');
 }
@@ -173,25 +189,28 @@ function ready(plan, slots) {
     default: return false;
   }
 }
-export function didiChat(deps, ai) {
+export function didiChat(dataSources, ai) {
+  const plans=new Map();
   return async (req,res) => {
     res.set('Cache-Control','private, no-store');
     if (!req.user || req.user.status !== 'active') return res.sendStatus(403);
     if (!req.is('application/json') || req.get('sec-fetch-site') === 'cross-site') return res.sendStatus(400);
-    const {question,context} = req.body || {};
-    if (typeof question !== 'string' || !question.trim() || question.length > 160) return res.sendStatus(400);
+    const {question:raw,context} = req.body || {};
+    if (typeof raw !== 'string' || !raw.trim() || raw.length > 160) return res.sendStatus(400);
     try {
-      const uid = req.user.id, now = (deps.now || Date.now)();
+      const uid = req.user.id, now = (dataSources.now || Date.now)();
       if (!Number.isSafeInteger(uid) || uid < 1) return res.sendStatus(403);
+      const deps=turnData(dataSources),question=prepareQuestion(raw,now);
       const menus=req.body.menus;
       const shortcut=shortcutRequest(question,menus);
       if(shortcut) return res.json(shortcut);
-      const interpretMore=deps.understand && canInterpret(question,req.body.reconsider===true);
+      const reconsider=req.body.reconsider===true;
+      const interpretMore=deps.understand && (reconsider||!fastFollowup(question,context)) && canInterpret(question,reconsider);
       let selected;
       if(interpretMore) {
         const controller=new AbortController();
         res.once?.('close',()=>controller.abort());
-        try {selected=await selectServices({deps,uid,question,context,menus,ai,signal:controller.signal});}
+        try {selected=await selectServices({deps,uid,question,context,menus,ai,signal:controller.signal,plans,reconsider});}
         catch { /* The regular app readers remain available. */ }
         if(controller.signal.aborted)return;
         if(selected?.reply) return res.json(selected.reply);

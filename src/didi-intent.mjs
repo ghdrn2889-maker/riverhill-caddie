@@ -1,4 +1,6 @@
 import { kst, intents } from './didi-ai.mjs';
+import { dateFollowup, periodOf } from './didi-dates.mjs';
+import { forecastTurn } from './didi-turn.mjs';
 
 const help = '근무 순번, 날씨, 일지, 사진, 정산을 물어보세요. “어제 탄 카트 번호랑 클럽 전후 사진 보여줘”처럼 한 번에 부탁해도 돼요.';
 const scope = '본인 기록만 확인할 수 있어요. 신청이나 변경은 해당 화면에서 직접 확인해 주세요.';
@@ -33,10 +35,15 @@ export function interpret({question, context, now}) {
   if (/^(넌|너는|넌대체|너|디디는)?(누구야|누구니|누구세요|자기소개해줘|자기소개|뭘할수있어|뭐할수있어|어떤애야|어떤비서야)$/.test(t)) return {chat:'who'};
   if (/^(나|오늘|나오늘|오늘나)?(좀|너무|진짜|많이)?(지쳤어|힘들어|피곤해|응원해줘|힘내라고해줘|힘나는말해줘|토닥여줘)$/.test(t)) return {chat:'cheer'};
   if (/다른(사람|분|캐디)|동료|누구|누가|언니|오빠|형님|친구|타인|님|명단|신청|바꿔|수정|변경|취소해|예약해|대신|알림설정|연락처|전화번호|비밀번호|주소|계좌/.test(t)) return {text:scope};
-  if (/어제|그제|글피|지난|다음주|이번주|주말|[월화수목금토일]요일|\d+일|\d+[./-]\d+/.test(text.replace(/\s/g,''))) return {text:dateHelp};
   const dates = [0,1,2].map(i => kst(now,i));
   const prev = intents.includes(context?.intent) && context.intent !== 'help' ? context.intent : null;
-  const prevDay = prev ? dates.indexOf(context.iso) : -1;
+  const prevDay = forecastTurn(context) ? dates.indexOf(context.iso) : -1;
+  const spaced=text.replace(/[\s!?]/g,'').replace(/^디디야?/,'');
+  if(prev && dateFollowup(spaced)){
+    const iso=periodOf(spaced,dates[0],context.iso);
+    return dates.includes(iso)?{iso,intent:prev,wind:prev==='wind'||(prev==='both'&&context.wind===true)}:{text:dateHelp};
+  }
+  if (/어제|그제|글피|지난|다음주|이번주|주말|[월화수목금토일]요일|\d+일|\d+[./-]\d+/.test(spaced)) return {text:dateHelp};
   const clean = t.replace(/내일모레/g,'모레');
   const explicit = [/오늘|금일/,/내일|낼|명일/,/모레/].map(r => r.test(clean));
   if (explicit.filter(Boolean).length > 1) return {text:dateHelp};
@@ -47,7 +54,7 @@ export function interpret({question, context, now}) {
   }
   if (day === -1) {
     if (prev && prevDay < 0) return {text:dateHelp};
-    day = prev ? prevDay : 1;
+    day = prevDay>=0 ? prevDay : 1;
   }
   const s = clean.replace(/그다음날|그담날|다음날|오늘|금일|내일|낼|명일|모레|그럼|그러면|그날|알려줘/g,'');
   const plan = intent => intent === 'help' ? {text:help,lookup:true} :

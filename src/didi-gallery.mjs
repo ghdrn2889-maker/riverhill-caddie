@@ -1,7 +1,7 @@
 import { kst } from './didi-ai.mjs';
 
 const legs = {cart:{before:'intake',after:'exit'},club:{before:'club_pre',after:'club_post'}};
-const numberOf = value => ['number','string'].includes(typeof value) && /^\d{1,4}$/.test(String(value)) ? String(Number(value)) : '';
+export const cartNumber = value => ['number','string'].includes(typeof value) && /^\d{1,4}$/.test(String(value)) ? String(Number(value)) : '';
 const missing = answer => ({answer,photos:[],groups:[],uncertain:true});
 
 // The storage slot is authoritative. Removing one cart shifts later slots but
@@ -41,6 +41,30 @@ function slotFiles(day,leg,slot,seen) {
   });
 }
 
+// Use the same source of truth for searching and displaying. Only a shift
+// filter requires reading journals for days other than the selected day.
+export function gallerySlots(deps,uid,day,kind,{cart='',part='',sides={}},display=false) {
+  const isCart=kind==='cart', slots=[], seen=new Set();
+  const parts=!isCart && (part||display)?clubParts(deps,day.date,uid):[];
+  const count=slotCount(day,kind), side=sides[kind]||'all';
+  for(let slot=1;slot<=count;slot++) {
+    const no=isCart?cartNumber(day.carts?.[slot-1]?.no):'';
+    const p=parts[slot-1]||'';
+    if(isCart && cart!=='' && no!==cartNumber(cart)) continue;
+    if(!isCart && part!=='' && p!==String(part)) continue;
+    slots.push({slot,no,part:p,count,
+      before:side==='after'?[]:slotFiles(day,legs[kind].before,slot,seen),
+      after:side==='before'?[]:slotFiles(day,legs[kind].after,slot,seen)});
+  }
+  return slots;
+}
+
+export function validGallery({cart='',part='',subjects=[],sides={}}) {
+  return (cart===''||!!cartNumber(cart)) && (part===''||['1','2','3',1,2,3].includes(part)) &&
+    !!sides && typeof sides==='object' && !Array.isArray(sides) && Array.isArray(subjects) &&
+    subjects.every(k=>['cart','club'].includes(k)&&['before','after','all'].includes(sides[k]??'all'));
+}
+
 function describe(title,counts) {
   const topic=title+(title.endsWith('트')?'는':'은')+' 라운드 ';
   const available=counts.filter(c=>c.count);
@@ -59,9 +83,7 @@ export function dayGallery({deps,uid,period,now,cart='',part='',subjects=[],side
   if(typeof period!=='string'||!/^20\d\d-\d{2}-\d{2}$/.test(period)||
       !Number.isFinite(Date.parse(period))||new Date(period).toISOString().slice(0,10)!==period)
     return missing('조회할 날짜를 다시 알려주세요.');
-  if((cart!==''&&!numberOf(cart))||(part!==''&& !['1','2','3',1,2,3].includes(part))||
-     !sides||typeof sides!=='object'||Array.isArray(sides)||
-     !Array.isArray(subjects)||subjects.some(k=>!['cart','club'].includes(k)||!['before','after','all'].includes(sides?.[k]??'all')))
+  if(!validGallery({cart,part,subjects,sides}))
     return missing('카트 번호나 클럽 촬영 조건을 다시 알려주세요.');
   const days=Number(deps.retainDays());
   if(!Number.isSafeInteger(days)||days<1||!Number.isFinite(now)||!Number.isFinite(new Date(now + 32400000).getTime())||
@@ -71,31 +93,32 @@ export function dayGallery({deps,uid,period,now,cart='',part='',subjects=[],side
   if(period>today) return missing('아직 지나지 않은 날이라 라운드 기록이 없어요.');
   if(period<cutoff) return missing('라운드 기록과 사진은 '+days+'일간 보관해요. 이 날짜는 보관 기간이 지났어요.');
   const day=deps.cartcheck.photoHistory(uid,cutoff,today).find(r=>r?.date===period)||{date:period};
-  const photos=[], groups=[], lines=[], seen=new Set();
+  return galleryForRecord(deps,uid,day,{cart,part,subjects,sides,numbers});
+}
+
+// The caller has already validated the filters and read the authenticated
+// snapshot. Archive searches can display it without making a second read.
+export function galleryForRecord(deps,uid,day,{cart='',part='',subjects=[],sides={},numbers=false}) {
+  const photos=[], groups=[], lines=[];
   let uncertain=false;
   const wantCart=numbers||subjects.includes('cart')||!subjects.length;
   const wantClub=subjects.includes('club');
-  const parts=wantClub?clubParts(deps,period,uid):[];
   let danbu='';
   if(wantClub) {
-    try { danbu=String(deps.danbuPartOn?.(period)||''); } catch { /* use the journal */ }
+    try { danbu=String(deps.danbuPartOn?.(day.date)||''); } catch { /* use the journal */ }
   }
   for(const kind of ['cart','club']) {
     const isCart=kind==='cart';
     if(isCart?!wantCart:!wantClub) continue;
-    const n=slotCount(day,kind);
-    const entries=[];
-    for(let slot=1;slot<=n;slot++) {
-      const no=numberOf(day.carts?.[slot-1]?.no);
-      const p=parts[slot-1];
-      if(isCart && cart!=='' && no!==numberOf(cart)) continue;
-      if(!isCart && part!=='' && p!==String(part)) continue;
+    const entries=gallerySlots(deps,uid,day,kind,{cart,part,sides},true);
+    for(const entry of entries) {
+      const {slot,no,part:p,count}=entry;
       const label=isCart ? (no?no+'번 카트':'카트') : (p?(p===danbu?'단부제':p+'부')+' 클럽':'클럽');
-      entries.push({slot,no,label:label+(n>1||!(isCart?no:p)?' ('+slot+'번 칸)':'')});
+      entry.label=label+(count>1||!(isCart?no:p)?' ('+slot+'번 칸)':'');
     }
     if(!entries.length) {
       uncertain=true;
-      lines.push(isCart?numberOf(cart)+'번 카트 기록을 찾지 못했어요.':
+      lines.push(isCart?cartNumber(cart)+'번 카트 기록을 찾지 못했어요.':
         String(part)+'부 클럽을 구분할 수 없어요. 그날 클럽 사진 전체로 찾아보세요.');
       continue;
     }
@@ -111,13 +134,13 @@ export function dayGallery({deps,uid,period,now,cart='',part='',subjects=[],side
         if(sides[kind] && sides[kind]!=='all' && sides[kind]!==side) continue;
         const when=side==='before'?'전':'후';
         const info={kind,slot:entry.slot,side,label:entry.label+' · 라운드 '+when};
-        const files=slotFiles(day,legs[kind][side],entry.slot,seen);
+        const files=entry[side];
         groups.push({...info,count:files.length});
         for(const file of files) photos.push({...info,file});
         if(!files.length) uncertain=true;
         counts.push({when,count:files.length});
       }
-      const title=isCart&&numbers&&n===1?'카트':entry.label;
+      const title=isCart&&numbers&&entry.count===1?'카트':entry.label;
       lines.push(describe(title,counts));
     }
   }
