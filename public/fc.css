@@ -1020,5 +1020,5 @@ body.bf-under > main { visibility:hidden; }
 @media (prefers-reduced-motion: reduce) { .bv .bv-kv li { opacity:1; transform:none; transition:none; } }
 /* 배치표 계산기 티오프 코스(12/21) — 시각 오른쪽 끝·코스는 시각 왼쪽 고정 폭 칸, 상태는 이름 옆 배지 */
 .fc-tl em.tt { font-variant-numeric:tabular-nums; white-space:nowrap; }
-.fc-tl em.tt small { display:inline-block; width:2.6em; margin-right:4px; text-align:left; font-size:11px; font-weight:500; color:var(--mut); }
+.fc-tl em.tt small { display:inline-block; width:2.6em; margin-right:4px; text-align:right; font-size:11px; font-weight:500; color:var(--mut); }
 .fc-tl b .fc-bdg { display:inline-block; margin-left:6px; padding:1px 6px; border:1px solid var(--line); border-radius:6px; font-size:11px; font-weight:600; line-height:1.4; color:var(--mut); vertical-align:2px; }
