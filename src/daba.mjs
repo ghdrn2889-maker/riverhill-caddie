@@ -17,6 +17,7 @@ import { DATA_DIR, appendJSONL } from './store.mjs';
 import { runClaudeText } from './claudereader.mjs';
 import { confirmedCaddies } from './roster.mjs';
 import { broadcastOps } from './push.mjs';
+import { danbuPartOn } from './danbudays.mjs';
 
 // 풀이 방식이 바뀌면 올린다 — 예전 풀이를 열쇠로 다시 쓰지 않게
 // v3: 대바 속 '휴무' = 자리를 내준 쪽(상대의 옛 자리로 간다) — 사용자 11/23
@@ -362,8 +363,13 @@ export async function withDaba(article, board) {
   const carried = {};
   if (iso) {
     const ent = loadCarry()[iso] || {};
+    // ★단부제 날엔 그날 부가 하나뿐이다 — 새 표가 띠 색 때문에 다른 부로 읽혀도 그날 대바 기록은 그 하나의 부 것이다.
+    //  (12/22 #31090: 단부제 표가 '1부'로 읽혀 2부 장부의 대바 6칸을 못 찾고 대바가 통째로 사라졌다.)
+    //  대바는 앞 글 댓글이 지워지지 않는 한 유효하다 — 새 표에 안 적혀 있어도 이어 얹는다(사용자 12/22).
+    const _dzp = danbuPartOn(iso);
+    const _solo = Object.keys(raw).length === 1;
     for (const p of Object.keys(raw)) {
-      const e = ent[p];
+      const e = ent[p] || (_dzp && _solo && p !== _dzp ? ent[_dzp] : null);
       if (!e || !e.occ || !Object.keys(e.occ).length) continue;
       if (String(e.articleId) === String(article.id) || !(Number(e.articleId) < Number(article.id))) continue;   // 앞 글 것만
       const r = carryOnto(raw[p], e.occ);

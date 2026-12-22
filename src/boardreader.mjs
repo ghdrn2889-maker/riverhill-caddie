@@ -780,6 +780,19 @@ export function danbuPartOf(tee, fallback) {
   const best = ['1', '2', '3'].sort((a, b) => n[b] - n[a])[0];
   return n[best] > 0 ? best : String(fallback);
 }
+// ★띠 하나짜리 그림의 부를 티오프 시각으로 바로잡는다 — 근무표 없이 부 표만 올린 단부제 수정본(12/22 #31090).
+//  단부제 띠는 1부와 같은 분홍이라 색만 믿으면 '1부'가 된다. 그러면 10~12시 티오프 20칸이 '1부 시간 아님'으로
+//  전부 버려지고, 대바 잇기가 엉뚱한 부(1부)에서 앞 글 대바를 찾아 대바가 통째로 사라진다.
+//  ★확실할 때만 옮긴다: 읽힌 시각 중 띠 색 부의 시간대 안이 하나도 없고, 다른 한 부의 시간대에 80% 이상이 들 때.
+export function partByTees(tee, from) {
+  const timed = (tee || []).filter((t) => inPartWindow(t && t.time, '1') !== null);
+  if (timed.length < 3) return String(from);
+  const n = { 1: 0, 2: 0, 3: 0 };
+  for (const t of timed) for (const p of ['1', '2', '3']) if (inPartWindow(t.time, p) === true) n[p]++;
+  if (n[String(from)] > 0) return String(from);
+  const best = ['1', '2', '3'].sort((a, b) => n[b] - n[a])[0];
+  return n[best] >= Math.ceil(timed.length * 0.8) ? best : String(from);
+}
 
 // 판독 불량 판정 — 경계 흔들림으로 순번열이 통째 누락돼 '명단 심각부족'일 때.
 //  ★부 머리 중복은 불량 신호가 아니다: (54)·(1,3) 교차근무 캐디는 1부·3부 명단 머리에 '정상적으로' 함께 뜬다.
@@ -1407,7 +1420,7 @@ async function _readBoardByClaude(imageOrUrl, { known = confirmedCaddies(), summ
   if (lastFault) console.warn(`[boardreader] 재시도 소진 — 최선 판독 채택(마지막 불량: ${lastFault})`);
   // ★단부제 — 띠 색(분홍=1부)이 아니라 티오프 시각으로 몇 부인지 정한다. 이걸 안 하면 10~12시 티오프 17칸이
   //  '1부 시간이 아니다'로 전부 버려진다(12/13 시험). 남의 부 시간 버리기(raiseAdoptedBoardIssues)보다 먼저.
-  let danbu = null;
+  let danbu = null, relabel = null;
   if (isDanbuLayout(px)) {
     const from = String(px.parts[0].part);
     const pd0 = best[from];
@@ -1421,6 +1434,18 @@ async function _readBoardByClaude(imageOrUrl, { known = confirmedCaddies(), summ
       best[to]._danbu = true;
       danbu = { part: to, from };
       console.log(`[boardreader] 단부제 배치표 — 부 띠 하나 + 근무표. 티오프 시각으로 ${to}부로 봄(띠 색은 ${from}부)`);
+    }
+  } else if (px && Array.isArray(px.parts) && px.parts.length === 1) {
+    // ★근무표 없이 부 표만 실린 그림 — 띠 색이 아니라 티오프 시각이 몇 부인지 정한다(위 partByTees 설명).
+    const from = String(px.parts[0].part);
+    const pd0 = best[from];
+    const to = pd0 ? partByTees(pd0.tee, from) : from;
+    if (to !== from && !best[to]) {
+      delete best[from];
+      best[to] = pd0;
+      if (Array.isArray(bestBounds)) bestBounds = bestBounds.map((b) => (String(b.part) === from ? { ...b, part: Number(to) } : b));
+      relabel = { part: to, from };
+      console.log(`[boardreader] 부 표 하나만 실린 그림 — 티오프 시각이 ${to}부 시간대라 ${to}부로 봄(띠 색은 ${from}부)`);
     }
   }
   reconcileCrossPart(best, known);   // ★부 간 앞순번 교차보정 — 유령 이름 제거(하유린→정유경)
@@ -1557,7 +1582,7 @@ async function _readBoardByClaude(imageOrUrl, { known = confirmedCaddies(), summ
   } else {
     appendJSONL('board-incremental.jsonl', { at: Date.now(), calls: used, unchanged: [], full: true, fault: lastFault || '' });
   }
-  return { boundaries: bestBounds, parts: best, offList, roleList, dutyList, headcount, dateLabel, danbu,
+  return { boundaries: bestBounds, parts: best, offList, roleList, dutyList, headcount, dateLabel, danbu, relabel,
     // 근무표 전원과 근무칸 — 단부제 날 '순번 밖 = 배치 휴무' 대상을 가를 때 쓴다(빈 칸인 사람만. 동반·프리 등은 다른 일로 근무).
     crewAll: crewAllOk ? crewAll : null,
     _claudeCalls: used, _fault: lastFault };
@@ -1925,7 +1950,7 @@ export async function nameCheckBoard(article, names, { board: given = null } = {
   const px = await pixelPartBands(img);
   if (!px.parts.length) return null;                            // 색 띠 없는 그림(카톡 조각·옛 양식)은 확인하지 않는다
   // ★단부제는 띠 색(1부)과 판독 부(시각으로 정한 부)가 다르다 — 띠를 판독 부로 옮겨 붙인다.
-  const _dz = board.danbu && isDanbuLayout(px) ? board.danbu : null;
+  const _dz = (board.danbu && isDanbuLayout(px) ? board.danbu : null) || (board.relabel && px.parts.length === 1 ? board.relabel : null);
   const sorted = px.parts.slice().sort((a, b) => a.x0 - b.x0)
     .map((b) => (_dz && String(b.part) === String(_dz.from) ? { ...b, part: Number(_dz.part) } : b))
     .filter((b) => board.parts[String(b.part)]);
