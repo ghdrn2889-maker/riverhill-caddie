@@ -1130,9 +1130,14 @@ function renderToday(t) {
     if (lb && lb.iso) {
       const lo = Number(lb.dayOffset) || 0, lw = lo <= 0 ? '오늘' : lo === 1 ? '내일' : lo === 2 ? '모레' : `${lo}일 뒤`;
       const md = `${Number(lb.iso.slice(5, 7))}월 ${Number(lb.iso.slice(8, 10))}일`;
+      if (lb.lineOut) {   // 대바로 자리를 넘겨 줄 밖 — 배치 휴무(본인 휴무 아님, 다시 대바로 들어갈 수 있음)
+        $('heroTitle').textContent = `${lw} 배치 휴무예요`;
+        $('heroSub').textContent = `${md} ${lb.lineOut.gaveTo ? `자리를 대바로 ${lb.lineOut.gaveTo}님에게 넘겼어요.` : '자리를 대바로 넘겼어요.'} 다시 대바로 들어갈 수 있어요.`;
+      } else {
       $('heroTitle').textContent = lb.onBoard ? `${lw} 내 자리 확인 중` : `${lw} 배치에 이름이 없어요`;
       $('heroSub').textContent = lb.onBoard ? `${md} 배치표에서 내 순번을 확인하고 있어요. 확인되면 바로 바뀌어요.`
         : `${md} 배치표에 내 이름이 없어요. 이름이 오르면 바로 알려드려요.`;
+      }
     } else if (t && t.stale) {
       $('heroTitle').textContent = '오늘 배치표 확인 중';
       $('heroSub').textContent = t.message || '아직 오늘 배치표를 확보하지 못했어요. 확인되면 바로 갱신됩니다.';

@@ -1315,7 +1315,17 @@ app.get('/api/today', (req, res) => {
       const bare = (x) => String(x || '').replace(/\(.*?\)/g, '').replace(/\s/g, '');
       const me = bare(getProfile(uid)?.board_name);
       const onBoard = !!me && parts.some((p) => String(p?._targetISO || '') === tgt && (p.roster || []).some((n) => bare(n) === me));
-      latestBoard = { iso: tgt, dayOffset: Math.round((Date.parse(tgt) - Date.parse(nowISO)) / 86400000), onBoard };
+      // ★그날 내 카드가 모두 '대바로 넘김'(또는 배치 휴무)뿐이면 줄 밖으로 나온 날이다 — '확인 중'이 아니라 배치 휴무(12/22 사용자).
+      //  넘긴 카드는 '미상'이라 홈 대표 카드로 안 뽑혀, 이 덧붙임 없이는 '내 자리 확인 중'만 떴다.
+      let lineOut = null;
+      try {
+        const cards = ['1', '2', '3'].map((q) => loadToday(uid, q)).filter((c) => c && worklog.labelToISO(c.date || '') === tgt);
+        const live = cards.some((c) => ['work', 'assigned', 'your_turn', 'spare', 'waiting', 'near'].includes(c.status));
+        if (!live && cards.some((c) => c._swappedOut || (c.status === 'off' && c._boardOff))) {
+          lineOut = { gaveTo: String(cards.map((c) => c._selfPos && c._selfPos.placedFor).find(Boolean) || '') };
+        }
+      } catch { lineOut = null; }
+      latestBoard = { iso: tgt, dayOffset: Math.round((Date.parse(tgt) - Date.parse(nowISO)) / 86400000), onBoard, ...(lineOut ? { lineOut } : {}) };
     }
   } catch { /* 덧붙임 — 못 구하면 예전 문구 */ }
   if (!t) return res.json({ ok: true, empty: true, duty, ...(dutyOff != null ? { dayOffset: dutyOff } : {}), latestBoard, message: '아직 오늘 파악된 상황이 없어요.' });

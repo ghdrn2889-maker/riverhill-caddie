@@ -2667,10 +2667,11 @@ function activeBoard(){
     if(phase===3&&minutesNow>=minutes(c.bagEnd))d.status=points[3]-minutesNow>15?'광장 이동 준비':'티오프 준비';
   }
   if(c.fixed&&phase<4)d.note=c.note||'고정 시간표 · 출석 확인';
- }else if(s._swappedOut&&s.offReason!=='removed'){
+ }else if((s._swappedOut&&s.offReason!=='removed')||(t?.empty&&t?.latestBoard?.lineOut)){
+  const lb=t?.latestBoard,liso=t?.empty&&lb?.iso?lb.iso:iso;if(liso!==iso)d.day=weekday(liso);
   d.label='';d.me=0;d.place=['vernal','holiday','amber','snowday'][seasonPick];
-  d.hint=iso===today?'오늘은':isoDay(today,1)===iso?'내일은':'이날은';
-  const gaveTo=String(s._selfPos&&s._selfPos.placedFor||'').trim();
+  d.hint=liso===today?'오늘은':isoDay(today,1)===liso?'내일은':'이날은';
+  const gaveTo=String(s._selfPos&&s._selfPos.placedFor||lb?.lineOut?.gaveTo||'').trim();
   d.value='배치 휴무';d.status='';d.sub=gaveTo?'대바로 '+gaveTo+'님에게 넘김':'대바로 자리를 넘겼어요';d.note='다시 대바로 들어갈 수 있어요.';
  }else{
   d.value=s.offReason==='removed'?'순번 변경':notOnBoard(s)?'미배치':'확인 중';
