@@ -18,6 +18,56 @@
   const art='<svg class="sketch" viewBox="0 0 132 106" aria-hidden="true"><ellipse cx="69" cy="91" rx="55" ry="8" fill="#bedaCA"/><g stroke="#14564a" stroke-width="2.4" stroke-linejoin="round"><path d="M10 41 56 49 67 52 83 44 125 38 121 85Q83 84 68 93Q41 82 14 86Z" fill="#218570"/><path d="M14 36Q45 30 67 45Q88 30 121 34L118 80Q86 78 67 89Q40 78 17 81Z" fill="#fff5d8"/><path d="M19 30Q43 26 67 42Q91 27 117 28L115 76Q89 74 67 86Q45 73 20 76Z" fill="#fffef8"/><path d="M67 42V86M87 14V54" fill="none"/><path d="M87 12 110 19 87 27Z" fill="#ffb447"/><path d="M47 75V57l9 3v20l-5-5-4 3Z" fill="#ffbd4b"/></g><path d="M28 44q10-1 26 6M28 51q9 0 14 2M28 59q8 0 11 1" fill="none" stroke="#90b7a6" stroke-linecap="round" stroke-width="3"/><path d="M76 61Q89 50 109 48V68Q94 67 76 74Z" fill="#99d594"/><ellipse cx="87" cy="56" rx="5" ry="2" fill="#256c55"/><path fill="#e9aa43" d="m38 4 3 8 7 3-7 3-3 8-3-8-8-3 8-3Z"/></svg>';
   const safe=v=>String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
   const cafe='<a href="https://cafe.naver.com/riverhillcc/31101" target="_blank" rel="noopener noreferrer">카페 공지 31101 '+svg('M15 4h5v5M20 4l-9 9M10 5H5v14h14v-5',16)+'</a>';
+  // Structural metadata from the same digest-pinned 31101 edition as the API.
+  // Original chapter-section IDs and 1-based line numbers, before filtering or sorting.
+  // Only structure is public. Text and table data come from the member endpoint.
+  const outline={
+    '1-1':{size:18,label:[1,5,10],penaltyHead:[17]},
+    '1-2':{size:10,sub:[4,5,6,7],penaltyHead:[8]},
+    '1-4':{size:6,penaltyHead:[3],note:[6]},
+    '1-5':{size:17,sub:[3,6,7,9,10,11,12],penaltyHead:[13]},
+    '1-6':{size:8,penaltyHead:[5],note:[8]},
+    '1-7':{size:4,note:[4]},
+    '1-8':{size:11,penaltyHead:[8]},
+    '1-9':{size:7,penaltyHead:[6]},
+    '1-10':{size:5,penaltyHead:[4]},
+    '1-11':{size:2,note:[2]},
+    '1-12':{size:4,penaltyHead:[3]},
+    '2-1':{size:7,penaltyHead:[6]},
+    '2-2':{size:7,sub:[2,3,6]},
+    '2-3':{size:12,sub:[4,5],penaltyHead:[9],note:[12]},
+    '3-1':{size:4,sub:[4]},
+    '3-5':{size:7,sub:[5,6,7]},
+    '4-2':{size:9,sub:[4,5,9]},
+    '4-4':{size:19,label:[1,7,18],sub:[5,6,10,11,13,14,15,17]},
+    '5-1':{size:13,sub:[2,4,5,8,9,10],note:[11,12,13]},
+    '6-1':{size:10,noteHead:[6]},
+    '7-1':{size:9,sub:[6,7,8],note:[9]},
+    '7-3':{size:9,sub:[3,4]},
+    '8-2':{size:13,label:[1,6,9,11]},
+    '9-2':{size:9,penaltyHead:[7],note:[9]},
+  };
+  function groupLines(section,id){
+    const spec=outline[id],roles=[];
+    if(spec && spec.size===section.lines.length){
+      for(const [role,positions] of Object.entries(spec)){
+        if(role!=='size')for(const n of positions)roles[n-1]=role;
+      }
+    }
+    const blocks=[];
+    section.lines.forEach((value,i)=>{
+      const role=roles[i];
+      if(role && role!=='sub'){
+        blocks.push({role,title:value,items:[]});
+        return;
+      }
+      if(!blocks.length)blocks.push({items:[]});
+      const items=blocks[blocks.length-1].items;
+      if(role==='sub'&&items.length)items[items.length-1].children.push(value);
+      else items.push({value,children:[]});
+    });
+    return blocks;
+  }
   function mount(host){
     const find=s=>host.querySelector(s);
     const controller=new AbortController();
@@ -36,44 +86,47 @@
         '<div class="rrHead"><b>목차</b><button class="rrOriginal">'+svg(icons[0],17)+' 원본 보기</button></div><div class="rrResults"></div><footer>2026. 12. 22. 15:36 보관본 · 한국 시간<br>옮긴 글은 대조 중이에요. 정확한 문구는 원본을 확인해 주세요.<br>'+cafe+'</footer><dialog aria-label="근무 수칙 원본"></dialog>';
       dialog=find('dialog');
       const input=find('input'),out=find('.rrResults');
-      const norm=s=>String(s).toLowerCase().replace(/[\s·,().?]/g,'').replaceAll('대바','대기바꿈').replaceAll('컴플레임','컴플레인').replaceAll('퇴근보고서','퇴근보고');
-      // The pinned 31101 index is flat. These sections end in a separate ※ note
-      // after the shaded action block. Keep it outside the scope of the heading.
-      const hasActionNote=new Set(['지각','진행','확정휴무','카트 관리']);
+      const norm=s=>String(s).toLowerCase().replace(/[\s·,().?]/g,'').replaceAll('대바','대기바꿈').replaceAll('컴플레임','컴플레인').replaceAll('퇴근보고서','퇴근보고').replaceAll('3부제당번','3부반당번');
+      const bodies=new Map();
+      doc.chapters.forEach((chapter,i)=>chapter.sections.forEach((section,j)=>{
+        bodies.set(section,groupLines(section,i+'-'+(j+1)));
+      }));
       function list(){
         const term=norm(input.value);
         host.querySelectorAll('.rrChips button').forEach(b=>b.setAttribute('aria-pressed',!!term&&term===norm(b.textContent)));
         let count=0;
-        function lines(values){
-          let html='',table=false;
-          for(const x of values){
-            const hit=term&&norm(x).includes(term)?' class="rrHit"':'';
+        const hit=x=>term&&norm(x).includes(term)?' class="rrHit"':'';
+        const text=x=>'<span'+hit(x)+'>'+safe(x)+'</span>';
+        function lines(items){
+          if(!items.length)return '';
+          let html='<ul>',table=false;
+          for(const {value:x,children} of items){
             if(Array.isArray(x)){
               if(!table)html+='<li class="rrTab"><table>';
               const tag=table?'td':'th';
-              html+='<tr'+hit+'>'+x.map(v=>'<'+tag+'>'+safe(v)+'</'+tag+'>').join('')+'</tr>';
+              html+='<tr'+hit(x)+'>'+x.map(v=>'<'+tag+'>'+safe(v)+'</'+tag+'>').join('')+'</tr>';
               table=true;
             }else{
               if(table)html+='</table></li>';
-              table=false;html+='<li'+hit+'>'+safe(x)+'</li>';
+              table=false;
+              html+='<li>'+text(x);
+              if(children.length)html+='<ul>'+children.map(child=>'<li>'+text(child)+'</li>').join('')+'</ul>';
+              html+='</li>';
             }
           }
-          return html+(table?'</table></li>':'');
+          return html+(table?'</table></li>':'')+'</ul>';
         }
-        function topicBody({title,lines:values}){
-          const at=values.findIndex(x=>x==='위반 시'||x==='발생 시');
-          const end=values.length-Number(hasActionNote.has(title));
-          if(at<0||at+1>=end)return '<ul>'+lines(values)+'</ul>';
-          const hit=x=>term&&norm(x).includes(term)?' class="rrHit"':'';
-          const actions=values.slice(at+1,end);
-          const body=actions.length===1
-            ? '<p'+hit(actions[0])+'>'+safe(actions[0])+'</p>'
-            : '<ul>'+lines(actions)+'</ul>';
-          const note=end<values.length
-            ? '<aside class="rrNote"><span aria-hidden="true">※</span><span'+hit(values[end])+'>'+safe(values[end])+'</span></aside>'
-            : '';
-          return '<ul>'+lines(values.slice(0,at))+'</ul>'+
-            '<section class="rrAction"><h4><span'+hit(values[at])+'>'+safe(values[at])+'</span></h4>'+body+'</section>'+note;
+        function topicBody(section){
+          return bodies.get(section).map(({role,title,items})=>{
+            if(!role)return lines(items);
+            if(role==='note')return '<aside class="rrNote"><span aria-hidden="true">※</span>'+text(title)+lines(items)+'</aside>';
+            const heading='<h4>'+text(title)+'</h4>';
+            if(role==='penaltyHead'){
+              const body=items.length===1?'<p'+hit(items[0].value)+'>'+safe(items[0].value)+'</p>':lines(items);
+              return '<section class="rrAction">'+heading+body+'</section>';
+            }
+            return '<section class="'+(role==='noteHead'?'rrException':'rrSubgroup')+'">'+heading+lines(items)+'</section>';
+          }).join('');
         }
         const ordered=doc.chapters.map((c,i)=>({c,i,score:!term?0:c.sections.some(s=>norm(s.title)===term)?3:c.sections.some(s=>norm(s.title).includes(term))?2:norm(c.title).includes(term)?1:0}));
         const blocks=ordered.sort((a,b)=>b.score-a.score).map(({c,i})=>{
