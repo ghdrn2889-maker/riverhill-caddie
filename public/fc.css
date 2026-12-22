@@ -220,7 +220,7 @@
   --flap1:#ffffff; --flap2:#ffffff; --flap-sh:none; --flap-cut:transparent; --board-sh:none;
   --p1:#1e2a44; --p1-bg:#ffffff; --p2:#1e2a44; --p2-bg:#ffffff; --pd:#ffffff; --pd-bg:#1e2a44;
   --face:'Pretendard',-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Malgun Gothic',sans-serif; }
-.mpg-sc:has(#fcRoot) { background:#ffffff; }
+.mpg-sc:has(#fcRoot), .mpg-sc:has(#bpRoot) { background:#ffffff; }
 #fcRoot, #fcRoot * { font-family:var(--face); }
 #fcRoot { color:var(--txt); font-variant-numeric:tabular-nums; letter-spacing:-.01em; -webkit-font-smoothing:antialiased; }
 
@@ -363,8 +363,8 @@
 
 /* ══ 부드럽게(12/19 사용자 "각져 있다") — 상자·선 대신 여백과 회색 띠, 큰 둥근 모서리 ══ */
 [data-theme="fc"] { --soft:#f2f4f6; --soft2:#f9fafb; --mut:#6b7684; --dim:#8b95a1; }
-.mpg:has(#fcRoot), .mpg:has(#fcRoot) .mpg-hd { background:#fff; }
-.mpg:has(#fcRoot) .mpg-hd { border-bottom-color:transparent; }
+.mpg:has(#fcRoot), .mpg:has(#fcRoot) .mpg-hd, .mpg:has(#bpRoot), .mpg:has(#bpRoot) .mpg-hd { background:#fff; }
+.mpg:has(#fcRoot) .mpg-hd, .mpg:has(#bpRoot) .mpg-hd { border-bottom-color:transparent; }
 .mpg-sc:has(#fcRoot) { padding-left:20px; padding-right:20px; }
 .fc-top { margin:0 0 16px; }
 .fc-what { font-size:15px; color:var(--mut); }
