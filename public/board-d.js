@@ -271,6 +271,18 @@ nav small{font-size:13.5px}
 .d .slot .num{flex:none}
 .d .lookup label{min-width:0}
 .d .slot .name.me{gap:3px}
+.d:not([data-day="1"]) .who{font-size:min(16px,1em)}
+/* 대바는 두 이름이 순번 옆의 실제 남은 너비를 공유한다. */
+.d .slot .name[data-pair]{padding-inline:clamp(5px,calc(10vw - 27px),15px);gap:3px}
+.d .slot .name[data-pair] b{flex:1}
+.d .slot [data-pair] .num{width:22px;font-size:14.5px}
+.d [data-pair] .num em{display:block;width:fit-content;margin:2px auto 0;padding:2px 4px;border-radius:4px;background:var(--accent);font-size:10px;font-weight:700;line-height:1.1;font-style:normal;color:#fff}
+.d .reserve[data-pair] .name{flex:1;min-width:0}
+.d [data-pair] .who{font-size:14px;letter-spacing:-.045em}
+@supports (container-type:inline-size) and (font-size:1cqi){
+ .d [data-pair] .who{container-type:inline-size;flex:1}
+ .d [data-pair] .who>span{font-size:min(15.5px,calc(100cqi / var(--units)));letter-spacing:-.045em}
+}
 .d .calc .return{white-space:nowrap}
 @media(max-width:375px){.d .top h1{font-size:17px;margin-right:6px}.d .top button{width:35px}.d .top .part button{width:37px}.d .part[data-size="3"] button{width:32px}.d .part button:only-child{width:auto}}
 @media(max-width:345px){.d .top{padding:0 4px}.d .top h1{font-size:16px;white-space:nowrap}.d .top .part button{width:33px}.d .part button:only-child{width:auto}.d .top button{width:32px}.d .part[data-size="3"] button{width:30px}.d .scheduled .name b{font-size:14.5px}.d .slot .num{width:24px}}
@@ -351,7 +363,7 @@ function prepare(){
  all=raw.map((x,i)=>{
   const n=Number(x.p)||0,tee=hm(x.tee),crs=course(x.crs);
   return {id:x.intern?'i'+i:'p'+n,n,tee,crs,name:String(x.nm||'—'),tag:x.uk?'확인 필요':String(x.tag||''),me:!!x.me,
-   intern:!!x.intern,sp:(!tee&&cut&&n>cut)?n-cut:0};
+   pair:!draft&&/[（(][^()（）]+[）)]/.test(x.nm),intern:!!x.intern,sp:(!tee&&cut&&n>cut)?n-cut:0};
  });
  // Do not offer a time as empty when the time is known but course is missing.
  const groups=new Map();
@@ -370,18 +382,23 @@ const icon=(key,name,title,size)=>'<button data-key="'+key+'" title="'+title+'" 
 const back=()=>showView('today');
 const tab=(key,title,iso,on)=>button(key,title+'<small>'+short(iso)+'</small>',on);
 const mine=x=>x.me?'<em>나</em>':'';
-const who=x=>'<span class="who">'+html(x.name)+(x.tag?'<small>'+html(x.tag)+'</small>':'')+'</span>'+mine(x);
+function who(x){
+ const name=html(x.name);
+ const text=x.pair?'<span style="--units:'+Math.max(5,Array.from(x.name).length-1.25)+'">'+name+'</span>':name;
+ return '<span class="who">'+text+(x.tag?'<small>'+html(x.tag)+'</small>':'')+'</span>'+(x.pair?'':mine(x));
+}
+const numberCell=(x,empty='')=>'<span class="num">'+(x.n||empty)+(x.pair?mine(x):'')+'</span>';
 function attr(x){
- return ' data-id="'+x.id+'"'+(edit&&!draft&&!previous()&&x.n?' data-edit="'+x.n+'" role="button" tabindex="0"':'');
+ return ' data-id="'+x.id+'"'+(x.pair?' data-pair':'')+(edit&&!draft&&!previous()&&x.n?' data-edit="'+x.n+'" role="button" tabindex="0"':'');
 }
 function member(x){
- return '<div class="name'+(x.me?' me':'')+'"'+attr(x)+'><b>'+who(x)+'</b><span class="num">'+(x.n||'')+'</span></div>';
+ return '<div class="name'+(x.me?' me':'')+'"'+attr(x)+'><b>'+who(x)+'</b>'+numberCell(x)+'</div>';
 }
 function row(x){
- return '<div class="row'+(x.sp?' spare':'')+(x.me?' me':'')+'"'+attr(x)+'><span class="num">'+(x.n||'–')+'</span><span class="name">'+who(x)+'</span><span class="course '+(x.crs==='IN'?'in':'')+'">'+(x.crs||'—')+'</span><span class="when">'+(x.sp?'스페어 '+x.sp:x.tee||'미정')+'</span></div>';
+ return '<div class="row'+(x.sp?' spare':'')+(x.me?' me':'')+'"'+attr(x)+'>'+numberCell(x,'–')+'<span class="name">'+who(x)+'</span><span class="course '+(x.crs==='IN'?'in':'')+'">'+(x.crs||'—')+'</span><span class="when">'+(x.sp?'스페어 '+x.sp:x.tee||'미정')+'</span></div>';
 }
 function reserve(x){
- return '<div class="reserve'+(x.me?' me':'')+'"'+attr(x)+'><div class="name"><span class="num">'+x.n+'</span>'+who(x)+'</div><span class="place">스페어 '+x.sp+'</span></div>';
+ return '<div class="reserve'+(x.me?' me':'')+'"'+attr(x)+'><div class="name">'+numberCell(x)+who(x)+'</div><span class="place">스페어 '+x.sp+'</span></div>';
 }
 const line=()=>'<div class="cut">'+(draft?'예상 근무선':previous()?'근무선':'근무 확정선')+' · '+cut+'번까지</div>';
 const flag=col=>svg('<path d="M5 21V4"/><path fill="'+col+'" stroke="none" d="M5 3c6-4 9 4 16 0v10c-6 4-9-4-16 0Z"/><path d="M2 21h6"/>',16);
