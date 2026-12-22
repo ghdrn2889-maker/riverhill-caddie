@@ -1183,7 +1183,7 @@ const didiData = {
   ledger, cartcheck, workSettings:worklog.getSettings, rounds:journal.getDay, retainDays:()=>ROUNDCHECK_RETAIN_DAYS,
   getProfile, forecastFor, provisionalCardFor, labelToISO: worklog.labelToISO, weather,
   commute: (date, part, tee, minutes) => planCommute(dayPlanFor(date, part), minutes)
-    || (tee ? commuteInfo(tee, minutes) : null)
+    || (tee ? commuteInfo(tee, minutes, date) : null)
 };
 app.get('/api/didi/me', requireAuth, didiHandler(didiData));
 app.post('/api/didi/chat', requireAuth, didiChat(didiData, createDidiVoice({db:didiDB,plansOnly:true}), myBoardName));
@@ -1206,6 +1206,8 @@ app.get('/api/forecast/me', async (req, res) => {
     const wx = await weather.getDaily().catch((e) => { console.error('[순번 계산기] 날씨:', e.message); return null; });
     const out = forecastFor(String(prof.board_name || ''), { labelToISO: worklog.labelToISO, wx });
     if (out && req.user.role === 'admin') out.admin = true;   // 그달 휴무·조출 한도 적는 칸
+    if (out?.mine?.work && out.boardISO) out.trip = planCommute(dayPlanFor(out.boardISO,out.mine.part),prof.commute_min) ||
+      commuteInfo(out.mine.tee,prof.commute_min,out.boardISO);
     if (out) out.wx = wx;
     if (out) out.commute = Number(prof.commute_min) || 0;   // 브리핑 '집에서 출발' 시각(12/21)
     res.set('Cache-Control', 'no-store').json(out);
@@ -1333,7 +1335,7 @@ app.get('/api/today', (req, res) => {
   p.push(statusKo(tv.status));
   if (tv.teeTime) p.push(`티오프 ${tv.teeTime}${tv.course ? `(${tv.course})` : ''}`);
   if (tv.cutoffName) p.push(`${tv.cutoffName}님까지 확정`);
-  const commute = pc || (tv.teeTime ? commuteInfo(tv.teeTime, prof.commute_min) : null);
+  const commute = pc || (tv.teeTime ? commuteInfo(tv.teeTime, prof.commute_min, tISO) : null);
   // 근무 대상일이 며칠 뒤인지(0=오늘, 1=내일…). 저녁에 뜬 '내일 배치표'를 오늘로 오인하지 않게.
   let dayOffset = 0;
   if (tISO) dayOffset = Math.round((Date.parse(tISO) - Date.parse(nowISO)) / 86400000);
@@ -4058,8 +4060,8 @@ function composePreview0(userId, dayISO, dayW) {
     // ★회원이 설정에서 고른 '근무 배정' 문구 — 첫 줄만 바꾸고 그 밑에 티오프·백대기·도착·출발 줄을 늘 붙인다(12/17).
     const lead = s.teeTime ? customLead(userId, 'work', { '이름': name, '날짜': dayW, '부': pl, '티오프 시각': s.teeTime, '코스': s.course ? String(s.course).toUpperCase() : '' }) : null;
     if (lead) {
-      const c = commuteInfo(s.teeTime, prof.commute_min);
-      const line = c ? `\n티오프 ${c.tee}${s.course ? ` (${String(s.course).toUpperCase()}코스)` : ''} · 백대기 ${c.standby} · 도착 ${c.arrive} · 집에서 ${c.leave} 출발` : '';
+      const c = planCommute(dayPlanFor(dayISO,p),prof.commute_min) || commuteInfo(s.teeTime, prof.commute_min,dayISO);
+      const line = c ? `\n티오프 ${c.tee}${s.course ? ` (${String(s.course).toUpperCase()}코스)` : ''} · ${timeNote(c)} · 도착 ${c.arrive} · 집에서 ${c.leave} 출발` : '';
       return { title: `${dayW} ${pl} 근무 배정`, body: lead + line };
     }
     return { title: `${dayW} ${pl} 근무 배정`, body: `${name}님, ${dayW} ${pl} 근무입니다. 티오프 ${s.teeTime || '미정'}${s.course ? `(${s.course})` : ''}${s.myPosition ? ` · 순번 ${s.myPosition}번` : ''}.` };
@@ -4155,6 +4157,7 @@ const LEAVE_REMIND_BEFORE = Number(process.env.LEAVE_REMIND_BEFORE_MIN ?? 10);
 const REMIND_GRACE = Number(process.env.REMIND_GRACE_MIN ?? 12);
 const toMinOfDay = (hhmm) => { const m = String(hhmm || '').match(/(\d{1,2}):(\d{2})/); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
 
+import {timeNote,rulesFor} from './rules2027.mjs';
 function timelineReminders(c, name, prefs) {
   const L = toMinOfDay(c.leave), A = toMinOfDay(c.arrive), T = toMinOfDay(c.tee);
   if (L == null || A == null || T == null) return [];
@@ -4172,7 +4175,10 @@ function timelineReminders(c, name, prefs) {
     //  다만 느낌표는 뺀다 — 알림은 그 자체로 이미 다급하다. 제목의 부는 부르는 쪽이 붙인다.
     lb > 0 && { key: 'leave10', at: L - lb, level: 'check', title: '곧 출발', body: say('leave10', lb, `${name}님, ${lb}분 뒤 ${c.leave} 출발입니다. 준비해주세요.`) },
     { key: 'leave',   at: L,                       level: 'high',  title: '출발 시간', body: say('leave', '', `${name}님, 지금 출발하세요. 도착 ${c.arrive} · 티오프 ${c.tee}.`) },
+    c.report ? {key:'arrive',at:A,level:'check',title:'도착·출근 보고',body:(tx.arrive?say('arrive','','')+'\n':'')+timeNote(c)} :
     { key: 'arrive',  at: A,                       level: 'check', title: `도착·${midKo}`, body: say('arrive', '', `${name}님, 골프장 도착 시간입니다. ${midKo} ${c.standby}까지 준비해주세요.`) },
+    c.report && {key:'report',at:toMinOfDay(c.report),level:'check',title:'출근 보고',body:'경기팀에 출근을 보고해 주세요. 백대기 '+c.standby+'~'+c.bagEnd,grace:2},
+    c.report && {key:'bag',at:toMinOfDay(c.standby),level:'check',title:'백대기 시작',body:c.bagEnd+'까지 백대기장에 있어 주세요.',grace:3},
     tb > 0 && { key: 'tee', at: T - tb, level: 'high', title: '곧 티오프', body: say('tee', tb, `${name}님, ${tb}분 뒤 ${c.tee} 티오프입니다. 코스로 이동해주세요.`) },
   ];
   return out.filter(Boolean);
@@ -4188,7 +4194,7 @@ async function fireRoundReminders(mem, name, t, prefix, roundLabel, store, nowMi
   if (tISO && tISO !== todayISO) return false;           // 오늘 근무만(내일 배치표는 제외)
   // ★히어로가 보는 시간표와 푸시가 보는 시간표가 다르면, 화면은 맞는데 폰만 틀리게 울린다.
   const plan = dayPlanFor(tISO || todayISO, prefix ? prefix.replace(/\D/g, '') : '3');
-  const c = plan ? planCommute(plan, mem.commute_min) : commuteInfo(t.teeTime, mem.commute_min);
+  const c = plan ? planCommute(plan, mem.commute_min) : commuteInfo(t.teeTime, mem.commute_min,tISO || todayISO);
   if (!c) return false;
   // ★조출(1부) 근무 알림만 조용시간(22~07시) 예외로 통과 — 새벽 출발이라 안 울리면 지각 위험.
   const bypassQuiet = prefix === 'p1-';
@@ -4199,8 +4205,9 @@ async function fireRoundReminders(mem, name, t, prefix, roundLabel, store, nowMi
   let changed = false;
   for (const r of rems) {
     if (r.at == null || store.sent[r.key]) continue;
+    if (c.report && r.key===prefix+'arrive' && nowMin>=toMinOfDay(c.report)) continue;
     if (nowMin >= r.at) {
-      if (nowMin - r.at <= REMIND_GRACE) {               // 임계값 직후에만 발송(늦으면 조용히 통과)
+      if (nowMin - r.at <= (r.grace ?? REMIND_GRACE)) {               // 임계값 직후에만 발송(늦으면 조용히 통과)
         await broadcast({ title: r.title, body: r.body, url: '/', level: r.level, bypassQuiet }, mem.id);
         console.log(`[타임라인${roundLabel ? '/' + roundLabel : ''}] 회원${mem.id} ${r.key} 발송 (예정 ${r.at}분, 현재 ${nowMin}분)`);
       }
@@ -4350,14 +4357,15 @@ function briefMine(out, d) {
 function briefTimes(out, tee) {
   const t = bMin(tee); if (t == null) return null;
   const c = Number(out.commute) || 0;
-  return { tee: bHM(t), sb: bHM(t - 50), lv: c > 0 ? bHM(t - 60 - c) : '' };
+  const trip=planCommute(dayPlanFor(out.boardISO,out.mine?.part),c)||commuteInfo(bHM(t),c,out.boardISO);
+  return {tee:trip.tee, sb:trip.standby, note:timeNote(trip), lv:c>0?trip.leave:''};
 }
 function briefWx(out, iso) { const w = out.wx && out.wx[iso]; return w ? `${BRIEF_WX[briefWxKind(w.code)]}, 최저 ${w.lo}°` : ''; }
 // 판 가르기 — 화면과 같은 순서(본배치 > 가배치 > 백대기 > 아침)
 function briefPick(out, today, tomorrow, nowMin) {
   const day = (iso) => (out.days || []).find((x) => x.iso === iso) || null;
   const dT = day(today), dN = day(tomorrow);
-  const sb = out.boardISO === today && out.mine && out.mine.work && bMin(out.mine.tee) != null ? bMin(out.mine.tee) - 50 : null;
+  const sb = out.boardISO === today && out.mine && out.mine.work && bMin(out.mine.tee) != null ? bMin(briefTimes(out,out.mine.tee).sb) : null;
   if (out.boardISO === tomorrow && dN) return { ed: 'main', d: dN };
   if (dN && dN.line && dN.line.gaOrder) return { ed: 'ga', d: dN, at: dN.line.gaOrder.at };
   if (dN && nowMin >= (sb != null ? sb : BRIEF_NOON_MIN)) return { ed: 'standby', d: dN };
@@ -4372,6 +4380,7 @@ function briefMsg(out, P) {
       const T = m.work ? briefTimes(out, m.tee) : null, pl = K === '1·2부' && m.part ? `${m.part}부 ` : '';
       const gm = m.ga && m.ga.pos !== m.no ? `(가배치 ${m.ga.pos}번)` : '';   // 가배치 때 번호와 달라졌으면 같이
       bits.push(m.work ? `${when} ${K ? K + ' ' : ''}${pl}${m.no}번 근무${gm}${T ? `, ${T.tee} 티오프` : ''}` : `${when} 스페어 ${Math.max(1, m.no - m.cut)}번${gm}`);
+      if (T && rulesFor(out.boardISO)) bits.push(T.note);
       if (T && T.lv) bits.push(`집에서 ${T.lv} 출발`);
     } else bits.push(`${when}${K ? ' ' + K + ' 날' : ''}`);
     const w = briefWx(out, d.iso); if (w) bits.push(w);
@@ -4416,7 +4425,7 @@ async function checkBriefNotices() {
         const nowWork = out.boardISO === today && out.mine ? (out.mine.work ? 'w' : 's') : '';
         if (nowWork === 'w' && store.today && store.today.iso === today && store.today.st === 's' && !keys.includes(`up:${today}`)) {
           const m = out.mine, T = briefTimes(out, m.tee);
-          await push(`up:${today}`, { title: '근무로 올라갔어요', body: `오늘 스페어에서 ${m.no}번 근무로 올라갔어요${T ? `. ${T.tee} 티오프, 백대기 ${T.sb}` : ''}` });
+          await push(`up:${today}`, { title: '근무로 올라갔어요', body: `오늘 스페어에서 ${m.no}번 근무로 올라갔어요${T ? `. ${T.tee} 티오프, ${T.note}` : ''}` });
         }
         const P = briefPick(out, today, tomorrow, nowMin);
         if (P) {
@@ -4426,7 +4435,13 @@ async function checkBriefNotices() {
           const later = (k) => keys.some((x) => x.startsWith(k + ':' + P.d.iso));
           const stale = (P.ed === 'standby' && (later('ga') || later('main'))) || (P.ed === 'ga' && later('main'));
           if (due && !stale && !keys.includes(key)) {
-            await push(key, briefMsg(out, P));
+            const msg=briefMsg(out,P);
+            const checkKey='check:'+P.d.iso;
+            if(P.ed==='ga' && !keys.includes(checkKey)){
+              const check=P.d.checks?.find(x=>x.startsWith('같은 날')||x.startsWith('가배치에'));
+              if(check) {msg.body=check+' '+msg.body;keys.push(checkKey);}
+            }
+            await push(key,msg);
             if (P.ed === 'merge') keys.push(`standby:${tomorrow}`);   // 합친 판에 내일 것도 들었다 — 백대기 때 또 안 보냄
           }
         }

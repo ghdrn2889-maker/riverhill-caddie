@@ -575,12 +575,14 @@ function ringFor(ps, apps, boardISO) {
 //  그래서 '신청한 만큼, 조출은 많아야 6·찾근도 많아야 6'(★12/21 — 1·2부 날 11/23~12/20 15일 중 3일 찾근 3~5명, 2명 제한을 풂). 단 조출·찾근 글은 그날 2~4일 전에 몰려 올라오므로(중간 2.6일 전)
 //  4일 넘게 남은 날은 아직 안 올라온 신청이 있다 — 지금 신청자 수와 평균(조출 4·찾근 1~2) 중 큰 쪽으로 센다.
 //  지난 기록(badgeDraw)이 있으면 그걸 쓰고, 없으면 이 셈.
-function tagRule(applies, leadDays, danbu = false) {
-  const nm = (g) => new Set((applies || []).filter((a) => !a.cancelled && !a.cancelOnly && kindGroup(a.kind) === g).map((a) => a.name)).size;
+export function tagRule(applies, leadDays, danbu = false, iso) {
+  const r=rulesFor(iso);
+  const nm = (g) => new Set((applies || []).filter((a) => !a.cancelled && !a.cancelOnly && !a.conflict && kindGroup(a.kind) === g).map((a) => a.name)).size;
   const jo = nm('조출'), ch = nm('찾근'), far = leadDays > 4;
-  const joN = Math.min(6, far ? Math.max(jo, 4) : jo);
+  const joN = Math.min(r?.daily ?? 6, far ? Math.max(jo, 4) : jo);
   // ★단부제는 조출+찾근 합쳐 6명(12/21 — 자율 근무 수칙 + 지난 두 겨울 단부제 73일 중 합이 6을 넘은 날 0). 찾근도 따로 2명에 묶지 않는다.
-  const chCap = 6, cap = (n) => (danbu ? Math.min(6, n) : n);
+  const chCap = r?.daily ?? 6, late = r ? Math.min(r.daily,nm('후출')) : 0;
+  const cap = n => (danbu ? Math.min(r?.singleCombined ?? 6,n) : n)+late;
   const chOf = (two) => Math.min(chCap, far ? Math.max(ch, two ? 2 : 1) : ch);
   const P2 = 0.35;   // 먼 날 찾근이 2명일 몫(평균 1.3)
   return { draw: (rnd) => cap(joN + chOf(rnd() < P2)), mean: far ? (1 - P2) * cap(joN + chOf(false)) + P2 * cap(joN + chOf(true)) : cap(joN + chOf(false)), jo, ch, far };
@@ -662,6 +664,8 @@ function wxParts(parts, g) {
   }
   return out;
 }
+import {rulesFor,rainGuide,myChecks,markConflicts} from './rules2027.mjs';
+import {OFFICIAL_ROSTER as activeRoster} from './roster-official.mjs';
 export function forecastFor(me, { labelToISO = () => '', now = Date.now(), wx = null } = {}) {
   const f = buildForecast({ labelToISO, me, now });
   const H = history();
@@ -752,7 +756,9 @@ export function forecastFor(me, { labelToISO = () => '', now = Date.now(), wx = 
       if (lead >= 5) { try { const r = winterRef(d.ymd, danbu); if (r) day.ref = r; } catch { /* 참고값일 뿐 */ } }
     }
     {   // 본배치가 나온 날도 맨 위 신청자 수는 보여 준다
-      try { day.applies = appliesFor(d.iso); } catch { day.applies = []; }
+      try { day.applies = appliesFor(d.iso);
+        if(rulesFor(d.iso) && !day.isBoard) day.applies=markConflicts(day.applies);
+      } catch { day.applies = []; }
       // 신청한 사람마다 그달 휴무·조출이 몇 번 나갔고 몇 번 반려됐나 + 그달 한도(관리자 기재)
       const ym = d.iso.slice(0, 7);
       try { if (!(ym in tallies)) tallies[ym] = monthTally(ym); } catch { tallies[ym] = null; }
@@ -789,7 +795,10 @@ export function forecastFor(me, { labelToISO = () => '', now = Date.now(), wx = 
       else {
         // ★앞날의 휴무·배지 어림(myDaysAhead 와 같은 셈) — 사람마다 그날 쉴지 뽑고, 줄은 쉰 사람을 지나쳐 간다.
         //  화면의 가능성은 '그 사람이 그날 나온다면' 일이 될 가능성이다(자기가 쉬는 경우는 빼고 센다).
-        const offS = offRateSamples(d.ymd), bS = badgeDraw(x.parts, d.ymd);
+        // Near-term, use current applications once available. Published rosters still win.
+        const liveTags=rulesFor(d.iso) && dayStart(d.ymd)-now<=4*864e5 &&
+          day.applies.some(a=>!a.conflict&&!a.cancelOnly&&!a.cancelled&&['조출','찾근','후출'].includes(kindGroup(a.kind)));
+        const offS = offRateSamples(d.ymd), bS = liveTags ? null : badgeDraw(x.parts, d.ymd);
         // 동계휴가: 이름 명단이 있으면 그 사람을 정확히 빼고(named), 줄에 없는 이름만 인원수로 나눈다. 명단이 없으면 날짜별 인원수만.
         const NL = namedLeave(), baseYmd = ymdOfISO(f.boardISO);
         let named = null, lvE = leaveExtra(d.ymd, baseYmd, L);
@@ -806,7 +815,7 @@ export function forecastFor(me, { labelToISO = () => '', now = Date.now(), wx = 
         const fixed0 = gaOff ? Uint8Array.from(st.order, (n) => (gaOff.has(n) ? 1 : 0)) : null;
         const known = fixed0 && !day.ga.carry ? fixed0 : null;
         const fixed = named ? Uint8Array.from(named, (v, j) => (v || (fixed0 && fixed0[j]) ? 1 : 0)) : fixed0;   // 쉬는 줄 알려진 사람(가배치 휴가 + 동계휴가)   // 가배치 당일 = 쉬는 사람 다 앎 / 다음 날들 = 휴가·병가만 알고 휴무는 어림
-        const tR = tagRule(day.applies, (dayStart(d.ymd) - now) / 864e5, !!danbu);
+        const tR = tagRule(day.applies, (dayStart(d.ymd) - now) / 864e5, !!danbu, d.iso);
         // ★가배치가 나온 날은 거기 적힌 배지 칸(조출·찾근…) 수 그대로(12/20 사용자 — 12/21 조출 신청 6명 중 3명만 받아 줄에 1팀이 남았다)
         const gB = gaBadgesFor(d.iso, x.parts);
         tagMean = gB != null ? gB : bS ? st.tagged : tR.mean;
@@ -877,6 +886,12 @@ export function forecastFor(me, { labelToISO = () => '', now = Date.now(), wx = 
         mp = gaR && gaR.nextPred >= 0 ? gaR.nextPred : (mp + reach(x.pred)) % L;
       }
     } else if (!day.isBoard && stopped) day.stop = stopped;
+    if (rulesFor(day.iso)) {
+      const r=rulesFor(day.iso);
+      day.limits={daily:r.daily,singleCombined:r.singleCombined};
+      day.rainGuide=rainGuide(day);
+      if (activeRoster.includes(me)) day.checks=myChecks(day,me,tallies[day.iso.slice(0,7)],isoOfMs(now));
+    }
     days.push(day);
   }
   const mine = f.mine ? { part: f.mine.part, no: f.mine.no, work: !!f.mine.work, tee: f.mine.tee || '', tag: f.mine.tag || '', cut: f.mine.cut || 0 } : null;
@@ -926,7 +941,7 @@ function gaOffFor(iso) {
   const off = [], seen = new Set();
   for (const o of v.offList) { const name = String((o && o.name) || '').trim(), reason = String((o && o.reason) || '휴무').trim();
     if (name && !seen.has(name) && /휴무|휴가|병가|연차|격리|동반|월차/.test(reason)) { seen.add(name); off.push({ name, reason }); } }
-  return off.length ? { at: v.at || 0, off } : null;
+  return off.length ? { at: v.at || 0, off, verified: gapOk && seen.size===off.length && v.offList.length===new Set(v.offList.map(o=>o?.name)).size } : null;
 }
 // 근무표에서 그날 '가용'에서 빠지는 칸(12/20·12/21 본배치로 맞춰 봄: 이 칸 수 = 총원 − 가용)
 const GA_EXCL = /휴가|휴무|병가|동반|접종|격리|연차|월차|반차|당번|배치|프리|벌당/;

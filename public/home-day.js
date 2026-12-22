@@ -2656,6 +2656,15 @@ function activeBoard(){
   d.hint=n===4?'근무 시작 후':d.labels[n]+'까지';
   d.value=left>=60?Math.floor(left/60)+'시간'+(left%60?' '+left%60+'분':''):left;
   d.unit=left<60?'분':'';
+  if(c.report&&phase<4){
+    d.note='출근 보고 '+c.report+' · 백대기 '+c.standby+'~'+c.bagEnd;
+    if(phase===2&&!d.chained){
+      const remain=minutes(c.report)-minutesNow;
+      if(remain>0){d.hint='출근 보고까지';d.value=remain;d.unit='분';d.times[2]=c.report;d.labels[2]='출근 보고'}
+      else d.status='백대기 준비';
+    }
+    if(phase===3&&minutesNow>=minutes(c.bagEnd))d.status=points[3]-minutesNow>15?'광장 이동 준비':'티오프 준비';
+  }
   if(c.fixed&&phase<4)d.note=c.note||'고정 시간표 · 출석 확인';
  }else{
   d.value=s.offReason==='removed'?'순번 변경':notOnBoard(s)?'미배치':'확인 중';

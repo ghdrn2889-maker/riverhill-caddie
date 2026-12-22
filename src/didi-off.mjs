@@ -145,7 +145,7 @@ function decisionView(iso,job,posts,demand,facts){
   branches.push({label:'확인할 점',items:checks});
   return {title,subtitle,columns:['항목','내용'],rows,map:{root:title,branches},defaultView:'map'};
 }
-export const swapSteps='먼저 자리를 바꿀 분과 얘기해 보세요. 상대가 자리를 받아야 대바가 돼요. 정해지면 배치표 글에 댓글을 달거나 앱의 ‘순번 고치기’에 상대 이름을 적으시면 돼요.';
+export const swapSteps='먼저 자리를 바꿀 분과 얘기해 보세요. 상대가 자리를 받아야 대바가 돼요. 배치 전에는 배치표 글에 댓글을 남기고 당일엔 배치자에게 직접 알려 주세요. 앱의 ‘순번 고치기’는 내 화면만 바꿔요.';
 function recommendation(job,posts,reason,myState,high) {
   if(myState==='ok')return ['work','spare','provisional'].includes(job.state)
     ?'휴무는 승인됐지만 배치표에는 자리가 남아 있어요. 경기과에 바로 확인해 주세요.'

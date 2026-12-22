@@ -147,28 +147,32 @@ export function cheapRelevance(text, member = memberFromEnv()) {
 }
 
 // ── 티오프(HH:MM) → 백대기·도착·집출발 시각 ─────────────
-//  백대기 = 티오프 − BACK_WAIT_MIN(규정 50분).
+import {dayPlanFor,planCommute} from './dayplan.mjs';
+import {rulesFor,timeNote} from './rules2027.mjs';
+// 기존 50분 지점은 2027년부터 보고 시각이다. 도착과 집 출발은 그대로 유지한다.
 //  도착(출근) = 백대기 − ARRIVE_BEFORE_MIN(10분) = 티오프 − 60분.
 //  출발 = 도착 − 회원 출근소요시간(commuteMin). 출발~도착=이동(운전), 도착~백대기=대기(10분), 백대기~티오프=준비.
-export function commuteInfo(teeTime, commuteMin) {
+export function commuteInfo(teeTime, commuteMin, iso) {
   const m = String(teeTime || '').match(/(\d{1,2}):(\d{2})/);
   if (!m) return null;
-  const backWait = Number(process.env.BACK_WAIT_MIN ?? 50);
+  const rules=rulesFor(iso);
+  const backWait = rules?.bag ?? Number(process.env.BACK_WAIT_MIN ?? 50);
   const arriveBefore = Number(process.env.ARRIVE_BEFORE_MIN ?? 10);
   const commute = Number.isFinite(Number(commuteMin)) ? Number(commuteMin) : Number(process.env.COMMUTE_MIN ?? 60);
   const tot = Number(m[1]) * 60 + Number(m[2]);
   const fmt = (x) => { const v = ((x % 1440) + 1440) % 1440; return `${String(Math.floor(v / 60)).padStart(2, '0')}:${String(v % 60).padStart(2, '0')}`; };
   const standby = tot - backWait;
-  const arrive = standby - arriveBefore;
+  const arrive = tot - (rules?.report ?? backWait) - arriveBefore;
   return { tee: fmt(tot), standby: fmt(standby), arrive: fmt(arrive), leave: fmt(arrive - commute),
-    backWaitMin: backWait, arriveBeforeMin: arriveBefore, commuteMin: commute };
+    ...(rules ? {report:fmt(tot-rules.report),bagEnd:fmt(tot-rules.bagEnd)} : {}),
+    backWaitMin: backWait, arriveBeforeMin: standby-arrive, commuteMin: commute };
 }
 
-function commuteLine(teeTime, course, commuteMin) {
-  const c = commuteInfo(teeTime, commuteMin);
+function commuteLine(teeTime, course, commuteMin, iso, part) {
+  const c = planCommute(dayPlanFor(iso,part),commuteMin)||commuteInfo(teeTime, commuteMin, iso);
   if (!c) return '';
   const crs = course ? ` (${String(course).toUpperCase()}코스)` : '';
-  return `\n티오프 ${c.tee}${crs} · 백대기 ${c.standby} · 도착 ${c.arrive} · 집에서 ${c.leave} 출발`;
+  return `\n티오프 ${c.tee}${crs} · ${timeNote(c)} · 도착 ${c.arrive} · 집에서 ${c.leave} 출발`;
 }
 
 // ── Gemini 판정 프롬프트 (stateless: 이 글만 편견 없이 읽는다) ──
@@ -871,7 +875,7 @@ export function decide(article, verdict, member = memberFromEnv(), { readerRan =
   if (tee) {
     // 티오프 배정 = 근무 확정. 산수(남은인원) 무시, 출근/출발 안내.
     status = status === 'your_turn' ? 'your_turn' : (status === 'work' ? 'work' : 'assigned');
-    body = `${name}님, ${dayWordFor(verdict.dateLabel)} 근무 배정됐어요!${commuteLine(tee, verdict.course, member.commuteMin)}`;
+    body = `${name}님, ${dayWordFor(verdict.dateLabel)} 근무 배정됐어요!${commuteLine(tee, verdict.course, member.commuteMin, labelToISO(verdict.dateLabel), member.part)}`;
   } else if (status === 'work' || status === 'assigned' || status === 'your_turn') {
     // 근무 결론인데 티오프 시각이 아직 안 읽힘 → '확정'이 아니라 '예정'으로(티오프 매칭 = 확정 기준).
     status = status === 'your_turn' ? 'your_turn' : 'assigned';

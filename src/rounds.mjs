@@ -85,7 +85,7 @@ export function buildMemberRounds({ uid, primaryPart, base, minorPartOn, tISO, t
       teeTime: pc ? pc.tee : (tp.teeTime || ''), course: pc ? '' : (tp.course || ''), myPosition: tp.myPosition || null,
       cutLine: tp.cutLine || null, cutoffName: tp.cutoffName || null,
       assign: pp === '1' ? (tp.assign || null) : null,
-      commute: pc || ((isWork && tp.teeTime) ? commuteInfo(tp.teeTime, commuteMin) : null),
+      commute: pc || ((isWork && tp.teeTime) ? commuteInfo(tp.teeTime, commuteMin, tpISO || tISO || todayISO) : null),
       dayPlan: plan ? { kind: plan.kind, note: plan.note || '', arrive: plan.arrive, standby: plan.standby, tee: plan.tee } : null,
       roster3: Array.isArray(tp.roster3) ? tp.roster3 : null,
       teeGrid: Array.isArray(tp.teeGrid) ? tp.teeGrid : null,

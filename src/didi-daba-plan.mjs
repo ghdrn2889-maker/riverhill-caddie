@@ -41,12 +41,13 @@ function provisional(rows, names, ptr, counts) {
   return { spare, assigned, next: first < 0 ? ptr : first };
 }
 
+import {rulesFor} from './rules2027.mjs';
 function rotation(day, names, ptr, counts) {
   const apps = day.applies ?? [], absences = day.ga?.off ?? [];
   if (!Array.isArray(apps) || !Array.isArray(absences)) return null;
   const picks = new Map(['휴무','휴가','병가','찾근','조출','후출'].map(k => [k,new Set()]));
   const firstOrder = new Map();
-  for (const a of apps.filter(x => x && !x.cancelled && !x.cancelOnly)
+  for (const a of apps.filter(x => x && !x.conflict && !x.cancelled && !x.cancelOnly)
                       .sort((a,b) => (a.order || 0) - (b.order || 0))) {
     const group = picks.get(a.group || a.kind);
     if (!group) continue;
@@ -62,7 +63,7 @@ function rotation(day, names, ptr, counts) {
   // Two shifts allow six per group. A single shift shares six slots
   // across both groups. For equal order keys,
   // preserve the calculator's 조출-then-찾근 stable tie break.
-  const earlyLimit = 6;
+  const earlyLimit = rulesFor(day.iso)?.daily ?? 6;
   const single = day.danbu && ['조출','찾근'].flatMap(kind =>
     [...picks.get(kind)].map(name => ({kind, order:firstOrder.get(kind+name)}))
   ).sort((a,b)=>a.order-b.order).slice(0,earlyLimit);
@@ -73,7 +74,7 @@ function rotation(day, names, ptr, counts) {
   };
   const jo = early('조출'), ch = early('찾근');
   const skip = new Set([...off, ...jo, ...ch]);
-  const late = [...picks.get('후출')].filter(name => !skip.has(name));
+  const late = [...picks.get('후출')].slice(0,rulesFor(day.iso)?.daily ?? Infinity).filter(name => !skip.has(name));
   for (const name of late) skip.add(name);
   const need = counts.d - jo.length - ch.length - late.length;
   const seats = [], spare = [], len = names.length;

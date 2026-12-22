@@ -215,11 +215,11 @@
   function mn(t) { var m = String(t || '').match(/(\d{1,2}):(\d{2})/); return m ? +m[1] * 60 + +m[2] : null; }
   function kstISO() { return new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10); }
   function nowMin() { var d = new Date(); return d.getHours() * 60 + d.getMinutes(); }
-  function commute(tee) {
+  function commute(tee, iso) {
     var T = mn(tee); if (T == null) return null;
     var cm = 60; try { var v = Number(meState && meState.profile && meState.profile.commuteMin); if (isFinite(v) && v > 0) cm = v; } catch (x) { /* 기본 60분 */ }
-    var B = T - 50, A = B - 10;
-    return { leave: hm(A - cm), arrive: hm(A), standby: hm(B), tee: hm(T), backWaitMin: 50 };
+    var wait=iso>='2027-01-01'?45:50, B = T - wait, A = T - 60;
+    return { leave: hm(A - cm), arrive: hm(A), standby: hm(B), tee: hm(T), backWaitMin: wait, report:wait===45?hm(T-50):'', bagEnd:hm(T-30) };
   }
   function build(c) {
     if (!window.__VXF || !window.__VXFS || !window.__fTicker) return '';
@@ -239,13 +239,13 @@
       items = [['대기', (ahead ? '앞에 ' + ahead + '명 · ' : '바로 다음 차례 · ') + '가배치대로면 팀이 ' + (c.spareRank || 1) + '개 더 들어오면 근무예요'],
         ['가배치', '카톡에 올라온 가배치 기준이에요 · 본배치에서 바뀔 수 있어요', 'w']];
     } else {
-      var cm = commute(c.tee); if (!cm) return '';
+      var cm = commute(c.tee, iso); if (!cm) return '';
       bd.commute = cm;
       var L = mn(cm.leave), A = mn(cm.arrive), B = mn(cm.standby), T = mn(cm.tee), n = nowMin();
       var ph = off >= 1 ? 0 : n < L ? 0 : n < A ? 1 : n < B ? 2 : n < T ? 3 : 4;
       var crs = c.course || '코스 미정';
-      var steps = [{ k: '출발', sub: '집', t: cm.leave }, { k: '도착', sub: '리버힐 CC', t: cm.arrive },
-        { k: '백대기', sub: '티오프 50분 전', t: cm.standby }, { k: '티오프', sub: c.course ? crs + ' 코스' : crs, t: cm.tee }];
+      var steps = [{ k: '출발', sub: '집', t: cm.leave }, { k: '도착', sub: '클럽하우스', t: cm.arrive },
+        { k: '백대기', sub: cm.report?'출근 보고 '+cm.report:'티오프 50분 전', t: cm.standby }, { k: '티오프', sub: c.course ? crs + ' 코스' : crs, t: cm.tee }];
       steps.forEach(function (s, i) { s.st = i < ph ? 'done' : i === ph ? 'next' : ''; });
       x = { mid: '백대기', c: cm, s: st, ph: ph, off: off, rel: rel, mo: mo, dd: dd, wd: wd, remMin: 0, steps: steps, crs: crs,
         part: part, pos: pos, alarm: hm(L - 10), chk: '' };

@@ -98,9 +98,11 @@ function journalOf(n, part) {
 }
 
 // 출발·백대기 한 줄 — 새벽 1부일수록 '몇 시에 나가야 하나'가 핵심이다. 모든 부 같은 형식.
-function schedLine(teeTime, course, commuteMin) {
-  const c0 = teeTime ? commuteInfo(teeTime, commuteMin) : null;
-  return c0 ? `\n티오프 ${c0.tee}${course ? ` (${String(course).toUpperCase()}코스)` : ''} · 백대기 ${c0.standby} · 도착 ${c0.arrive} · 집에서 ${c0.leave} 출발` : '';
+import {dayPlanFor,planCommute} from './dayplan.mjs';
+import {timeNote} from './rules2027.mjs';
+function schedLine(teeTime, course, commuteMin, iso, part) {
+  const c0 = planCommute(dayPlanFor(iso,part),commuteMin) || (teeTime ? commuteInfo(teeTime, commuteMin, iso) : null);
+  return c0 ? `\n티오프 ${c0.tee}${course ? ` (${String(course).toUpperCase()}코스)` : ''} · ${timeNote(c0)} · 도착 ${c0.arrive} · 집에서 ${c0.leave} 출발` : '';
 }
 
 // 근무 → 스페어로 바뀐 날의 알림 글 — 쉬운 말로(12/11 사용자: '순번 12→44번, 근무 확정 → 스페어(대기)' 같은 기계 글 금지).
@@ -275,7 +277,7 @@ export async function processMemberRound(userId, member, out, full, opts = {}) {
           if (isWork(next.status) && next.teeTime) rearmPartReminders(userId, part);
         } else if (teeChanged) {
           const t = composeNotify('tee', notifyContextOf(part, member.name, next, { teeFrom: prevS.teeTime }));
-          title = t.title; body = t.body + schedLine(next.teeTime, next.course, member.commuteMin);
+          title = t.title; body = t.body + schedLine(next.teeTime, next.course, member.commuteMin, opts.boardISO || jIso,part);
           txKey = 'teechg'; txLead = t.body; txVals = leadVals(next, prevS.teeTime);
           out.push = 'high';
           rearmPartReminders(userId, part);
@@ -316,7 +318,7 @@ export async function processMemberRound(userId, member, out, full, opts = {}) {
       if (teeChg) rearmPartReminders(userId, part);
       if (isWork(n.status) && teeChg && teeChg.to) {
         const t = composeNotify('tee', notifyContextOf(part, member.name, n, { teeFrom: teeChg.from }));
-        title = t.title; body = t.body + schedLine(n.teeTime, n.course, member.commuteMin) + combo;
+        title = t.title; body = t.body + schedLine(n.teeTime, n.course, member.commuteMin, opts.boardISO || jIso,part) + combo;
         txKey = 'teechg'; txLead = t.body; txVals = leadVals(n, teeChg.from);
         out.push = 'high';
       } else if (isWork(n.status) && (gotTee || becameWork || change.reversal)) {

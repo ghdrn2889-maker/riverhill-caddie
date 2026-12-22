@@ -1,3 +1,4 @@
+import {swapNote,rulesFor} from './rules2027.mjs';
 import { kst } from './didi-ai.mjs';
 import { calendarQuestion } from './didi-calendar.mjs';
 import { forecastDate } from './didi-coach.mjs';
@@ -86,11 +87,12 @@ function boardResult(f,day,allows,now,limit,more,commute) {
   const beforeStandby=r=>{
     if(day.iso!==kst(now))return true;
     const tee=String(r.tee||'').match(/^\d{1,2}:\d\d/)?.[0];
-    const at=commute?.(day.iso,part,tee,0)?.standby;
+    const trip=commute?.(day.iso,part,tee,0);
+    const at=trip?.report||trip?.standby;
     return /^\d\d:\d\d$/.test(at)&&Date.parse(day.iso+'T'+at+':00+09:00')>now;
   };
   if(!beforeStandby(owner))
-    return reply('지금은 백대기 전인지 확인하기 어렵거나 이미 시간이 지났어요. 경기과에 먼저 확인해 주세요.');
+    return reply(rulesFor(day.iso)?'출근 보고 마감 전인지 확인되지 않거나 시간이 지났어요. 배치자에게 먼저 확인해 주세요.':'지금은 백대기 전인지 확인하기 어렵거나 이미 시간이 지났어요. 경기과에 먼저 확인해 주세요.');
   const ad=b.added?.n??0;
   if(!count(ad))return reply(unavailable);
   const start=Math.max(b.cut+ad,m.no);
@@ -260,6 +262,7 @@ export async function swapTurn({question,uid,role,state,deps,now,onSelection}){
     const {selected,...out}=actual?boardResult(f,day,allows,now,limit,more,deps.commute):estimateResult(f,day,allows,booked,limit,more,sparesOnly,backup);
     if(selected)onSelection?.(selected,iso);
     if(out.details){
+      if(swapNote(iso)) out.details=out.details.replace(swapSteps,swapNote(iso));
       const qualify=text=>(backup?'휴무가 반영되지 않을 경우를 가정했어요.\n':'')+
         (third&&!actual?'겨울 통합 순번일 때의 예상이에요.\n':'')+text+
         (day.shifted&&!actual?' 시간표가 바뀐 날이라 오차가 클 수 있어요.':'');

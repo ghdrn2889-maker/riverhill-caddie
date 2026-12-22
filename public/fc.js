@@ -708,9 +708,14 @@
   function plSet(iso, v) { try { localStorage.setItem(plKey(iso), JSON.stringify(v)); } catch (x) { /* 저장 못 해도 화면은 그린다 */ } }
   function grp(a) { return a.group || a.kind; }
   // 그날 종류별 신청자(먼저 올린 순서, 한 사람 한 번) + 받음 여부
+  function pickLimit(d,g,G) {
+    if (!d.limits || !['조출','찾근','후출'].includes(g)) return Infinity;
+    if (g==='후출'||!d.danbu) return d.limits.daily;
+    return d.limits.singleCombined-(G[g==='조출'?'찾근':'조출']||[]).filter(function(x){return x.on;}).length;
+  }
   function picks(d) {
     var S = plGet(d.iso), K = S.k || {}, O = S.o || {}, G = {};
-    (d.applies || []).filter(function (a) { return !a.cancelled && !a.cancelOnly; })
+    (d.applies || []).filter(function (a) { return !a.cancelled && !a.cancelOnly && !a.conflict; })
       .sort(function (x, y) { return (x.order || 0) - (y.order || 0); })
       .forEach(function (a) { var g = grp(a); if (PG.indexOf(g) < 0) return; var L = G[g] || (G[g] = []);
         if (!L.some(function (y) { return y.name === a.name; })) L.push({ name: a.name, kind: a.kind, at: a.at, g: g, o: a.order || 0 }); });
@@ -721,10 +726,20 @@
       (G['조출'] || []).concat(G['찾근'] || []).sort(function (x, y) { return x.o - y.o; }).slice(0, 6).forEach(function (x) { dj[x.g]++; }); }
     Object.keys(G).forEach(function (g) {
       // 받아 주는 수 기본값(12/19 실측 — 신청하면 거의 다 받아 줌): 조출은 많아야 6, 찾근도 많아야 6(12/21 — 1·2부 날 찾근 3~5명인 날 있음, 단부제는 둘 합쳐 6), 휴무·후출 등은 신청 전원. 사람마다 고칠 수 있다.
-      var dflt = dj && dj[g] != null ? dj[g] : g === '조출' ? Math.min(G[g].length, 6) : g === '찾근' ? Math.min(G[g].length, 6) : G[g].length;
+      var dflt = dj && dj[g] != null ? dj[g] : g === '조출' ? Math.min(G[g].length, 6) : g === '찾근' ? Math.min(G[g].length, 6) : g==='후출' && d.limits ? Math.min(G[g].length,d.limits.daily) : G[g].length;
       var k = K[g] != null ? K[g] : dflt;
       G[g].forEach(function (x, i) { var o = O[x.name + '|' + g]; x.on = o != null ? !!o : i < k; });
     });
+    if(d.limits) {
+      var counts={};
+      ['조출','찾근','후출'].reduce(function(all,g){return all.concat(G[g]||[]);},[])
+        .sort(function(a,b){return a.o-b.o;}).forEach(function(x){
+          if(!x.on)return;
+          var key=d.danbu&&x.g!=='후출'?'합계':x.g;
+          counts[key]=(counts[key]||0)+1;
+          if(counts[key]>(key==='합계'?d.limits.singleCombined:d.limits.daily)) x.on=false;
+        });
+    }
     return G;
   }
   // bk = 이날은 지금 예약 팀 수로 셈(12/20 사용자 — 캐디 근무 예측처럼 두 셈 전환). 앞날 이어받기는 늘 예상 팀 수로.
@@ -801,9 +816,9 @@
     return { stop: '이날은 그릴 수 없어요.' };
   }
   // 신청자 칸(12/21 사용자 "주석처럼 붙은 게 정돈 안 돼 보인다" → C안) — 한 줄에 두 사람, 번호·이름·종류 색 배지·체크 동그라미
-  function plPeople(L, g) {
+  function plPeople(L, g, full) {
     return '<ul class="fc-prow fc-pcol">' + L.map(function (x, i) {
-      return '<li><button type="button" class="' + (x.on ? 'on' : '') + '" data-pn="' + e(x.name) + '" data-pg="' + e(g) + '" aria-pressed="' + x.on + '">'
+      return '<li><button type="button" class="' + (x.on ? 'on' : '') + '" ' + (full&&!x.on?'disabled ':'') + 'data-pn="' + e(x.name) + '" data-pg="' + e(g) + '" aria-pressed="' + x.on + '">'
         + '<i>' + (i + 1) + '</i><b>' + e(x.name) + (x.kind !== g ? bdg(kShort(x.kind)) : '') + '</b><span class="ck" aria-hidden="true"></span></button></li>'; }).join('') + '</ul>';
   }
   function planView(d) {
@@ -821,8 +836,8 @@
       var L = P.G[g], c = L.filter(function (x) { return x.on; }).length;
       return '<div class="fc-pc"><div class="fc-pc-h"><b>' + e(g) + '</b><span>신청 ' + L.length + '명 중</span>'
         + '<span class="fc-step"><button type="button" data-pk="' + e(g) + '" data-d="-1" aria-label="' + e(g) + ' 한 명 덜"' + (c ? '' : ' disabled') + '>−</button><output>' + c + '명</output>'
-        + '<button type="button" data-pk="' + e(g) + '" data-d="1" aria-label="' + e(g) + ' 한 명 더"' + (c < L.length ? '' : ' disabled') + '>+</button></span></div>'
-        + (/휴가|병가/.test(g) ? '' : plPeople(L, g)) + '</div>';
+        + '<button type="button" data-pk="' + e(g) + '" data-d="1" aria-label="' + e(g) + ' 한 명 더"' + (c < Math.min(L.length,pickLimit(d,g,P.G)) ? '' : ' disabled') + '>+</button></span></div>'
+        + (/휴가|병가/.test(g) ? '' : plPeople(L, g, c>=pickLimit(d,g,P.G))) + '</div>';
     }).join('');
     // 신청자 명단 반영하기는 접었다 펼친다(12/21 사용자) — 처음엔 접힘, 펼친 상태는 이 폰에 기억
     var po = plOpen();
@@ -872,6 +887,9 @@
     root.querySelectorAll('[data-pn]').forEach(function (b) { b.addEventListener('click', function () {
       var g = b.getAttribute('data-pg'), n = b.getAttribute('data-pn'), S = plGet(d.iso), G = picks(d);
       var x = (G[g] || []).filter(function (y) { return y.name === n; })[0]; if (!x) return;
+      if (!x.on && G[g].filter(function(y){return y.on;}).length>=pickLimit(d,g,G)) {
+        return;
+      }
       S.o = S.o || {}; S.o[n + '|' + g] = x.on ? 0 : 1; plSet(d.iso, S); render(true); }); });
     var rs = root.querySelector('[data-preset]');
     if (rs) rs.addEventListener('click', function () { try { localStorage.removeItem(plKey(d.iso)); } catch (x) { /* 무시 */ } render(true); });
@@ -955,14 +973,17 @@
       SEL = (nx || J.days[0]).iso;
     }
     var d = J.days.filter(function (x) { return x.iso === SEL; })[0];
+    var checks = (d.checks || []).concat(d.rainGuide || [],d.limits && MODE==='bp' && !d.isBoard && !d.line?.gaOrder ? (d.danbu?'찾근·조출 합산 6명, 후출 6명까지':'찾근·조출·후출 각 6명까지')+' 반영해요. 실제 인원은 달라질 수 있어요.':'').filter(Boolean).map(function (msg) {
+      return '<p class="fc-dh wet" style="text-align:left;line-height:1.55;padding:9px 12px">' + e(msg) + '</p>';
+    }).join('');
     if (!again) PREV = {};
     var sc = root.closest('.mpg-sc'), keep = sc ? sc.scrollTop : 0;
     var s1 = root.querySelector('.fc-days'), sx = s1 ? s1.scrollLeft : 0;
     root.innerHTML = MODE === 'bp'
       // 배치표 계산기 — 날짜 띠 + 그날 배치표(본배치 날은 본배치 그대로)만
-      ? strip() + '<div class="fc-body">' + (d.isBoard ? boardGrid(d) : planView(d)) + '</div>'
+      ? strip() + checks + '<div class="fc-body">' + (d.isBoard ? boardGrid(d) : planView(d)) + '</div>'
       : strip()
-      + '<div class="fc-det">' + hero(d) + wxCard(d) + '</div>'   // 날씨 카드는 내 근무 가능성 바로 밑(12/20 사용자 — 줄 끝에 있어 안 보였다)
+      + '<div class="fc-det">' + hero(d) + checks + wxCard(d) + '</div>'   // 날씨 카드는 내 근무 가능성 바로 밑(12/20 사용자 — 줄 끝에 있어 안 보였다)
       + '<div class="fc-body">'
       + (d.isBoard ? boardGrid(d) : d.line ? lineGrid(d) : '<p class="fc-empty">' + e(d.stop || '이날은 줄을 셀 수 없어요.') + '</p>')
       + '</div>'
@@ -1198,9 +1219,9 @@
     var now = kstNow(), today = now.toISOString().slice(0, 10), mins = now.getUTCHours() * 60 + now.getUTCMinutes();
     var tom = new Date(Date.parse(today + 'T12:00:00Z') + 864e5).toISOString().slice(0, 10);
     var dT = dayAt(today), dN = dayAt(tom), sb = null;
-    if (J.boardISO === today && J.mine && J.mine.work && toMin(J.mine.tee) != null) sb = toMin(J.mine.tee) - 50;
+    if (J.boardISO === today && J.mine && J.mine.work && toMin(J.mine.tee) != null) sb = J.trip ? toMin(J.trip.standby) : toMin(J.mine.tee) - (today>='2027-01-01'?45:50);
     var at = sb != null ? sb : BF_NOON, ed;
-    if (sb != null && sb - BF_DAWN <= BF_MERGE) at = sb + 50;   // 합친 판이면 화면은 티오프 뒤에 내일로 넘어간다
+    if (sb != null && sb - BF_DAWN <= BF_MERGE) at = toMin(J.trip?.tee || J.mine.tee);   // 합친 판이면 화면은 티오프 뒤에 내일로 넘어간다
     if (J.boardISO === tom && dN) ed = 'main';
     else if (dN && dN.line && dN.line.gaOrder) ed = 'ga';
     else if (mins >= at && dN) ed = 'standby';
@@ -1210,10 +1231,12 @@
     return { ed: ed, dT: dT, dN: dN, sb: sb };
   }
   // 그날 시각 — 백대기 = 티오프-50분, 도착 = 티오프-60분, 출발 = 도착 - 내 출근 시간(설정에 적은 값)
-  function timesOf(tee) {
+  function timesOf(tee,iso) {
+    var trip=J.trip;
+    if (trip && iso===J.boardISO) return {tee:trip.tee,crs:trip.fixed?'':(String(tee).match(/\b(IN|OUT)\b/i)||['',''])[1].toUpperCase(),lv:trip.leave,arr:trip.arrive,report:trip.report,fixed:trip.fixed,sb:trip.standby+(trip.bagEnd?'~'+trip.bagEnd:'')};
     var t = toMin(tee); if (t == null) return null;
     var c = +J.commute || 0;
-    return { tee: fromMin(t), crs: (String(tee).match(/\b(IN|OUT)\b/i) || ['', ''])[1].toUpperCase(), sb: fromMin(t - 50), arr: fromMin(t - 60), lv: c > 0 ? fromMin(t - 60 - c) : '' };
+    return { tee: fromMin(t), crs: (String(tee).match(/\b(IN|OUT)\b/i) || ['', ''])[1].toUpperCase(), report:iso>='2027-01-01'?fromMin(t-50):'', sb: iso>='2027-01-01'?fromMin(t-45)+'~'+fromMin(t-30):fromMin(t-50), arr: fromMin(t - 60), lv: c > 0 ? fromMin(t - 60 - c) : '' };
   }
   function kv(rows) { return '<ul class="bv-kv">' + rows.filter(Boolean).map(function (r, k) { return '<li style="--k:' + k + '"><span>' + e(r[0]) + '</span><b>' + e(r[1]) + '</b></li>'; }).join('') + '</ul>'; }
   function teamsTxt(d) {
@@ -1231,13 +1254,13 @@
   function workCard(d, when, mode) {
     var K = kindOf(d), m = myOf(d), say = '', big = '', sub = '', track = '', extra = '', tag = '';
     if (d.isBoard && m) {
-      var bp = J.board && J.board[m.part], cut = bp ? bp.cut : m.cut, T = m.work ? timesOf(m.tee) : null;
+      var bp = J.board && J.board[m.part], cut = bp ? bp.cut : m.cut, T = m.work ? timesOf(m.tee,J.boardISO) : null;
       big = (K.k === 'two' && m.part ? m.part + '부 ' : '') + (m.work ? m.no + '번' : '스페어 ' + Math.max(1, m.no - m.cut) + '번');
       sub = m.work ? (T ? T.tee + ' 티오프' + (T.crs ? ' · ' + T.crs + '코스' : '') : '근무') : m.no + '번 · ' + cut + '팀까지 근무';
       var tot = Math.max(m.no + 4, cut + 4), pc = function (v) { return (v / tot * 100).toFixed(1) + '%'; };
       track = '<div class="bv-track" aria-hidden="true"><span class="w" style="width:' + pc(cut) + '"></span><span class="me" style="left:' + pc(m.no - .5) + '"></span></div>'
         + '<p class="bv-tl"><span>근무 ' + cut + '팀</span><span>나 ' + m.no + '번</span></p>';
-      if (T && mode !== 'brief') extra = kv([T.lv ? ['집에서 출발', T.lv] : null, ['도착', T.arr], ['백대기', T.sb], ['티오프', T.tee + (T.crs ? ' ' + T.crs : '')]]);
+      if (T && mode !== 'brief') extra = kv([T.lv ? ['집에서 출발', T.lv] : null, ['도착', T.arr], T.report?['출근 보고',T.report]:null, [T.fixed?'출석 확인':'백대기', T.sb], ['티오프', T.tee + (T.crs ? ' ' + T.crs : '')]]);
       if (!m.work) extra = '<p class="bv-note">본배치 뒤에 팀이 더 붙으면 올라갈 수 있어요. 올라가면 바로 알려 드려요.</p>';
       // 가배치 N번 → 본배치 M번(12/21 사용자). 부가 나뉘는 날 다른 부로 옮겼으면 부도 같이
       if (m.ga && m.ga.pos) {

@@ -341,6 +341,11 @@ window.__BU = function (p) { try { if (typeof lastToday !== 'undefined' && lastT
     if (lastToday && Number(lastToday.dayOffset) > 0) return ['pl', '예정'];   // 전날 보는 내일 판: 아직 아무도 안 움직인다
     if (r > 120) return ['pl', '예정'];
     if (r > 50) return ['wt2', '출근 중' + mv];
+    if (new Date(Date.now()+9*3600000).toISOString().slice(0,10)>='2027-01-01') {
+      if (r>45) return ['wt2','출근 보고'+mv];
+      if (r>30) return ['bk','백대기 중'+mv];
+      if (r>15) return ['cs','광장 이동 준비'+mv];
+    }
     if (r > 15) return ['bk', '백대기 중' + mv];
     if (r > 10) return ['cs', '광장 대기' + mv];
     if (r > 0) return ['cs', '코스 이동' + mv];

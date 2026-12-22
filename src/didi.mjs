@@ -13,6 +13,7 @@ import { didiTools } from './didi-tools.mjs';
 import { recommendations, shortcutRequest, asksCapabilities } from './didi-routes.mjs';
 import { executeRequest, directEarnings } from './didi-plan.mjs';
 import { canInterpret, selectServices } from './didi-semantic.mjs';
+import {ruleTurn} from './didi-rules.mjs';
 import { kst } from './didi-ai.mjs';
 import { prepareQuestion, turnData, fastFollowup, forecastGoals, forecastTurn, forecastWindow } from './didi-turn.mjs';
 import { calendarQuestion } from './didi-calendar.mjs';
@@ -42,11 +43,13 @@ function duty(f, card, iso, intent, commute, minutes, slots,display={}) {
       const tee = m.tee?.match(/^\d{1,2}:\d{2}/)?.[0];
       const trip = commute?.(iso, m.part, tee, minutes);
       const time = trip?.fixed ? trip.tee : m.tee;
+      const bag = trip?.report ? trip.report+' 출근 보고 · '+trip.standby+'~'+trip.bagEnd+' 백대기' :
+        trip?.standby+(trip?.fixed?' 출석 확인':' 백대기');
       if (['work','both','leave'].includes(intent)) {
         slots.배치 = board;
         slots.근무 = '근무 배정';
         if (time) slots.티 = '티오프 ' + time;
-        if (intent === 'leave' && trip?.leave) slots.출발 = trip.leave + ' 출발 · ' + trip.arrive + ' 도착 · ' + trip.standby + ' 백대기';
+        if (intent === 'leave' && trip?.leave) slots.출발 = trip.leave + ' 출발 · ' + trip.arrive + ' 도착 · ' + bag;
       }
       const assigned = intro + '으로 근무가 잡혔어요.' + (time ? '\n티오프 ' + time : '');
       if(['work','both','leave'].includes(intent)&&!m.unsure&&(intent!=='leave'||trip?.leave&&trip?.arrive&&trip?.standby))
@@ -54,7 +57,7 @@ function duty(f, card, iso, intent, commute, minutes, slots,display={}) {
           trip:intent==='leave'?slots.출발:undefined,lead:intent==='leave'?trip.leave+' 출발로 준비하시면 돼요.':intro+'으로 근무가 잡혔어요.'};
       if (intent !== 'leave') return assigned;
       if (!trip?.leave) return assigned + '\n출발 시각은 아직 확인되지 않았어요.';
-      return trip.leave + ' 출발로 준비하시면 돼요.\n' + trip.arrive + ' 도착 · ' + trip.standby + ' 백대기 예정이에요.\n' + assigned;
+      return trip.leave + ' 출발로 준비하시면 돼요.\n' + trip.arrive + ' 도착 · ' + bag + ' 예정이에요.\n' + assigned;
     }
     if (!positive(m.cut) || m.no <= m.cut) return pending(intro + '이에요. 근무 여부는 아직 확인되지 않았어요.');
     const rank = m.no - m.cut;
@@ -197,6 +200,8 @@ async function answer(deps, uid, time, {iso,intent,wind,goals,extras=[intent],di
           try { card = provisionalCardFor(name,time); } catch { /* estimate remains available */ }
         }
         lines.push(duty(f,card,iso,intent,commute,profile.commute_min,slots,display));
+        const info=f.days?.find(day=>day.iso===iso);
+        if(info?.rainGuide && ['work','both','ahead'].includes(intent))basis.push(info.rainGuide);
         const teams=f.boardISO===iso?f.board?.[f.mine?.part]?.teams:null;
         if(positive(teams)&&['work','both','leave'].includes(intent)){
           basis.push('본배치 기준 '+teams+'팀이에요. 당일에 바뀔 수 있어요.');
@@ -293,6 +298,13 @@ export function didiChat(dataSources, voice, memberName) {
     const contact=typeof directory==='function'?contactRequest(raw,previousContacts,now):null;
     if(contact?.reply&&!contact.retry)return res.json(contact.reply);
     if(!contact?.names&&!contact?.retry){
+      // A public limit has no member subject. Only a closed question may
+      // take this path, which cannot call any record, AI or network tool.
+      if(/^(?:디디야?)?(?:2027년|개정안에서)?(?:하계|동계|추계|겨울|여름|가을)휴가(?:는|가|에)?(?:하루에?|일일)?(?:최대)?몇명까지(?:돼|돼요|야|가능해|가능해요|받아|받아요)?[?？.]*$/.test(original.replace(/\s/g,''))){
+        const {state,remember}=dialogue.open(uid,incoming,now);
+        const limits=ruleTurn(original,state,now);
+        if(limits)return deliver(remember(limits));
+      }
       const refusal=requestBoundary(contact?.combined||raw);
       if(refusal)return deliver(refusal);
     }
@@ -315,6 +327,8 @@ export function didiChat(dataSources, voice, memberName) {
         return res.json(remember({...result,context:{intent:'work',iso,period:iso}},
           {...previousContacts,pending:false}));
       }
+      const rule=ruleTurn(original,state,now);
+      if(rule) return deliver(remember(rule));
       const deps=turnData(dataSources);
       const adaptation=adaptDialogue(state,req.user.role!=='tester'?deps.learning?.adaptive:undefined,uid);
       // Resolve explanations before recommendations, learned choices or record readers.

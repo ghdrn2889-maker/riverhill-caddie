@@ -183,7 +183,7 @@ app.get('/api/user-dash', gate, (req, res) => {
       const heroTee = soloWork ? soloWork.teeTime : teeTime;
       const heroCourse = soloWork ? soloWork.course : (st.course || '');
       const heroPos = soloWork ? soloWork.myPos : myPos;
-      const commute = soloWork ? soloWork.commute : ((!combo && isWork && teeTime) ? commuteInfo(teeTime, commuteMin) : null);
+      const commute = soloWork ? soloWork.commute : ((!combo && isWork && teeTime) ? commuteInfo(teeTime, commuteMin, worklog.labelToISO(st.date)) : null);
       const subCount = (getSubscriptions(m.id) || []).length;
       let stale = false;
       try { const iso = worklog.labelToISO(st.date); if (iso && iso < todayISO) stale = true; } catch { /* 무해 */ }
