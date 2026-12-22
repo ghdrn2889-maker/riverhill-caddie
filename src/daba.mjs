@@ -117,6 +117,21 @@ export function carryArticlesAfter(articleId) {
   }
   return [...set].sort((a, b) => Number(a) - Number(b));
 }
+// ★저장 직전 마지막 관문(12/22) — 그날 장부의 대바를 이 표에 다시 얹는다. 이미 얹혀 있으면 아무것도 안 한다(같은 결과).
+//  withDaba 로 얹은 뒤 저장까지 여러 단계를 지나며 대바가 빠진 표가 저장된 일이 있었다(#31096: 기록엔 '6칸 유지', 저장엔 0).
+//  이 글 몫 장부가 있으면 그것을, 없으면 바로 앞 글 것을 쓴다. 한 사람이 두 자리가 되면 손대지 않는다.
+export function reapplyCarry(iso, part, articleId, roster) {
+  try {
+    const ent = (loadCarry()[iso] || {})[String(part)];
+    if (!ent) return { roster, changed: 0 };
+    const by = byArticleOf(ent);
+    const occ = (String(articleId) in by) ? by[String(articleId)] : (carryBefore(ent, articleId) || {}).occ;
+    if (!occ || !Object.keys(occ).length || !Array.isArray(roster)) return { roster, changed: 0 };
+    const r = carryOnto(roster, occ);
+    if (r.conflict || !r.changed) return { roster, changed: 0 };
+    return { roster: r.roster, changed: r.changed };
+  } catch { return { roster, changed: 0 }; }
+}
 // ★대바 지킴 검사 — 새 표(roster)에 앞 글 장부의 대바가 살아 있나. 주인이 대바 없이 제 칸에 그대로 서 있으면 놓친 것이다.
 //  (새 표가 그 칸을 다른 사람으로 적어 온 건 경기과 반영이라 괜찮다.) 놓친 주인 이름 목록을 돌려준다.
 export function carryMissing(iso, part, articleId, roster) {

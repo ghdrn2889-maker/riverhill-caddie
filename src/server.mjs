@@ -53,7 +53,7 @@ import { reqReady, listMine, addMine, cancelMine } from './dayoffreq.mjs';
 import { sendLost, dropLost, lostKey } from './lostreq.mjs';
 import { alertBoardNews } from './boardnews.mjs';
 import { onClaudeAuthLost, claudeBudgetLeft } from './claudereader.mjs';
-import { dabaOn, carryDatesOfArticle, carryArticlesAfter, carryMissing } from './daba.mjs';
+import { dabaOn, carryDatesOfArticle, carryArticlesAfter, carryMissing, reapplyCarry } from './daba.mjs';
 import { noteClosures } from './closure.mjs';
 import { attachUser, requireAuth, requireAdmin, beginNaverLogin, naverCallback, beginGoogleLogin, googleCallback, logout, soloMode, authConfigured, naverConfigured, googleConfigured, startLoginHandoff, pollLoginHandoffRoute, exchangeLoginHandoff, testerEnter } from './auth.mjs';
 import { setBoardPart, loadBoardPartsStore, saveBoardPartsStore, boardScope } from './boardparts.mjs';
@@ -3245,6 +3245,7 @@ async function handleStandalonePartBoard(full, part, opts = {}) {
   if (okRoster && String(part) === '2' && !keepRoster) {
     try { const left = dropMovedUp(vp.part3Roster, vp.dateLabel || ''); if (left) { vp.part3Roster = left.roster; const c2 = Number(vp.cutoffPosition) || (vp.teeGrid || []).length || 0; if (c2 && vp.part3Roster[c2 - 1]) vp.cutoffName = _occOf(vp.part3Roster[c2 - 1]); } } catch (e) { console.error('[1부 이동 거르기 오류]', e.message); }
   }
+  if (okRoster && !keepRoster) keepCarryOn(vp, full, String(part), worklog.labelToISO(vp.dateLabel || '') || '');
   if (okRoster) {
     try {
       const partData = {
@@ -3933,6 +3934,7 @@ async function notifyForArticle(full, result = {}, opts = {}) {
       }
       // ★여기는 본배치표(그 근무일 첫 판독)다 — 카카오를 얹지 않는다.
       //  순번·가용/비가용 인원은 사진에만 있다. 베이스는 사진이 만들고, 그 뒤 변동만 카카오가 맡는다.
+      keepCarryOn(vp, full, p, worklog.labelToISO(vp.dateLabel || out.rawVerdict?.dateLabel || '') || '');
       if (Array.isArray(vp.part3Roster) && vp.part3Roster.length) {
         try {
           setBoardPart(full.id, { at: Date.now(), dateLabel: vp.dateLabel || out.rawVerdict?.dateLabel || '',
@@ -4538,6 +4540,20 @@ startCrawler({
     });
   },
 });
+
+// ★저장 직전 대바 다시 얹기 — 표(vp)를 고치므로 이 표로 만드는 회원 카드에도 같이 들어간다(reapplyCarry 설명).
+function keepCarryOn(vp, full, part, iso) {
+  try {
+    if (!vp || !iso || !Array.isArray(vp.part3Roster) || !vp.part3Roster.length || !/^\d+$/.test(String(full?.id || ''))) return;
+    const r = reapplyCarry(iso, part, String(full.id), vp.part3Roster);
+    if (!r.changed) return;
+    vp.part3Roster = r.roster;
+    const cut = Number(vp.cutoffPosition) || Number(vp.teamCount) || 0;
+    if (cut && vp.part3Roster[cut - 1]) vp.cutoffName = _occOf(vp.part3Roster[cut - 1]);
+    _rebuildBoardNo(vp);
+    console.warn(`⚠ [대바 지킴] #${full.id} ${part}부 — 저장하려던 표에 그날 대바 ${r.changed}칸이 빠져 있어 다시 얹음(어느 단계에서 빠지는지 추적 중)`);
+  } catch (e) { console.error('[대바 다시 얹기 오류]', e.message); }
+}
 
 // ★대바 지킴 검사(12/22) — 새로 저장한 표에 앞 배치표의 대바가 살아 있나. 대바는 댓글이 지워지지 않는 한 유효하다.
 //  주인이 대바 없이 제 칸에 그대로 서 있으면 이어 얹기가 놓친 것이다 → 관리자에게 바로 알린다(같은 글·부는 한 번).
