@@ -797,7 +797,7 @@
   const icon=key=>'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="'+paths[key]+'"/></svg>';
   box.innerHTML=`<header class="dd-top">
     <button type="button" data-close aria-label="홈으로">${icon('back')}</button>
-    <div class="dd-brand"><h1 id="dd-title" tabindex="-1">디디</h1><span>AI</span></div>
+    <div class="dd-brand"><h1 id="dd-title" tabindex="-1">디디</h1><span>AI</span><button type="button" data-counsel aria-pressed="false" hidden>에이전트</button></div>
     <button type="button" data-new>${icon('compose')}새 대화</button>
     <button type="button" data-help>${icon('help')}도움말</button>
   </header>
@@ -811,6 +811,30 @@
   </div>`;
   page.append(box);
   const get=s=>box.querySelector(s), log=get('.dd-log'), field=get('textarea'), face=get('.dd-face'), companion=get('.dd-companion');
+  const agentSwitch=get('[data-counsel]');
+  let agentMode=false, ruleMemory=null;
+  async function checkAgent(){
+    try{
+      const r=await fetch('/api/didi/rules-agent',{cache:'no-store'});
+      const ok=r.ok&&(await r.json()).enabled===true;
+      agentSwitch.hidden=!ok;
+      if(!ok&&agentMode)setAgent(false);
+    }catch{agentSwitch.hidden=true;if(agentMode)setAgent(false);}
+  }
+  function setAgent(on){
+    finishTyping?.();
+    agentMode=on;
+    ruleMemory=null;
+    forgetThread();
+    agentSwitch.setAttribute('aria-pressed',String(on));
+    agentSwitch.textContent=on?'✓ 에이전트':'에이전트';
+    box.classList.toggle('dd-agent',on);
+    field.placeholder=on?'근무 수칙이나 상황을 적어 주세요':'디디에게 물어보세요';
+    if(!pageActive())return;
+    if(box.classList.contains('dd-empty')){companion.prepend(face);log.replaceChildren();welcome();}
+    else say(on?'근무 수칙을 함께 살펴봐요. Claude에는 질문에서 고른 항목과 관련 수칙만 보내요.':'일반 디디로 돌아왔어요.');
+  }
+  agentSwitch.onclick=()=>{if(!pending)setAgent(!agentMode);};
   mountDidi(launch.querySelector('.dd-face'),'wave');
   const animateFace=mountDidi(face,'listen');
   const motion=matchMedia('(prefers-reduced-motion: reduce)');
@@ -1962,6 +1986,35 @@
         else if(j.visual&&!j.uncertain&&presenter?.preference(q)!=='plain')visualCard(bubble,j,q);
       }catch{bubble.textContent=j.answer;bubble.classList.remove('dd-visual');}
     }
+    if(j.counsel){
+      const {engine,labels,sources,note}=j.counsel;
+      const panel=document.createElement('section');
+      panel.className='dd-evidence';
+      const hint=document.createElement('strong');
+      hint.textContent=engine+' · '+labels.join(' · ');
+      const notice=document.createElement('small');
+      notice.textContent=note;
+      panel.append(hint,notice);
+      const more=document.createElement('details'),summary=document.createElement('summary');
+      summary.textContent='관련 수칙 펼쳐보기';
+      more.append(summary);
+      for(const s of sources){
+        const title=document.createElement('b'),text=document.createElement('p');
+        title.textContent=s.title+' · '+s.page+'쪽';
+        const stamp=document.createElement('small');
+        stamp.textContent='2026. 12. 22. 보관본 · SHA-256 '+s.fingerprint;
+        text.textContent=s.lines.join('\n');
+        more.append(title,stamp,text);
+      }
+      panel.append(more);
+      for(const page of new Set(sources.map(s=>s.page))){
+        const link=document.createElement('a');
+        link.href='/api/work-rules/31101/page/'+page;
+        link.target='_blank';link.rel='noopener';
+        link.textContent='원본 '+page+'쪽 보기 ↗';panel.append(link);
+      }
+      bubble.append(panel);
+    }
     if(j.source==='local'){
       if(j.swapContacts)contactCards(bubble,j.swapContacts);
       else if(j.contactOffer)contactOffer(bubble,j.contactOffer);
@@ -2079,7 +2132,7 @@
     if(!pageActive()||pending||!q)return;
     finishTyping?.();
     const sensitive=sensitiveInput(q);
-    if(!sensitive&&!reconsider&&switchLastView(q))return;
+    if(!agentMode&&!sensitive&&!reconsider&&switchLastView(q))return;
     // Locally blocked input never reaches the server. Clear the pending
     // offer there too, so a later "yes" cannot accidentally reveal numbers.
     if(sensitive&&log.querySelector('.dd-contact-offer,.dd-contacts'))forgetThread();
@@ -2098,6 +2151,7 @@
     const controller=pending=new AbortController();
     const timeout=setTimeout(()=>controller.abort(),49000);
     busy(true);
+    agentSwitch.disabled=true;
     const listening=previousContext?.objective==='timeoff'&&previousContext.awaiting==='reason';
     const waiting=replyActivity(controller,listening);
     let aborted=false;
@@ -2105,14 +2159,21 @@
       if(pending===controller)waiting.slow(()=>{aborted=true;controller.abort();});
     },2600);
     try {
-      const r=await fetch('/api/didi/chat',{
+      const localRule=!agentSwitch.hidden&&!agentMode&&/벌당(?:번)?(?:규정|수칙|기준|근무|시간|이?어떻게|은뭐|이뭐|이언제)|^벌당(?:번)?[?!.]*$/.test(q.replace(/\s/g,''));
+      const useRules=agentMode||localRule;
+      const r=await fetch(useRules?'/api/didi/rules-agent':'/api/didi/chat',{
         method:'POST',cache:'no-store',signal:controller.signal,
         headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({question:q,context:previousContext,menus:menus().map(x=>x.k),...(reconsider?{reconsider:true}:{})})
+        body:JSON.stringify(useRules?{question:q,...(agentMode?ruleMemory:{}),local:localRule}:{question:q,context:previousContext,menus:menus().map(x=>x.k),...(reconsider?{reconsider:true}:{})})
       });
-      if(!r.ok) throw Error(String(r.status));
+      if(!r.ok&&!(useRules&&[410,503].includes(r.status))) throw Error(String(r.status));
       const j=await r.json();
       if (pending!==controller) return;
+      if(useRules){
+        if(agentMode)ruleMemory=j.context||null;
+        delete j.context;
+        if(r.status===410){agentSwitch.hidden=true;setAgent(false);}
+      }
       if(!j.answer) throw Error();
       clearTimeout(slow);clearTimeout(timeout);
       await deliver(j,controller,waiting,q,reconsider,previousContext);
@@ -2124,7 +2185,7 @@
     } finally {
       clearTimeout(timeout); clearTimeout(slow);
       waiting.close();
-      if(pending===controller){pending=null;busy(false);}
+      if(pending===controller){pending=null;agentSwitch.disabled=false;busy(false);}
     }
   }
   function forgetThread() {
@@ -2135,6 +2196,8 @@
     context=null;
   }
   function resetPage(){
+    ruleMemory=null;
+    agentSwitch.disabled=false;
     finishTyping?.();
     pending?.abort(); pending=null;
     while(layers.length)layers.pop().close();
@@ -2182,7 +2245,16 @@
     }
     start.querySelector('.dd-hero').append(face);
     const starters=start.querySelector('.dd-starters');
-    for(const [key,title,q] of [
+    if(agentMode){
+      start.querySelector('h2').textContent='근무 수칙 상담';
+      start.querySelector('.dd-welcome span').textContent='근거까지 같이 볼게요.';
+      starters.querySelector('h3').textContent='이런 상황이 궁금하세요?';
+      const note=document.createElement('p');
+      note.className='dd-privacy';
+      note.textContent='Claude에는 질문에서 고른 항목과 관련 수칙만 보내요. 이름은 빼고 적어 주세요. 위의 에이전트를 다시 누르면 일반 디디로 돌아가요.';
+      starters.append(note);
+    }
+    for(const [key,title,q] of agentMode?agentExamples:[
       ['calendar','내일 순번이랑 날씨 알려줘','내일 순번이랑 날씨 알려줘'],
       ['graph','월별 수익을 그래프로 보여줘','지금까지 내 월별 수익을 그래프로 보여줘'],
       ['rest','쉬기 좋은 날을 추천해 줘','휴무 쓸 날을 세 개 추천해줘'],
@@ -2196,6 +2268,14 @@
     log.scrollTop=0;
     pose('welcome');
     fitText();
+  }
+  const agentExamples=[
+    ['calendar','벌당 근무시간과 겨울 예외','벌당 규정이 어떻게 되지?'],
+    ['swap','찾근 후 내 순번이 오면?','찾근을 썼는데 1부에 내 순번이 오면 대바가 가능해?'],
+    ['rest','우천 시 전화 조퇴 기준','비가 올 때 전화로 조퇴하면 한 바퀴와 두 바퀴가 어떻게 달라?']
+  ];
+  for(const [key,title,q] of agentExamples){
+    action(get('.dd-quick'),title,()=>ask(q),'dd-ask dd-agent-example');
   }
   for(const [key,title,q] of [
     ['photo','사진 비교','오늘 카트와 클럽 전후 사진 비교해 줘'],
@@ -2221,13 +2301,15 @@
   page.addEventListener('didi-view',()=>{
     if(pageActive()){
       syncKeyboard();
+      checkAgent();
       welcome();get('#dd-title').focus({preventScroll:true});
     } else {
       resetPage();
+      if(agentMode)setAgent(false);
       if(!home.hidden)launch.focus({preventScroll:true});
     }
   });
   window.addEventListener('pagehide',()=>{if(pageActive())resetPage();});
   window.addEventListener('pageshow',()=>{if(pageActive())welcome();});
-  if(pageActive())welcome();
+  if(pageActive()){checkAgent();welcome();}
 })();

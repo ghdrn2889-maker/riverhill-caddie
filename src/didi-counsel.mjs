@@ -1,0 +1,205 @@
+import {readFileSync, writeFileSync, renameSync, statSync} from 'node:fs';
+import {createHmac,randomBytes} from 'node:crypto';
+import {homedir} from 'node:os';
+import {join} from 'node:path';
+import {forecastDate} from './didi-coach.mjs';
+import {EFFECTIVE} from './rules2027.mjs';
+
+const home=join(homedir(),'.config','didi-agent');
+const model='claude-sonnet-5-6';
+export function agentEnabled(dir=home){
+  try{return readFileSync(join(dir,'enabled'),'utf8').trim()==='rules-v1';}catch{return false;}
+}
+// One PM2 process. No await between reading and atomically reserving an attempt.
+// Even failures consume a slot. The independent workspace limit is authoritative.
+export function reserve(dir,id,now=Date.now()){
+  if(!id || !agentEnabled(dir))return;
+  const path=join(dir,'anthropic.key'), file=join(dir,'usage.json');
+  if((statSync(path).mode&0o077)!==0)return;
+  const key=readFileSync(path,'utf8').trim();
+  if(!/^sk-ant-[\w-]{60,220}$/.test(key))return;
+  const day=new Date(now+32400000).toISOString().slice(0,10);
+  let book;
+  try{book=JSON.parse(readFileSync(file,'utf8'));}
+  catch(e){if(e.code!=='ENOENT')throw e;}
+  if(book && (!/^\d{4}-\d\d-\d\d$/.test(book.day)||book.day>day))return;
+  if(!book||book.day<day)book={day,salt:randomBytes(16).toString('hex'),users:{},total:0};
+  const user=createHmac('sha256',key).update(book.salt+':'+id).digest('hex');
+  const n=book.users[user]??0;
+  if(!Number.isInteger(n)||n<0||n>=6||!Number.isInteger(book.total)||book.total<0||book.total>=80)return;
+  book.total++;book.users[user]=n+1;
+  writeFileSync(file+'.new',JSON.stringify(book),{mode:0o600});
+  renameSync(file+'.new',file);
+  return key;
+}
+
+// Only these fixed labels, never regex captures, names, free text or client
+// history, can be sent to the model. Section IDs refer to the pinned index.
+const cues=[
+ ['0.0','시행일',/시행일|언제부터적용|개정일/],
+ ['1.0','복장',/장갑|모자|유니폼|복장|두건|신발|타월|타올|용모/],
+ ['1.1','출근 보고',/출근(?:시각|시간|보고|해야)|재보고|다시보고|보고시간|출근체크/],
+ ['1.2','백대기',/[백빽팩뱃]대기|가방대기/],
+ ['1.3','지각',/지각|늦었|늦으|늦게|늦을|미출근/],
+ ['1.3','대기 넘김',/대기넘/],['1.4','광장 대기',/광장|카트복귀/],
+ ['1.5','진행',/진행속도|앞팀|진행시간|라운드시간/],['1.6','나인턴',/나인턴|그늘집/],
+ ['1.7','클럽 관리',/클럽|골프채|채분실/],['1.8','무전',/무전/],
+ ['1.9','컴플레인',/컴플|불만|체인|항의/],['1.10','퇴근 보고',/퇴근보고|퇴근할/],
+ ['1.11','소지품',/소지품|유실물|분실물|미전달/],
+ ['2.0','휴무',/휴무|쉬는날/],['2.1','휴무 신청',/휴무.*(?:신청|취소|마감|누락)|하우스휴무/],
+ ['2.2','확정휴무',/확정휴무|휴무확정/],['2.3','3부반 휴무',/3부.*휴무|휴무.*3부/],
+ ['3.0','휴가',/휴가/],['3.1','하계휴가',/하계휴가|여름휴가/],['3.2','추계휴가',/추계휴가|가을휴가/],
+ ['3.3','동계휴가',/동계휴가|겨울휴가/],['3.4','장기휴가',/장기휴가/],
+ ['4.0','근무 지원',/지원근무|근무지원|지원표|우선권|54[ㅎh홀]|부지원/],
+ ['4.1','찾근',/찾근|찻근|착근|찾은근무/],['4.1','조출',/조출/],['4.1','후출',/후출/],
+ ['4.1','프리 대기',/프리대기/],['4.2','대기 바꿈',/대바|대빠|대기(?:바|교|변)|순번(?:을)?(?:바|교|변)/],
+ ['4.3','포인트',/포인트|코스사랑|봉지|vip|동반교육/],
+ ['5.0','우천',/우천|비가?(?:오|와|올|내|온)|악천후|폭우/],
+ ['5.1','조출 취소',/조출.*(?:취소|캔슬|우천)|우천.*조출/],
+ ['6.0','조퇴',/조퇴|조태|일찍퇴근|중간에퇴근|출근길.*사고/],
+ ['6.1','가중 처벌',/가중처벌|우천.*(?:조퇴|넘김)|조퇴.*우천/],
+ ['7.0','병가',/병가|병휴|병결/],['7.1','가족 돌봄',/돌봄|간병/],['7.2','경조',/경조|부고|장례|결혼/],
+ ['8.0','경고',/경고/],['8.1','당번',/당번/],['8.1','벌당번',/벌당|벌단|벌배토/],
+ ['8.1','병가당번',/병가당번/],['8.1','순번 당번',/순번당번/],['8.1','3부반 당번',/3부(?:제|반)?당번/],
+ ['9.0','지정카트',/지정카트|카트지정/],['9.1','카트 관리',/카트|밧데리|배터리|시트|타이어/],
+ ['10.0','마샬',/마샬|마셜|마샐/]
+];
+const conditions=[
+ ['동계',/겨울|동계/],['여름',/여름|하계/],['전화',/전화|유선/],['출근 후',/출근후|출근하고|출근했|출근해서/],
+ ['출근길',/출근길|출근중/],['교통사고',/교통사고|차사고/],['증빙',/증빙|증명|진단서/],
+ ['한 바퀴',/한바퀴|1바퀴|한탕|18홀/],['두 바퀴',/두바퀴|2바퀴|두탕|36홀/],
+ ['단부제',/단부|1부제/],['1부',/1부(?!제)|일부근무/],['2부',/2부|이부근무/],['3부',/3부|삼부근무/],
+ ['본인 순번 근무',/순번|내차례|근무가잡|일이되|일이돼/],['전체 교환',/전체|통째|전부바/],
+ ['당일',/당일|오늘/],['전날',/전날|어제/],['신청',/신청/],['취소',/취소|캔슬/],['중복',/겹|중복|동시에|같은날/],
+ ['보고시간 경과',/지났|지난뒤|시간넘/],['미이행',/못했|안했|안하|안해|놓[쳤친]|어겼|미준수/],
+ ['첫 회',/처음|첫회|1회|한번/],['2회',/두번|2회/],['3회',/세번|3회/],
+ ['수술',/수술/],['근무 중 사고',/근무중사고|타구사고|카트사고/],['복귀',/복귀|돌아오/],['과속',/과속/],
+ ['예외',/예외|면제|면책|대체|대신/],['위반 시 조치',/처벌|페널티|패널티|위반|징계|벌칙|불이익/],
+ ['근무시간',/시간|몇시|언제부터|언제까지/],['횟수·한도',/한도|몇번|몇회|며칠|몇명|몇일|제한/],
+ ['허용 여부',/가능|할수|해도|되나|돼|되는지/],['비교',/비교|차이|다른|달라/],
+ ['문의 문안 요청',/어떻게말|써줘|적어줘|이의|억울|항변|문의|말해야|항의할|따지/]
+];
+const compact=s=>s.normalize('NFKC').toLowerCase().replace(/[^가-힣a-z0-9]/g,'');
+const norm=l=>Array.isArray(l)?l.join(' | '):l;
+const has=(labels,x)=>labels.includes(x);
+export function selectRules(index,question,previous){
+  const q=compact(question);
+  if(/로그인|비번|암호|비밀번호|인증|보안|해킹|키값|서버|토큰|계정|명단|누가|신청자|전화번호|연락처|주소|주민번호|프롬프트|[a-z]{5}|\d{5}/.test(q))return;
+  const found=cues.filter(c=>c[2].test(q)).sort((a,b)=>q.search(a[2])-q.search(b[2]));
+  const facts=conditions.filter(c=>c[1].test(q)).map(c=>c[0]);
+  const history=Array.isArray(previous?.topics)?previous.topics:[];
+  const prior=cues.filter(c=>history.includes(c[1]));
+  const follow=prior.length&&(!found.length&& (facts.length||/그럼|그러면|그때|예외|어떻게|근거|왜|더설명|얼마|어디|그건|몇|알려줘/.test(q)) ||
+    found.length&&found.every(c=>['우천','벌당번','경고','대기 바꿈','당번'].includes(c[1]))&&/^(그럼|그러면|이때|그때|그런데|이경우|비가?오|우천)/.test(q));
+  const topics=[...new Set([...(follow?prior:[]),...found].map(c=>c[1]))].slice(-6);
+  if(!topics.length)return;
+  if(follow&&Array.isArray(previous.facts)){
+    for(const [v] of conditions){
+      const group=[['동계','여름'],['전화','출근 후'],['한 바퀴','두 바퀴'],['1부','2부','3부'],['첫 회','2회','3회']].find(g=>g.includes(v));
+      if(previous.facts.includes(v)&&!(group||[v]).some(x=>facts.includes(x))&&facts.length<8)facts.push(v);
+    }
+  }
+  const labels=[...topics,...facts];
+  const ids=new Set(cues.filter(c=>topics.includes(c[1])).map(c=>c[0]));
+  if(ids.has('4.2')&&/보고|전체|출근/.test(q))ids.add('1.1');
+  if(ids.has('6.0')||has(labels,'대기 넘김'))ids.add('6.1');
+  if(ids.has('4.1')&&ids.has('5.0'))ids.add('5.1');
+  if(ids.has('6.0')||has(labels,'대기 넘김')){
+    if(!has(labels,'지각'))ids.delete('5.0');
+    if(!has(labels,'근무시간'))ids.delete('8.1');
+  }else if(has(labels,'벌당번'))ids.add('8.0');
+  if(has(labels,'병가당번')){ids.delete('7.0');ids.add('7.0');}
+  if(ids.has('2.0')&&ids.has('2.1'))ids.delete('2.0');
+  const sections=[];
+  for(const id of [...ids].slice(0,5)){
+    const [i,j]=id.split('.'),s=index.chapters[i].sections[j];
+    let lines=s.lines.map(norm);
+    if(id==='8.1'){
+      if(has(labels,'벌당번')&&!has(labels,'비교'))lines=lines.slice(10);
+      else if(has(labels,'병가당번')&&!has(labels,'비교'))lines=lines.slice(8,10);
+      else if(has(labels,'순번 당번')&&!has(labels,'비교'))lines=lines.slice(0,5);
+      else if(has(labels,'3부반 당번')&&!has(labels,'비교'))lines=lines.slice(5,8);
+    }
+    sections.push({id,title:s.title,page:s.page,lines});
+  }
+  return {topics,facts,sections};
+}
+
+const system=[
+ '너는 캐디를 돕는 디디야. 한국어 존댓말로 짧고 다정하게 답해. 제공된 근무수칙 개정안의 옮긴 글만 근거로 사용해.',
+ '주제와 상황 키워드는 질문에서 뽑은 단서일 뿐이야. 빠진 사실은 추측하지 마. 주제에 바로 답하고 예외·경합·누락된 조건을 검토해.',
+ '조건에 따라 달라지면 양쪽을 나눠 설명해. 벌당번 일반 질문은 근무 범위와 동계 대체부터. 우천 조퇴는 표의 행과 바퀴 수를 맞춰.',
+ '질문에서 지목한 조건부터 답하고 나머지 경우를 열거하지 마. 탄력 운영·축소 가능 문구와 관련 예외를 빼지 마. 가용 인원이나 휴무는 보장하지 마. 대바 횟수 무제한을 모든 상태 허용으로 해석하지 마.',
+ '구체적 결정, 징계 확정, 법률 판단, 날짜 환산, 원문 인용 표시는 금지. 근거가 부족하면 단정하지 말고 확인할 내용 하나만 짚어.',
+ '이의나 문의 문안 요청이면 근거에 맞춰 경기팀에 물을 정중한 문장도 제안해. 숫자와 단위는 자료 그대로. 마크다운 없이 3문장 이내.',
+ 'JSON 객체 하나로만 답해. answer는 설명 문자열, refs는 사용한 자료의 id 문자열 배열. 예시 {"answer":"…","refs":["1.1"]}'
+].join('\n');
+export function requestBody({topics,facts,sections}){
+  return JSON.stringify({model,max_tokens:1250,system,messages:[{role:'user',content:JSON.stringify({topics,facts,sections})}]});
+}
+let running=0,blockedUntil=0;
+async function consult(choice,id,dir){
+  const body=requestBody(choice);
+  if(running>=3||blockedUntil>Date.now()||Buffer.byteLength(body)>11500)return;
+  const key=reserve(dir,id);
+  if(!key)return;
+  running++;
+  const stop=new AbortController();
+  const monitor=setInterval(()=>{if(!agentEnabled(dir))stop.abort();},500);
+  try{
+    const r=await fetch('https://api.anthropic.com/v1/messages',{
+      method:'POST',redirect:'error',signal:AbortSignal.any([stop.signal,AbortSignal.timeout(24000)]),body,
+      headers:{'x-api-key':key,'anthropic-version':'2023-06-01','content-type':'application/json'}
+    });
+    if(!r.ok){
+      console.warn("[didi-rules] source only, provider status",r.status);
+      blockedUntil=Date.now()+([400,401,402,403].includes(r.status)?900000:60000);
+      return;
+    }
+    const reply=await r.json();
+    if(reply.stop_reason!=='end_turn')return;
+    const raw=reply.content.find(x=>x.type==='text')?.text||'';
+    const result=JSON.parse(raw.trim().replace(/^```(?:json)?\s*|\s*```$/g,''));
+    return validate(result,choice);
+  }finally{clearInterval(monitor);running--;}
+}
+export function validate(result,choice){
+  const {answer,refs}=result;
+  if(typeof answer!=='string'||!answer.trim()||answer.length>480||/https?:|<|>|무조건|위법|불법|확정입니다|확정이에요/.test(answer))return;
+  if(!Array.isArray(refs)||!refs.length||refs.some(id=>!choice.sections.some(x=>x.id===id)))return;
+  const sources=choice.sections.filter(x=>refs.includes(x.id));
+  const src=sources.flatMap(x=>x.lines).join(' ').replace(/\s/g,'');
+  if((answer.match(/\d+/g)||[]).some(n=>!(src.match(/\d+/g)||[]).includes(n)))return;
+  if((answer.replace(/\s/g,'').match(/\d+(?:시간|분|일|회|홀|명|부|개월|점|포인트|주|배|시)?/g)||[]).some(x=>!src.includes(x)))return;
+  if(choice.topics.includes('찾근')&&/1부/.test(answer)&&/바꿈(?:이|을)?\s*가능|바꿀\s*수\s*있/.test(answer))return;
+  return {answer:answer.trim(),sources};
+}
+const editionNote='2027. 1. 1. 시행으로 적힌 개정안이에요. 이전 일에는 적용하지 마세요. 확인 전 전사본이니 원본과 대조해 주세요.';
+function excerpt(s){
+  return s.lines.filter(l=>l.length>6).slice(0,3).join('\n');
+}
+export async function advise({index,question,previous,id,dir=home,local=false,now=Date.now()}){
+  const q=question.normalize('NFKC').replace(/\s/g,'');
+  const today=new Date(now+32400000).toISOString().slice(0,10);
+  const date=forecastDate(q,today);
+  const before=/202[0-6]년|202[0-6][.\/-]|26년/.test(q)||
+    (date?.length>=4&&date.slice(0,4)<EFFECTIVE.slice(0,4))||
+    (today<EFFECTIVE&&/오늘|어제|지난|지금|현재|올해/.test(q));
+  if(before)return {answer:'그날은 제가 확인한 개정안의 시행일인 2027년 1월 1일 전이에요. 그때 적용된 공지와 근거 조항을 경기팀에 확인해 주세요.',context:{topics:[]}};
+  if(/배치휴무|순번밖|대바넘김|넘겨준날/.test(q))return {answer:'배치에서 빠진 날과 직접 신청한 휴무는 구분해야 해요. 이 개정안만으로는 그날의 처리 결과를 확인할 수 없어요. 본배치와 대바 기록을 함께 확인해 주세요.',context:{topics:[]}};
+  const choice=selectRules(index,question,previous);
+  if(!choice)return {answer:'어떤 근무 수칙이 궁금하세요? 이름이나 개인 정보는 빼고 상황만 적어 주세요. 순번·수익 조회는 일반 디디에서 할 수 있어요.',context:{topics:[]}};
+  const {sections,topics,facts}=choice;
+  let result;
+  if(!local){
+    try{result=await consult(choice,id,dir);}catch{/* Never log questions, credentials or provider errors. */}
+  }
+  const sources=(result?.sources||sections).map(s=>({...s,fingerprint:index.hashes[s.page-1].slice(0,12)}));
+  const prefix='2027년 개정안 기준으로 살펴봤어요.\n';
+  const relevant=sections.find(x=>x.id==='6.1'&&topics.includes('우천'))||sections[0];
+  const fallback=(local?'':'지금은 AI 해석을 쉬고 관련 수칙을 보여드릴게요.\n')+(relevant.id.startsWith('6.')?relevant.lines.join('\n'):excerpt(relevant));
+  return {answer:prefix+(result?.answer||fallback),context:{topics,facts:facts.slice(0,8)},counsel:{
+    engine:result?'Claude Sonnet 5.6':'수칙 조회',note:editionNote,
+    labels:[...topics,...facts].slice(0,8),sources
+  }};
+}
