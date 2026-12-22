@@ -2204,6 +2204,60 @@ const research=didiActivity(researchRig(suited));
     }
     bubble.append(panel);
   }
+function showRuleReview(bubble,item){
+    const panel=document.createElement('section');
+    panel.className='dd-review';
+    const add=(parent,tag,text)=>{
+      const e=document.createElement(tag);
+      if(text)e.textContent=text;
+      parent.append(e);return e;
+    };
+    add(panel,'h3',item.topic+' · 확인할 점');
+    const cmp=item.comparison;
+    if(cmp?.rows?.length){
+      const t=add(panel,'table');
+      t.setAttribute('aria-label',item.topic+' 기준 비교');
+      const head=add(add(t,'thead'),'tr');
+      for(const label of ['구분',cmp.from,cmp.to])add(head,'th',label).scope='col';
+      const body=add(t,'tbody');
+      const oneType=new Set(cmp.rows.map(v=>v.label.split(' · ')[0])).size===1;
+      if(oneType)head.firstChild.textContent=cmp.rows[0].label.split(' · ')[0];
+      for(const v of cmp.rows){
+        const r=add(body,'tr');add(r,'th',oneType?v.label.split(' · ').at(-1):v.label).scope='row';
+        for(const s of [v.from,v.to])add(r,'td',s.replace(' + ','\n'));
+      }
+    }
+    if(item.legal){
+      add(panel,'p',item.legal);
+      const a=add(panel,'a','캐디 관련 대법원 판례 · 2011다78804 ↗');
+      a.target='_blank';a.rel='noopener noreferrer';
+      a.href='https://www.law.go.kr/LSW/precInfoP.do?mode=0&precSeq=205595';
+      add(panel,'small','다른 골프장 사건의 판단 기준을 참고해 주세요. 계약서와 실제 근무 기록을 준비하면 노무 상담에 도움이 돼요.');
+    }
+    for(const draft of [false,true]){
+      const box=add(panel,'details');
+      box.open=item.open===(draft?'문의 문안':'준비 자료');
+      add(box,'summary',draft?'경기팀에 물어볼 문안':'챙겨 둘 기록');
+      if(draft){
+        const message=add(box,'p',item.draft);
+        const copy=add(box,'button','문안 복사');
+        copy.type='button';
+        copy.onclick=async()=>{
+          try{await navigator.clipboard.writeText(item.draft);copy.textContent='복사했어요'}
+          catch{
+            const r=document.createRange();r.selectNodeContents(message);
+            const s=window.getSelection();s.removeAllRanges();s.addRange(r);
+            copy.textContent='선택한 문장을 복사해 주세요';
+          }
+        };
+      }else{
+        const list=add(box,'ul');
+        for(const note of item.records)add(list,'li',note);
+      }
+    }
+    bubble.append(panel);
+  }
+
   async function deliver(j,controller,waiting,q,reconsider,previousContext) {
     if (j.lookup) {
       const selected=findGuides(q);
@@ -2242,7 +2296,8 @@ const research=didiActivity(researchRig(suited));
       }catch{bubble.textContent=j.answer;bubble.classList.remove('dd-visual');}
     }
     if(j.counsel){
-      const {engine,labels,sources,note}=j.counsel;
+      const {engine,labels,sources,note,review}=j.counsel;
+      if(review)showRuleReview(bubble,review);
       const panel=document.createElement('section');
       panel.className='dd-evidence';
       const hint=document.createElement('strong');
@@ -2342,7 +2397,7 @@ const research=didiActivity(researchRig(suited));
       const readFromTop=j.photos?.length||j.photoDates?.length||j.choices?.length||j.followups?.length||bubble.offsetHeight>log.clientHeight;
       log.scrollTop=readFromTop?log.scrollTop+bubble.getBoundingClientRect().top-log.getBoundingClientRect().top-8:log.scrollHeight;
     }
-    if(agentMode&&j.counsel?.sources?.length>1&&j.answer.includes('\n')&&!unsure&&j.counsel.engine!=='수칙 조회')bubble.dataset.ddFinding='yes';
+    if(agentMode&&!j.counsel?.review&&j.counsel?.sources?.length>1&&j.answer.includes('\n')&&!unsure&&j.counsel.engine!=='수칙 조회')bubble.dataset.ddFinding='yes';
     revealReply(bubble,animate&&follow);
   }
   // Run locally before echoing a question, starting a request or offering a

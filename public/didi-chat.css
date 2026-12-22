@@ -528,6 +528,7 @@ body.on-didi.no-top main{display:flex;flex-direction:column;max-width:none;overf
 
 /* One persistent mode control. The selected segment stays in place when tapped. */
 #didi-chat .dd-top .dd-brand:has(.dd-modes:not([hidden])){gap:5px;min-width:0}
+#didi-chat #dd-title{flex:none;white-space:nowrap}
 #didi-chat .dd-modes:not([hidden]){
   display:grid;grid-template-columns:42fr 58fr;position:relative;isolation:isolate;
   min-inline-size:0;width:min(12rem,100%);margin:0 auto;padding:0;border:0;
@@ -552,9 +553,25 @@ body.on-didi.no-top main{display:flex;flex-direction:column;max-width:none;overf
 #didi-chat.dd-agent .dd-top button:is([data-new],[data-close]):hover{background:#1f324c}
 @media(max-width:350px){
   #didi-chat .dd-top .dd-modes button{gap:3px;font-size:.87rem}
+  #didi-chat .dd-modes:not([hidden]){width:min(10.4rem,100%);flex-shrink:1}
+  #didi-chat .dd-modes button[data-standard] svg{display:none}
   #didi-chat .dd-top .dd-modes button svg{width:14px}
 }
 @media(prefers-reduced-motion:no-preference){
   #didi-chat .dd-modes::before{transition:left .24s ease,width .24s ease}
   #didi-chat .dd-modes,#didi-chat .dd-top,#didi-chat .dd-top .dd-modes button{transition:color .16s,background-color .2s}
 }
+#didi-chat .dd-review{margin-top:1rem;white-space:normal;border:1px solid #c8ded8;padding:1rem;border-radius:18px;line-height:1.55;font-size:.98rem}
+#didi-chat .dd-review h3{color:var(--accent);margin-bottom:.68rem}
+#didi-chat .dd-review table{table-layout:fixed;width:100%;border-collapse:collapse;font-size:.9rem;text-align:left;margin:.5rem 0 1rem}
+#didi-chat .dd-review :is(th,td){word-break:keep-all;overflow-wrap:anywhere;border:0;border-bottom:1px solid var(--rule);padding:.6rem .26rem;white-space:pre-line;color:inherit;background:none;text-align:left}
+#didi-chat .dd-review th:first-child{width:23%}
+#didi-chat .dd-review td:last-child{color:var(--accent);font-weight:700}
+#didi-chat .dd-review :is(a,button){display:inline-flex;align-items:center;min-height:44px;color:var(--accent);font-weight:680;font-size:.92rem}
+#didi-chat .dd-review button{margin-top:.7rem;border:1px solid currentColor;border-radius:14px;padding:0 .85rem}
+#didi-chat .dd-review small{display:block;margin:0 0 .75rem;opacity:.86;font-size:.87rem}
+#didi-chat .dd-review details{border-top:1px solid var(--rule);padding:.24rem 0}
+#didi-chat .dd-review summary{padding:.6rem 0;color:var(--accent);font-weight:680}
+#didi-chat .dd-review ul{padding-left:1.2rem;line-height:1.8}
+#didi-chat.dd-agent .dd-review{background:#17293e;border-color:#38516e}
+@media(max-width:360px){#didi-chat .dd-review{padding:.78rem}#didi-chat .dd-review table{font-size:.865rem}}

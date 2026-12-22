@@ -20,6 +20,40 @@ try{
  const winter=await ask('그럼 겨울에는?',first.context);
  assert.deepEqual(winter.counsel.labels,['벌당번','동계']);
  const rain=await ask('우천에 두 바퀴 전화 조퇴하면?');
+ // Both column selections must survive a follow-up even if it contains no rule name.
+ for(const [i,d] of [1,2].entries()){
+   Object.assign(index.chapters[6].sections[i],{title:i?'우천 시 가중 처벌':'조퇴',page:9+i,lines:[
+     ['구분','한 바퀴','두 바퀴'],['전화 조퇴','벌당 '+2*d+'일','벌당 '+3*d+'일']
+   ]});
+ }
+ const both=await ask('우천에 전화로 조퇴하면 한 바퀴랑 두 바퀴 비교해 줘');
+ const issue=await ask('저 환경이 노무제공자인 캐디에게 법적으로 맞는 수칙이 맞나? 캐디 입장에서 부당하게 느껴지지 않아?',both.context);
+ assert.deepEqual(issue.context.topics,both.context.topics);
+ assert(issue.context.facts.includes('한 바퀴')&&issue.context.facts.includes('두 바퀴'));
+ assert(issue.counsel.review.legal&&issue.counsel.review.records.length);
+ assert.deepEqual(issue.counsel.review.comparison.rows.map(r=>[r.from,r.to]),[['벌당 2일','벌당 4일'],['벌당 3일','벌당 6일']]);
+ assert.deepEqual(issue.counsel.sources.map(s=>s.id),['6.0','6.1']);
+ const askBack=await ask('경기팀에 뭐라고 말해야 해?',issue.context);
+ assert.equal(askBack.counsel.review.open,'문의 문안');
+ assert(askBack.counsel.review.draft.includes('우천 시 전화 조퇴'));
+ const evidence=await ask('뭘 챙겨야 하지?',askBack.context);
+ assert.equal(evidence.counsel.review.open,'준비 자료');
+ const corrected=await ask('그럼 한 바퀴는?',issue.context);
+ assert(!corrected.context.facts.includes('두 바퀴'));
+ assert(!corrected.counsel.review);
+ const switched=await ask('그럼 휴무 신청은?',issue.context);
+ assert(!switched.context.topics.includes('조퇴'));
+ assert.equal((await ask('그거 부당하지 않아?')).counsel,undefined);
+ for(const q of ['지각이면?','카트 관리 규칙은?','찾근 신청은?','병가당번은?']){
+   const initial=await ask(q);
+   const r=await ask('이거 너무 가혹하지 않아?',initial.context);
+   assert.deepEqual(r.context.topics,initial.context.topics);
+   assert(r.counsel.review.draft&&!r.counsel.review.legal);
+ }
+ const scoped=selectRules(index,'가상회원이 부당하게 느끼는데 근로기준법상 맞아?',issue.context);
+ assert(!requestBody(scoped).includes('가상회원'));
+ assert(!validate({answer:'법적으로 문제없어요.',refs:['6.0']},scoped));
+ assert(!selectRules(index,'그럼 휴가 신청자 명단은?',issue.context));
  const one=await ask('그럼 한 바퀴?',rain.context);
  assert.deepEqual(one.counsel.sources.map(x=>x.id),['6.0','6.1']);
  assert(one.counsel.labels.includes('전화')&&!one.counsel.labels.includes('두 바퀴'));

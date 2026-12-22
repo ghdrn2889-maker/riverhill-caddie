@@ -3,6 +3,7 @@ import {createHmac,randomBytes} from 'node:crypto';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {forecastDate} from './didi-coach.mjs';
+import {reviewIntent,reviewInstruction,buildReview,scopeNote} from './didi-rule-review.mjs';
 import {EFFECTIVE} from './rules2027.mjs';
 
 const home=join(homedir(),'.config','didi-agent');
@@ -85,18 +86,29 @@ const has=(labels,x)=>labels.includes(x);
 export function selectRules(index,question,previous){
   const q=compact(question);
   if(/로그인|비번|암호|비밀번호|인증|보안|해킹|키값|서버|토큰|계정|명단|누가|신청자|전화번호|연락처|주소|주민번호|프롬프트|[a-z]{5}|\d{5}/.test(q))return;
+  const review=reviewIntent(q);
   const found=cues.filter(c=>c[2].test(q)).sort((a,b)=>q.search(a[2])-q.search(b[2]));
   const facts=conditions.filter(c=>c[1].test(q)).map(c=>c[0]);
   const history=Array.isArray(previous?.topics)?previous.topics:[];
-  const prior=cues.filter(c=>history.includes(c[1]));
-  const follow=prior.length&&(!found.length&& (facts.length||/그럼|그러면|그때|예외|어떻게|근거|왜|더설명|얼마|어디|그건|몇|알려줘/.test(q)) ||
-    found.length&&found.every(c=>['우천','벌당번','경고','대기 바꿈','당번'].includes(c[1]))&&/^(그럼|그러면|이때|그때|그런데|이경우|비가?오|우천)/.test(q));
+  const prior=history.map(t=>cues.find(c=>c[1]===t)).filter(Boolean);
+  const sameSubject=found.length&&found.every(c=>prior.some(p=>p[0]===c[0]));
+  const refersBack=/^(근데|그래서|그러면|그럼)?(이거|이건|이게|이런|이렇게|그게|그거|그건|그렇게|저런|저게|저환경|아까|방금|그조항|그수칙|위에)/.test(q);
+  const related=found.every(c=>prior.some(p=>p[0]===c[0])||['우천','벌당번','경고','당번','가중 처벌'].includes(c[1]));
+  const implicit=!found.length&&(review||facts.length||refersBack||
+    /그럼|그러면|그때|예외|어떻게|근거|왜|더설명|얼마|어디|그건|몇|알려줘|이런경우|그렇게|그게|그수칙|이조항|그조항|저환경|그부분|무슨뜻|다시봐|좀더|정리해/.test(q));
+  const variation=found.length&&found.every(c=>['우천','벌당번','경고','대기 바꿈','당번'].includes(c[1]))&&
+    /^(그럼|그러면|이때|그때|그런데|이경우|비가?오|우천)/.test(q);
+  const follow=prior.length&&(implicit||variation||(review&&(sameSubject||refersBack&&related)));
   const topics=[...new Set([...(follow?prior:[]),...found].map(c=>c[1]))].slice(-6);
   if(!topics.length)return;
   if(follow&&Array.isArray(previous.facts)){
+    // Only this turn can replace a group. Two values from an earlier comparison must survive together.
+    const explicit=new Set(facts);
     for(const [v] of conditions){
+      if(['문의 문안 요청','허용 여부','횟수·한도'].includes(v))continue;
+      if(v==='비교'&&!explicit.has(v)&&['한 바퀴','두 바퀴','전화','출근 후','1부','2부','3부'].some(x=>explicit.has(x)))continue;
       const group=[['동계','여름'],['전화','출근 후'],['한 바퀴','두 바퀴'],['1부','2부','3부'],['첫 회','2회','3회']].find(g=>g.includes(v));
-      if(previous.facts.includes(v)&&!(group||[v]).some(x=>facts.includes(x))&&facts.length<8)facts.push(v);
+      if(previous.facts.includes(v)&&!(group||[v]).some(x=>explicit.has(x))&&facts.length<8)facts.push(v);
     }
   }
   const labels=[...topics,...facts];
@@ -122,7 +134,7 @@ export function selectRules(index,question,previous){
     }
     sections.push({id,title:s.title,page:s.page,lines});
   }
-  return {topics,facts,sections};
+  return {topics,facts,sections,...(review?{review}:{})};
 }
 
 const system=[
@@ -134,8 +146,8 @@ const system=[
  '이의나 문의 문안 요청이면 근거에 맞춰 경기팀에 물을 정중한 문장도 제안해. 숫자와 단위는 자료 그대로. 마크다운 없이 3문장 이내.',
  'JSON 객체 하나로만 답해. answer는 설명 문자열, refs는 사용한 자료의 id 문자열 배열. 예시 {"answer":"…","refs":["1.1"]}'
 ].join('\n');
-export function requestBody({topics,facts,sections}){
-  return JSON.stringify({model,max_tokens:1250,system,messages:[{role:'user',content:JSON.stringify({topics,facts,sections})}]});
+export function requestBody({topics,facts,sections,review}){
+  return JSON.stringify({model,max_tokens:1250,system:review?system+'\n'+reviewInstruction:system,messages:[{role:'user',content:JSON.stringify({topics,facts,sections,review})}]});
 }
 let running=0,blockedUntil=0;
 async function consult(choice,id,dir,notify,signal){
@@ -174,6 +186,7 @@ export function validate(result,choice){
   if((answer.match(/\d+/g)||[]).some(n=>!(src.match(/\d+/g)||[]).includes(n)))return;
   if((answer.replace(/\s/g,'').match(/\d+(?:시간|분|일|회|홀|명|부|개월|점|포인트|주|배|시)?/g)||[]).some(x=>!src.includes(x)))return;
   if(choice.topics.includes('찾근')&&/1부/.test(answer)&&/바꿈(?:이|을)?\s*가능|바꿀\s*수\s*있/.test(answer))return;
+  if(choice.review&&/법률|법적|근로기준법|근로자성|위법|불법|합법|적법|무효|법원|소송|정당합니다|부당합니다|법에|판례|노동법|어떤\s*근무\s*수칙/.test(answer))return;
   return {answer:answer.trim(),sources};
 }
 const editionNote='2027. 1. 1. 시행으로 적힌 개정안이에요. 이전 일에는 적용하지 마세요. 확인 전 전사본이니 원본과 대조해 주세요.';
@@ -191,18 +204,25 @@ export async function advise({index,question,previous,id,dir=home,local=false,no
   if(/배치휴무|순번밖|대바넘김|넘겨준날/.test(q))return {answer:'배치에서 빠진 날과 직접 신청한 휴무는 구분해야 해요. 이 개정안만으로는 그날의 처리 결과를 확인할 수 없어요. 본배치와 대바 기록을 함께 확인해 주세요.',context:{topics:[]}};
   notify('lookup');
   const choice=selectRules(index,question,previous);
-  if(!choice)return {answer:'어떤 근무 수칙이 궁금하세요? 이름이나 개인 정보는 빼고 상황만 적어 주세요. 순번·수익 조회는 일반 디디에서 할 수 있어요.',context:{topics:[]}};
+  if(!choice){
+    const intent=reviewIntent(compact(q));
+    const answer=intent==='법적 쟁점'?(/캐디|노무제공|근로자성/.test(q)?scopeNote:'현재 앱에서는 외부 법령 원문을 바로 조회할 수 없어요. 대신 근무 수칙에서 적용 근거와 예외를 찾아볼 수 있어요.')+'\n어떤 조치를 받으셨나요?':
+      intent?'불이익이 걱정되시는군요. 어떤 일이 있었는지 한 가지만 말씀해 주시면 확인할 수칙과 대응 방법을 정리해 드릴게요.':
+      '수칙 이름을 모르셔도 괜찮아요. 어떤 일이 있었는지 짧게 말씀해 주세요.';
+    return {answer,context:{topics:[]}};
+  }
   const {sections,topics,facts}=choice;
   let result;
-  if(!local){
+  if(!local&&!['준비 자료','문의 문안'].includes(choice.review)){
     try{result=await consult(choice,id,dir,notify,signal);}catch{/* Never log questions, credentials or provider errors. */}
   }
-  const sources=(result?.sources||sections).map(s=>({...s,fingerprint:index.hashes[s.page-1].slice(0,12)}));
+  const review=choice.review?buildReview(choice,result?.answer):null;
+  const sources=(review?sections:result?.sources||sections).map(s=>({...s,fingerprint:index.hashes[s.page-1].slice(0,12)}));
   const prefix='2027년 개정안 기준으로 살펴봤어요.\n';
   const relevant=sections.find(x=>x.id==='6.1'&&topics.includes('우천'))||sections[0];
   const fallback=(local?'':'지금은 AI 해석을 쉬고 관련 수칙을 보여드릴게요.\n')+(relevant.id.startsWith('6.')?relevant.lines.join('\n'):excerpt(relevant));
-  return {answer:prefix+(result?.answer||fallback),context:{topics,facts:facts.slice(0,8)},counsel:{
+  return {answer:review?.answer||prefix+(result?.answer||fallback),context:{topics,facts:facts.slice(0,8)},counsel:{
     engine:result?'Claude Sonnet 5.6':'수칙 조회',note:editionNote,
-    labels:[...topics,...facts].slice(0,8),sources
+    labels:[...topics,...facts].slice(0,8),sources,...(review?{review:review.card}:{})
   }};
 }
