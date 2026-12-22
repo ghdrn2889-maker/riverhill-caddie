@@ -79,7 +79,7 @@
         var bp = J.board && J.board[m.part];
         said = m.work ? (m.tee ? m.tee + ' 티오프예요.' : '근무예요.') : (pre ? pre + '는 ' : '') + (bp ? bp.cut + '팀' : '') + '까지 근무라 스페어예요.'; }
       else if (outOf(d)) { var O = outOf(d); num = 0; unit = '%'; pill = '<span class="fc-pill ' + band(0) + '">배치 휴무</span>';
-        said = outSay(O) + '. 이날 근무 가능성은 0%예요. 다시 대바로 들어갈 수 있어요.'; }
+        said = ''; }
       else { num = '없음'; said = '본배치에 내 이름이 없어요.'; }
     } else if (m && m.off) { num = m.off; said = '가배치 근무표에 ' + m.off + '(으)로 올라 있어 줄에서 빠져요.'; }
     else if (m) { num = m.prob; unit = '%'; var bd = band(m.prob);
@@ -202,6 +202,7 @@
   // 그날 골프장 예보(WMO 코드) — 선 그림 + 말. 못 받으면 빈 칸.
   // 본배치 날 당일 변동 귀띔(12/20 사용자) — 지난 기록: 배치표 뒤 보통 1~2팀 더 붙고, 비 5mm 넘는 날은 대개 줄었다. 귀띔일 뿐, 본배치 판정은 그대로
   function dayHint(d) {
+    if (outOf(d)) return '';
     if (!d.isBoard) return d.wxAdj ? '<p class="fc-dh wet">' + e(d.wxAdj.why) + ' 예보 반영 · 더 붙을 팀을 줄여 셌어요</p>' : '';
     var w = wxOf(d), k = w ? wxKind(w.code) : '', wet = w && w.pop >= 60 && (k === 'rain' || k === 'storm' || k === 'snow');
     return wet ? '<p class="fc-dh wet">' + (k === 'snow' ? '눈' : '비') + ' 예보 · 당일 취소로 팀이 줄 수 있어요</p>'
