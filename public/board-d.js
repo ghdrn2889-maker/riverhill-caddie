@@ -242,9 +242,18 @@ nav small{font-size:13.5px}
 
 :host{display:block}
 .phone.d{width:100%;max-width:540px;height:100%;margin:auto;border-radius:0;box-shadow:none;padding:var(--ibh,env(safe-area-inset-top,0px)) 0 0;letter-spacing:-.025em;color:#1a2925;font:500 16px "Pretendard",-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;font-variant-numeric:tabular-nums}
-.d .top .part:empty{display:none}
-.d .part[data-size="3"] button{width:38px}
-.d .part button:only-child{width:auto;padding-inline:10px}
+.d .top h1{white-space:nowrap}.d .top>div:last-child{flex:none}
+.d .top .tally{color:#63746e;font-size:13px;gap:6px;line-height:1.25}
+.d .top .tally b{color:#42564e;font-weight:650}
+.d .top .tally i{height:10px}
+.d nav button>span{line-height:1.35}
+.d nav small{vertical-align:baseline;margin-left:7px;font-size:.9em;line-height:inherit}
+.d nav small:empty{display:none}
+.d .options .part{gap:1px;border-radius:10px}
+.d .options .part button{width:clamp(41px,12vw,54px);min-height:36px;border-radius:8px;font-size:14px}
+.d .options .part button:only-child{width:auto;padding-inline:13px;cursor:default;background:var(--light);box-shadow:none;color:var(--ink)}
+.d .options .part[data-size="1"]{padding:0;background:none}
+.d .options .part [aria-pressed=true]{color:var(--ink)}
 .d nav button,.d .part button{white-space:nowrap}
 .d .list{padding-bottom:env(safe-area-inset-bottom,0px)}
 .d .modes button{min-width:66px;min-height:36px;white-space:nowrap}
@@ -269,7 +278,27 @@ nav small{font-size:13.5px}
 .warning{font-size:13px;padding:6px 16px;background:#fff4d4;color:#774f08}
 .d .primary{font-size:15px}
 .d .slot .num{flex:none}
-.d .lookup label{min-width:0}
+.d .lookup{flex:none;gap:8px;height:51px;padding:4px 12px 5px 15px;border:0}
+.d .field{display:flex;align-items:center;flex:1;min-width:0;gap:8px;padding-left:12px;height:100%;border-radius:12px;box-shadow:inset 0 0 0 1px #dce6e2;background:#f3f6f5;color:#627670}
+.d .field:focus-within{background:#f6fbf9;box-shadow:inset 0 0 0 1.5px var(--accent);color:var(--accent)}
+.d .field>svg{flex:none}
+.d .field input{flex:1;min-width:0;appearance:none;-webkit-appearance:none;outline:none;box-shadow:none;border:0;background:transparent;height:100%;line-height:normal;font-size:16px;caret-color:var(--accent)}
+.d .field input::placeholder{color:#697871;opacity:1;font-size:15px}
+.d .field input::-webkit-search-cancel-button{-webkit-appearance:none}
+.d .field button{width:38px;color:#7c9088;min-height:36px;border-radius:50%}
+.d .field button[hidden]{display:none}
+.d .lookup>button{flex:none;color:var(--ink);min-width:42px;font-weight:660;border-radius:9px}
+@media(max-width:365px){
+ .d .top .tally{font-size:12px;gap:4px}
+ .d .dayline,.d .options{padding-inline:11px}.d .options .part button{width:42px}
+ .d .lookup{padding-inline:10px 8px;gap:5px}
+ .d nav small{margin-left:5px}
+}
+@media(max-width:345px){
+ .d .top .tally{flex-direction:column;align-items:flex-start;gap:1px;font-size:11.5px;margin-left:4px}
+ .d .top .tally i{display:none}
+}
+@media(max-height:700px){.d .lookup{height:45px;padding-block:3px}}
 .d .slot .name.me{gap:3px}
 .d:not([data-day="1"]) .who{font-size:min(16px,1em)}
 /* 대바는 두 이름이 순번 옆의 실제 남은 너비를 공유한다. */
@@ -284,9 +313,9 @@ nav small{font-size:13.5px}
  .d [data-pair] .who>span{font-size:min(15.5px,calc(100cqi / var(--units)));letter-spacing:-.045em}
 }
 .d .calc .return{white-space:nowrap}
-@media(max-width:375px){.d .top h1{font-size:17px;margin-right:6px}.d .top button{width:35px}.d .top .part button{width:37px}.d .part[data-size="3"] button{width:32px}.d .part button:only-child{width:auto}}
-@media(max-width:345px){.d .top{padding:0 4px}.d .top h1{font-size:16px;white-space:nowrap}.d .top .part button{width:33px}.d .part button:only-child{width:auto}.d .top button{width:32px}.d .part[data-size="3"] button{width:30px}.d .scheduled .name b{font-size:14.5px}.d .slot .num{width:24px}}
-@media(max-height:600px){.d .top{height:40px}.d .dayline nav button{height:33px;min-height:32px}.d .toolrow{height:28px}.d .options{height:42px}.d .slot,.d .slot .name{min-height:42px}.d .list{min-height:84px}.d footer.calc{padding-block:5px}.d .hint{margin-top:2px}.d .calc>small{display:none}.d:has(.lookup) :is(.dayline,.toolrow,footer){display:none}}
+@media(max-width:375px){.d .top h1{font-size:17px;margin-right:6px}.d .top button{width:35px}}
+@media(max-width:345px){.d .top{padding:0 4px}.d .top h1{font-size:16px;white-space:nowrap}.d .top button{width:32px}.d .scheduled .name b{font-size:14.5px}.d .slot .num{width:24px}}
+@media(max-height:600px){.d .top{height:40px}.d .dayline nav button{height:33px;min-height:32px}.d .toolrow{height:28px}.d .options{height:42px}.d .slot,.d .slot .name{min-height:42px}.d .list{min-height:84px}.d footer.calc{padding-block:5px}.d .hint{margin-top:2px}.d .calc>small{display:none}}
 @media(max-height:410px){.d .toolrow{display:none}.d footer{padding-block:5px}.d .dayline{display:none}.d .status{display:none}}
 
 
@@ -380,7 +409,7 @@ function prepare(){
 const button=(key,text,on)=>'<button data-key="'+key+'" aria-pressed="'+on+'">'+text+'</button>';
 const icon=(key,name,title,size)=>'<button data-key="'+key+'" title="'+title+'" aria-label="'+title+'">'+ico(name,size)+'</button>';
 const back=()=>showView('today');
-const tab=(key,title,iso,on)=>button(key,title+'<small>'+short(iso)+'</small>',on);
+const tab=(key,title,iso,on)=>button(key,'<span>'+title+'<small>'+short(iso)+'</small></span>',on);
 const mine=x=>x.me?'<em>나</em>':'';
 function who(x){
  const name=html(x.name);
@@ -410,9 +439,9 @@ function cell(g,k){
  return '<button class="openTee vacant" data-key="gap'+g.t+k+'" aria-label="'+g.t+' '+k+' 시간 차 계산" aria-pressed="'+(target?.t===g.t&&target?.course===k)+'"></button>';
 }
 function list(){
- const v=norm(filter).replace(/번$/,'');
- const match=x=>!v||norm(x.name+x.tag).includes(v)||String(x.n)===v||norm(x.crs)===v||(x.sp&&('스페어'+x.sp).includes(v));
- const byTime=t=>v&&t.replace(':','').includes(v.replace(':',''));
+ const v=norm(filter).replace(/^(\d+)번$/,'$1');
+ const match=x=>!v||norm(x.name+x.tag).includes(v)||String(x.n)===v||norm(x.crs)===v||(x.sp&&v.startsWith('스페어')&&('스페어'+x.sp).includes(v));
+ const byTime=t=>v.includes(':')?t.includes(v):/^\d{3,4}$/.test(v)&&t.replace(':','').includes(v);
  const shown=all.filter(x=>match(x)||byTime(x.tee));
  let body='';
  if(time){
@@ -468,7 +497,7 @@ function jump(x=me(),smooth=false){
  const margin=(q('.courseHd')?.offsetHeight||0)+Math.max(0,Math.floor((sc.clientHeight*.45-35)/h))*h;
  sc.scrollTo({top:Math.max(0,y-margin),behavior:smooth&&!matchMedia('(prefers-reduced-motion:reduce)').matches?'smooth':'instant'});
 }
-function render(force=false){
+function render(force=false,keepQuery=false){
  if(!active)return;
  if(!ga?.parts?.length||previous())draft=false;
  prepare();
@@ -478,31 +507,36 @@ function render(force=false){
  if(!force&&stamp===content)return;
  const same=host.dataset.key===key;
  const scroll=same?q('.list')?.scrollTop:null;
- if(!same){clear();filter='';search=false}
+ if(!same){clear();if(!keepQuery||!r){filter='';search=false}}
  stamp=content;host.dataset.key=key;host.dataset.day=day;
- const partBar=parts().map((x,i)=>button('part'+i,label(x),x===r)).join('');
+ const partBar='<div class="part" role="group" aria-label="근무 부 선택" data-size="'+parts().length+'">'+parts().map((x,i)=>button('part'+i,label(x),x===r)).join('')+'</div>';
  const tabs=previous()?tab('backPrev','지난 배치',iso,true)+button('backPrev','지금 배치표',false):
   tab('main','본배치',mainDate(),!draft)+(ga?.parts?.length?tab('ga','가배치',ga.date,draft):'');
- const top=`<header class="top">${icon('back','back','홈으로',24)}<h1>전체 배치표</h1><div class="part" data-size="${parts().length}">${partBar}</div><div>${icon('history','history',previous()?'지금 배치표':'전날 배치표',21)}${icon('search','search','배치표 검색')}</div></header>
- <div class="dayline"><nav aria-label="배치표 전환">${tabs}</nav></div>`;
+ const count=r? (r.viewOnly?r.teamCount||cut:cut)+all.filter(x=>x.intern).length:0;
+ const tally=r?'<div class="tally"><span>'+(count?'<b>'+count+'팀</b>':'명단 <b>'+all.length+'명</b>')+'</span>'+(cut?'<i></i><span>'+cut+'번까지 '+(draft?'예상':'확정')+'</span>':'')+'</div>':'';
+ const top= (search?
+  `<header class="lookup" role="search">
+    <div class="field">${ico('search',19)}<input type="search" aria-label="이름, 순번 또는 시간 검색" placeholder="이름, 순번 또는 시간 검색" autocomplete="off" enterkeyhint="search">
+    <button data-key="erase" aria-label="검색어 지우기" hidden>${svg('<circle cx="12" cy="12" r="10" fill="currentColor" stroke="none"/><path d="m9 9 6 6m0-6-6 6" stroke="white"/>',19)}</button></div>
+    <button data-key="cancel">취소</button></header>`:
+  `<header class="top">${icon('back','back','홈으로',24)}<h1>전체 배치표</h1>${tally}<div>${icon('history','history',previous()?'지금 배치표':'전날 배치표',21)}${r?icon('search','search','배치표 검색'):''}</div></header>`)+
+  `<div class="dayline"><nav aria-label="배치표 전환">${tabs}</nav></div>`;
  if(!r){
   const msg=previous()?(boardPrev?.parts?'전날 배치표 기록이 없어요.':'전날 배치표를 불러오고 있어요.'):'현재 표시할 본배치가 없어요.';
   host.innerHTML=top+'<div class="empty">'+msg+'</div>';return;
  }
- const count=(r.viewOnly?r.teamCount||cut:cut)+all.filter(x=>x.intern).length;
- const tally='<div class="tally"><span>'+(count?'편성 <b>'+count+'팀':'명단 <b>'+all.length+'명')+'</b></span>'+(cut?'<i></i><span><b>'+cut+'번</b>까지 '+(draft?'예상':'확정')+'</span>':'')+'</div>';
  const modes='<div class="modes" role="group" aria-label="정렬 방식">'+button('seq','순번순',!time)+button('time','시간순',time)+'</div>';
  const note=r.dateMismatch?'<div class="warning">'+html(r.dateLabel)+' 배치표예요. 날짜를 확인하세요.</div>':'';
  host.innerHTML=top+note+`
-  ${search?'<div class="lookup"><label>'+ico('search',18)+'<input type="search" aria-label="이름, 순번, 시간 검색" placeholder="이름, 순번 또는 시간 검색"></label><button data-key="cancel">취소</button></div>':''}
-  <div class="options">${modes}${tally}</div>
+  <div class="options">${partBar}${modes}</div>
   ${r.lost?'<div class="warning">대바로 내 순번을 다시 확인해야 해요.</div>':''}
   ${time?'':'<div class="cols"><span>순번</span><span>이름</span><span>코스</span><span>'+(draft?'예상 티오프':'티오프')+'</span></div>'}
   <div class="list" tabindex="0" aria-label="배치 명단"></div>`;
  list();
  if(search){
-  const input=q('input');input.value=filter;
-  input.oninput=()=>{filter=input.value;list();q('.list').scrollTop=0};
+  const input=q('input'),erase=q('[data-key="erase"]');input.value=filter;erase.hidden=!filter;
+  input.oninput=()=>{filter=input.value;erase.hidden=!filter;list();q('.list').scrollTop=0};
+  input.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)input.blur()};
   input.focus({preventScroll:true});
  }
  if(same&&!force&&scroll!=null)q('.list').scrollTop=scroll;
@@ -521,7 +555,10 @@ function action(key){
   const idx=Number(key.slice(4));
   if(draft)gaPart=parts()[idx].part;
   else boardActiveIdx=idx;
-  reset();render(true);return;
+  clear();render(true,true);return;
+ }
+ if(key==='erase'){
+  const input=q('input');input.value='';input.oninput();input.focus({preventScroll:true});return;
  }
  if(key==='search'||key==='cancel'){clear();search=key==='search'&&!search;filter='';render(true);return}
  if(key.startsWith('gap')){target={t:key.slice(3,8),course:key.slice(8)};status();return}
