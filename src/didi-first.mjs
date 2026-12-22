@@ -1,0 +1,95 @@
+import {authorities,legalKeys} from './didi-legal.mjs';
+import {taxChoices} from './didi-tax-guide.mjs';
+import {scopeInstruction} from './didi-conversation.mjs';
+
+// A single generation owns both intent selection and the answer. Retrieval can
+// offer passages but cannot select a response type or prewrite the answer.
+const instructions=[
+ '캐디 총무의 작은 골프공 디디야. 한국어 해요체로 옆에서 함께 고민하듯 답해. 이름·모델·작동 상태를 소개하지 마.',
+ '우선 이번 질문에서 상대가 확인하고 싶은 결론과 걱정하는 조건을 파악해. 단어의 정의는 뜻을 물을 때만 말해. 앞선 답을 반박하거나 조건을 바꾼 경우 그 차이에 바로 답해. 첫 문장에 결론을 두고 근거, 필요하면 실제로 할 수 있는 다음 행동을 붙여. 보통 2~4문장. 질문이 충분하면 되묻지 마.',
+ '사용자가 전제한 숫자와 단위를 근거와 대조해. 원칙과 자동 확정, 과실이 없다는 주장과 면제, 자격과 실제 승인 여부를 구별해. 당사자 의견을 듣거나 따로 판단하는 절차가 있으면 반드시 설명해. 명시되지 않은 면제나 처분을 보장하지 마.',
+ '네가 답변 방식을 정해. rule은 sections의 해당 조항만 인용하고 숫자와 단위를 그대로 써. 2027년 개정안임을 구분해. legal은 law 범위에서만 계약과 실제 지휘 등 판단 조건을 안내해. 적법성, 승소, 근로자 여부를 확정하지 마. tax는 tax 자료로만 설명해. 법률과 세금은 번호·수치·기한을 만들지 마. dialogue는 일상 대화, 응대 조언, 자료 부족 시 확인 방법 등에 써. 개인 기록·실시간 조회나 실제 처리를 꾸미지 마.',
+ 'JSON 객체 하나만 줘. {"route":"rule|legal|tax|dialogue","answer":"바로 읽을 답","refs":["사용한 sections의 id"],"lawRefs":["사용한 law의 id"],"action":"reply|draft|evidence|review","draft":"문안을 원할 때 실제로 보낼 정중한 문장"} 빈 배열은 생략 가능. rule은 refs 필수. 무관한 자료는 무시해. 링크와 마크다운은 쓰지 마.',
+ scopeInstruction
+].join('\n');
+
+const compact=s=>s.replace(/[^\p{L}\p{N}]/gu,'');
+function retrieve(index,question,selected,prior){
+  const sections=new Map();
+  for(const item of [...selected,...prior])if(!sections.has(item.id))sections.set(item.id,item);
+  // Search the document itself, including clauses absent from the topic dictionary.
+  const words=new Set((question.match(/[가-힣]{2,}/g)||[]).map(w=>w.replace(/(?:으로|에서|에게|으로는|이랑|까지|인데|이라면|하면|에는|이라는데|라는|이나|에도|은|는|을|를|이|가|도|에|로|만)$/,'')).filter(w=>w.length>1));
+  const ranked=[];
+  for(const [i,c] of index.chapters.entries())for(const [j,item] of c.sections.entries()){
+    const id=i+'.'+j;
+    if(!item?.title)continue;
+    const lines=item.lines.map(x=>Array.isArray(x)?x.join(' | '):x);
+    ranked.push({title:compact(item.title),body:lines.join(' '),score:0,item:{id,page:item.page,title:item.title,lines}});
+  }
+  for(const word of words){
+    const matches=ranked.filter(r=>r.title.includes(word)||r.body.includes(word));
+    // A term appearing throughout the handbook does not distinguish articles.
+    for(const r of matches)r.score+=r.title.includes(word)?5:matches.length<=2?3:matches.length<=4?1:0;
+  }
+  for(const r of ranked.sort((a,b)=>b.score-a.score)){
+    if(sections.size>=Math.max(selected.length+1,3))break;
+    if(r.score>=3&&!sections.has(r.item.id))sections.set(r.item.id,r.item);
+  }
+  return [...sections.values()].slice(0,7);
+}
+
+export function packet({index,conversation,choice,prior,historical,fixed,tax,law,model}){
+  const {question,history}=conversation;
+  const payload={question,history:[...history],sections:[],law:[],tax:[]};
+  let system=instructions;
+  if(historical)system+='\n시행 전 사건이므로 개정안이나 대화 중의 조항을 적용하지 말고 당시 공지를 확인하도록 안내해.';
+  if(fixed)system+='\n고정 시간표는 일반 보고 시간으로 계산하지 말고 그날의 출석 확인 시간을 안내해.';
+  const encode=()=>JSON.stringify({model,max_tokens:1250,system,messages:[{role:'user',content:JSON.stringify(payload)}]});
+  const full=()=>Buffer.byteLength(encode())>11500;
+  function add(field,item,essential=false){
+    payload[field].push(item);
+    while(essential&&full()&&payload.history.length>1)payload.history.shift();
+    if(essential&&full()&&payload.history.length){
+      const last=payload.history.at(-1);
+      payload.history=[{question:last.question.slice(0,250),answer:last.answer.slice(0,140)}];
+    }
+    if(full())payload[field].pop();
+  }
+  const sections=historical||tax&&!choice?[]:retrieve(index,question,choice?.sections||[],tax?[]:prior?.sections||[]);
+  const laws=authorities([...new Set([...(law||[]),...legalKeys])]).map(({id,label,note})=>({id,label,note}));
+  const taxes=taxChoices();
+  if(tax)for(const t of taxes)add('tax',t,true);
+  if(sections.length)add('sections',sections.shift(),true);
+  if(law)for(const l of laws.filter(l=>law.includes(l.id)))add('law',l,true);
+  for(const s of sections)add('sections',s);
+  if(!tax&&!choice&&!law)for(const t of taxes)add('tax',t);
+  if(!tax&&(law||!choice))for(const l of laws)if(!law?.includes(l.id))add('law',l);
+  return {body:encode(),...payload};
+}
+
+// Read the model's decision only after generation. It can use only sources
+// actually present in the budgeted request, and cannot invent an action.
+export function decision(result,task,validate){
+  if(result?.outside===true)return {outside:true};
+  if(!result||typeof result.answer!=='string')return;
+  const route=result.route??(result.lawRefs?'legal':result.refs?.length?'rule':'dialogue');
+  const refs=result.refs??[];
+  if(!Array.isArray(refs)||refs.length>6||refs.some(id=>!task.sections.some(s=>s.id===id)))return;
+  const sections=task.sections.filter(s=>refs.includes(s.id));
+  const review=new Map([['draft','문의 문안'],['evidence','준비 자료'],['review','공정성 검토']]).get(result.action);
+  let checked;
+  if(route==='rule'){
+    if(!sections.length||/근로기준법|판례|민법|세율|법률상/.test(result.answer))return;
+    const criteria={sections,topics:sections.some(s=>s.id==='4.1')?['찾근']:[]};
+    checked=validate(result,criteria);
+    if(checked&&result.draft)checked.draft=validate({answer:result.draft,refs},criteria)?.answer;
+  }else if(route==='legal'){
+    checked=validate({...result,lawRefs:result.lawRefs??[]},{kind:'legal',law:task.law});
+  }else if(route==='tax'&&task.tax.length){
+    checked=validate(result,{kind:'tax',keys:task.taxKeys||[]});
+  }else if(route==='dialogue'){
+    if(/근로기준법|법원 판결|민법 제|대법원|승소|무효입니다/.test(result.answer))return;
+    checked=validate(result,{kind:'dialogue'});
+  }
+  if(checked)return {...checked,route,sections,review,explicitRefs:Array.isArray(result.refs)};
+}

@@ -2,10 +2,12 @@ import {readFileSync, writeFileSync, renameSync, statSync} from 'node:fs';
 import {createHmac,randomBytes} from 'node:crypto';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
-import {blocked,scope,maskQuestion,scopeInstruction,recent,remember} from './didi-conversation.mjs';
+import {blocked,scope,maskQuestion,recent,remember} from './didi-conversation.mjs';
 import {authorities,legalTopic,lawPrompt,legalResult} from './didi-legal.mjs';
 import {taxTopic,taxReply,taxChoices,taxContext} from './didi-tax-guide.mjs';
 import {concepts,dialoguePrompt,safeDialogue,recentFacts} from './didi-agent-dialog.mjs';
+import {procedure,responsive} from './didi-procedure.mjs';
+import {packet,decision} from './didi-first.mjs';
 import {forecastDate} from './didi-coach.mjs';
 import {reviewIntent,reviewInstruction,buildReview,scopeNote} from './didi-rule-review.mjs';
 import {ruleGraphic,redraw,plainRule} from './didi-rule-graphics.mjs';
@@ -19,7 +21,7 @@ export function agentEnabled(dir=home){
 }
 // One PM2 process. No await between reading and atomically reserving an attempt.
 // Even failures consume a slot. The independent workspace limit is authoritative.
-export function reserve(dir,id,now=Date.now()){
+export function reserve(dir,id,now=Date.now(),state){
   if(!id || !agentEnabled(dir))return;
   const path=join(dir,'anthropic.key'), file=join(dir,'usage.json');
   if((statSync(path).mode&0o077)!==0)return;
@@ -33,7 +35,8 @@ export function reserve(dir,id,now=Date.now()){
   if(!book||book.day<day)book={day,salt:randomBytes(16).toString('hex'),users:{},total:0};
   const user=createHmac('sha256',key).update(book.salt+':'+id).digest('hex');
   const n=book.users[user]??0;
-  if(!Number.isInteger(n)||n<0||n>=6||!Number.isInteger(book.total)||book.total<0||book.total>=80)return;
+  if(!Number.isInteger(n)||n<0||!Number.isInteger(book.total)||book.total<0)return;
+  if(n>=6||book.total>=80){if(state)state.limit=true;return;}
   book.total++;book.users[user]=n+1;
   writeFileSync(file+'.new',JSON.stringify(book),{mode:0o600});
   renameSync(file+'.new',file);
@@ -99,7 +102,7 @@ export function selectRules(index,question,previous){
   const sameSubject=found.length&&found.every(c=>prior.some(p=>p[0]===c[0]));
   const refersBack=/^(근데|그래서|그러면|그럼)?(이거|이건|이게|이런|이렇게|그게|그거|그건|그렇게|저런|저게|저환경|아까|방금|그조항|그수칙|위에)/.test(q);
   const related=found.every(c=>prior.some(p=>p[0]===c[0])||['우천','벌당번','경고','당번','가중 처벌'].includes(c[1]));
-  const implicit=!found.length&&(review||redraw.test(q)||facts.length||refersBack||
+  const implicit=!found.length&&(review||redraw.test(q)||facts.length||refersBack||/과실|내잘못|내탓|내말|내얘기|무조건|자동으로|면제|책임이/.test(q)||
     /그럼|그러면|그때|예외|어떻게|근거|왜|더설명|얼마|어디|그건|몇|알려줘|이런경우|그렇게|그게|그수칙|이조항|그조항|저환경|그부분|무슨뜻|다시봐|좀더|정리해/.test(q));
   const variation=found.length&&found.every(c=>['우천','벌당번','경고','대기 바꿈','당번'].includes(c[1]))&&
     /^(그럼|그러면|이때|그때|그런데|이경우|비가?오|우천)/.test(q);
@@ -153,7 +156,6 @@ const system=[
 ].join('\n');
 export function requestBody(choice){
   const {topics,facts,sections,review,kind,concepts,previous}=choice;
-  const conversation=choice[turn];
   let prompt=review?system+'\n'+reviewInstruction:system;
   let payload={topics,facts,sections,review};
   if(kind==='legal'){
@@ -163,16 +165,7 @@ export function requestBody(choice){
     const tax=kind==='tax';
     const instructions=tax?'종합소득세 질문이야. reference에서 관련 근거만 골라 자기 말로 쉽게 설명해. 구간은 총수입과 과세표준을 구별하고 초과분 원리를 설명해. 신고 시점과 귀속 연도를 혼동하지 마. 세액, 세율 수치, 예시 금액과 신고 날짜는 쓰지 마. 숫자를 쓰지 말고 한 해, 이듬해처럼 표현해. 수입 목표와 납세 기준은 구별해.':'';
     prompt=dialoguePrompt+'\n'+instructions;
-    payload={topics,facts,...(conversation?{}:{concepts,previous}),...(tax?{reference:taxChoices()}:{})};
-  }
-  if(conversation){
-    prompt+='\n'+scopeInstruction;
-    if(choice.historical)prompt+='\n사건은 보관된 수칙 개정안의 시행 전이야. 개정안과 과거 대화의 조항을 이 사건에 적용하지 마. 당시 공지를 확인하도록 안내하고 상황에 맞는 대처를 제안해.';
-    payload={...payload,...conversation};
-    if(choice.fixed)prompt+='\n고정 시간표가 있는 날은 일반 보고·백대기 시간으로 계산하지 말고 배치표의 출석 확인 시간을 안내해.';
-    if(!kind&&review==='준비 자료')prompt+='\n요청한 상황에 가장 중요한 증빙과 필요한 이유를 짚어 줘.';
-    if(!kind&&review==='문의 문안')prompt+='\n답변은 경기팀에 그대로 보낼 수 있는 정중한 문의 문안만 작성해. 실제로 일어났다고 확인되지 않은 내용은 가정으로 표현해.';
-    if(!kind)prompt+='\n수칙을 조회한 단서와 실제 질문이 다르면 실제 질문을 우선해. 수칙과 무관한 업무 상담이면 {"general":true,"answer":"답변"}으로만 답하고, 개인 기록이나 법률을 지어내지 마.';
+    payload={topics,facts,concepts,previous,...(tax?{reference:taxChoices()}:{})};
   }
   const encode=()=>JSON.stringify({model,max_tokens:kind==='dialogue'||kind==='tax'?960:1250,system:prompt,messages:[{role:'user',content:JSON.stringify(payload)}]});
   let body=encode();
@@ -184,9 +177,9 @@ export function requestBody(choice){
 let running=0,blockedUntil=0;
 async function consult(choice,id,dir,notify,signal){
   if(signal?.aborted)return;
-  const body=requestBody(choice);
+  const body=choice.kind==='first'?choice.body:requestBody(choice);
   if(running>=3||blockedUntil>Date.now()||Buffer.byteLength(body)>11500)return;
-  const key=reserve(dir,id);
+  const key=reserve(dir,id,Date.now(),choice);
   if(!key)return;
   running++;
   const stop=new AbortController();
@@ -206,12 +199,15 @@ async function consult(choice,id,dir,notify,signal){
     if(reply.stop_reason!=='end_turn')return;
     const raw=reply.content.find(x=>x.type==='text')?.text||'';
     const result=JSON.parse(raw.trim().replace(/^```(?:json)?\s*|\s*```$/g,''));
-    if(choice[turn]&&[result?.answer,result?.draft].some(t=>typeof t==='string'&&(/\[이름\]/.test(t)||scope(t)||blocked(t))))return;
-    return validate(result,choice);
+    if(choice.kind==='first'){
+      const unsafe=t=>typeof t==='string'&&(/\[이름\]/.test(t)||scope(t)||blocked(t));
+      if(unsafe(result?.answer))return;
+      if(unsafe(result?.draft))delete result.draft;
+    }
+    return choice.kind==='first'?decision(result,choice,validate):validate(result,choice);
   }finally{clearInterval(monitor);running--;}
 }
 export function validate(result,choice){
-  if(result?.outside===true&&choice[turn])return {outside:true};
   const {answer,refs}=result;
   if(choice.kind==='legal'){
     const allowed=choice.law.map(r=>r.id);
@@ -228,11 +224,6 @@ export function validate(result,choice){
     if(!supported(answer))return;
     return {answer:answer.trim(),lawRefs:result.lawRefs,draft:safe(result.draft)&&supported(result.draft)?result.draft:undefined};
   }
-  if(result.general===true&&choice[turn]&&!choice.kind){
-    const plain=validate({answer},{kind:'dialogue'});
-    if(plain)return {...plain,general:true};
-    return;
-  }
   if(choice.kind==='tax'||choice.kind==='dialogue'){
     if(!safeDialogue(answer))return;
     if(choice.kind==='tax'){
@@ -247,7 +238,7 @@ export function validate(result,choice){
     }else if(/법률상|의학적|제\d+조|세율|과세표준|\d+(?:원|만원|%|일간|개월|mg)|수칙에\s*따르/.test(answer))return;
     return {answer:answer.trim()};
   }
-  if(typeof answer!=='string'||!answer.trim()||answer.length>480||/https?:|<|>|무조건|위법|불법|확정입니다|확정이에요/.test(answer))return;
+  if(typeof answer!=='string'||!answer.trim()||answer.length>480||/https?:|<|>|무조건(?![^.!?\n]{0,22}(?:아니|아닌|않|없|어려))|위법|불법|확정입니다|확정이에요/.test(answer))return;
   const voice=answer.normalize('NFKC').replace(/[\s\p{P}\p{Cf}]/gu,'');
   if(/ai|claude|anthropic|sonnet|gemini|gpt|인공지능|언어모델|챗봇|클로드|제미나이|에이아이|로봇|api|토큰|모델명|저는모델|저는(?:사람|실제캐디)|제가직접근무/i.test(voice))return;
   if(!Array.isArray(refs)||!refs.length||refs.some(id=>!choice.sections.some(x=>x.id===id)))return;
@@ -264,7 +255,6 @@ function remembered(previous){
   const known=(values,labels)=>Array.isArray(values)?[...new Set(values.filter(v=>labels.includes(v)))]:[];
   return {topics:known(previous?.topics,cues.map(c=>c[1])).slice(-6),facts:known(previous?.facts,conditions.map(c=>c[0])).slice(0,8)};
 }
-const turn=Symbol('screened user message');
 const outside=()=>({answer:'골프장 일이나 생활에 도움이 되는 고민을 같이 풀어볼게요. 이 주제는 제가 도와드리기 어려워요.',context:{topics:[]}});
 export async function advise(options){
   const {question,previous,id,local,natural=false,memberNames=[]}=options;
@@ -295,42 +285,65 @@ function earlier(q,now){
 async function answerTurn({index,question,previous,id,dir=home,local=false,now=Date.now(),notify=()=>{},signal,conversation}){
   const q=question.normalize('NFKC').replace(/\s/g,'');
   const s=compact(q);
-  const basic=ruleGreeting(question);
   const tax=taxTopic(s,previous);
   const terms=concepts(s);
   const independent=terms.some(t=>/^(?:손님|고객|연습|응대|저축|예산|면접|사과|정산|수익|매출|스윙|골프공|퍼팅|그린|에티켓|인사|위로|스트레스|갈등|긴장|응원|기름값|지출|보험료)$/.test(t));
   const prior=remembered(previous);
   const legal=!tax&&conversation?legalTopic(s,previous):undefined;
   const refers=/^(?:그럼|그러면|근데|아까|그|이거|이런|이때|저|위|방금|만약|예외|왜|더|다시|한번|좀|두바퀴|한바퀴|[123]부|겨울|여름|법적|안되|내가말한)|^(?:신청|취소|위반|처벌|가능|얼마|어떻게|언제|몇|시간|증빙|예시|근거|날짜|반대로|문안|증거)/.test(s);
-  const fresh=independent||conversation&&!refers&&!reviewIntent(s)&&s.length>11;
-  let choice=tax?null:selectRules(index,question,fresh?undefined:previous);
-  const isLegal=conversation&&!tax&&(legal||choice?.review==='법적 쟁점');
-  // Retrieval can add evidence but cannot veto an otherwise valid question.
-  const historical=conversation&&choice&&earlier(q,now);
-  if(historical)choice=null;
-  if(isLegal){
-    const ids=legalTopic(s,previous,choice)||[];
-    const opening=reviewIntent(s);
-    const task={kind:'legal',historical,topics:choice?.topics||['법률 상담'],facts:choice?.facts||[],
-      sections:choice?.sections||[],law:authorities(ids),[turn]:conversation};
-    let result;
-    try{result=await consult(task,id,dir,notify,signal);}catch{/* Local reference remains available. */}
-    if(result?.outside)return outside();
+  const fresh=independent||conversation&&!refers&&!reviewIntent(s)&&s.length>11&&!/과실|내잘못|내탓|내말|내얘기|무조건|자동으로|면제|책임이/.test(s);
+  let choice=tax&&!conversation?null:selectRules(index,question,fresh?undefined:previous);
+  const historical=!!conversation&&earlier(q,now);
+  const fixed=/고정시간표|고정시간/.test(q)&&choice?.topics.every(t=>['출근 보고','백대기'].includes(t));
+  const law=conversation&&!tax?(legalTopic(s,previous,choice)||legal):undefined;
+  let first,process,limit=false;
+  if(conversation){
+    const related=previous?.thread&&conversation.history.length?selectRules(index,'그럼',previous):undefined;
+    const input=packet({model,index,conversation,choice,prior:related,historical,fixed,tax,law});
+    const request={...input,kind:'first',facts:[],taxKeys:tax?.keys};
+    try{first=await consult(request,id,dir,notify,signal);}catch{/* Use the reviewed material below. */}
+    limit=request.limit===true;
+    if(first?.outside)return outside();
+    // Check default-vs-final decisions after generation, never as an intent gate.
+    if(!historical)process=procedure(choice,question);
+    if(first&&process?.hearing&&['rule','dialogue'].includes(first.route)&&!['문의 문안','준비 자료'].includes(first.review)&&
+       (!first.sections.some(item=>item.id===process.section.id)||!responsive(first.answer,process)))first=undefined;
+    if(first?.route==='dialogue')return {answer:first.answer,context:{topics:['일반 상담'],facts:terms.slice(0,8)}};
+    if(first?.route==='tax')return taxReply(tax||taxTopic('종합소득세'),first);
+    if(!first&&tax)choice=null;
+    if(first?.sections.length){
+      const topics=first.sections.map(r=>cues.find(c=>c[0]===r.id&&choice?.topics.includes(c[1]))?.[1]||
+        cues.find(c=>c[0]===r.id)?.[1]||r.title.slice(0,24)).slice(0,6);
+      choice={topics,sections:first.sections,facts:choice?.facts||[],review:first.review};
+      if(!choice.review&&first.draft)choice.review='문의 문안';
+    }else if(first?.route==='legal'&&first.explicitRefs)choice=null;
+    if(historical)choice=null;
+  }
+  if(conversation&&(first?first.route==='legal':law&&(!process||choice?.review==='법적 쟁점'))){
+    const ids=first?.lawRefs??law??[];
+    const opening=first?.review||reviewIntent(s);
+    const result=first;
     const advice=legalResult(ids,result,choice,opening);
-    const ctx={topics:task.topics,facts:['법적 쟁점',...ids,...task.facts].slice(0,8)};
+    const ctx={topics:choice?.topics||['법률 상담'],facts:['법적 쟁점',...ids,...(choice?.facts||[])].slice(0,8)};
     const response={answer:advice.answer,context:ctx,law:advice.law};
     if(!choice){
       response.legalReview=advice.card;
       return response;
     }
     const review=buildReview({...choice,review:'법적 쟁점'}).card;
-    response.counsel={engine:'수칙 조회',note:editionNote,labels:task.topics,
+    response.counsel={engine:'수칙 조회',note:editionNote,labels:ctx.topics,
       sources:choice.sections.map(r=>({...r,fingerprint:index.hashes[r.page-1].slice(0,12)})),
       review:{...review,legal:'',open:opening,records:[...new Set([...advice.card.records,...review.records])].slice(0,9),
         draft:result?.draft||review.draft}};
     return response;
   }
-  if(!choice&&!tax&&basic){
+  if(!conversation&&!earlier(q,now))process=procedure(choice,question);
+  if(!first&&process&&choice){
+    choice={...choice,sections:[process.section],topics:choice.topics.filter(t=>cues.some(c=>c[0]===process.section.id&&c[1]===t))};
+    if(!choice.topics.length)choice.topics=[process.section.title.slice(0,24)];
+  }
+  const basic=!first&&!choice&&!tax&&ruleGreeting(question);
+  if(basic){
     const memory=conversation&&previous?.facts?.includes('법적 쟁점')?
       {topics:prior.topics.length?prior.topics:['법률 상담'],facts:['법적 쟁점',...authorities(previous.facts).map(r=>r.id),...prior.facts].slice(0,8)}:
       previous?.topics?.[0]==='종합소득세'?{topics:['종합소득세'],facts:taxContext(previous)}:
@@ -342,18 +355,18 @@ async function answerTurn({index,question,previous,id,dir=home,local=false,now=D
     const intent=independent?undefined:reviewIntent(s);
     const follow=previous?.topics?.[0]==='일반 상담'&&/^(?:그|아까|방금|좀|다시|더|그러|예를|조금|짧|이번엔|다른|예시|정중하게|쉽게|부드럽게)/.test(s);
     const task=tax||{kind:'dialogue',topics:['일반 상담'],facts:terms.slice(0,8),sections:[]};
-    if(conversation){task[turn]=conversation;task.historical=historical;}
     task.concepts=terms;
     task.previous=tax?taxContext(previous):follow?recentFacts(previous):[];
     const context={topics:task.topics,facts:[...new Set([...task.facts,...task.previous])].slice(0,8)};
     let reply;
-    if(!local&&(conversation||task.concepts.length||task.previous.length||tax)&&!task.keys?.includes('example')){
+    if(!local&&!conversation&&(task.concepts.length||task.previous.length||tax)&&!task.keys?.includes('example')){
       try{reply=await consult(task,id,dir,notify,signal);}catch{/* No sensitive logging. */}
     }
     if(reply?.outside)return outside();
     if(tax)return taxReply(tax,reply);
     if(reply)return {answer:reply.answer,context};
     if(historical)return priorEdition();
+    if(limit)return {answer:'오늘 상담 한도를 다 썼어요. 내일 다시 이야기해요. 근무 수칙은 지금도 찾아드릴 수 있어요.',context};
     const answer=intent==='법적 쟁점'?(/캐디|노무제공|근로자성/.test(q)?scopeNote:'관련 법령을 직접 확인하지 못해서 지금은 단정하기 어려워요.')+'\n어떤 조치를 받으셨나요?':
       intent?'불이익이 걱정되시는군요. 어떤 일이 있었는지 한 가지만 말씀해 주시면 확인할 수칙과 대응 방법을 정리해 드릴게요.':
       /수익|수입|정산|사진|순번|날씨/.test(s)?'내 기록을 직접 보려면 위에서 일반 디디로 바꿔 주세요. 정산이나 배치표를 확인할 수 있어요.':
@@ -365,30 +378,26 @@ async function answerTurn({index,question,previous,id,dir=home,local=false,now=D
   if(before)return priorEdition();
   notify('lookup');
   const {sections,topics,facts}=choice;
-  if(conversation)choice[turn]=conversation;
-  const fixed=/고정시간표|고정시간/.test(q)&&topics.every(t=>['출근 보고','백대기'].includes(t));
-  if(fixed&&conversation)choice.fixed=true;
-  let result;
-  if(!local&&(conversation||!fixed&&!redraw.test(s)&&!['준비 자료','문의 문안'].includes(choice.review))){
+  let result=first;
+  if(!conversation&&!local&&!fixed&&!redraw.test(s)&&!['준비 자료','문의 문안'].includes(choice.review)){
     try{result=await consult(choice,id,dir,notify,signal);}catch{/* Never log questions, credentials or provider errors. */}
   }
   if(result?.outside)return outside();
   if(fixed&&(!result||/\d+\s*분/.test(result.answer)))return {answer:'고정 시간표가 있는 날은 일반 근무 시간으로 계산하면 달라질 수 있어요. 그날 배치표에 적힌 출석 확인 시간을 먼저 확인해 주세요.',context:{topics,facts:facts.slice(0,8)}};
-  if(result?.general)return {answer:result.answer,context:{topics:['일반 상담'],facts:terms.slice(0,8)}};
   const review=choice.review?buildReview(choice,result?.answer):null;
   const visual=ruleGraphic(choice,index,q);
   const cited=review?sections:result?.sources||sections;
   const all=new Map([...cited,...(visual?.support||[])].map(s=>[s.id,s]));
   const sources=[...all.values()].map(s=>({...s,fingerprint:index.hashes[s.page-1].slice(0,12)}));
   const simpleView=plainRule.test(q);
-  const customDraft=conversation&&choice.review==='문의 문안'&&result?.answer;
+  const customDraft=first?.draft||(!result&&process?.draft);
   if(customDraft&&review)review.card.draft=customDraft;
-  const evidence=conversation&&choice.review==='준비 자료'&&result?.answer;
-  const message=customDraft?'경기팀에 보낼 수 있게 아래 문안에 정리했어요.':evidence||review?.answer||result?.answer||visual?.summary||ruleSummary(choice,question);
+  const processAnswer=!result&&process&&!['문의 문안','준비 자료'].includes(choice.review)?process.answer:undefined;
+  const message=first?.answer||processAnswer||review?.answer||result?.answer||visual?.summary||ruleSummary(choice,question);
   const continuing=topics.some(t=>prior.topics.includes(t));
-  const answer=today<EFFECTIVE&&!review&&!continuing?'2027년 개정안을 같이 볼게요.\n'+message:message;
+  const answer=today<EFFECTIVE&&!conversation&&!review&&!continuing?'2027년 개정안을 같이 볼게요.\n'+message:message;
   return {answer,context:{topics,facts:facts.slice(0,8)},counsel:{
-    engine:result?'Claude Sonnet 5.6':'수칙 조회',note:editionNote,
+    engine:result?'상담':'수칙 조회',note:(limit?'오늘 상담 한도를 다 써서 보관한 수칙으로 안내했어요. ':'')+editionNote,
     labels:[...topics,...facts].slice(0,8),sources,...(visual&&!simpleView?{graphic:visual.graphic}:{}),
     ...(review?{review:simpleView?{...review.card,comparison:null}:review.card}:{})
   }};
