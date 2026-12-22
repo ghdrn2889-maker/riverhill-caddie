@@ -224,7 +224,7 @@
       var X = !d.isBoard && m && !m.off && m.prob != null ? wxCalc(d) : null;
       var dn = X && X.p0 != null && X.p1 != null && X.p1 < X.p0 ? X.p0 - X.p1 : 0;
       var lab = d.label + ', ' + (d.isBoard ? '본배치 ' + val : '내 근무 가능성 ' + val + ' ' + wl) + (dn ? ', ' + X.why + (X.A ? ' 예보로 ' + dn + '% 낮춰 셈' : (X.why === '눈' ? '이면 ' : '면 ') + X.p1 + '%로 ' + dn + '% 낮아질 수 있음') : '') + (w ? ', 예보 ' + WXW[wxKind(w.code)] + ' 최저 ' + w.lo + '도 최고 ' + w.hi + '도' + (w.pop >= 30 ? ' 비나 눈 ' + w.pop + '%' : '') : '');
-      return '<button type="button" role="tab" class="fc-day fc-chip k-' + K.k + (dn ? ' wxd' : '') + (d.iso === SEL ? ' on' : '') + '" data-iso=""' + d.iso + '" aria-selected="' + (d.iso === SEL) + '" aria-label="' + e(lab) + '">'
+      return '<button type="button" role="tab" class="fc-day fc-chip k-' + K.k + (dn ? ' wxd' : '') + (d.iso === SEL ? ' on' : '') + '" data-iso="' + d.iso + '" aria-selected="' + (d.iso === SEL) + '" aria-label="' + e(lab) + '">'
         + '<span class="c-d">' + e(md0) + ' <i>' + e(wd) + '</i></span>'
         + '<b class="c-v ' + r.cls + '">' + e(val) + '</b>'
         + (dn ? '<span class="c-dn" aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M6 2v8M2.5 6.5L6 10l3.5-3.5"/></svg>' + dn + '%</span>' : '')
