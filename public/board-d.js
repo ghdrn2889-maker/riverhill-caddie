@@ -310,10 +310,15 @@ nav small{font-size:13.5px}
 .d .slot [data-pair] .num{width:22px;font-size:14.5px}
 .d [data-pair] .num em{display:block;width:fit-content;margin:2px auto 0;padding:2px 4px;border-radius:4px;background:var(--accent);font-size:10px;font-weight:700;line-height:1.1;font-style:normal;color:#fff}
 .d .reserve[data-pair] .name{flex:1;min-width:0}
+.d .reserve .num{flex:none}
+.d .row .name.wide{grid-column:span 2}
+.d :is(.reserve,.spare).me[data-pair] .who{display:flex;align-items:center;flex-wrap:wrap;gap:0 6px}
+.d :is(.reserve,.spare).me[data-pair] .who small{flex-basis:100%}
 .d [data-pair] .who{font-size:14px;letter-spacing:-.045em}
 @supports (container-type:inline-size) and (font-size:1cqi){
  .d [data-pair] .who{container-type:inline-size;flex:1}
  .d [data-pair] .who>span{font-size:min(15.5px,calc(100cqi / var(--units)));letter-spacing:-.045em}
+ .d :is(.reserve,.spare).me[data-pair] .who>span{font-size:min(15.5px,calc((100cqi - 30px) / var(--units)))}
 }
 .d .calc .return{white-space:nowrap}
 @media(max-width:375px){.d .top h1{font-size:17px;margin-right:6px}.d .top button{width:35px}}
@@ -435,9 +440,10 @@ const mine=x=>x.me?'<em>나</em>':'';
 function who(x){
  const name=html(x.name);
  const text=x.pair?'<span style="--units:'+Math.max(5,Array.from(x.name).length-1.25)+'">'+name+'</span>':name;
- return '<span class="who">'+text+(x.tag?'<small>'+html(x.tag)+'</small>':'')+'</span>'+(x.pair?'':mine(x));
+ const inline=x.pair&&x.sp?mine(x):'';
+ return '<span class="who">'+text+inline+(x.tag?'<small>'+html(x.tag)+'</small>':'')+'</span>'+(x.pair?'':mine(x));
 }
-const numberCell=(x,empty='')=>'<span class="num">'+(x.n||empty)+(x.pair?mine(x):'')+'</span>';
+const numberCell=(x,empty='')=>'<span class="num">'+(x.n||empty)+(x.pair&&!x.sp?mine(x):'')+'</span>';
 function attr(x){
  return ' data-id="'+x.id+'"'+(x.pair?' data-pair':'')+(edit&&!draft&&!previous()&&x.n?' data-edit="'+x.n+'" role="button" tabindex="0"':'');
 }
@@ -445,7 +451,9 @@ function member(x){
  return '<div class="name'+(x.me?' me':'')+'"'+attr(x)+'><b>'+who(x)+'</b>'+numberCell(x)+'</div>';
 }
 function row(x){
- return '<div class="row'+(x.sp?' spare':'')+(x.me?' me':'')+'"'+attr(x)+'>'+numberCell(x,'–')+'<span class="name">'+who(x)+'</span><span class="course '+(x.crs==='IN'?'in':'')+'">'+(x.crs||'—')+'</span><span class="when">'+(x.sp?'스페어 '+x.sp:x.tee||'미정')+'</span></div>';
+ const wide=x.sp&&x.me&&x.pair&&!x.crs;
+ const courseCell=wide?'':'<span class="course '+(x.crs==='IN'?'in':'')+'">'+(x.crs||'—')+'</span>';
+ return '<div class="row'+(x.sp?' spare':'')+(x.me?' me':'')+'"'+attr(x)+'>'+numberCell(x,'–')+'<span class="name'+(wide?' wide':'')+'">'+who(x)+'</span>'+courseCell+'<span class="when">'+(x.sp?'스페어 '+x.sp:x.tee||'미정')+'</span></div>';
 }
 function reserve(x){
  return '<div class="reserve'+(x.me?' me':'')+'"'+attr(x)+'><div class="name">'+numberCell(x)+who(x)+'</div><span class="place">스페어 '+x.sp+'</span></div>';
