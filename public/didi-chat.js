@@ -797,9 +797,14 @@
   const icon=key=>'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="'+paths[key]+'"/></svg>';
   box.innerHTML=`<header class="dd-top">
     <button type="button" data-close aria-label="홈으로">${icon('back')}</button>
-    <div class="dd-brand"><h1 id="dd-title" tabindex="-1">디디</h1><span>AI</span><button type="button" data-counsel aria-pressed="false" hidden>에이전트</button></div>
-    <button type="button" data-new>${icon('compose')}새 대화</button>
-    <button type="button" data-help>${icon('help')}도움말</button>
+    <div class="dd-brand"><h1 id="dd-title" tabindex="-1">디디</h1><span>AI</span>
+      <fieldset class="dd-modes" aria-label="대화 모드" hidden>
+        <button type="button" data-standard aria-pressed="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M21 11.5a9 8.5 0 0 1-9 8.5q-1.7 0-3.5-.65L3 21l1.5-5A8.5 8.5 0 0 1 3 11.5a9 8.5 0 0 1 18 0Z"/><path d="M8 11.5h.01m4 0h.01m4 0h.01"/></svg>일반</button>
+        <button type="button" data-counsel aria-pressed="false"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M10 3Q11 11 20 12Q11 13 10 22Q9 13 0 12Q9 11 10 3M19 0Q19 5 24 5Q19 5 19 10Q19 5 14 5Q19 5 19 0"/></svg>에이전트</button>
+      </fieldset>
+    </div>
+    <button type="button" data-new aria-label="새 대화" title="새 대화">${icon('compose')}새 대화</button>
+    <button type="button" data-help aria-label="도움말" title="도움말">${icon('help')}도움말</button>
   </header>
   <section class="dd-log" role="log" aria-label="디디와 대화" aria-live="polite" aria-relevant="additions"></section>
   <div class="dd-dock">
@@ -811,7 +816,7 @@
   </div>`;
   page.append(box);
   const get=s=>box.querySelector(s), log=get('.dd-log'), field=get('textarea'), face=get('.dd-face'), companion=get('.dd-companion');
-  const agentSwitch=get('[data-counsel]');
+  const agentSwitch=get('.dd-modes'),standard=get('[data-standard]'),advisor=get('[data-counsel]');
   let agentMode=false, ruleMemory=null;
   async function checkAgent(){
     try{
@@ -831,17 +836,16 @@
     if(on)research.action('idle');else animateFace('listen');
     ruleMemory=null;
     forgetThread();
-    agentSwitch.setAttribute('aria-pressed',String(on));
-    agentSwitch.innerHTML=on?"<i class=\"dd-mode\">일반</i><i class=\"dd-mode dd-active\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"currentColor\" aria-hidden=\"true\"><path d=\"M10 3Q11 11 20 12Q11 13 10 22Q9 13 0 12Q9 11 10 3M19 0Q19 5 24 5Q19 5 19 10Q19 5 14 5Q19 5 19 0\"/></svg>에이전트</i>":'에이전트';
-    agentSwitch.setAttribute('aria-label',on?'일반 디디로 전환':'에이전트로 전환');
-    get('[data-new]').setAttribute('aria-label','새 대화');
+    standard.setAttribute('aria-pressed',String(!on));
+    advisor.setAttribute('aria-pressed',String(on));
     box.classList.toggle('dd-agent',on);
     field.placeholder=on?'근무 수칙이나 상황을 적어 주세요':'디디에게 물어보세요';
     if(!pageActive())return;
     if(box.classList.contains('dd-empty')){companion.prepend(face);log.replaceChildren();welcome();}
-    else say(on?'근무 수칙을 함께 살펴봐요. Claude에는 질문에서 고른 항목과 관련 수칙만 보내요.':'일반 디디로 돌아왔어요.');
+    else say(on?'근무 수칙을 함께 살펴봐요.':'일반 디디로 돌아왔어요.');
   }
-  agentSwitch.onclick=()=>{if(!pending)setAgent(!agentMode);};
+  standard.onclick=()=>{if(!pending&&agentMode)setAgent(false);};
+  advisor.onclick=()=>{if(!pending&&!agentMode&&!agentSwitch.hidden)setAgent(true);};
   mountDidi(launch.querySelector('.dd-face'),'wave');
   const plain=document.createElement('span'),suited=document.createElement('span');
 suited.hidden=true;face.append(plain,suited);
@@ -2504,10 +2508,6 @@ const research=didiActivity(researchRig(suited));
     if(agentMode){
       hero.insertAdjacentHTML('afterend','<p class="dd-intro">상황을 말씀해 주세요. 수칙에서 근거를 찾고, 예외가 있는지 함께 검토해 드릴게요.</p>');
       starters.querySelector('h3').textContent='상담 예시';
-      const note=document.createElement('p');
-      note.className='dd-privacy';
-      note.textContent='Claude에는 질문에서 고른 항목과 관련 수칙만 보내요. 이름은 빼고 적어 주세요. ';
-      start.append(note);
     }
     for(const [key,title,q] of agentMode?agentExamples:[
       ['calendar','내일 순번이랑 날씨 알려줘','내일 순번이랑 날씨 알려줘'],
