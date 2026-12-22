@@ -829,6 +829,7 @@
   function setAgent(on){
     finishTyping?.();
     clearTimeout(settle);
+    const pinned=pageActive()&&log.scrollHeight-log.clientHeight-log.scrollTop<48;
     agentMode=on;
     research.cancel();
     plain.hidden=on;
@@ -839,10 +840,11 @@
     standard.setAttribute('aria-pressed',String(!on));
     advisor.setAttribute('aria-pressed',String(on));
     box.classList.toggle('dd-agent',on);
-    field.placeholder=on?'근무 수칙이나 상황을 적어 주세요':'디디에게 물어보세요';
+    field.placeholder=on?'근무 수칙을 물어보세요':'디디에게 물어보세요';
     if(!pageActive())return;
     if(box.classList.contains('dd-empty')){companion.prepend(face);log.replaceChildren();welcome();}
-    else say(on?'근무 수칙을 함께 살펴봐요.':'일반 디디로 돌아왔어요.');
+    else if(pinned)log.scrollTop=log.scrollHeight;
+    get('.dd-quick').scrollLeft=0;
   }
   standard.onclick=()=>{if(!pending&&agentMode)setAgent(false);};
   advisor.onclick=()=>{if(!pending&&!agentMode&&!agentSwitch.hidden)setAgent(true);};
@@ -2296,12 +2298,13 @@ function showRuleReview(bubble,item){
       }catch{bubble.textContent=j.answer;bubble.classList.remove('dd-visual');}
     }
     if(j.counsel){
-      const {engine,labels,sources,note,review}=j.counsel;
+      const {sources,note,review}=j.counsel;
       if(review)showRuleReview(bubble,review);
       const panel=document.createElement('section');
       panel.className='dd-evidence';
       const hint=document.createElement('strong');
-      hint.textContent=engine+' · '+labels.join(' · ');
+      const pages=[...new Set(sources.map(s=>s.page))].sort((a,b)=>a-b);
+      hint.textContent=pages.length?'근무 수칙  '+pages.join('·')+'쪽':'근무 수칙';
       const notice=document.createElement('small');
       notice.textContent=note;
       panel.append(hint,notice);
@@ -2318,7 +2321,7 @@ function showRuleReview(bubble,item){
       }
       panel.append(more);
       more.addEventListener('toggle',()=>{if(agentMode&&!pending&&!finishTyping&&!field.value.trim()&&panel.isConnected){clearTimeout(settle);research.action(more.open?'reading':'idle')}});
-      for(const page of new Set(sources.map(s=>s.page))){
+      for(const page of pages){
         const link=document.createElement('a');
         link.href='/api/work-rules/31101/page/'+page;
         link.target='_blank';link.rel='noopener';
@@ -2584,8 +2587,20 @@ function showRuleReview(bubble,item){
     ['swap','찾근 후 내 순번이 오면?','찾근을 썼는데 1부에 내 순번이 오면 대바가 가능해?'],
     ['rest','우천 시 전화 조퇴 기준','비가 올 때 전화로 조퇴하면 한 바퀴와 두 바퀴가 어떻게 달라?']
   ];
+  const quick=get('.dd-quick');
+  const studyTools={
+    calendar:['벌당 시간','<circle cx="12" cy="12" r="9"/><path d="M12 6.5v5.8l3.7 2.2"/>'],
+    swap:['찾근·대바','<path d="'+paths.swap+'"/>'],
+    rest:['우천 조퇴','<path d="M5.5 15.5a4 4 0 0 1-.2-8 6.6 6.6 0 0 1 12.6-.8A4.5 4.5 0 0 1 19 15.5M9 13.5l-1.3 4M13 14l-2.1 6.5M16.8 14l-1.4 4.5"/>']
+  };
   for(const [key,title,q] of agentExamples){
-    action(get('.dd-quick'),title,()=>ask(q),'dd-ask dd-agent-example');
+    const [caption,shape]=studyTools[key];
+    const b=action(quick,'',()=>ask(q),'dd-ask dd-agent-example');
+    b.title=title;b.dataset.kind=key;
+    b.setAttribute('aria-label',caption+' · '+title);
+    b.innerHTML='<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+
+      shape+'</svg><span></span>';
+    b.querySelector('span').textContent=caption;
   }
   for(const [key,title,q] of [
     ['photo','사진 비교','오늘 카트와 클럽 전후 사진 비교해 줘'],
@@ -2598,6 +2613,14 @@ function showRuleReview(bubble,item){
     b.innerHTML=icon(key)+'<span></span>';
     b.querySelector('span').textContent=title;
   }
+  // Fade an edge only while there are more quick actions beyond it.
+  function fadeEdges(){
+    const x=quick.scrollLeft;
+    quick.classList.toggle('dd-left-edge',x>1);
+    quick.classList.toggle('dd-right-edge',quick.scrollWidth-quick.clientWidth-x>1);
+  }
+  quick.addEventListener('scroll',fadeEdges,{passive:true});
+  if(window.ResizeObserver)new ResizeObserver(fadeEdges).observe(quick);
   launch.onclick=()=>showView('didi');
   get('[data-close]').onclick=()=>showView('today');
   get('[data-new]').onclick=()=>{resetPage();welcome();get('#dd-title').focus({preventScroll:true});};

@@ -502,12 +502,58 @@ body.on-didi.no-top main{display:flex;flex-direction:column;max-width:none;overf
 #didi-chat.dd-agent .dd-starters i{background:#203c56;color:#a7d6ff}
 #didi-chat.dd-agent .dd-starters .dd-i-calendar{color:#ffd098;background:#3c3240}
 #didi-chat.dd-agent .dd-starters .dd-i-swap{color:#a7e6da;background:#163b41}
-#didi-chat.dd-agent .dd-dock{background:var(--office);box-shadow:0 -.55rem .9rem #101d30dc}
+#didi-chat.dd-agent .dd-dock{position:relative;background:var(--office);box-shadow:none}
+#didi-chat.dd-agent .dd-dock::before{
+  content:"";position:absolute;inset:auto 0 100%;height:1.25rem;pointer-events:none;
+  background:linear-gradient(180deg,transparent,var(--office))
+}
 #didi-chat.dd-agent.dd-empty .dd-companion{display:none}
 #didi-chat.dd-agent .dd-quick button,#didi-chat.dd-agent .dd-skip,#didi-chat.dd-agent .dd-cancel{border-color:#354c68;background:#192b42;color:#f0dec1}
 #didi-chat.dd-agent .dd-quick svg,#didi-chat.dd-agent .dd-wait{color:#ffd69b}
-#didi-chat.dd-agent .dd-companion .dd-face{background:none;aspect-ratio:856/940}
-#didi-chat.dd-agent .dd-companion{--size:clamp(4.4rem,11.5dvh,6.4rem)}
+#didi-chat.dd-agent .dd-companion{
+  --size:clamp(4.4rem,min(11.5dvh,23vw),6.25rem);
+  position:relative;isolation:isolate;gap:clamp(.32rem,1.8vw,.8rem)
+}
+#didi-chat.dd-agent .dd-companion .dd-face{
+  position:relative;aspect-ratio:856/940;background:none;isolation:isolate
+}
+#didi-chat.dd-agent .dd-companion .dd-face::before{
+  content:"";position:absolute;inset:-15% -22% -6%;z-index:-1;pointer-events:none;
+  background:radial-gradient(ellipse 49% 46% at 50% 59%,#ffcf8021,transparent 95%),
+             radial-gradient(ellipse 45% 30% at 50% 77%,#5a9eae21,transparent 98%)
+}
+#didi-chat.dd-agent .dd-companion .dd-face::after{
+  content:"";position:absolute;inset:auto 6% -2% 6%;height:15%;z-index:-1;pointer-events:none;
+  background:radial-gradient(ellipse 43% 28% at 50% 51%,#060f1fec 12%,#091422aa 52%,transparent),
+             radial-gradient(ellipse closest-side,#69b6b542,#49848925 74%,transparent)
+}
+#didi-chat.dd-agent .dd-quick{overflow:visible;gap:clamp(4px,1.45vw,9px);padding:0;scroll-snap-type:none}
+#didi-chat.dd-agent .dd-quick .dd-agent-example{
+  flex:1 1 0;min-width:0;min-height:4.1rem;flex-direction:column;gap:.37rem;
+  padding:.6rem .1rem .54rem;line-height:1.25;white-space:normal;word-break:keep-all;
+  border:1px solid #344961;border-radius:1rem;font-size:clamp(.83rem,3.65vw,.975rem);
+  color:#e7eef9;background:linear-gradient(160deg,#20334b,#18293f);
+  box-shadow:inset 0 1px #ffffff08,0 3px 6px #07101e20
+}
+#didi-chat.dd-agent .dd-quick .dd-agent-example svg{flex:none;width:1.34rem;height:1.34rem;color:#ffcf8a}
+#didi-chat.dd-agent .dd-quick .dd-agent-example[data-kind="swap"] svg{color:#92dfcc}
+#didi-chat.dd-agent .dd-quick .dd-agent-example[data-kind="rest"] svg{color:#a7d2ff}
+#didi-chat.dd-agent .dd-quick .dd-agent-example:active{background:#284159;border-color:#7190ae}
+#didi-chat:not(.dd-agent) .dd-quick{
+  --edge:linear-gradient(90deg,transparent,#000 var(--left,0px),#000 calc(100% - var(--right,0px)),transparent);
+  -webkit-mask-image:var(--edge);mask-image:var(--edge)
+}
+#didi-chat .dd-left-edge{--left:1.45rem}
+#didi-chat .dd-right-edge{--right:1.45rem}
+#didi-chat.dd-agent.dd-keyboard .dd-companion{--size:3.7rem}
+@media(max-height:540px){
+  #didi-chat.dd-agent .dd-companion{--size:3.4rem}
+  #didi-chat.dd-agent .dd-quick .dd-agent-example{min-height:44px;padding:.25rem .1rem;gap:.15rem}
+  #didi-chat.dd-agent .dd-quick .dd-agent-example svg{height:1rem}
+}
+@media(max-height:360px){
+  #didi-chat.dd-agent .dd-quick .dd-agent-example svg{display:none}
+}
 #didi-chat.dd-agent form{border-radius:20px;background:var(--paper);border-color:#374961}
 #didi-chat.dd-agent form:focus-within{border-color:#efc98d;box-shadow:0 0 0 2px #efc98d22}
 #didi-chat.dd-agent form textarea::placeholder{color:#b1c1d3}
