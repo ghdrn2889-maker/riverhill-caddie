@@ -37,6 +37,9 @@
       dialog=find('dialog');
       const input=find('input'),out=find('.rrResults');
       const norm=s=>String(s).toLowerCase().replace(/[\s·,().?]/g,'').replaceAll('대바','대기바꿈').replaceAll('컴플레임','컴플레인').replaceAll('퇴근보고서','퇴근보고');
+      // The pinned 31101 index is flat. These sections end in a separate ※ note
+      // after the shaded action block. Keep it outside the scope of the heading.
+      const hasActionNote=new Set(['지각','진행','확정휴무','카트 관리']);
       function list(){
         const term=norm(input.value);
         host.querySelectorAll('.rrChips button').forEach(b=>b.setAttribute('aria-pressed',!!term&&term===norm(b.textContent)));
@@ -57,6 +60,21 @@
           }
           return html+(table?'</table></li>':'');
         }
+        function topicBody({title,lines:values}){
+          const at=values.findIndex(x=>x==='위반 시'||x==='발생 시');
+          const end=values.length-Number(hasActionNote.has(title));
+          if(at<0||at+1>=end)return '<ul>'+lines(values)+'</ul>';
+          const hit=x=>term&&norm(x).includes(term)?' class="rrHit"':'';
+          const actions=values.slice(at+1,end);
+          const body=actions.length===1
+            ? '<p'+hit(actions[0])+'>'+safe(actions[0])+'</p>'
+            : '<ul>'+lines(actions)+'</ul>';
+          const note=end<values.length
+            ? '<aside class="rrNote"><span aria-hidden="true">※</span><span'+hit(values[end])+'>'+safe(values[end])+'</span></aside>'
+            : '';
+          return '<ul>'+lines(values.slice(0,at))+'</ul>'+
+            '<section class="rrAction"><h4><span'+hit(values[at])+'>'+safe(values[at])+'</span></h4>'+body+'</section>'+note;
+        }
         const ordered=doc.chapters.map((c,i)=>({c,i,score:!term?0:c.sections.some(s=>norm(s.title)===term)?3:c.sections.some(s=>norm(s.title).includes(term))?2:norm(c.title).includes(term)?1:0}));
         const blocks=ordered.sort((a,b)=>b.score-a.score).map(({c,i})=>{
           const all=c.sections.filter(s=>!term||norm([c.title,s.title,...s.lines].join(' ')).includes(term));
@@ -64,7 +82,7 @@
           if(!all.length)return '';
           const names=i===7?'병가·가족 돌봄·경조':c.title;
           if(term)all.sort((a,b)=>Number(norm(b.title).includes(term))-Number(norm(a.title).includes(term)));
-          const details=all.map(s=>'<details class="rrTopic" '+(term?'open':'')+'><summary>'+safe(s.title)+arrow+'</summary><small class="rrReview">옮긴 글 · 원본 대조 중</small><ul>'+lines(s.lines)+'</ul><button data-page="'+s.page+'">'+svg(icons[0],18)+' 원본 '+s.page+'쪽 보기 '+arrow+'</button></details>').join('');
+          const details=all.map(s=>'<details class="rrTopic" '+(term?'open':'')+'><summary>'+safe(s.title)+arrow+'</summary><small class="rrReview">옮긴 글 · 원본 대조 중</small>'+topicBody(s)+'<button data-page="'+s.page+'">'+svg(icons[0],18)+' 원본 '+s.page+'쪽 보기 '+arrow+'</button></details>').join('');
           return '<details class="rrGroup" '+(term?'open':'')+'><summary><span class="rrIcon">'+svg(icons[i],23)+'</span><span class="rrLabels"><b>'+safe(names)+'</b><small>'+info[i]+'</small></span><span class="rrNum">'+(i?i+'장':'')+'</span>'+arrow+'</summary><div class="rrTopics">'+details+'</div></details>';
         });
         find('.rrHead b').textContent=term?'검색 결과 '+count+'건':'목차';
