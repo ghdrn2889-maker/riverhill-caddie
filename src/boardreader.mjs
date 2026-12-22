@@ -1258,6 +1258,13 @@ function incrRemember(img, { bounds, cuts, parts, offList, roleList, crewAll, du
     const list = [{ img: dst, at: Date.now(), bounds, cuts: cuts || {}, parts: parts || {},
       offList: offList || null, roleList: roleList || [], crewAll: crewAll || null, dutyList: dutyList === undefined ? null : dutyList,
       headcount: headcount || null, dateLabel: dateLabel || '' }, ...prev].slice(0, INCR_KEEP);
+    // ★조편성표(crewAll)가 실린 마지막 판독은 밀어내지 않는다 — 12/22: 순번표만 담은 수정본 세 장이 연달아 들어와
+    //  본배치표 판독(조편성표 전원)이 밀려 지워졌고, 근무 예측이 '오늘 조편성표를 못 읽어 앞날 줄을 셀 수 없어요'로 멈췄다.
+    //  그 판독은 4번째 칸으로 남긴다(30시간 지나면 incrLoad가 지운다).
+    if (!list.some((e) => e.crewAll && Object.keys(e.crewAll).length)) {
+      const keepCrew = prev.find((e) => e && e.crewAll && Object.keys(e.crewAll).length);
+      if (keepCrew) list.push(keepCrew);
+    }
     const keepImgs = new Set(list.map((e) => e.img));
     for (const e of prev) if (!keepImgs.has(e.img)) { try { fs.unlinkSync(e.img); } catch { /* noop */ } }
     saveJSON(INCR_FILE, list);

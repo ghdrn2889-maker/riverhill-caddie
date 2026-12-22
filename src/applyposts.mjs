@@ -32,7 +32,7 @@ const KINDS = [
 
 function names() {
   const s = new Set(OFFICIAL_ROSTER);
-  try { const j = loadJSON('board-incremental.json', null); const e = Array.isArray(j) ? j[0] : j; for (const n of Object.keys((e && e.crewAll) || {})) s.add(String(n)); } catch { /* 정본만 */ }
+  try { const j = loadJSON('board-incremental.json', null); for (const e of (Array.isArray(j) ? j : [j]).filter(Boolean)) for (const n of Object.keys(e.crewAll || {})) s.add(String(n)); } catch { /* 정본만 */ }   // ★모든 기억에서(12/22 — 맨 앞은 조편성표 없는 수정본일 수 있다)
   return [...s].filter((n) => n && n.length >= 2).sort((a, b) => b.length - a.length);
 }
 
