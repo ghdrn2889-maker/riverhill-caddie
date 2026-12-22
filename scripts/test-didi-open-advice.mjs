@@ -84,7 +84,9 @@ try{
     const result=await ask(question,undefined,'mock-chain');
     assert.equal(sent.length,size+1);
     assert.equal(sent.at(-1).question,question);
-    assert.equal(sent.at(-1).sections[0].id,'1.9');
+    assert.equal(sent.at(-1).focus[0],'1.9');
+    assert.equal(sent.at(-1).sections.length,index.chapters.flatMap(c=>c.sections).length);
+    assert.deepEqual(sent.at(-1).sections.find(r=>r.id==='1.9').lines,index.chapters[1].sections[9].lines);
     assert(result.answer.includes(response.answer));
   }
   response={answer:'그날 적용된 공지를 먼저 확인해 주세요.'};
@@ -98,7 +100,16 @@ try{
   const explanation='무조건은 아니에요. 벌당 1일이 원칙이지만 고객과 캐디 양쪽 설명을 들은 뒤 최종 결정해요.';
   response={route:'rule',answer:explanation,refs:['1.9']};
   const countBefore=sent.length;
-  const direct=await ask(issue,undefined,'model-first');
+  const sequence=[];
+  const direct=await ask(issue,undefined,'model-first',{notify:(activity,lead)=>{
+    sequence.push({activity,lead,sent:sent.length});
+  }});
+  assert.deepEqual(sequence.map(e=>e.activity),['lookup','evaluate']);
+  assert.equal(sequence[0].sent,countBefore);
+  assert.equal(sequence[0].lead.page,5);
+  assert.deepEqual(sequence[0].lead.lines,index.chapters[1].sections[9].lines.slice(1));
+  assert.deepEqual(direct.counsel.lead,sequence[0].lead);
+  assert.equal(Object.keys(sent.at(-1)).indexOf('sections')<Object.keys(sent.at(-1)).indexOf('question'),true);
   assert.equal(sent.length,countBefore+1);
   assert.equal(sent.at(-1).question,issue);
   assert(!('topics' in sent.at(-1))&&!('facts' in sent.at(-1)));
@@ -107,6 +118,8 @@ try{
   response={route:'rule',action:'draft',refs:['1.9'],answer:'이렇게 물어보세요.',draft:'결정 전에 제 설명도 들어 주실 수 있을까요?'};
   const letter=await ask('어떻게 이야기할까?',direct.context,'model-first');
   assert.equal(letter.counsel.review.draft,response.draft);
+  assert.equal(sent.at(-1).sections.length,index.chapters.flatMap(c=>c.sections).length);
+  assert(!sent.at(-1).sections.some(x=>'fingerprint' in x));
   assert.equal(sent.at(-1).history[0].question,issue);
   response={route:'dialogue',answer:'손님께 먼저 불편했던 점을 듣고 싶다고 짧게 말씀드려 보세요.'};
   const pivot=await ask('체인 규정 말고 손님을 어떻게 달래?',letter.context,'model-first');
@@ -124,6 +137,7 @@ try{
   const local=await ask(issue,undefined,'model-first');
   assert.equal(sent.length,exhausted);
   assert.match(local.counsel.note,/한도/);
+  assert.deepEqual(local.counsel.lead,direct.counsel.lead);
   assert.match(local.answer,/양쪽/);
   const continuation=await ask('내 말은 듣지도 않았으면?',local.context,'model-first');
   assert.match(continuation.answer,/아직 설명할 기회/);

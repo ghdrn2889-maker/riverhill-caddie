@@ -1047,17 +1047,67 @@ function didiActivity(show){
  return {action,draft,cancel(){clear();current=''}};
 }
 
+function manualCard(lead,prior){
+ if(!lead||!Number.isInteger(lead.page)||lead.page<1||lead.page>12||!lead.lines?.length)return;
+ const panel=prior||document.createElement('section');
+ panel.className='dd-message dd-evidence dd-manual';
+ panel.setAttribute('aria-label','근무 수칙 근거');
+ const head=document.createElement('div'),title=document.createElement('strong');
+ head.className='dd-manual-head';
+ title.textContent='근무 수칙 '+lead.page+'쪽';
+ const name=document.createElement('span');
+ name.textContent=lead.title;
+ head.append(title,name);
+ const excerpt=document.createElement('blockquote');
+ if(lead.lines[0]?.startsWith('구분 | ')&&lead.lines.length>1){
+  const table=document.createElement('table');
+  for(const [i,line] of lead.lines.entries()){
+   const tr=document.createElement('tr');
+   for(const [k,value] of line.split(' | ').entries()){
+    const cell=document.createElement(i&&k?'td':'th');
+    if(!i||!k)cell.scope=i?'row':'col';
+    cell.textContent=value;
+    tr.append(cell);
+   }
+   table.append(tr);
+  }
+  excerpt.append(table);
+ }else excerpt.textContent=lead.lines.join('\n');
+ const stamp=document.createElement('small');
+ stamp.textContent='2027. 1. 1. 시행 표기 · 개정안 대조 중';
+ const link=panel.querySelector('a')||document.createElement('a');
+ link.href='/api/work-rules/31101/page/'+lead.page;
+ link.target='_blank';link.rel='noopener';
+ link.textContent='원본 '+lead.page+'쪽 보기 ↗';
+ panel.replaceChildren(head,excerpt,stamp,link);
+ if(!prior)log.append(panel);
+ return panel;
+}
 function agentWait(controller){
  const {row,label,skip}=statusLine();skip.hidden=true;
  const labels={lookup:'수칙 찾는 중',evaluate:'조건을 비교하는 중',reading:'조항을 읽는 중',unclear:'확인하는 중'};
- let disposed=false;
- function notify(job){
+ let disposed=false,preview,previewLead;
+ function notify(job,lead){
   if(disposed||pending!==controller||!Object.hasOwn(labels,job)||controller.signal.aborted)return;
-  label.textContent=labels[job];row.dataset.stage=job;research.action(job);
+  if(job==='lookup'&&lead&&!preview){
+   const follow=atEnd();
+   preview=manualCard(lead);
+   previewLead=lead;
+   if(preview&&follow)log.scrollTop=log.scrollHeight;
+  }
+  label.textContent=preview?(job==='lookup'?'관련 수칙을 찾았어요':'상황에 맞춰 살펴보는 중'):labels[job];
+  row.dataset.stage=job;research.action(job);
+ }
+ function finishManual(counsel){
+  if(disposed||!counsel?.lead||!counsel.sources?.length)return;
+  const panel=preview&&JSON.stringify(previewLead)===JSON.stringify(counsel.lead)?preview:manualCard(counsel.lead,preview);
+  if(!panel)return;
+  preview=undefined;
+  return panel;
  }
  notify('unclear');
- return {notify,slow(stop){if(!disposed)action(row,'그만 찾기',stop,'dd-cancel')},
- ready(){return !instant()},close(){disposed=true;row.remove()}};
+ return {notify,finishManual,slow(stop){if(!disposed)action(row,'그만 찾기',stop,'dd-cancel')},
+ ready(){return !instant()},close(){disposed=true;row.remove();preview?.remove()}};
 }
 async function readAgentResponse(response,notify){
  if(!notify||!response.headers.get('content-type')?.includes('application/x-ndjson'))return response.json();
@@ -1073,7 +1123,7 @@ async function readAgentResponse(response,notify){
     const packet=JSON.parse(line);
     if(final)throw Error('Unexpected agent result');
     if('result' in packet)final=packet;
-    else if(packet.activity)notify(packet.activity)
+    else if(packet.activity)notify(packet.activity,packet.lead)
    }
    if(done)break;
   }
@@ -2295,8 +2345,10 @@ function showRuleReview(bubble,item){
     const animate=await waiting.ready(unsure);
     if(pending!==controller)return;
     const follow=atEnd();
+    const manual=waiting.finishManual?.(j.counsel);
     waiting.close();
     const bubble=say(j.answer,false,true);
+    if(manual)bubble.classList.add(j.counsel.engine==='수칙 조회'?'dd-reader':'dd-interpretation');
     if(!j.lookup&&!report){
       try{
         const presenter=typeof didiPresent==='undefined'?null:didiPresent;
@@ -2346,17 +2398,21 @@ function showRuleReview(bubble,item){
         if(typeof didiPresent!=='undefined')didiPresent.renderRule?.(bubble,j.counsel.graphic,q);
       }catch{}
       if(review)showRuleReview(bubble,review);
-      const panel=document.createElement('section');
-      panel.className='dd-evidence';
+      const panel=manual||document.createElement('section');
+      if(!manual)panel.className='dd-evidence';
       const hint=document.createElement('strong');
       const pages=[...new Set(sources.map(s=>s.page))].sort((a,b)=>a-b);
       hint.textContent=pages.length?'근무 수칙  '+pages.join('·')+'쪽':'근무 수칙';
       const notice=document.createElement('small');
       notice.textContent=note;
-      panel.append(hint,notice);
+      if(!manual)panel.append(hint,notice);
       const more=document.createElement('details'),summary=document.createElement('summary');
-      summary.textContent='관련 수칙 펼쳐보기';
+      summary.textContent=manual?'관련 조항 보기':'관련 수칙 펼쳐보기';
       more.append(summary);
+      if(manual){
+        more.append(notice);
+        if(note?.includes('상담 한도'))manual.querySelector('small').textContent='2027년 개정안 · 오늘 상담 한도 소진';
+      }
       for(const s of sources){
         const title=document.createElement('b'),text=document.createElement('p');
         title.textContent=s.title+' · '+s.page+'쪽';
@@ -2365,15 +2421,17 @@ function showRuleReview(bubble,item){
         text.textContent=s.lines.join('\n');
         more.append(title,stamp,text);
       }
-      panel.append(more);
+      if(manual)panel.insertBefore(more,panel.querySelector('a'));
+      else panel.append(more);
       more.addEventListener('toggle',()=>{if(agentMode&&!pending&&!finishTyping&&!field.value.trim()&&panel.isConnected){clearTimeout(settle);research.action(more.open?'reading':'idle')}});
       for(const page of pages){
+        if(manual&&page===j.counsel.lead.page)continue;
         const link=document.createElement('a');
         link.href='/api/work-rules/31101/page/'+page;
         link.target='_blank';link.rel='noopener';
         link.textContent='원본 '+page+'쪽 보기 ↗';panel.append(link);
       }
-      bubble.append(panel);
+      if(!manual)bubble.append(panel);
     }
     if(j.source==='local'){
       if(j.swapContacts)contactCards(bubble,j.swapContacts);
@@ -2444,7 +2502,8 @@ function showRuleReview(bubble,item){
     if(j.learning) addFeedback(bubble,j.learning,j.context||previousContext||null);
     if(follow){
       const readFromTop=j.photos?.length||j.photoDates?.length||j.choices?.length||j.followups?.length||bubble.offsetHeight>log.clientHeight;
-      log.scrollTop=readFromTop?log.scrollTop+bubble.getBoundingClientRect().top-log.getBoundingClientRect().top-8:log.scrollHeight;
+      const anchor=manual||bubble;
+      log.scrollTop=readFromTop||manual?log.scrollTop+anchor.getBoundingClientRect().top-log.getBoundingClientRect().top-8:log.scrollHeight;
     }
     if(agentMode&&!j.counsel?.review&&j.counsel?.sources?.length>1&&j.answer.includes('\n')&&!unsure&&j.counsel.engine!=='수칙 조회')bubble.dataset.ddFinding='yes';
     revealReply(bubble,animate&&follow);

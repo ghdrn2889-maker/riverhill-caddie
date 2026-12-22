@@ -7,6 +7,7 @@ import {authorities,legalTopic,lawPrompt,legalResult} from './didi-legal.mjs';
 import {taxTopic,taxReply,taxChoices,taxContext} from './didi-tax-guide.mjs';
 import {concepts,dialoguePrompt,safeDialogue,recentFacts} from './didi-agent-dialog.mjs';
 import {procedure,responsive} from './didi-procedure.mjs';
+import {manualLimit,ruleLead} from './didi-manual.mjs';
 import {packet,decision} from './didi-first.mjs';
 import {forecastDate} from './didi-coach.mjs';
 import {reviewIntent,reviewInstruction,buildReview,scopeNote} from './didi-rule-review.mjs';
@@ -178,7 +179,7 @@ let running=0,blockedUntil=0;
 async function consult(choice,id,dir,notify,signal){
   if(signal?.aborted)return;
   const body=choice.kind==='first'?choice.body:requestBody(choice);
-  if(running>=3||blockedUntil>Date.now()||Buffer.byteLength(body)>11500)return;
+  if(running>=3||blockedUntil>Date.now()||Buffer.byteLength(body)>(choice.manual?manualLimit:11500))return;
   const key=reserve(dir,id,Date.now(),choice);
   if(!key)return;
   running++;
@@ -265,6 +266,9 @@ export async function advise(options){
   const history=recent(id,previous?.thread);
   const conversation={question:clean,history};
   const result=await answerTurn({...options,question:clean,conversation});
+  if(result.counsel?.sources?.length){
+    result.counsel.lead=ruleLead(result.counsel.sources,clean,result.counsel.labels);
+  }
   if(!options.signal?.aborted&&result.context?.topics?.length){
     const answer=maskQuestion(result.answer,memberNames);
     const thread=remember(id,previous?.thread,{question:clean,answer:answer?.slice(0,340)||''});
@@ -300,6 +304,7 @@ async function answerTurn({index,question,previous,id,dir=home,local=false,now=D
   if(conversation){
     const related=previous?.thread&&conversation.history.length?selectRules(index,'그럼',previous):undefined;
     const input=packet({model,index,conversation,choice,prior:related,historical,fixed,tax,law});
+    if(input.manual&&!signal?.aborted)notify('lookup',input.lead);
     const request={...input,kind:'first',facts:[],taxKeys:tax?.keys};
     try{first=await consult(request,id,dir,notify,signal);}catch{/* Use the reviewed material below. */}
     limit=request.limit===true;
@@ -311,6 +316,10 @@ async function answerTurn({index,question,previous,id,dir=home,local=false,now=D
     if(first?.route==='dialogue')return {answer:first.answer,context:{topics:['일반 상담'],facts:terms.slice(0,8)}};
     if(first?.route==='tax')return taxReply(tax||taxTopic('종합소득세'),first);
     if(!first&&tax)choice=null;
+    if(!first&&!tax&&!choice&&input.lead){
+      const item=input.sections.find(entry=>entry.id===input.lead.id);
+      if(item)choice={topics:[cues.find(c=>c[0]===item.id)?.[1]||item.title.slice(0,24)],facts:[],sections:[item]};
+    }
     if(first?.sections.length){
       const topics=first.sections.map(r=>cues.find(c=>c[0]===r.id&&choice?.topics.includes(c[1]))?.[1]||
         cues.find(c=>c[0]===r.id)?.[1]||r.title.slice(0,24)).slice(0,6);
@@ -331,7 +340,7 @@ async function answerTurn({index,question,previous,id,dir=home,local=false,now=D
       return response;
     }
     const review=buildReview({...choice,review:'법적 쟁점'}).card;
-    response.counsel={engine:'수칙 조회',note:editionNote,labels:ctx.topics,
+    response.counsel={engine:result?'상담':'수칙 조회',note:(limit?'오늘 상담 한도를 다 써서 보관한 수칙으로 안내했어요. ':'')+editionNote,labels:ctx.topics,
       sources:choice.sections.map(r=>({...r,fingerprint:index.hashes[r.page-1].slice(0,12)})),
       review:{...review,legal:'',open:opening,records:[...new Set([...advice.card.records,...review.records])].slice(0,9),
         draft:result?.draft||review.draft}};
@@ -376,7 +385,7 @@ async function answerTurn({index,question,previous,id,dir=home,local=false,now=D
   const today=new Date(now+32400000).toISOString().slice(0,10);
   const before=earlier(q,now);
   if(before)return priorEdition();
-  notify('lookup');
+  if(!conversation)notify('lookup');
   const {sections,topics,facts}=choice;
   let result=first;
   if(!conversation&&!local&&!fixed&&!redraw.test(s)&&!['준비 자료','문의 문안'].includes(choice.review)){

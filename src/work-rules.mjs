@@ -39,11 +39,11 @@ export function registerWorkRules(app, {dataDir, requireAuth, latestSnapshot, me
     const disconnected=new AbortController();
     const abort=()=>disconnected.abort();
     res.once('close',abort);
-    function notify(activity){
+    function notify(activity,lead){
       if(!stream||res.destroyed||res.writableEnded)return;
       if(!['lookup','evaluate','reading'].includes(activity))return;
       if(!res.headersSent)res.set({'Content-Type':'application/x-ndjson; charset=utf-8','X-Accel-Buffering':'no','Cache-Control':'private, no-store, no-transform'});
-      res.write(JSON.stringify({activity})+'\n');
+      res.write(JSON.stringify({activity,...(natural&&activity==='lookup'&&lead?{lead}:{})})+'\n');
       res.flush?.();
     }
     function replyWith(status,result){

@@ -1,0 +1,73 @@
+// Both the model and the source card use the pinned reader snapshot. Never
+// quote generated text or client-provided labels as part of the handbook.
+export const manualLimit=40960;
+export function completeHandbook(index){
+  return index.chapters.flatMap((chapter,i)=>chapter.sections.map((s,j)=>({
+    id:i+'.'+j,page:s.page,title:s.title,lines:s.lines.map(l=>Array.isArray(l)?l.join(' | '):l)
+  })));
+}
+
+export function manualIntent({question,history,choice,prior,historical,tax,law,sections}){
+  if(historical)return false;
+  const q=question.replace(/\s/g,'');
+  const explicit=/근무수칙|수칙|규정|내규|준칙|매뉴얼|메뉴얼|조항|사규|벌당|면책|복무|징계|위반기준/.test(q);
+  if(/(?:규정|수칙|내규|조항)(?:은|을|이)?(?:말고|빼고|제외)/.test(q))return false;
+  if(explicit)return true;
+  if(tax&&!choice)return false;
+  if(choice?.sections.length)return true;
+  if(history.length&&prior?.sections.length&&!/손님응대|골프연습|세금|소득세|월수입|정산서|사진보여|날씨|다른질문/.test(q)&&
+    (/^(그|저|이거|아까|만약|그러|근데|왜|어떻게|다시|뭐라|내가|나도|그때|무슨|표로|내말|말해|좀더|준비|증빙|관련|예외|전날)/.test(q)||q.length<=14))return true;
+  if(/경기팀|경기과|사유서|경고장|규칙|소명|출근보고|출석확인|캐디교체|근무기준|근무원칙|근무지침/.test(q))return true;
+  return !!(sections.length&&!tax&&(!prior?.sections.length||/(근무|캐디|라운드|코스|고객|휴식|처리|신청|허용|제한|금지|제재|조치|당번|예외|취소|가능한가|해야하)/.test(q)));
+}
+
+// Pick a complete line from the document, preserving the original units,
+// conditions and table header. The user can always open the page itself.
+export function ruleLead(sources,question,facts=[]){
+  if(!sources?.length)return;
+  const q=question.replace(/\s/g,'');
+  const words=[...new Set((question.match(/[가-힣0-9]{2,}/g)||[]).map(x=>x.replace(/(?:으로|에서|이라면|하면|에는|인데|이야|이랑|에|은|는|이|가|도|을|를)$/,'')).filter(w=>w.length>1))];
+  const decision=/최종|무조건|자동|과실|잘못|벌당|책임|면제|억울|결정|소명|내말|일방|부당/.test(q);
+  const definition=/무슨뜻|뭐야|의미|정의|뜻이/.test(q);
+  const wet=/우천|비가?(?:올|오|와|내)|폭우/.test(q)||facts.includes('우천');
+  const telephone=/전화|유선/.test(q)||facts.includes('전화');
+  const arrived=/출근(?:후|해서|했|하고)/.test(q)||facts.includes('출근 후');
+  const rows=[];
+  for(const [n,section] of sources.entries()){
+    for(const [i,line] of section.lines.entries()){
+      if(line.length<6||line.startsWith('구분 |')||/^(?:예시|예\))/.test(line))continue;
+      const flat=line.replace(/\s/g,'');
+      let score=-Math.min(n,3)*2;
+      for(const word of words)if(flat.includes(word))score+=Math.min(word.length,4);
+      if(wet&&section.id==='6.1')score+=6;
+      if(line.includes(' | ')){
+        if(/대기넘/.test(q)||facts.includes('대기 넘김'))score+=line.startsWith('대기 넘김')?12:-5;
+        else if(line.startsWith('대기 넘김'))continue;
+        else if(telephone||arrived)score+=(telephone&&line.startsWith('전화')||arrived&&line.startsWith('출근 후'))?11:-5;
+      }
+      if(/발생|일어나|교체|누가|나가/.test(q)&&/발생 시|근무를 나가/.test(line))score+=5;
+      if(decision&&/양쪽 말을|면담 후|최종 결정/.test(line))score+=14;
+      if(definition&&/포함한다|말한다|본다|으로 보며/.test(line))score+=7;
+      if(/겨울|동계/.test(q)&&/동계/.test(line))score+=6;
+      if(/기준|몇시|시간|언제/.test(q)&&/\d+(?:분|시간|시)/.test(flat))score+=4;
+      if(/(예외|면제|면책|진단서|사고)/.test(q)&&/예외|제외|면책|전환/.test(line))score+=4;
+      if(/한도|몇명|최대/.test(q)&&/최대/.test(line))score+=5;
+      if(/1부|2부|3부/.test(q)&&/^[123]부/.test(line))score+=q.includes(line.slice(0,2))?6:-4;
+      rows.push({score,section,line,i});
+    }
+  }
+  const row=rows.sort((a,b)=>b.score-a.score)[0];
+  if(!row)return;
+  const {section,line,i}=row;
+  const header=line.includes(' | ')?section.lines.slice(0,i).reverse().find(l=>l.startsWith('구분 |')):null;
+  const qualifier=section.lines[i-1];
+  const prefix=header||(/^(?:발생 시|위반 시|예외)$/.test(qualifier)||/되는 경우$/.test(qualifier)?qualifier:'');
+  const lines=prefix?[prefix,line]:[line];
+  if(header&&line.split(' | ').length!==header.split(' | ').length)lines.shift();
+  if(header&&(!telephone&&!arrived||telephone&&arrived)&&!line.startsWith('대기 넘김')){
+    const compare=section.lines.filter(l=>/^(출근 후 조퇴|전화 조퇴) \| /.test(l));
+    if(compare.length===2)lines.splice(1,1,...compare);
+  }
+  if(/최대/.test(line)&&/축소 운영/.test(section.lines[i+1]))lines.push(section.lines[i+1]);
+  return {id:section.id,page:section.page,title:section.title,lines};
+}

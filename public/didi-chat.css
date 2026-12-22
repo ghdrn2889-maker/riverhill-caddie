@@ -562,6 +562,24 @@ body.on-didi.no-top main{display:flex;flex-direction:column;max-width:none;overf
 #didi-chat.dd-agent .dd-mine{background:#2a405e;border:1px solid #405b7e;color:#f9fbff}
 #didi-chat.dd-agent .dd-reply:not(.dd-advice){padding:1rem;background:#fff;border-radius:18px;color:#142c24;--ink:#142c24;--accent:#006d51;--rule:#dbe6e1}
 #didi-chat .dd-advice::before{content:"디디  ·  에이전트"}
+#didi-chat .dd-advice.dd-interpretation::before{content:"디디의 해석"}
+#didi-chat .dd-advice.dd-reader::before{content:"수칙을 풀어보면"}
+#didi-chat .dd-manual{display:flex;flex-wrap:wrap;align-items:center;column-gap:.7rem;max-width:100%;box-sizing:border-box}
+#didi-chat .dd-manual-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:.25rem .65rem;width:100%}
+#didi-chat .dd-manual-head span{font-size:.9rem;font-weight:650;overflow-wrap:anywhere}
+#didi-chat .dd-manual blockquote{width:100%;margin:.6rem 0 0;border-left:3px solid #d1ae6e;padding-left:.7rem;font-size:1rem;line-height:1.57;white-space:pre-line;overflow-wrap:anywhere}
+#didi-chat .dd-manual blockquote:has(table){padding:0;border:0;overflow-x:auto}
+#didi-chat .dd-manual table{width:100%;border-collapse:collapse;font-size:.85rem;line-height:1.45;table-layout:fixed;word-break:keep-all}
+#didi-chat .dd-manual tr+tr{border-top:1px solid #8294a852}
+#didi-chat .dd-manual td,#didi-chat .dd-manual th{padding:.35rem .2rem;text-align:left;vertical-align:top}
+#didi-chat .dd-manual th:first-child{width:23%}
+#didi-chat .dd-manual>small{width:100%;font-size:.82rem}
+#didi-chat .dd-manual>details{flex:1 1 auto;min-width:0;font-size:.92rem}
+#didi-chat .dd-manual>details[open]{flex-basis:100%;overflow-wrap:anywhere}
+#didi-chat .dd-manual>details p{font-size:.96rem}
+#didi-chat .dd-manual>a{font-size:.88rem;margin:0}
+#didi-chat .dd-manual>small+a{margin-left:auto}
+#didi-chat .dd-manual+.dd-advice{margin-top:1rem}
 #didi-chat.dd-agent .dd-advice::before{color:#ffda96}
 #didi-chat.dd-agent .dd-evidence{border-color:#3f5674;background:#1b2e48}
 #didi-chat.dd-agent .dd-evidence strong,#didi-chat.dd-agent .dd-evidence summary,#didi-chat.dd-agent .dd-evidence a{color:#ffda99}
