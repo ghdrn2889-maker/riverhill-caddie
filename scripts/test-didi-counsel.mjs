@@ -67,6 +67,37 @@ try{
  assert(!validate({answer:'55일',refs:['8.1']},s));
  assert(!validate({answer:'1일',refs:['9.1']},s));
  assert(validate({answer:'11일',refs:['8.1']},s));
+ // The fallback must answer from complete clauses even when no provider is available.
+ const swap=index.chapters[4].sections[1];
+ swap.lines=[
+   '1일 찾근·조출·후출은 각각 최대 5명으로 한다 (단부제는 찾근 + 조출 합 4명)',
+   '휴가 기간, 1일 팀수, 가용 인원에 따라 축소 운영될 수 있다',
+   '찾근 신청 후 본인 순번이 근무가 되는 경우',
+   '1부 근무: 대기 바꿈할 수 없는 찾근으로 들어간다 (첫 대기)',
+   '2부 근무: 1부는 찾근, 2부는 본인 순번으로 들어간다 (2부 백대기 연결이 안 되면 본인이 직접 대기 조정)'
+ ];
+ const question='찾근을 썼는데 1부에 내 순번이 오면 대바가 가능해?';
+ const noKey=await advise({index,question,dir,local:false,id:'synthetic'});
+ assert.match(noKey.answer,/대바가 안 돼요.*\n.*첫 대기/);
+ assert.doesNotMatch(noKey.answer,/AI|해석을 쉬|Claude|인공지능|되는 경우$/);
+ assert.match((await ask('1부에 찾근이랑 내 순번이 겹치는데?')).answer,/대바가 안 돼요/);
+ assert.match((await ask('단부제 찾근 몇 명까지야?')).answer,/5명.*4명.*\n.*적게/);
+ const turn=await ask('고마워 디디야!',noKey.context);
+ assert.deepEqual(turn.context,noKey.context);
+ assert(!turn.counsel);
+ const next=await ask('그럼 2부는?',turn.context);
+ assert.match(next.answer,/2부는 본인 순번.*\n.*직접/);
+ assert.doesNotMatch(next.answer,/2027년 개정안/);
+ assert.match((await ask('알겠어',next.context)).answer,/불러 주세요/);
+ assert.match((await ask('너 AI야?')).answer,/AI/);
+ assert.match((await ask('디디야, 넌 누구야?')).answer,/골프공 디디/);
+ assert.deepEqual((await ask('디디야',{topics:['가상회원'],facts:['비공개']})).context,{topics:[],facts:[]});
+ const swapChoice=selectRules(index,question);
+ for(const answer of ['저는 AI라서 잘 몰라요.','인공지능 디디예요.','저는 Claude예요.','저는 실제 캐디예요.','A.I. 해석을 쉬어요.','1부 대바가 가능해요.'])
+   assert(!validate({answer,refs:['4.1']},swapChoice),answer);
+ assert(validate({answer:'찾근으로 첫 대기에 들어가요.',refs:['4.1']},swapChoice));
+ assert.match(both.answer,/비 오는 날 전화 조퇴.*한 바퀴는 벌당 4일.*두 바퀴는 벌당 6일/);
+ assert.doesNotMatch(both.answer,/구분|[|]/);
  const flag=join(dir,'enabled'),log=join(dir,'usage.json');
  assert(!agentEnabled(dir));
  writeFileSync(flag,'rules-v1');writeFileSync(join(dir,'anthropic.key'),'sk-ant-'+'x'.repeat(65),{mode:0o600});

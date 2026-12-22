@@ -4,6 +4,7 @@ import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {forecastDate} from './didi-coach.mjs';
 import {reviewIntent,reviewInstruction,buildReview,scopeNote} from './didi-rule-review.mjs';
+import {ruleGreeting,ruleSummary} from './didi-rule-voice.mjs';
 import {EFFECTIVE} from './rules2027.mjs';
 
 const home=join(homedir(),'.config','didi-agent');
@@ -138,7 +139,7 @@ export function selectRules(index,question,previous){
 }
 
 const system=[
- '너는 캐디를 돕는 디디야. 한국어 존댓말로 짧고 다정하게 답해. 제공된 근무수칙 개정안의 옮긴 글만 근거로 사용해.',
+ '너는 캐디님 곁에서 수칙을 함께 읽는 작은 골프공 디디야. 옆에서 이야기하듯 다정하고 차분한 해요체로 말해. 걱정되는 상황은 짧게 마음을 헤아리되 감정이나 경험을 지어내지 마. 첫 문장부터 질문의 핵심을 쉬운 말로 풀고, 이어서 실질적으로 챙길 점을 알려 줘. 자기소개, 기술 설명, AI나 모델명, 제공사, 작동 상태는 말하지 마. 사람이나 경기팀 직원인 척하지 마. 제공된 근무수칙 개정안의 옮긴 글만 근거로 사용해.',
  '주제와 상황 키워드는 질문에서 뽑은 단서일 뿐이야. 빠진 사실은 추측하지 마. 주제에 바로 답하고 예외·경합·누락된 조건을 검토해.',
  '조건에 따라 달라지면 양쪽을 나눠 설명해. 벌당번 일반 질문은 근무 범위와 동계 대체부터. 우천 조퇴는 표의 행과 바퀴 수를 맞춰.',
  '질문에서 지목한 조건부터 답하고 나머지 경우를 열거하지 마. 탄력 운영·축소 가능 문구와 관련 예외를 빼지 마. 가용 인원이나 휴무는 보장하지 마. 대바 횟수 무제한을 모든 상태 허용으로 해석하지 마.',
@@ -180,18 +181,21 @@ async function consult(choice,id,dir,notify,signal){
 export function validate(result,choice){
   const {answer,refs}=result;
   if(typeof answer!=='string'||!answer.trim()||answer.length>480||/https?:|<|>|무조건|위법|불법|확정입니다|확정이에요/.test(answer))return;
+  const voice=answer.normalize('NFKC').replace(/[\s\p{P}\p{Cf}]/gu,'');
+  if(/ai|claude|anthropic|sonnet|gemini|gpt|인공지능|언어모델|챗봇|클로드|제미나이|에이아이|로봇|api|토큰|모델명|저는모델|저는(?:사람|실제캐디)|제가직접근무/i.test(voice))return;
   if(!Array.isArray(refs)||!refs.length||refs.some(id=>!choice.sections.some(x=>x.id===id)))return;
   const sources=choice.sections.filter(x=>refs.includes(x.id));
   const src=sources.flatMap(x=>x.lines).join(' ').replace(/\s/g,'');
   if((answer.match(/\d+/g)||[]).some(n=>!(src.match(/\d+/g)||[]).includes(n)))return;
   if((answer.replace(/\s/g,'').match(/\d+(?:시간|분|일|회|홀|명|부|개월|점|포인트|주|배|시)?/g)||[]).some(x=>!src.includes(x)))return;
-  if(choice.topics.includes('찾근')&&/1부/.test(answer)&&/바꿈(?:이|을)?\s*가능|바꿀\s*수\s*있/.test(answer))return;
+  if(choice.topics.includes('찾근')&&/1부/.test(answer)&&/대바(?:가|를)?\s*가능|바꿈(?:이|을)?\s*가능|바꿀\s*수\s*있/.test(answer))return;
   if(choice.review&&/법률|법적|근로기준법|근로자성|위법|불법|합법|적법|무효|법원|소송|정당합니다|부당합니다|법에|판례|노동법|어떤\s*근무\s*수칙/.test(answer))return;
   return {answer:answer.trim(),sources};
 }
-const editionNote='2027. 1. 1. 시행으로 적힌 개정안이에요. 이전 일에는 적용하지 마세요. 확인 전 전사본이니 원본과 대조해 주세요.';
-function excerpt(s){
-  return s.lines.filter(l=>l.length>6).slice(0,3).join('\n');
+const editionNote='2027년 1월 1일 시행으로 적힌 개정안이에요. 그 전 일에는 당시 공지를 확인해 주세요. 옮긴 글은 아직 대조 중이라 정확한 문구는 원본에서 확인해 주세요.';
+function remembered(previous){
+  const known=(values,labels)=>Array.isArray(values)?[...new Set(values.filter(v=>labels.includes(v)))]:[];
+  return {topics:known(previous?.topics,cues.map(c=>c[1])).slice(-6),facts:known(previous?.facts,conditions.map(c=>c[0])).slice(0,8)};
 }
 export async function advise({index,question,previous,id,dir=home,local=false,now=Date.now(),notify=()=>{},signal}){
   const q=question.normalize('NFKC').replace(/\s/g,'');
@@ -205,6 +209,8 @@ export async function advise({index,question,previous,id,dir=home,local=false,no
   notify('lookup');
   const choice=selectRules(index,question,previous);
   if(!choice){
+    const greeting=ruleGreeting(question);
+    if(greeting)return {answer:greeting,context:remembered(previous)};
     const intent=reviewIntent(compact(q));
     const answer=intent==='법적 쟁점'?(/캐디|노무제공|근로자성/.test(q)?scopeNote:'현재 앱에서는 외부 법령 원문을 바로 조회할 수 없어요. 대신 근무 수칙에서 적용 근거와 예외를 찾아볼 수 있어요.')+'\n어떤 조치를 받으셨나요?':
       intent?'불이익이 걱정되시는군요. 어떤 일이 있었는지 한 가지만 말씀해 주시면 확인할 수칙과 대응 방법을 정리해 드릴게요.':
@@ -218,10 +224,11 @@ export async function advise({index,question,previous,id,dir=home,local=false,no
   }
   const review=choice.review?buildReview(choice,result?.answer):null;
   const sources=(review?sections:result?.sources||sections).map(s=>({...s,fingerprint:index.hashes[s.page-1].slice(0,12)}));
-  const prefix='2027년 개정안 기준으로 살펴봤어요.\n';
-  const relevant=sections.find(x=>x.id==='6.1'&&topics.includes('우천'))||sections[0];
-  const fallback=(local?'':'지금은 AI 해석을 쉬고 관련 수칙을 보여드릴게요.\n')+(relevant.id.startsWith('6.')?relevant.lines.join('\n'):excerpt(relevant));
-  return {answer:review?.answer||prefix+(result?.answer||fallback),context:{topics,facts:facts.slice(0,8)},counsel:{
+  const message=review?.answer||result?.answer||ruleSummary(choice,question);
+  const priorTopics=remembered(previous).topics;
+  const continuing=topics.some(t=>priorTopics.includes(t));
+  const answer=today<EFFECTIVE&&!review&&!continuing?'2027년 개정안을 같이 볼게요.\n'+message:message;
+  return {answer,context:{topics,facts:facts.slice(0,8)},counsel:{
     engine:result?'Claude Sonnet 5.6':'수칙 조회',note:editionNote,
     labels:[...topics,...facts].slice(0,8),sources,...(review?{review:review.card}:{})
   }};

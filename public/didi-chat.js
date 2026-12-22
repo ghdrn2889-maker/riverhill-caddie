@@ -835,7 +835,9 @@
     plain.hidden=on;
     suited.hidden=!on;
     if(on)research.action('idle');else animateFace('listen');
-    ruleMemory=null;
+    // A mode toggle alone leaves the same conversation visible. Only keep
+    // public rule labels until a normal question, a reset or loss of access.
+    if(agentSwitch.hidden)ruleMemory=null;
     forgetThread();
     standard.setAttribute('aria-pressed',String(!on));
     advisor.setAttribute('aria-pressed',String(on));
@@ -2447,6 +2449,7 @@ function showRuleReview(bubble,item){
     if(!pageActive()||pending||!q)return;
     finishTyping?.();
     const sensitive=sensitiveInput(q);
+    if(!agentMode||sensitive)ruleMemory=null;
     if(!agentMode&&!sensitive&&!reconsider&&switchLastView(q))return;
     // Locally blocked input never reaches the server. Clear the pending
     // offer there too, so a later "yes" cannot accidentally reveal numbers.

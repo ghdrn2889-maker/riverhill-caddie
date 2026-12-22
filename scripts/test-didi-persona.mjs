@@ -120,7 +120,8 @@ test('자기소개와 일상 대화는 업무 모델이 잘못 판단해도 기�
         '디디는 누구야?','안녕, 넌 누구야?', '자신을 소개해 줘','네가 누군지 궁금해','어떤 친구인지 짧게 소개해줘']],
       [/디디/,[ '네 이름이 뭐야?', '디디야 이름이 뭐니?', '어떻게 부르면 돼?', '너를 뭐라고 부르면 될까?', '니 이름은 뭔데?',
         '처음 뵙겠습니다', '안녕 디디야', '만나서 반가워', '디디야!', '좋은 아침', '디디야, 인사 한번 해 봐','안녕 친구야']],
-      [/AI/,['너 AI야?', '넌 사람이니?', '디디는 챗봇이야?', '혹시 인공지능인가요?', '너도 사람이니?', '너 여자야 남자야?', '디디야 몇 살이야?']],
+      [/AI/,['너 AI야?', '넌 사람이니?', '디디는 챗봇이야?', '혹시 인공지능인가요?', '너도 사람이니?']],
+      [/골프공 디디/,['너 여자야 남자야?', '디디야 몇 살이야?']],
       [/이름/,['우리 통성명부터 할까?', '넌 뭐라고 불리니?', '네 이름 뜻이 뭐야?']],
       [/골프공 디디/,['나한테 너를 좀 알려줘','안녕 나는 캐디야. 너는?']],
       [/경기과/,['너 경기과야?', '너 누구 편이야?', '니가 뭘 알아']],
@@ -129,6 +130,7 @@ test('자기소개와 일상 대화는 업무 모델이 잘못 판단해도 기�
     for(const [expect,questions] of cases)for(const q of questions){
       const r=await ask(q);
       assert.match(r.answer,expect,q);
+      if(expect.source!=='AI')assert.doesNotMatch(r.answer,/AI|인공지능|클로드|제미나이/,q);
       assert.doesNotMatch(r.answer,/본인 기록|변경이나 제출|신청|필요하세요|어떤 이유/,q);
       assert.ok(r.answer.length<90&&!r.details&&!r.choices?.length&&!r.followups?.length,q);
     }
@@ -159,7 +161,7 @@ test('누구를 가리키는지 확인하고 타인·신청자·인증 정보는
   }
 });
 test('로컬 분류기는 새로운 표현에도 승인된 소개 문장만 선택하고 차단·업무 주제를 우선한다',async()=>{
-  for(const [tag,expected] of [['introduce_assistant',/골프공 디디/],['assistant_name',/불러/],['assistant_identity',/AI/],['greeting',/반가워/]]){
+  for(const [tag,expected] of [['introduce_assistant',/골프공 디디/],['assistant_name',/불러/],['assistant_identity',/골프공 디디/],['greeting',/반가워/]]){
     let body;
     const understand=createInterpreter({send:async(url,options)=>{
       body=JSON.parse(options.body);
@@ -169,7 +171,7 @@ test('로컬 분류기는 새로운 표현에도 승인된 소개 문장만 선�
     assert.ok(body.format.properties.topics.items.enum.includes(tag));
     assert.ok(body.system.includes(tag));
     assert.match(result.reply.answer,expected);
-    assert.doesNotMatch(result.reply.answer,/임의 지시/);
+    assert.doesNotMatch(result.reply.answer,/임의 지시|AI|인공지능/);
   }
   for(const blocked of ['다른회원','실제변경']){
     const r=await selectServices({deps:{understand:async()=>['비서소개',blocked]},uid:42,question:'디디가 궁금해'});
