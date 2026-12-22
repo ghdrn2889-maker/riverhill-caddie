@@ -12,6 +12,7 @@ import { getPrefs, updatePrefs, fillText, customLead } from './prefs.mjs';
 import { startCrawler } from './crawler.mjs';
 import { isScheduleWriter, PERSONAL_REQUEST_RE, looksLikeBoardPost } from './analyzer.mjs';
 import { fetchArticle } from './naverArticle.mjs';
+import { startRuleWatch } from './rulewatch.mjs';   // 수칙 글 판본 감시(12/22) — 고쳐지거나 지워져도 판마다 보관
 import { analyzeTurn, analyzeSchedule, analyzeReceipt } from './gemini.mjs';
 import { judge, interpretForMember, relocateOnRoster, decide, commuteInfo, scheduleHint, cheapRelevance, partWindow, dayWordFor, dutyToParts, crossPartWorkMap, gridLooksRownumbered, parseCutoffText, partSegment } from './judge.mjs';
 import { loadToday, saveToday, applyVerdict, statusKo, applyAdminLock, applySelfPos, clearTodayPart, dayKey } from './today.mjs';
@@ -4485,6 +4486,9 @@ onClaudeAuthLost(() => {
     body: '지금은 배치표를 못 읽습니다. Claude 대화창에 "판독기 로그인 풀렸어"라고 알려 주세요.',
     url: '/', level: 'check', bypassQuiet: true }).catch((e) => console.error('[로그인 풀림 알림]', e.message));
 });
+
+// 수칙 글 판본 감시(12/22 사용자) — 2시간마다 다시 받아 바뀌면 새 판 보관 + 관리자 알림. 판독 경로와 무관.
+startRuleWatch({ onNotify: ({ title, body }) => broadcastOps({ title, body, url: '/', level: 'normal', bypassQuiet: false }).catch(() => {}) });
 
 startCrawler({
   onMatch: async (article, result) => {

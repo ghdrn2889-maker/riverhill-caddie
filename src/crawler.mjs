@@ -4,7 +4,8 @@ import { fetchLatestArticles } from './naverCafe.mjs';
 import { analyze } from './analyzer.mjs';
 import { loadJSON, saveJSON, appendJSONL } from './store.mjs';
 import { notePending, clearPending, keyFromLabel } from './boardpending.mjs';
-import { recordApplyPosts } from './applyposts.mjs';   // 근태 신청 글 제목을 올린 시각 순으로 쌓는다(순번 계산기 귀띔)
+import { recordApplyPosts } from './applyposts.mjs';
+import { noteRuleArticles } from './rulewatch.mjs';   // 수칙 글 판본 감시 — 제목에 '수칙'이 든 새 글을 감시 목록에 더한다(12/22)   // 근태 신청 글 제목을 올린 시각 순으로 쌓는다(순번 계산기 귀띔)
 
 const SEEN_FILE = 'seen.json';
 const MAX_SEEN = 800;
@@ -38,6 +39,7 @@ export function startCrawler({ onMatch, onComment, onCafeError }) {
       return;
     }
     try { recordApplyPosts(articles); } catch (e) { console.error('[신청 글] 기록 실패:', e.message); }   // 실패해도 감시는 계속
+    try { noteRuleArticles(articles); } catch (e) { console.error('[수칙 감시] 목록 갱신 실패:', e.message); }
     // 정상 복구
     if (failStreak > 0) console.log('[크롤러] 정상 복구됨');
     failStreak = 0;
