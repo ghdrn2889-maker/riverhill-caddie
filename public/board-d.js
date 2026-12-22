@@ -382,6 +382,22 @@ function close(){
 function mainDate(){
  return previous()?boardPrev?.iso:dateKey(lastToday?.date)||main[boardActiveIdx]?.targetISO||main[0]?.targetISO;
 }
+// 본배치 원문은 그대로 두고 근무 표시만 가배치와 같은 보조 줄로 분리한다.
+function displayCell(x){
+ const raw=String(x.nm||'—'),tags=new Set();
+ if(x.tag)tags.add(String(x.tag));
+ let name=raw;
+ if(!draft){
+  name=raw.replace(/[（(]([^()（）]+)[）)]/g,(whole,inner)=>{
+   const duty=inner.replace(/\s/g,'');
+   if(!CELL_TAG_RE.test(duty)&&!/^(당찾|마감|중복|[123]부|[123](?:[.,][123])+)$/.test(duty))return whole;
+   tags.add(duty);
+   return '';
+  }).trim();
+ }
+ if(x.uk)tags.add('확인 필요');
+ return {name:name||'—',tag:[...tags].join(' · '),pair:!draft&&/[（(][^()（）]+[）)]/.test(name)};
+}
 function prepare(){
  day=draft?1:previous()?-1:0;
  const list=parts();
@@ -396,8 +412,8 @@ function prepare(){
  const ticks=(source?.teeTimes||[]).map(hm).filter(Boolean);
  all=raw.map((x,i)=>{
   const n=Number(x.p)||0,tee=hm(x.tee),crs=course(x.crs);
-  return {id:x.intern?'i'+i:'p'+n,n,tee,crs,name:String(x.nm||'—'),tag:x.uk?'확인 필요':String(x.tag||''),me:!!x.me,
-   pair:!draft&&/[（(][^()（）]+[）)]/.test(x.nm),intern:!!x.intern,sp:(!tee&&cut&&n>cut)?n-cut:0};
+  return {id:x.intern?'i'+i:'p'+n,n,tee,crs,...displayCell(x),me:!!x.me,
+   intern:!!x.intern,sp:(!tee&&cut&&n>cut)?n-cut:0};
  });
  // Do not offer a time as empty when the time is known but course is missing.
  const groups=new Map();
