@@ -90,7 +90,7 @@ function galleryFilters(s,context,repeat,numbers,check,summary) {
 const compactRequest=question=>question.normalize('NFKC').toLowerCase().replace(/(\d)\s+(?=\d)/g,'$1,')
   .replace(/[\s!?ㅋㅎ]/g,'').replace(/^디디야?/,'');
 const shiftPay=/(?:[123]부(?:랑|이랑|와|과|하고|및|[,·/])?){2,3}|[123][,·/][123]부|[123]부(?:를|는)?(?:각각|따로)|부별|부마다/;
-const viewSuffix=/(?:도표|(?<!목|시간|배치|순번|일정|정산)표|테이블|막대그래프|그래프|차트|마인드맵|mindmap|생각지도|개념도|흐름도|순서도|관계도|다이어그램|도식)(?:형태|으로|로|를|을|도|만|다시|보기|보여|알려|바꿔|전환|그려|정리|해|줘|줄래|주세요|볼래|봐|요|\.)*$/;
+const viewSuffix=/(?:도표|(?<!목|시간|배치|순번|일정|정산)표|테이블|막대그래프|(?:도넛|도너츠|원형|파이)(?:그래프|차트)?|그래프|차트|마인드맵|mindmap|생각지도|개념도|흐름도|순서도|관계도|다이어그램|도식)(?:형태|으로|로|를|을|도|만|다시|보기|보여|알려|바꿔|전환|그려|정리|해|줘|줄래|주세요|볼래|봐|요|\.)*$/;
 const netPay=/순수입|순수익|순이익|순익|실수입|실수익|남[은는]돈|(?:기름값|주유비|유류비|지출|경비|비용)(?:을|를|도)?(?:빼고|빼면|뺀|제외|차감).*(?:얼마|남|벌|수입|수익)/;
 // Only complete, single-purpose questions bypass the interpreter. Keep mixed
 // requests (e.g. a report plus a photo) on the ordinary multi-reader path.

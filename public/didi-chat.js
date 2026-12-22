@@ -2255,8 +2255,12 @@ function showRuleReview(bubble,item){
           }
         };
       }else{
-        const list=add(box,'ul');
-        for(const note of item.records)add(list,'li',note);
+        const checklist=typeof didiPresent!=='undefined'&&didiPresent.records?.(item.records);
+        if(checklist)box.append(checklist);
+        else{
+          const list=add(box,'ul');
+          for(const note of item.records)add(list,'li',note);
+        }
       }
     }
     bubble.append(panel);
@@ -2301,6 +2305,10 @@ function showRuleReview(bubble,item){
     }
     if(j.counsel){
       const {sources,note,review}=j.counsel;
+      // Optional visual tools must never hide an answer or its source links.
+      try{
+        if(typeof didiPresent!=='undefined')didiPresent.renderRule?.(bubble,j.counsel.graphic,q);
+      }catch{}
       if(review)showRuleReview(bubble,review);
       const panel=document.createElement('section');
       panel.className='dd-evidence';

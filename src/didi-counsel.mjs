@@ -4,6 +4,7 @@ import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {forecastDate} from './didi-coach.mjs';
 import {reviewIntent,reviewInstruction,buildReview,scopeNote} from './didi-rule-review.mjs';
+import {ruleGraphic,redraw,plainRule} from './didi-rule-graphics.mjs';
 import {ruleGreeting,ruleSummary} from './didi-rule-voice.mjs';
 import {EFFECTIVE} from './rules2027.mjs';
 
@@ -95,7 +96,7 @@ export function selectRules(index,question,previous){
   const sameSubject=found.length&&found.every(c=>prior.some(p=>p[0]===c[0]));
   const refersBack=/^(근데|그래서|그러면|그럼)?(이거|이건|이게|이런|이렇게|그게|그거|그건|그렇게|저런|저게|저환경|아까|방금|그조항|그수칙|위에)/.test(q);
   const related=found.every(c=>prior.some(p=>p[0]===c[0])||['우천','벌당번','경고','당번','가중 처벌'].includes(c[1]));
-  const implicit=!found.length&&(review||facts.length||refersBack||
+  const implicit=!found.length&&(review||redraw.test(q)||facts.length||refersBack||
     /그럼|그러면|그때|예외|어떻게|근거|왜|더설명|얼마|어디|그건|몇|알려줘|이런경우|그렇게|그게|그수칙|이조항|그조항|저환경|그부분|무슨뜻|다시봐|좀더|정리해/.test(q));
   const variation=found.length&&found.every(c=>['우천','벌당번','경고','대기 바꿈','당번'].includes(c[1]))&&
     /^(그럼|그러면|이때|그때|그런데|이경우|비가?오|우천)/.test(q);
@@ -218,18 +219,25 @@ export async function advise({index,question,previous,id,dir=home,local=false,no
     return {answer,context:{topics:[]}};
   }
   const {sections,topics,facts}=choice;
+  if(/고정시간표|고정시간/.test(q)&&topics.every(t=>['출근 보고','백대기'].includes(t)))
+    return {answer:'고정 시간표가 있는 날은 일반 근무 시간으로 계산하면 달라질 수 있어요. 그날 배치표에 적힌 출석 확인 시간을 먼저 확인해 주세요.',context:{topics:[]}};
   let result;
-  if(!local&&!['준비 자료','문의 문안'].includes(choice.review)){
+  if(!local&&!redraw.test(compact(question))&&!['준비 자료','문의 문안'].includes(choice.review)){
     try{result=await consult(choice,id,dir,notify,signal);}catch{/* Never log questions, credentials or provider errors. */}
   }
   const review=choice.review?buildReview(choice,result?.answer):null;
-  const sources=(review?sections:result?.sources||sections).map(s=>({...s,fingerprint:index.hashes[s.page-1].slice(0,12)}));
-  const message=review?.answer||result?.answer||ruleSummary(choice,question);
+  const visual=ruleGraphic(choice,index,q);
+  const cited=review?sections:result?.sources||sections;
+  const all=new Map([...cited,...(visual?.support||[])].map(s=>[s.id,s]));
+  const sources=[...all.values()].map(s=>({...s,fingerprint:index.hashes[s.page-1].slice(0,12)}));
+  const simpleView=plainRule.test(q);
+  const message=review?.answer||result?.answer||visual?.summary||ruleSummary(choice,question);
   const priorTopics=remembered(previous).topics;
   const continuing=topics.some(t=>priorTopics.includes(t));
   const answer=today<EFFECTIVE&&!review&&!continuing?'2027년 개정안을 같이 볼게요.\n'+message:message;
   return {answer,context:{topics,facts:facts.slice(0,8)},counsel:{
     engine:result?'Claude Sonnet 5.6':'수칙 조회',note:editionNote,
-    labels:[...topics,...facts].slice(0,8),sources,...(review?{review:review.card}:{})
+    labels:[...topics,...facts].slice(0,8),sources,...(visual&&!simpleView?{graphic:visual.graphic}:{}),
+    ...(review?{review:simpleView?{...review.card,comparison:null}:review.card}:{})
   }};
 }

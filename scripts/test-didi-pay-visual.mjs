@@ -64,6 +64,7 @@ test('한 달의 캐디피와 팁 구성은 표·비중 그래프·마인드맵�
   assert.deepEqual(p.rows,[['캐디피','360,000원','90%'],['팁','40,000원','10%']]);
   assert.doesNotMatch(JSON.stringify(p),/25,000|375,000|식대|주유/);
   assert.deepEqual(display(await ask('표로 보여줘'),'table').rows,p.rows);
+  assert.deepEqual(display(await ask('도넛 차트로 보여줘'),'bars').rows,p.rows);
   assert.deepEqual(display(await ask('마인드맵으로 보여줘'),'map').map,p.map);
 });
 
@@ -148,6 +149,7 @@ test('부별 캐디피는 선택한 부로만 비중과 소계를 계산',async(
   assert.match(p.summary,/300,000원/);
   assert.doesNotMatch(JSON.stringify(p),/3부|60,000|40,000/);
   assert.deepEqual(display(await ask('표로 보여줘'),'table').rows,p.rows);
+  assert.deepEqual(display(await ask('도넛 차트로 보여줘'),'bars').rows,p.rows);
   const all=display(await session()('이번 달 캐디피를 부별로 나눠서 마인드맵으로 보여줘'),'map');
   assert.equal(all.rows.length,3);
   assert.match(all.summary,/360,000원/);

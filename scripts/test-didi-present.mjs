@@ -41,6 +41,16 @@ test('cash flow chart is derived from the same verified totals as the table',()=
   assert.equal(ui.valid({...p,rows:p.rows.slice(1)}),false);
 });
 
+test('도넛은 정산 금액을 기준으로 그리고 독립 확률이나 잘못된 비중은 건너뛴다',()=>{
+  const p={title:'지출',columns:['항목','금액','비중'],rows:['주유','식대','기타'].map(x=>[x,'1,200원','33%']),
+    unit:'%',bars:[33,33,33],defaultView:'bars'};
+  assert.equal(ui.shares(p).sum,3600);
+  assert.equal(ui.shares(sample),undefined);
+  assert.equal(ui.shares({...p,rows:[['주유','12원','33%'],...p.rows.slice(1)]}),undefined);
+  assert.equal(ui.preference('도넛 차트로 보여줘'),'ring');
+  assert.equal(ui.preference('원형 그래프 없이 글로만'),'plain');
+  assert.equal(ui.renderRule({},{title:'시간',kind:'timeline',offsets:[1,2,3,0]},''),undefined);
+});
 const iso='2026-12-22';
 function fixture({estimated=false,weather=true}={}){
   const now=Date.parse('2026-12-21T14:30:00+09:00');

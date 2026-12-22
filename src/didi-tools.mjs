@@ -82,7 +82,7 @@ const validWages=(s,p)=>Array.isArray(s.rows)&&s.rows.length>0&&s.rows.every(r=>
 const validCosts=(s,p)=>Array.isArray(s.expenses)&&s.expenses.every(r=>inSpan(r,p))&&matches(s.expenses,'amount',s.expTotal);
 const plainPay=/글로만|텍스트로만|말로만|결론만|한줄|짧게|간단히|금액만|총액만|합계만|그림없이|(?:표|차트|그래프|마인드맵)(?:는|은)?(?:빼|제외|없이|보여주지마)/;
 const payView=s=>/마인드맵|mindmap|생각지도|개념도|흐름도|순서도|관계도|다이어그램|도식/.test(s)?'map':
-  /그래프|차트/.test(s)?'bars':/(?<!목)표(?:로|를|형태|만|보기|보여|$)|도표|테이블/.test(s)?'table':null;
+  /그래프|차트|도넛|도너츠/.test(s)?'bars':/(?<!목)표(?:로|를|형태|만|보기|보여|$)|도표|테이블/.test(s)?'table':null;
 
 // A share is meaningful only for a partition of one positive total. In
 // particular a negative net income must never be clamped to a 0% bar.

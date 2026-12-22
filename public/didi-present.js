@@ -10,7 +10,7 @@ const didiPresent = (() => {
   };
   const text=(x,n)=>typeof x==='string'&&!!x.trim()&&x.length<=n;
   const list=(x,min,max)=>Array.isArray(x)&&x.length>=min&&x.length<=max;
-  const chartModes={bars:'그래프',table:'표',map:'마인드맵'};
+  const chartModes={bars:'그래프',ring:'비중',table:'표',map:'마인드맵'};
   function valid(p){
     if(!text(p?.title,100)||p.subtitle!=null&&!text(p.subtitle,260)||p.summary!=null&&!text(p.summary,1600))return false;
     if(!list(p.columns,2,4)||!p.columns.every(x=>text(x,60))||!list(p.rows,1,10)||
@@ -39,6 +39,7 @@ const didiPresent = (() => {
     if(/글로만|텍스트로만|말로만|결론만|한줄로|짧게|그림없이|(?:표|차트|그래프|마인드맵)(?:는|은)?(?:빼|제외|없이|보여주지마)/.test(s))return 'plain';
     if(/마인드맵|mindmap|생각지도|개념도|흐름도|순서도|관계도/.test(s))return 'map';
     if(/(?<!목|일정|배치|정산|시간)표(?:로|를|형태|만|보기|보여)|도표|테이블/.test(s))return 'table';
+    if(/도넛|도너츠|원형(?:차트|그래프)|파이차트/.test(s))return 'ring';
     if(/꺾은선|선그래프|라인차트/.test(s))return 'line';
     if(/그래프|차트/.test(s))return 'bars';
   }
@@ -103,11 +104,206 @@ const didiPresent = (() => {
     }
     return wrap;
   }
+
+  function dataButton(label,kind){
+    const b=el('button',kind,label);
+    b.type='button';return b;
+  }
+  function comparisonGrid(cmp,title){
+    if(!list(cmp?.rows,1,4)||![cmp.from,cmp.to].every(x=>text(x,60))||
+        !cmp.rows.every(r=>[r.label,r.from,r.to].every(x=>text(x,160))))return;
+    const oneType=new Set(cmp.rows.map(v=>v.label.split(' · ')[0])).size===1;
+    const heading=oneType?cmp.rows[0].label.split(' · ')[0]:'구분';
+    const grid=el('table','compare');
+    grid.setAttribute('aria-label',title+' 비교');
+    const first=grid.createTHead().insertRow();
+    for(const name of [heading,cmp.from,cmp.to]){
+      const th=el('th','',name.replace(' (','\n('));th.scope='col';first.append(th);
+    }
+    const body=grid.createTBody();
+    for(const row of cmp.rows){
+      const tr=body.insertRow();
+      const label=el('th','',oneType?row.label.split(' · ').at(-1):row.label);
+      label.scope='row';tr.append(label);
+      for(const name of [row.from,row.to]){
+        const td=tr.insertCell();
+        name.split(' + ').forEach((part,i)=>td.append(el(i?'span':'b','',part)));
+      }
+    }
+    return grid;
+  }
+  function timeline(timed,rows,offsets){
+    const block=el('div','journey');
+    let time;
+    if(timed){
+      const field=el('label','clock','내 티오프');
+      time=el('input','');time.type='time';time.autocomplete='off';
+      field.append(time);block.append(field);
+    }
+    const track=el('ol','waypoints');
+    const markers=rows.map(([when,what])=>{
+      const step=el('li','waypoint'),stamp=el('b','',when);
+      step.append(stamp,el('span','',what));track.append(step);
+      return stamp;
+    });
+    block.append(track);
+    if(time){
+      track.setAttribute('aria-live','polite');
+      time.oninput=()=>{
+        const valid=/^([01]\d|2[0-3]):[0-5]\d$/.test(time.value);
+        const [h,m]=time.value.split(':').map(Number);
+        markers.forEach((stamp,i)=>{
+          const delta=60*h+m-offsets[i],n=(delta+1440)%1440;
+          const clock=String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');
+          stamp.textContent=valid?(delta<0?'전날 ':'')+clock:rows[i][0];
+        });
+      };
+    }
+    return block;
+  }
+  function paths(g){
+    const wrap=el('div','branches');
+    const controls=el('div','conditions');
+    controls.setAttribute('role','group');controls.setAttribute('aria-label','본인 순번이 온 부');
+    const panel=el('div','branch-result');
+    panel.setAttribute('aria-live','polite');
+    const buttons=g.rows.map(([part],i)=>{
+      const button=dataButton(part+' 순번','condition');
+      button.onclick=()=>choose(i);
+      controls.append(button);return button;
+    });
+    function choose(index){
+      panel.replaceChildren();
+      buttons.forEach((b,i)=>{
+        b.setAttribute('aria-pressed',String(i===index));
+        if(index!==null&&index!==i)return;
+        const [part,main,note]=g.rows[i],row=el('div','case');
+        row.append(el('b','',(index===null?part+' · ':'')+main),el('span','',note));panel.append(row);
+      });
+    }
+    choose(g.active);
+    wrap.append(controls,panel);return wrap;
+  }
+  function renderRule(bubble,g,q){
+    if(!g||!text(g.title,70)||preference(q)==='plain'||g.note!=null&&!text(g.note,180))return;
+    if(g.kind==='timeline'){
+      const t=g.offsets;
+      if(!list(t,4,4)||t[3]!==0||t.some((n,i)=>!Number.isInteger(n)||n<0||n>=1440||i&&n>=t[i-1]))return;
+    }
+    const wrap=el('section','guide');
+    const heading=el('div','guide-head'),title=el('h3','',g.title);
+    heading.append(title);wrap.append(heading);
+    const area=el('div','guide-body');
+    let draw,rows;
+    if(g.kind==='comparison'){
+      const t=comparisonGrid(g.comparison,g.title);
+      if(!t)return;
+      area.append(t);
+    }else{
+      if(g.kind==='timeline'){
+        const t=g.offsets;
+        rows=['출근 보고 마감','백대기 시작','백대기 종료','티오프'].map((s,i)=>[t[i]?t[i]+'분 전':'기준',s]);
+        draw=()=>timeline(true,rows,t);
+      }else if(['fork','range'].includes(g.kind)){
+        if(!list(g.rows,2,2)||!g.rows.every(r=>Array.isArray(r)&&r.length===(g.kind==='fork'?3:2)&&r.every(s=>text(s,100))))return;
+        if(g.kind==='fork'&&![0,1,null].includes(g.active))return;
+        rows=g.rows.map(([label,...values])=>[label,values.join('\n')]);
+        draw=g.kind==='fork'?()=>paths(g):()=>timeline(false,rows);
+      }else return;
+      const flip=dataButton('','flip');
+      const diagram=draw();
+      const grid=table({title:g.title,columns:g.kind==='fork'?['내 순번','근무 방식']:['시간','근무 순서'],rows});
+      let asTable=preference(q)==='table';
+      function display(){
+        if(asTable&&g.kind==='timeline'){
+          diagram.querySelectorAll('.dd-v-waypoint b').forEach((stamp,i)=>{
+            grid.tBodies[0].rows[i].cells[0].textContent=stamp.textContent;
+          });
+        }
+        area.replaceChildren(asTable?grid:diagram);
+        flip.textContent=asTable?(g.kind==='fork'?'조건별 보기':'시간축 보기'):'표 보기';
+      }
+      flip.onclick=()=>{asTable=!asTable;display()};
+      heading.append(flip);display();
+    }
+    wrap.append(area);
+    if(g.note)wrap.append(el('div','guide-note',g.note));
+    bubble.append(wrap);
+  }
+
+  function records(notes){
+    if(!list(notes,1,12)||!notes.every(x=>text(x,200)))return;
+    const group=el('div','tasks'),status=el('div','progress');
+    const count=el('strong',''),meter=el('progress','');
+    count.setAttribute('role','status');
+    meter.max=notes.length;meter.setAttribute('aria-label','챙긴 기록');
+    status.append(count,meter);
+    const ul=el('ul','items');
+    const checks=notes.map(note=>{
+      const row=el('li',''),label=el('label',''),box=el('input','');
+      box.type='checkbox';box.autocomplete='off';
+      label.append(box,el('span','',note));row.append(label);ul.append(row);
+      return box;
+    });
+    const refresh=()=>{
+      const done=checks.filter(c=>c.checked).length;
+      count.textContent=done===notes.length?'모두 챙겼어요':done+' / '+notes.length+'개 준비';
+      meter.value=done;
+    };
+    group.append(status,ul,el('small','','체크한 내용은 이 대화에서만 보여요.'));
+    group.onchange=refresh;refresh();
+    return group;
+  }
+
+  // Use exact, reconciled amounts as angles. Rounded percentages are labels
+  // only. Independent work probabilities and signed cash flows are not shares.
+  function shares(p){
+    if(!valid(p)||!p.bars||p.rows.length<2||p.columns.at(-1)!=='비중'||p.columns.at(-2)!=='금액')return;
+    const values=p.rows.map(r=>Number(r.at(-2).replaceAll(',','').slice(0,-1)));
+    const sum=values.reduce((n,v)=>n+v,0);
+    if(!Number.isSafeInteger(sum)||sum<=0||values.some((v,i)=>!Number.isSafeInteger(v)||v<0||
+        v.toLocaleString('ko-KR')+'원'!==p.rows[i].at(-2)||Math.round(v/sum*100)!==p.bars[i]))return;
+    return {values,sum};
+  }
+  function ring(p,parts){
+    const {sum,values}=parts;
+    const group=el('div','share');
+    const chart=el('div','ring'),readout=el('div','slice');
+    readout.setAttribute('role','status');
+    const selected=el('span',''),pct=el('b','');
+    readout.append(selected,pct);chart.append(readout);
+    const colors=['#06755d','#efab49','#5583ce','#bb6b90','#66bfb6','#7564a1','#bb602c','#466c8a','#999136','#813d64'];
+    let start=0;
+    const gradient=values.map((n,i)=>{
+      const from=start;start+=n;
+      return colors[i]+' '+(from/sum*100)+'% '+(start/sum*100)+'%';
+    });
+    chart.style.background='conic-gradient('+gradient.join(',')+')';
+    const legend=el('div','share-legend');
+    const buttons=p.rows.map((row,i)=>{
+      const button=dataButton('','share-item');
+      const dot=el('i','');dot.style.backgroundColor=colors[i];
+      const name=el('span','',row.slice(0,-2).join(' · '));
+      button.append(dot,name,el('b','',row.at(-2)),el('span','',row.at(-1)));
+      button.onclick=()=>select(i);
+      legend.append(button);return button;
+    });
+    function select(i){
+      selected.textContent=p.rows[i][0];pct.textContent=p.rows[i].at(-1);
+      buttons.forEach((b,k)=>b.setAttribute('aria-pressed',String(i===k)));
+      readout.style.color=colors[i]==='#efab49'?'#875006':'#15473b';
+    }
+    select(values.indexOf(Math.max(...values)));
+    group.append(chart,legend);return group;
+  }
+
   function render(bubble,j,q,log){
     const p=j.presentation,wanted=preference(q);
     if(!valid(p)||wanted==='plain'||j.lookup||j.report||j.photos?.length)return false;
     const tools={table:()=>table(p)};
     if(p.bars||p.cashflow)tools.bars=()=>bars(p);
+    const parts=shares(p);
+    if(parts)tools.ring=()=>ring(p,parts);
     if(p.map)tools.map=()=>tree(p.map);
     const card=el('section','card'),controls=el('div','controls'),body=el('div','content');
     card.setAttribute('aria-label',p.title);
@@ -130,7 +326,7 @@ const didiPresent = (() => {
     controls.setAttribute('aria-label',p.title+' 보기 방식');
     if(buttons.size>1)card.append(controls);
     card.append(body);
-    show(buttons.has(wanted)?wanted:p.defaultView);
+    show(buttons.has(wanted)?wanted:parts&&!wanted&&/비중|비율|구성/.test(q)?'ring':p.defaultView);
     const summary=el('div','summary',p.summary||j.answer);
     bubble.replaceChildren(summary,card);
     bubble.classList.add('dd-visual');
@@ -223,5 +419,5 @@ const didiPresent = (() => {
     }
     return tree({root:title,branches:[...group].map(([label,items])=>({label,items}))});
   }
-  return Object.freeze({render,valid,preference,line,periodTree});
+  return Object.freeze({render,valid,preference,line,periodTree,renderRule,records,shares});
 })();
