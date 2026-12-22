@@ -1451,6 +1451,49 @@ app.post('/api/admin/place', requireAdmin, (req, res) => {
   const t = m ? loadToday(m.id, part) : null;
   const hasCard = !!(t && t.date && worklog.labelToISO(t.date) === iso);
   let to = pos, from = 0;
+  // ★그 칸에 서 있던 회원(자리 주인)도 같이 바꾼다(12/22 사용자 "대바를 넣었는데 앱에 전체적으로 반영이 안 된다").
+  //  예전엔 들어온 사람만 적어서, 자리를 내준 회원 카드는 '근무 7번 11:09'로 남았다(홈·일지·근무 기록·출근 알림 전부).
+  //  · 들어온 사람이 줄 안에서 왔으면 → 주인은 그 사람이 떠난 자리로(맞바꿈)
+  //  · 줄 밖(순번밖·휴무 칸)에서 왔으면 → 주인은 이 부를 넘김 — 댓글 대바로 넘긴 것과 같게 카드를 비우고 근무 기록을 뺀다
+  //  · 주인이 직접 고친 순번은 건드리지 않는다. 이 이름을 다시 옮기거나 되돌리면 주인도 원래대로 돌린다.
+  const holderBack = () => {
+    for (const hm of activeMembers()) {
+      if (m && hm.id === m.id) continue;
+      const ht = loadToday(hm.id, part);
+      const sp = ht && ht._selfPos;
+      if (!sp || !sp.admin || sp.placedFor !== name || worklog.labelToISO(ht.date || '') !== iso) continue;
+      const back = { ...ht, ...(sp.orig || {}), updatedAt: Date.now() }; delete back._selfPos;
+      if (sp.out) delete back._swappedOut;
+      saveToday(back, hm.id, part);
+      recordSwap(iso, part, hm.id, null);
+      if (sp.out && ['assigned', 'work', 'your_turn'].includes(back.status)) {
+        try { worklog.recordWorkDay(iso, { teeTime: back.teeTime || '', course: back.course || '', articleId: back.articleId || null, part }, hm.id); } catch { /* 무해 */ }
+      }
+      console.log(`✋ [관리자 고침] 자리 주인 되돌림 → 회원 #${hm.id} ${part}부 ${iso} ${back.myPosition ?? '-'}번`);
+    }
+  };
+  const holderMove = (fromPos) => {
+    const hn = occ(roster[pos - 1]);
+    if (!hn || hn === name) return '';
+    const hm = activeMembers().find((x) => bareName(x.board_name) === hn);
+    if (!hm || (m && hm.id === m.id)) return '';
+    const ht = loadToday(hm.id, part);
+    if (!ht || !ht.date || worklog.labelToISO(ht.date) !== iso) return '';
+    const hcur = (ht._selfPos && dayKey(ht._selfPos.dk) === dayKey(ht.date)) ? ht._selfPos : null;
+    if (hcur && !hcur.admin) return '';   // 본인이 고친 순번 — 그 사람 손이 이긴다
+    const horig = hcur ? hcur.orig : { myPosition: ht.myPosition ?? null, status: ht.status || '', teeTime: ht.teeTime || '', course: ht.course || '' };
+    if (Number(horig.myPosition) !== pos) return '';   // 그 칸 주인이 아니다(카드와 표가 다름) — 짐작하지 않는다
+    const out = !(fromPos > 0);
+    const hn2 = { ...ht, _selfPos: { dk: dayKey(ht.date), pos: out ? 0 : fromPos, out, orig: horig, at: Date.now(), by: req.user.id, byName: adminName, admin: true, placedFor: name } };
+    applySelfPos(hn2, hn2);
+    hn2.updatedAt = Date.now();
+    saveToday(hn2, hm.id, part);
+    recordSwap(iso, part, hm.id, { name: hn, from: pos, to: out ? 0 : (Number(hn2.myPosition) || 0), partner: name, partnerId: m ? m.id : null, admin: true });
+    if (out) { try { worklog.unrecordWorkDay(iso, part, hm.id); } catch { /* 무해 */ } }
+    console.log(`✋ [관리자 고침] 자리 주인 회원 #${hm.id} ${part}부 ${iso}: ${pos}번 → ${out ? '대바로 이 부 넘김(카드 비움)' : fromPos + '번(맞바꿈)'}`);
+    return out ? 'out' : 'swap';
+  };
+  holderBack();
   if (hasCard) {
     const cur = (t._selfPos && dayKey(t._selfPos.dk) === dayKey(t.date)) ? t._selfPos : null;
     const orig = cur ? cur.orig : { myPosition: t.myPosition ?? null, status: t.status || '', teeTime: t.teeTime || '', course: t.course || '' };
@@ -1473,9 +1516,11 @@ app.post('/api/admin/place', requireAdmin, (req, res) => {
       else recordSwap(iso, part, key, { name, from, to: pos, partner: '', partnerId: null, admin: true });
     }
   }
-  appendJSONL('self-position.jsonl', { at: Date.now(), uid: m ? m.id : null, name, part, iso, from, to: undo ? null : to, undo, admin: req.user.id });
-  console.log(`✋ [관리자 고침] #${req.user.id}(${adminName}) → ${name}${m ? ' #' + m.id : '(회원 아님)'} ${part}부 ${iso}: ${undo ? '되돌림' : (from || '-') + '번 → ' + pos + '번'}${hasCard ? ' · 카드도' : ' · 배치표에만'}`);
-  res.json({ ok: true, member: !!m, card: hasCard, name, pos: undo ? null : pos, undo });
+  let holder = '';
+  if (!undo && pos >= 1 && from !== pos) { try { holder = holderMove(from); } catch (e) { console.error('[관리자 고침] 자리 주인 반영 실패:', e.message); } }
+  appendJSONL('self-position.jsonl', { at: Date.now(), uid: m ? m.id : null, name, part, iso, from, to: undo ? null : to, undo, admin: req.user.id, holder: holder || undefined });
+  console.log(`✋ [관리자 고침] #${req.user.id}(${adminName}) → ${name}${m ? ' #' + m.id : '(회원 아님)'} ${part}부 ${iso}: ${undo ? '되돌림' : (from || '-') + '번 → ' + pos + '번'}${hasCard ? ' · 카드도' : ' · 배치표에만'}${holder ? ' · 자리 주인 ' + (holder === 'out' ? '넘김' : '맞바꿈') : ''}`);
+  res.json({ ok: true, member: !!m, card: hasCard, name, pos: undo ? null : pos, undo, holder: holder || '' });
 });
 
 // ── ★전 부 배치표(1·2·3부) — 회원이 자기 부가 아닌 부의 순번표도 볼 수 있게. ──

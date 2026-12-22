@@ -143,8 +143,17 @@ export function applySelfPos(next, prev) {
   if (!next) return next;
   const sp = prev && prev._selfPos;
   delete next._selfPos;
-  if (!sp || !(Number(sp.pos) > 0)) return next;
+  if (!sp) return next;
   if (dayKey(next.date) !== sp.dk) return next;             // 다른 날 → 만료
+  // ★대바로 이 부 자리를 '순번 밖' 사람에게 넘김(12/22 사용자 — 단부제 7번에 순번밖 캐디가 들어감).
+  //  댓글 대바로 넘긴 것(memberround 1-e)과 똑같이 카드를 비운다: 미상 + 넘김 표식(일지가 '넘김'으로 읽는다).
+  if (sp.out) {
+    next._selfPos = sp;
+    next.myPosition = null; next.status = 'unknown'; next.teeTime = ''; next.course = '';
+    next._swappedOut = true;
+    return next;
+  }
+  if (!(Number(sp.pos) > 0)) return next;
   next._selfPos = sp;
   const pos = Number(sp.pos);
   next.myPosition = pos;
