@@ -154,7 +154,7 @@ export function requestBody({topics,facts,sections,review,kind,concepts,previous
   if(kind==='tax'||kind==='dialogue'){
     const tax=kind==='tax';
     const task={topics,facts,concepts,previous,...(tax?{reference:taxChoices()}: {})};
-    const instructions=tax?'종합소득세 질문이야. reference에서 관련 근거만 골라 자기 말로 쉽게 설명해. 구간은 총수입과 과세표준을 구별하고 초과분 원리를 설명해. 신고 시점과 귀속 연도를 혼동하지 마. 개인별 세액, 특정 세율이나 예시 숫자, 신고 날짜를 답하지 마. 금액은 수입 목표로만 다뤄.':'';
+    const instructions=tax?'종합소득세 질문이야. reference에서 관련 근거만 골라 자기 말로 쉽게 설명해. 구간은 총수입과 과세표준을 구별하고 초과분 원리를 설명해. 신고 시점과 귀속 연도를 혼동하지 마. 세액, 세율 수치, 예시 금액과 신고 날짜는 쓰지 마. 숫자를 쓰지 말고 한 해, 이듬해처럼 표현해. 수입 목표와 납세 기준은 구별해.':'';
     return JSON.stringify({model,max_tokens:640,system:dialoguePrompt+instructions,messages:[{role:'user',content:JSON.stringify(task)}]});
   }
   return JSON.stringify({model,max_tokens:1250,system:review?system+'\n'+reviewInstruction:system,messages:[{role:'user',content:JSON.stringify({topics,facts,sections,review})}]});
@@ -192,8 +192,12 @@ export function validate(result,choice){
   if(choice.kind==='tax'||choice.kind==='dialogue'){
     if(!safeDialogue(answer))return;
     if(choice.kind==='tax'){
-      if(/\d|퍼센트|만원|[％%]|신고하지|공제받을 수 있|납부하실|면세|비과세/.test(answer))return;
-      if(choice.keys.includes('brackets')&&(!/과세표준/.test(answer)||!/초과|넘는|넘은|넘어간/.test(answer)))return;
+      // Ordinary period wording is not an invented rate, threshold or deadline.
+      const checked=answer.normalize('NFKC')
+        .replace(/(?<!\d)1\s*년\s*(?:동안|간|치|전체|내내)/g,'한 해')
+        .replace(/(?<!\d)1\s*월부터\s*12\s*월까지/g,'한 해');
+      if(/\p{N}|퍼센트|만원|[％%]|신고하지|공제받을 수 있|납부하실|면세|비과세/u.test(checked))return;
+      if(choice.keys.includes('brackets')&&(!/과세표준/.test(answer)||!/초과|넘는|넘은|넘어간|넘긴|넘어가는|넘어선/.test(answer)))return;
       if(choice.keys.includes('period')&&!/다음\s*해|전년|올해|귀속|이듬해|작년/.test(answer))return;
       if(choice.keys.includes('example'))return;
     }else if(/법률상|의학적|제\d+조|세율|과세표준|\d+(?:원|만원|%|일간|개월|mg)|수칙에\s*따르/.test(answer))return;
@@ -237,8 +241,8 @@ export async function advise({index,question,previous,id,dir=home,local=false,no
   }
   if(!tax&&/배치휴무|순번밖|대바넘김|넘겨준날/.test(q))return {answer:'배치에서 빠진 날과 직접 신청한 휴무는 구분해야 해요. 이 개정안만으로는 그날의 처리 결과를 확인할 수 없어요. 본배치와 대바 기록을 함께 확인해 주세요.',context:{topics:[]}};
   if(!choice){
-    const intent=reviewIntent(s);
-    const follow=previous?.topics?.[0]==='일반 상담'&&/^(?:그|아까|방금|좀|다시|더|그러|예를|조금|짧|이번엔|다른|예시)/.test(s);
+    const intent=independent?undefined:reviewIntent(s);
+    const follow=previous?.topics?.[0]==='일반 상담'&&/^(?:그|아까|방금|좀|다시|더|그러|예를|조금|짧|이번엔|다른|예시|정중하게|쉽게|부드럽게)/.test(s);
     const task=tax||{kind:'dialogue',topics:['일반 상담'],facts:terms.slice(0,8),sections:[]};
     task.concepts=terms;
     task.previous=tax?taxContext(previous):follow?recentFacts(previous):[];
@@ -276,8 +280,7 @@ export async function advise({index,question,previous,id,dir=home,local=false,no
   const sources=[...all.values()].map(s=>({...s,fingerprint:index.hashes[s.page-1].slice(0,12)}));
   const simpleView=plainRule.test(q);
   const message=review?.answer||result?.answer||visual?.summary||ruleSummary(choice,question);
-  const priorTopics=remembered(previous).topics;
-  const continuing=topics.some(t=>priorTopics.includes(t));
+  const continuing=topics.some(t=>prior.topics.includes(t));
   const answer=today<EFFECTIVE&&!review&&!continuing?'2027년 개정안을 같이 볼게요.\n'+message:message;
   return {answer,context:{topics,facts:facts.slice(0,8)},counsel:{
     engine:result?'Claude Sonnet 5.6':'수칙 조회',note:editionNote,

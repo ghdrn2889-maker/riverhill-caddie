@@ -30,6 +30,13 @@ try{
   const next=await ask('그럼 전체에 붙는 거야?',thanks.context);
   assert.match(next.answer,/넘는 부분/);
   assert.match((await ask('예로 보여줘',next.context)).answer,/2025년 귀속/);
+  const taxTurn=await ask('수입이 늘면 세금도 그만큼 늘어?',prev);
+  assert.equal(taxTurn.guide,'income-tax');
+  const base=await ask('내가 번 돈이 다 과세 대상은 아니란 거야?',taxTurn.context);
+  assert.match(base.answer,/필요경비/);
+  assert.match((await ask('그럼 주유비는?',base.context)).answer,/영수증/);
+  assert(!(await ask('그럼 이번달 수익 얼마야?',base.context)).guide);
+  assert(!(await ask('부가세도 세금이야?',base.context)).guide);
   assert.match((await ask('올해 수익도 포함돼?',local.context)).answer,/과세표준|소득/);
   assert.equal((await ask('벌당 근무시간은?',local.context)).counsel.sources[0].id,'8.1');
   assert.equal((await ask('오늘 지각이라는데?',prev)).counsel,undefined);
@@ -39,6 +46,10 @@ try{
   assert(!requestBody(task).includes('가상회원'));
   assert.deepEqual(recentFacts({facts:['가상회원','저축']}),['저축']);
   assert(validate({answer:response},task));
+  for(const period of ['올해 1년 동안','전년도 1월부터 12월까지','올해 1년치'])
+    assert(validate({answer:'과세표준을 기준으로 구간을 넘는 부분을 봐요. '+period+' 번 소득이에요.'},task),period);
+  for(const bad of ['15%','2년 동안','11년 동안','1년 동안 5만원','10월부터 12월까지','３천만 원'])
+    assert(!validate({answer:response+' '+bad},task),bad);
   for(const answer of ['총수입에 15%예요.','저는 AI예요.','개정안 수칙을 확인해 주세요.','계좌번호를 주세요.'])assert(!validate({answer},task));
   writeFileSync(join(dir,'enabled'),'rules-v1');
   writeFileSync(join(dir,'anthropic.key'),'sk-ant-'+'x'.repeat(65),{mode:0o600});

@@ -10,13 +10,13 @@ const notes={
   unknown:'실제 세금은 해당 연도의 소득과 인정 경비, 공제 내역이 있어야 계산할 수 있어요.'
 };
 const links={brackets:'세율 구간',basis:'과세표준',goal:'수입 목표와 구간의 관계',period:'귀속 연도와 신고 시점',example:'누진세 계산 예시',costs:'필요경비',unknown:'개인 세액 추정의 한계'};
-const direct=/종합소득세|종소세|소득세|과세표준|과표구간|누진세|소득공제|필요경비|세율|세금(?:구간|신고|계산|은|이|얼마)/;
-const follow=/^(?:그럼|그러면|근데|그건|그게|아까|그거|이거|그렇게|그때|그중|예를|예로|예시|쉽게|다시|그돈|내경우|얼마|어떻게|왜|예시|경비|공제|구간|초과|신고|비율)|(?:전부|전체|금액|초과분|예시|예를들|수입|수익|비용|영수증|기름값|주유비|세액|몇퍼센트|신고일|사업소득)/;
+const direct=/종합소득세|종소세|소득세|과세표준|과표구간|누진세|소득공제|필요경비|세율|세금|소득신고/;
+const follow=/^(?:그럼|그러면|근데|그건|그게|아까|그거|이거|그렇게|그때|그중|예를|예로|예시|쉽게|다시|그돈|내경우|얼마|어떻게|왜|경비|공제|구간|초과|신고|비율)|(?:과세|번돈|전부|전체|금액|초과분|예시|예를들|수입|수익|비용|영수증|기름값|주유비|세액|몇퍼센트|신고일|사업소득)/;
 export function taxTopic(q,previous){
   const prior=previous?.topics?.[0]==='종합소득세';
   const explicit=direct.test(q);
-  if(!explicit&&(!prior||!follow.test(q)||/손님|고객|연습|계획|이번달|지난달|순수익|정산|일지|캐디피|출근|찾근|대바|조퇴|출근|벌당|근무수칙|병가|휴무|백대기|사진|티오프|날씨|순번|카트번호|월별|pdf/.test(q)))return;
-  if(/양도소득세|퇴직소득세|법인세|상속세|증여세|부가가치세|부가세|해외|상속|탈세/.test(q))return;
+  if(!explicit&&(!prior||!follow.test(q)||/손님|고객|연습|계획|이번달|지난달|순수익|정산|일지|캐디피|출근|찾근|대바|조퇴|벌당|근무수칙|병가|휴무|백대기|사진|티오프|날씨|순번|카트번호|월별|pdf/.test(q)))return;
+  if(/양도소득세|퇴직소득세|법인세|상속세|증여세|부가가치세|부가세|해외|상속|탈세|재산세|취득세|자동차세|원천징수|지방소득세|연말정산/.test(q))return;
   const items=[];
   const brackets=/구간|누진|세율|초과|몇퍼|높아|많아|늘어|오르|전부|전체/.test(q);
   const goal=/벌|목표|수익|수입|이상|찍어|넘으|넘어|만원|매출/.test(q);
@@ -29,7 +29,7 @@ export function taxTopic(q,previous){
   if(!items.length&&prior&&/다시|쉽게|그럼|그거/.test(q)){
     for(const [key,fact] of Object.entries(links))if(taxContext(previous).includes(fact))items.push(key);
   }
-  if(/과세표준|공제|어떻게|기준|뜻/.test(q)||!items.length)items.push('basis');
+  if(/과세|공제|어떻게|기준|뜻/.test(q)||!items.length)items.push('basis');
   if(/얼마|내야|계산해|세액|환급/.test(q))items.push('unknown');
   const keys=[...new Set(items)];
   const facts=keys.map(k=>links[k]);
