@@ -2532,6 +2532,7 @@ function drawTools(cards){
   blockClick=true;
  }
  if(p.axis!=='x')return;
+ if(p.lastX!==e.clientX){p.lastX=e.clientX;p.movedAt=e.timeStamp}
  p.offset=Math.max(-100,Math.min(100,p.origin+dx/p.width*100));
  align(p.offset);
  }
@@ -2549,7 +2550,8 @@ function drawTools(cards){
  if(up)drag(p,e);
  view.down=null;
  const dx=e.clientX-p.x;
- const flick=Math.abs(dx)>=20&&Math.abs(dx)/Math.max(1,e.timeStamp-p.at)>.42;
+ // A brief pause while lifting a finger should not slow a short flick.
+ const flick=Math.abs(dx)>=22&&e.timeStamp-p.movedAt<100&&Math.abs(dx)/Math.max(1,p.movedAt-p.at)>.32;
  const advance=up&&p.axis==='x'&&Math.sign(dx)===Math.sign(p.offset)&&(Math.abs(p.offset)>=15||flick);
  if(p.offset)turn(advance?-Math.sign(p.offset):0,p.offset);
  else restartSlides();
