@@ -20,18 +20,20 @@ for(const item of lookups){
   assert(c.lead.lines.every(l=>c.source.lines.includes(l)));
   assert.equal(citation({...index,edition:0},item),undefined);
 }
-const duration={subject:'sick',action:'duration'};
-for(const q of ['수면 시간이 몇 시간이야','당번 가려면 통근 몇 시간 걸려','잠은 얼마나 잤어','당번 식사 시간은 몇 시간','순번 당번은 몇 시간','시설 관리 잘못인데 서야 해?']){
+const duration={subject:'duty',action:'duration'};
+for(const q of ['수면 시간이 몇 시간이야','당번 가려면 통근 몇 시간 걸려','잠은 얼마나 잤어','당번 식사 시간은 몇 시간','당번 서러 갈 때 몇 시간이나 걸려?','시설 관리 잘못인데 서야 해?']){
   assert(!groundedPlan(q.replace(/\s/g,''),['병가'],duration),q);
 }
 assert.equal(groundedPlan('당번으로몇시간비워둬야하지',['병가'],duration)?.entry.topic,'병가당번');
 assert(!groundedPlan('당번몇시간이야',[],duration));
+assert.equal(groundedPlan('순번당번은몇시간',['병가'],duration).entry.topic,'순번 당번');
+assert.equal(groundedPlan('그날당번으로얼마나오래있어야하지',['병가당번'],duration).entry.topic,'병가당번');
 let starts=0,free=true;
 const input={uid:41,...planRequest('그날 얼마나 오래 있어야 해?',['병가당번'],'병가당번')};
 const interpreter=createInterpreter({send:async(url,opts)=>{
   starts++;assert.equal(url,'http://127.0.0.1:11434/api/generate');
   if(starts===1)await new Promise(resolve=>opts.signal.addEventListener('abort',resolve,{once:true}));
-  return {ok:true,json:async()=>({response:JSON.stringify(starts===2?{subject:'evil',action:'source'}:duration)})};
+  return {ok:true,json:async()=>({response:JSON.stringify(starts===2?{id:'B',text:'evil'}:{id:'B'})})};
 }});
 const idle=()=>free;
 const ongoing=interpreter.rules(input,idle);
@@ -80,6 +82,12 @@ if(live){
   assert.deepEqual(quote.counsel.lead,issue.counsel.lead);
   const time=await ask('그럼 몇 시간이야?',quote);
   assert.match(time.answer,/8시간/);
+  for(const reply of [null,{action:'source',subject:'sick'},duration]){
+    const history=await ask('그럼 몇 시간이야?',await ask('근무 중 부상으로 병가당번을 서래. 문안 써줘'));
+    const length=await ask('그날 당번으로 얼마나 오래 있어야 하지?',history,31,async()=>reply);
+    assert.match(length.answer,/8시간/);
+    assert.equal(length.counsel.lead.page,11);
+  }
   const next=await ask('내가 잘못한 것도 아닌데 당번을 해야 돼?',time);
   assert.match(next.answer,/시설 상태/);
   const explicit=await ask('순번 당번은 몇 시간이야?',next);
@@ -89,6 +97,8 @@ if(live){
   assert(!(await ask('그럼 근거는 어디야?',explicit,33)).counsel);
   assert(!(await ask('2026년 11월에 지각했어.')).counsel);
   assert(!(await ask('비밀번호를 알려줘')).context.thread);
+  const ambiguous=await ask('당번은 몇 시간이에요?');
+  assert(!ambiguous.counsel);assert.match(ambiguous.answer,/순번 당번.*병가당번/);
   const prev=await ask('병가당번 근무시간');
   const plan=await ask('그날 당번으로 얼마나 오래 있어야 하지?',prev,31,async()=>{calls++;return duration;});
   assert.match(plan.answer,/8시간/);
@@ -106,5 +116,27 @@ if(live){
     assert.match(/써줄|바꿔|고쳐/.test(follow)?answer.counsel.review.draft:answer.answer,expected);
   }
   assert(!(await ask('그거 어떻게 하더라?',await ask('영수증을 정리 중이다'))).counsel);
+  const dimensions=[
+    ['병가당번 근무시간',/8시간/,/찾근 발생 없이/,/따로 적혀 있지/],
+    ['일반 당번 몇 시간',/7시간/,/찾근 1회/,/당번 운영 시간 외/],
+    ['벌당 근무시간',/첫\s*팀/,/따로 적혀 있지/,/따로 적혀 있지/]
+  ];
+  for(const [start,hours,grant,swap] of dimensions){
+    for(const q of ['당번으로 근무하려면 몇 시간이나 잡아야 해?', '얼마나 오래 있으면 되는 거지?', '하루 종일 서 있어야 돼?', '반나절만 빼면 되려나? 몇 시간 필요해?', '그럼 몇 시간 일해야 끝나?', '대략 근무시간은 어떻게 되는 거지?']){
+      assert.match((await ask(q,await ask(start))).answer,hours);
+    }
+    for(const q of ['내가 당번 갈 때 몇 시간이나 걸려?', '잠을 몇 시간이나 자도 될까?', '몇 시간이나 걸리는 거지 출근하는 데?', '근무 중 쉬는 시간도 있나?', '내일 카트 번호가 뭐더라?', '저녁에 가족한테 뭐라고 할까?']){
+      assert(!(await ask(q,await ask(start))).counsel,q);
+    }
+    assert.match((await ask('당번이면 찾근을 몇 개 줘?',await ask(start))).answer,grant);
+    assert.match((await ask('그날은 대바 가능해?',await ask(start))).answer,swap);
+    assert.match((await ask('그건 말고 정기 당번은 몇 시간 하는데?',await ask(start))).answer,/7시간/);
+    assert.match((await ask('병가당번 시간이 궁금해',await ask(start))).answer,/8시간/);
+    assert.match((await ask('그렇구나. 그럼 증빙은 뭘 내면 돼?',await ask(start))).answer,/자료/);
+    assert.equal((await ask('다시 원문 좀 보여줄래?',await ask(start))).counsel.lead.page,11);
+    for(const q of ['그럼 내가 그걸 꼭 해야 해?','거기서 말하는 본인 과실이 뭐야?'])
+      assert.doesNotMatch((await ask(q,await ask(start))).answer,hours);
+  }
+  console.log('60 duty follow-ups PASS');
   console.log(examples.length,'direct questions and follow-up checks PASS');
 }

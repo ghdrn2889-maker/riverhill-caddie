@@ -13,7 +13,7 @@ import {forecastDate} from './didi-coach.mjs';
 import {reviewIntent,reviewInstruction,buildReview,scopeNote} from './didi-rule-review.mjs';
 import {ruleGraphic,redraw,plainRule} from './didi-rule-graphics.mjs';
 import {ruleGreeting,ruleSummary} from './didi-rule-voice.mjs';
-import {currentManual,entryFor,citation,simpleDuration,planRequest,groundedPlan,differentSubject} from './didi-handbook.mjs';
+import {currentManual,entryFor,citation,simpleDuration,planRequest,groundedPlan,differentSubject,dutyFollowup} from './didi-handbook.mjs';
 import {EFFECTIVE} from './rules2027.mjs';
 
 const home=join(homedir(),'.config','didi-agent');
@@ -107,7 +107,7 @@ const cues=[
  ['6.1','가중 처벌',/가중처벌|우천.*(?:조퇴|넘김)|조퇴.*우천/],
  ['7.0','병가',/병가|병휴|병결/],['7.1','가족 돌봄',/돌봄|간병/],['7.2','경조',/경조|부고|장례|결혼/],
  ['8.0','경고',/경고/],['8.1','당번',/당번/],['8.1','벌당번',/벌당|벌단|벌배토/],
- ['8.1','병가당번',/병가당번/],['8.1','순번 당번',/순번당번/],['8.1','3부반 당번',/3부(?:제|반)?당번/],
+ ['8.1','병가당번',/병가당번/],['8.1','순번 당번',/(?:순번|정기|일반|보통)당번/],['8.1','3부반 당번',/3부(?:제|반)?당번/],
  ['9.0','지정카트',/지정카트|카트지정/],['9.1','카트 관리',/카트|밧데리|배터리|시트|타이어/],
  ['10.0','마샬',/마샬|마셜|마샐/]
 ];
@@ -165,7 +165,8 @@ export function selectRules(index,question,previous){
   const sick=history.some(t=>['병가','병가당번'].includes(t));
   const priorCause=sick||history.some(t=>['컴플레인','지각','조퇴','대기 넘김','소지품','경고','가중 처벌'].includes(t));
   const resolving=history.length===1&&history[0]==='당번'&&found.some(c=>c[1]==='병가당번'||c[1]==='병가');
-  const carry=resolving||!!intent&&priorCause&&(generic||sick&&found.every(c=>['병가','병가당번','당번'].includes(c[1])));
+  const carry=resolving||intent==='hours'&&generic&&history.some(t=>['순번 당번','벌당번','3부반 당번'].includes(t))||!!intent&&priorCause&&(generic||sick&&found.every(c=>['병가','병가당번','당번'].includes(c[1])));
+  if(intent==='hours'&&!facts.includes('근무시간'))facts.unshift('근무시간');
   if(intent==='decision'&&(sick&&carry||found.some(c=>c[1]==='병가')||found.some(c=>c[1]==='당번')))facts.unshift('부과 여부');
   if(carry&&generic){
     // The event controls eligibility. Working hours are in a different chapter.
@@ -390,14 +391,12 @@ async function handleAdvice(options){
   }
   if(!result&&available&&!last?.historical){
     const durationEntry=simpleDuration(q,last?.topics);
-    const grant=/^(?:그럼|그러면|이때|그날)?찾근[은는이가을를]?(?:몇번|몇회|몇개|한번|하나|두번|또|도)?(?:주|줘|받|생|발생|나오|적립|얻)/.test(q)&&
-      !/신청|한도|누가|여러|다른|조출|대바|휴무|몇명|왜|법적|말고|예외|언제|어떻게/.test(q);
-    const duty=last?.topics?.filter(t=>['병가당번','순번 당번'].includes(t));
-    const grantEntry=grant&&duty?.length===1&&entryFor(duty[0]+'찾근');
-    const entry=entryFor(clean)||durationEntry||grantEntry;
+    const follow=dutyFollowup(q,last?.topics);
+    conversation.unresolved=follow?.missing;
+    const entry=entryFor(clean)||durationEntry||follow?.entry;
     if(entry){
       result=fromManual(options.index,entry,options.notify);
-      if(result&&(durationEntry||grantEntry)&&last?.topics?.some(t=>t===entry.topic||t==='병가'&&entry.topic==='병가당번')){
+      if(result&&(durationEntry||follow?.entry)&&last?.topics?.some(t=>t===entry.topic||t==='병가'&&entry.topic==='병가당번')){
         result.context.facts=[...(durationEntry?['근무시간']:[]),...(last.facts||[]).filter(x=>!['근무시간','문의 문안 요청'].includes(x))].slice(0,8);
       }
     }
@@ -481,9 +480,9 @@ async function answerTurn({index,question,previous,id,dir=home,local=false,now=D
     (!conversation?.explicit||conversation.explicit.topics.every(t=>['컴플레인','당번','벌당번'].includes(t)));
   if(historyHearing&&!/말고|아니고|다른질문/.test(s))choice=selectRules(index,'체인 최종 결정 '+question.replace(/벌당번?/g,''),previous);
   const historical=!!conversation&&(earlier(q,now)||(sourceOnly||followCase)&&previous?.historical);
-  const unknownDuty=intent==='decision'&&choice?.topics.every(t=>t==='당번');
+  const unknownDuty=(intent==='decision'||intent==='hours')&&choice?.topics.every(t=>t==='당번');
   let accident=choice&&!historical&&accidentRule(choice.sections,[...choice.topics,...choice.facts]);
-  const clarifyDuty=()=>({answer:previous?.injury||injury.test(s)?
+  const clarifyDuty=()=>({answer:intent==='hours'?'당번 종류에 따라 시간이 달라요. 순번 당번, 병가당번, 벌당번 중 어느 쪽인가요?':previous?.injury||injury.test(s)?
       '다치신 일과 관련해 병가당번인지 벌당번인지에 따라 기준이 달라요. 어느 쪽으로 안내받으셨어요?':
       '어떤 당번인지에 따라 적용할 수칙이 달라요. 병가당번인가요, 벌당번인가요?',
       context:{topics:['당번'],facts:choice.facts.slice(0,8)}});
@@ -496,8 +495,14 @@ async function answerTurn({index,question,previous,id,dir=home,local=false,now=D
     if(sourceOnly&&historical)return priorEdition();
     const related=previous?.thread&&conversation.history.length&&!fresh?selectRules(index,'그럼',previous):undefined;
     const input=packet({model,index,conversation,choice,prior:related,historical,fixed,tax,law});
-    const switched=differentSubject(s)&&!tax&&!law&&(!conversation.explicit||/카트사진|사진보여|내순번|어제저장한/.test(s)&&!/(?:규정|위반|벌당|규칙|증빙|수칙|근거)/.test(s)||/수면|잤|통근|잠을|치료비|식사시간|요양신청/.test(s));
-    if(unknownDuty||switched)input.lead=undefined;
+    const personalData=/카트사진|사진보여|내순번|어제저장한|카트번호/.test(s)&&!/(?:규정|위반|벌당|규칙|증빙|수칙|근거)/.test(s);
+    const travel=/갈때|가는데|걸리|걸려|도착까지/.test(s)&&intent==='hours';
+    const switched=differentSubject(s)&&!tax&&!law&&(!conversation.explicit||travel||personalData||
+      /수면|잤|통근|잠을|치료비|쉬는시간|휴게시간|식사시간|요양신청/.test(s));
+    const personalDraft=/가족|부모님|남편|아내|친구|동료|손님|고객/.test(s)&&/(?:에게|한테|께).*(?:뭐라|말하|전하|보내|문자)/.test(s)&&!/(경기팀|경기과|프런트)/.test(s);
+    const onlySchedule=choice?.topics.every(t=>['당번','병가당번','순번 당번','벌당번','3부반 당번'].includes(t));
+    const lacksGrounds=onlySchedule&&!sourceOnly&&!choice.review&&(intent==='decision'||/꼭해야|반드시해야|과실|내책임|부과사유/.test(s));
+    if(unknownDuty||switched||conversation.unresolved||personalDraft||lacksGrounds)input.lead=undefined;
     if(input.manual&&!signal?.aborted)notify('lookup',input.lead);
     const request={...input,kind:'first',facts:[],taxKeys:tax?.keys};
     try{if(!(redraw.test(s)&&choice))first=await consult(request,id,dir,notify,signal,ticket);}catch{/* Use the reviewed material below. */}
@@ -509,7 +514,16 @@ async function answerTurn({index,question,previous,id,dir=home,local=false,now=D
       if(hours&&(!decision||unknownDuty)||accident?.draft&&first.route==='rule'&&
         (!first.sections.some(x=>x.id==='7.0')||!decision))first=undefined;
     }
+    if(!first&&!historical&&!tax&&!law&&currentManual(index)){
+      if(personalDraft)return {answer:'상대에게 어떤 내용을 전하고 싶으세요? 전달할 요점 한 가지만 알려주세요.',context:{topics:['일반 상담'],facts:[]}};
+      if(conversation.unresolved)return {answer:conversation.unresolved,context:prior};
+      if(lacksGrounds&&!unknownDuty&&!accident?.draft)return {
+        answer:'당번 시간 조항만으로는 꼭 서야 하는지 판단하기 어려워요. 어떤 이유로 당번을 맡으라고 했나요?',
+        context:{topics:choice.topics,facts:choice.facts}
+      };
+    }
     if(!first&&switched&&currentManual(index)){
+      if(/쉬는시간|휴게시간/.test(s))return {answer:'당번 근무시간과 별도로 쉴 수 있는 시간은 이 조항에서 확인되지 않아요. 교대나 휴게 시간이 따로 정해져 있는지 경기팀에 확인해 보세요.',context:prior};
       const answer=/수면|잠을|잤|휴식/.test(s)?'근무시간과 실제 쉬거나 주무신 시간은 따로 봐야 해요. 언제부터 언제까지 쉬셨나요?':
         /치료비|요양신청|보험청구/.test(s)?'이 수칙으로는 치료비 청구처를 확인할 수 없어요. 사고 접수 기록과 함께 담당 부서에 청구 절차를 확인해 보세요.':
         '이 질문은 근무 수칙에서 확인하기 어려워요. 개인 기록이나 날씨는 일반 디디에서 확인할 수 있어요.';
@@ -522,7 +536,14 @@ async function answerTurn({index,question,previous,id,dir=home,local=false,now=D
           let proposal;
           try{proposal=await localPlan({uid:id,signal,...requestPlan});}catch{/* local-only, fail closed */}
           const plan=groundedPlan(s,prior.topics,proposal);
-          if(plan?.entry&&!choice?.review)return fromManual(index,plan.entry,notify,limit);
+          if(plan?.entry&&!choice?.review){
+            const matched=fromManual(index,plan.entry,notify,limit);
+            if(matched){
+              if(prior.topics.includes(plan.entry.topic)||plan.entry.topic==='병가당번'&&prior.topics.includes('병가'))
+                matched.context.facts=['근무시간',...prior.facts.filter(x=>!['근무시간','문의 문안 요청'].includes(x))].slice(0,8);
+              return matched;
+            }
+          }
           if(plan?.query){
             const revised=selectRules(index,plan.query,previous);
             if(revised&&(!choice?.review||revised.review===choice.review)&&(!choice||unknownDuty||choice.topics.every(t=>revised.topics.includes(t)||t==='당번'||t==='벌당번'))){

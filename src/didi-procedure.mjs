@@ -6,7 +6,7 @@ const normalize=q=>q.normalize('NFKC').replace(/[^가-힣0-9]/g,'');
 // A consequence (such as duty) is not a new incident. Keep the case in
 // focus when the user challenges its application, even without "그럼".
 export function dutyIntent(q){
-  if(/몇시간|몇시부터|몇시까지|근무시간|시작시간|종료시간|얼마나서/.test(q))return 'hours';
+  if(/몇시간|몇시부터|몇시까지|근무시간|시작시간|종료시간|얼마나(?:서|오래|근무|일하|있어)|종일|시간을?비워/.test(q))return 'hours';
   if(dispute.test(q)||/내탓|귀책|부주의|제외대상|면책|부과|서야|받아야|안서도|안해도|당번.*(?:생기|붙어|적용|해야|서니|나와)/.test(q))return 'decision';
   // A bare reference to a duty is not evidence for the standard shift.
   if(/당번/.test(q)&&!/병가당번|벌당번|순번당번|3부(?:반|제)?당번|시간|일정|언제|찾근|휴무|몇번|몇회|하루|무슨뜻|종류|누구/.test(q))return 'decision';
