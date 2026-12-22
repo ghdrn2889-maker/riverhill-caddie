@@ -1271,7 +1271,8 @@
     rows.push([ga ? '가배치 반영' : '신청 글', parts.length ? parts.join(' · ') : '없음']);
     return '<p class="bv-say">' + (ga ? '가배치가 나와서 내일 줄을 다시 셌어요.' : '내일 근무 환경을 미리 봐 두세요.') + '</p><section class="bv-card glass"><p class="bv-ch">내일 근무 환경<span>' + (ga ? md(L.gaOrder.at) + ' 가배치' : '예상') + '</span></p>' + kv(rows) + '</section>';
   }
-  function wxCard(d, when, i) {
+  // ★이름이 '날씨 영향' 카드(wxCard)와 겹쳐 근무 예측 화면의 날씨 영향 카드를 덮어썼다(12/22) — 브리핑용은 따로 부른다
+  function wxBrief(d, when, i) {
     var w = wxOf(d); if (!w) return '';
     var k = wxKind(w.code), g = gearOf(w), nx = J.days[i + 1], wn = nx && wxOf(nx);
     var row = J.days.slice(i, i + 5).filter(function (x) { return wxOf(x); }).map(function (x, k2) { var y = wxOf(x);
@@ -1311,19 +1312,19 @@
       hello = nm + '님, 오늘 하루를 먼저 그려 봤어요.';
       sec.push(workCard(d, '오늘', ed === 'main0' ? 'full' : 'full'));
       sec.push(dayShape(d, '오늘'));
-      sec.push(wxCard(d, '오늘', i));
+      sec.push(wxBrief(d, '오늘', i));
       if (ed === 'merge' && P.dN) { var mN = myOf(P.dN), KN = kindOf(P.dN);
         sec.push('<p class="bv-say">백대기 전에 내일도 미리 봐 두세요.</p><section class="bv-card glass"><p class="bv-ch">내일 근무 환경<span>예상</span></p>'
           + kv([['그날 모양', KN.t], teamsTxt(P.dN) ? ['예상 팀 수', teamsTxt(P.dN)] : null, mN && mN.prob != null ? ['내 근무 가능성', mN.prob + '% · ' + word(mN.prob)] : null]) + '</section>'); }
     } else if (ed === 'standby') {
       hello = nm + '님, 내일 근무 환경을 미리 정리했어요.';
-      sec.push(workCard(d, '내일', 'brief')); sec.push(envCard(d, false)); sec.push(wxCard(d, '내일', i)); sec.push(weekCard(i)); sec.push(picksCard(d));
+      sec.push(workCard(d, '내일', 'brief')); sec.push(envCard(d, false)); sec.push(wxBrief(d, '내일', i)); sec.push(weekCard(i)); sec.push(picksCard(d));
     } else if (ed === 'ga') {
       hello = nm + '님, 내일 가배치가 나왔어요.';
-      sec.push(workCard(d, '내일', 'brief')); sec.push(envCard(d, true)); sec.push(wxCard(d, '내일', i)); sec.push(weekCard(i)); sec.push(picksCard(d));
+      sec.push(workCard(d, '내일', 'brief')); sec.push(envCard(d, true)); sec.push(wxBrief(d, '내일', i)); sec.push(weekCard(i)); sec.push(picksCard(d));
     } else {
       hello = nm + '님, 내일 본배치가 나왔어요.';
-      sec.push(workCard(d, '내일', 'full')); sec.push(dayShape(d, '내일')); sec.push(wxCard(d, '내일', i)); sec.push(weekCard(i)); sec.push(picksCard(d));
+      sec.push(workCard(d, '내일', 'full')); sec.push(dayShape(d, '내일')); sec.push(wxBrief(d, '내일', i)); sec.push(weekCard(i)); sec.push(picksCard(d));
     }
     return '<div class="bv-in">'
       + '<header class="bv-hd"><h1 class="bv-t">' + words(BF_TITLE[ed] + ' 도착!') + '</h1><p class="bv-s">' + e(hello) + '</p></header>'
