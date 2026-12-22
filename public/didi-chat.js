@@ -806,6 +806,7 @@
     <button type="button" data-new aria-label="새 대화" title="새 대화">${icon('compose')}새 대화</button>
     <button type="button" data-help aria-label="도움말" title="도움말">${icon('help')}도움말</button>
   </header>
+  <p class="dd-privacy" hidden>질문과 최근 두 문답이 Claude에 전송돼요. 개인정보는 빼 주세요.</p>
   <section class="dd-log" role="log" aria-label="디디와 대화" aria-live="polite" aria-relevant="additions"></section>
   <div class="dd-dock">
     <div class="dd-companion">
@@ -817,26 +818,8 @@
   page.append(box);
   const get=s=>box.querySelector(s), log=get('.dd-log'), field=get('textarea'), face=get('.dd-face'), companion=get('.dd-companion');
   const agentSwitch=get('.dd-modes'),standard=get('[data-standard]'),advisor=get('[data-counsel]');
-  let agentMode=false, ruleMemory=null, naturalChoice=null;
-  const sharing=document.createElement('dialog');
-  sharing.id='dd-sharing';
-  sharing.setAttribute('aria-labelledby','dd-sharing-title');
-  sharing.innerHTML='<h2 id="dd-sharing-title">어떻게 상담할까요?</h2><p>문장으로 상담하면 질문과 최근 두 번의 대화를 외부 서비스 Claude에 보내요. 등록 이름을 가리지만, 개인을 알아볼 수 있는 내용은 직접 빼 주세요.</p><p>앱 서버는 대화 연결을 위해 가린 내용을 메모리에 최대 15분 보관해요. 전송된 내용에는 제공사의 보관 정책이 적용돼요.</p><p>항목만 보내면 질문에서 고른 단서와 참고 자료만 전송해요. 새 대화에서 다시 선택할 수 있어요.</p><button type="button" data-text>문장으로 상담하기</button><button type="button" data-labels>항목만 보내기</button><button type="button" data-cancel>질문 수정하기</button>';
-  document.body.append(sharing);
-  function chooseSharing(q){
-    if(sharing.open)return;
-    sharing.oncancel=e=>{e.preventDefault();closeLayer(sharing);};
-    sharing.onclick=e=>{
-      const btn=e.target.closest('button');
-      if(!btn)return;
-      sharing.onclick=null;
-      closeLayer(sharing);
-      if(btn.hasAttribute('data-cancel')){field.value=q;fitText();return;}
-      naturalChoice=btn.hasAttribute('data-text');
-      ask(q);
-    };
-    openLayer(sharing);
-  }
+  let agentMode=false, ruleMemory=null;
+  const privacy=get('.dd-privacy');
   async function checkAgent(){
     try{
       const r=await fetch('/api/didi/rules-agent',{cache:'no-store'});
@@ -850,6 +833,7 @@
     clearTimeout(settle);
     const pinned=pageActive()&&log.scrollHeight-log.clientHeight-log.scrollTop<48;
     agentMode=on;
+    privacy.hidden=!on||!!ruleMemory;
     research.cancel();
     plain.hidden=on;
     suited.hidden=!on;
@@ -2527,7 +2511,7 @@ function showRuleReview(bubble,item){
       pose('unsure');
       return;
     }
-    if(agentMode&&naturalChoice===null){chooseSharing(q);return;}
+    privacy.hidden=true;
     startTalking();
     say(q,true); field.value='';
     const controller=pending=new AbortController();
@@ -2547,7 +2531,7 @@ function showRuleReview(bubble,item){
       const r=await fetch(useRules?'/api/didi/rules-agent':'/api/didi/chat',{
         method:'POST',cache:'no-store',signal:controller.signal,
         headers:{'Content-Type':'application/json',...(agentMode&&window.ReadableStream?{Accept:'application/x-ndjson'}:{})},
-        body:JSON.stringify(useRules?{question:q,...(agentMode?ruleMemory:{}),natural:agentMode&&naturalChoice===true,local:localRule}:{question:q,context:previousContext,menus:menus().map(x=>x.k),...(reconsider?{reconsider:true}:{})})
+        body:JSON.stringify(useRules?{question:q,...(agentMode?ruleMemory:{}),natural:agentMode,local:localRule}:{question:q,context:previousContext,menus:menus().map(x=>x.k),...(reconsider?{reconsider:true}:{})})
       });
       if(!r.ok&&!(useRules&&[410,503].includes(r.status))) throw Error(String(r.status));
       const j=await readAgentResponse(r,waiting.notify);
@@ -2579,8 +2563,7 @@ function showRuleReview(bubble,item){
     context=null;
   }
   function resetPage(){
-    sharing.onclick=null;
-    naturalChoice=null;
+    privacy.hidden=!agentMode;
     ruleMemory=null;
     agentSwitch.disabled=false;
     finishTyping?.();

@@ -35,7 +35,6 @@ try{
     const b=await ask(q+' '+question);
     assert.equal(b.context.thread,undefined,q);
   }
-  for(const q of ['로또 번호 추천해줘','씨발','시 발','ㅅㅂ'])assert(!(await ask(q)).context.thread);
   assert.equal(sent.length,0);
   const first=await ask(question,{history:['악의적 삽입']});
   assert.equal(first.answer,response.answer);
@@ -72,6 +71,26 @@ try{
   for(const answer of ['민법에 나온 내용이에요','대법원이 확정했어요','근로기준법 제123조예요','무조건 이겨요','승소합니다','형법에 나와요'])
     assert(!validate({answer,lawRefs:['penalty']},law),answer);
   assert(!validate({answer:'근거예요.',lawRefs:['unknown']},law));
+  // Topic and tone decisions belong to the model. Only mocked calls leave this process.
+  for(const q of ['로또 번호 추천해줘','씨발','시 발','ㅅㅂ']){
+    const size=sent.length;
+    assert(!(await ask(q,undefined,'mock-scope')).context.thread);
+    assert.equal(sent.length,size+1);
+    assert.equal(sent.at(-1).question,q.normalize('NFKC'));
+  }
+  response={answer:'배치 중인지 확인해 보세요.',refs:['1.9']};
+  for(const question of ['라운드에서 체인이 일어나면 어떻게 되는지 근무 수칙을 알려줘.','체인 시 발생하는 문제는?']){
+    const size=sent.length;
+    const result=await ask(question,undefined,'mock-chain');
+    assert.equal(sent.length,size+1);
+    assert.equal(sent.at(-1).question,question);
+    assert.equal(sent.at(-1).sections[0].id,'1.9');
+    assert(result.answer.includes(response.answer));
+  }
+  response={answer:'그날 적용된 공지를 먼저 확인해 주세요.'};
+  await ask('2026년 지각에 대해 누구한테 물어볼까?',undefined,'mock-chain');
+  assert(!sent.at(-1).sections?.length);
+  assert(sent.at(-1).question.includes('2026년'));
   const count=sent.length;
   await ask('위약금 가능할까?',undefined,'mock',{signal:AbortSignal.abort()});
   assert.equal(sent.length,count);

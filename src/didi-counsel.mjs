@@ -167,7 +167,9 @@ export function requestBody(choice){
   }
   if(conversation){
     prompt+='\n'+scopeInstruction;
+    if(choice.historical)prompt+='\n사건은 보관된 수칙 개정안의 시행 전이야. 개정안과 과거 대화의 조항을 이 사건에 적용하지 마. 당시 공지를 확인하도록 안내하고 상황에 맞는 대처를 제안해.';
     payload={...payload,...conversation};
+    if(choice.fixed)prompt+='\n고정 시간표가 있는 날은 일반 보고·백대기 시간으로 계산하지 말고 배치표의 출석 확인 시간을 안내해.';
     if(!kind&&review==='준비 자료')prompt+='\n요청한 상황에 가장 중요한 증빙과 필요한 이유를 짚어 줘.';
     if(!kind&&review==='문의 문안')prompt+='\n답변은 경기팀에 그대로 보낼 수 있는 정중한 문의 문안만 작성해. 실제로 일어났다고 확인되지 않은 내용은 가정으로 표현해.';
     if(!kind)prompt+='\n수칙을 조회한 단서와 실제 질문이 다르면 실제 질문을 우선해. 수칙과 무관한 업무 상담이면 {"general":true,"answer":"답변"}으로만 답하고, 개인 기록이나 법률을 지어내지 마.';
@@ -267,9 +269,6 @@ const outside=()=>({answer:'골프장 일이나 생활에 도움이 되는 고�
 export async function advise(options){
   const {question,previous,id,local,natural=false,memberNames=[]}=options;
   if(blocked(question))return {answer:'개인정보나 보안 정보는 빼고, 궁금한 내용만 다시 말씀해 주세요.',context:{topics:[]}};
-  const boundary=scope(question);
-  if(boundary==='abuse')return {answer:'속상한 일이 있었다면 욕설은 빼고 무슨 일이 있었는지 들려주세요.',context:{topics:[]}};
-  if(boundary==='outside')return outside();
   if(!natural||local)return answerTurn(options);
   const clean=maskQuestion(question,memberNames);
   if(!clean)return {answer:'이름이나 식별 번호를 빼고 상황만 적어 주시면 같이 살펴볼게요.',context:{topics:[]}};
@@ -284,6 +283,7 @@ export async function advise(options){
   return result;
 }
 
+const priorEdition=()=>({answer:'그날은 제가 확인한 개정안의 시행일인 2027년 1월 1일 전이에요. 그때 적용된 공지와 근거 조항을 경기팀에 확인해 주세요.',context:{topics:[]}});
 function earlier(q,now){
   const today=new Date(now+32400000).toISOString().slice(0,10);
   const date=forecastDate(q,today);
@@ -305,11 +305,13 @@ async function answerTurn({index,question,previous,id,dir=home,local=false,now=D
   const fresh=independent||conversation&&!refers&&!reviewIntent(s)&&s.length>11;
   let choice=tax?null:selectRules(index,question,fresh?undefined:previous);
   const isLegal=conversation&&!tax&&(legal||choice?.review==='법적 쟁점');
-  if(isLegal&&choice&&earlier(q,now))choice=null;
+  // Retrieval can add evidence but cannot veto an otherwise valid question.
+  const historical=conversation&&choice&&earlier(q,now);
+  if(historical)choice=null;
   if(isLegal){
     const ids=legalTopic(s,previous,choice)||[];
     const opening=reviewIntent(s);
-    const task={kind:'legal',topics:choice?.topics||['법률 상담'],facts:choice?.facts||[],
+    const task={kind:'legal',historical,topics:choice?.topics||['법률 상담'],facts:choice?.facts||[],
       sections:choice?.sections||[],law:authorities(ids),[turn]:conversation};
     let result;
     try{result=await consult(task,id,dir,notify,signal);}catch{/* Local reference remains available. */}
@@ -335,12 +337,12 @@ async function answerTurn({index,question,previous,id,dir=home,local=false,now=D
       previous?.topics?.[0]==='일반 상담'?{topics:['일반 상담'],facts:recentFacts(previous)}:prior;
     return {answer:basic,context:memory};
   }
-  if(!tax&&/배치휴무|순번밖|대바넘김|넘겨준날/.test(q))return {answer:'배치에서 빠진 날과 직접 신청한 휴무는 구분해야 해요. 이 개정안만으로는 그날의 처리 결과를 확인할 수 없어요. 본배치와 대바 기록을 함께 확인해 주세요.',context:{topics:[]}};
+  if(!conversation&&!tax&&/배치휴무|순번밖|대바넘김|넘겨준날/.test(q))return {answer:'배치에서 빠진 날과 직접 신청한 휴무는 구분해야 해요. 이 개정안만으로는 그날의 처리 결과를 확인할 수 없어요. 본배치와 대바 기록을 함께 확인해 주세요.',context:{topics:[]}};
   if(!choice){
     const intent=independent?undefined:reviewIntent(s);
     const follow=previous?.topics?.[0]==='일반 상담'&&/^(?:그|아까|방금|좀|다시|더|그러|예를|조금|짧|이번엔|다른|예시|정중하게|쉽게|부드럽게)/.test(s);
     const task=tax||{kind:'dialogue',topics:['일반 상담'],facts:terms.slice(0,8),sections:[]};
-    if(conversation)task[turn]=conversation;
+    if(conversation){task[turn]=conversation;task.historical=historical;}
     task.concepts=terms;
     task.previous=tax?taxContext(previous):follow?recentFacts(previous):[];
     const context={topics:task.topics,facts:[...new Set([...task.facts,...task.previous])].slice(0,8)};
@@ -351,6 +353,7 @@ async function answerTurn({index,question,previous,id,dir=home,local=false,now=D
     if(reply?.outside)return outside();
     if(tax)return taxReply(tax,reply);
     if(reply)return {answer:reply.answer,context};
+    if(historical)return priorEdition();
     const answer=intent==='법적 쟁점'?(/캐디|노무제공|근로자성/.test(q)?scopeNote:'관련 법령을 직접 확인하지 못해서 지금은 단정하기 어려워요.')+'\n어떤 조치를 받으셨나요?':
       intent?'불이익이 걱정되시는군요. 어떤 일이 있었는지 한 가지만 말씀해 주시면 확인할 수칙과 대응 방법을 정리해 드릴게요.':
       /수익|수입|정산|사진|순번|날씨/.test(s)?'내 기록을 직접 보려면 위에서 일반 디디로 바꿔 주세요. 정산이나 배치표를 확인할 수 있어요.':
@@ -359,17 +362,18 @@ async function answerTurn({index,question,previous,id,dir=home,local=false,now=D
   }
   const today=new Date(now+32400000).toISOString().slice(0,10);
   const before=earlier(q,now);
-  if(before)return {answer:'그날은 제가 확인한 개정안의 시행일인 2027년 1월 1일 전이에요. 그때 적용된 공지와 근거 조항을 경기팀에 확인해 주세요.',context:{topics:[]}};
+  if(before)return priorEdition();
   notify('lookup');
   const {sections,topics,facts}=choice;
   if(conversation)choice[turn]=conversation;
-  if(/고정시간표|고정시간/.test(q)&&topics.every(t=>['출근 보고','백대기'].includes(t)))
-    return {answer:'고정 시간표가 있는 날은 일반 근무 시간으로 계산하면 달라질 수 있어요. 그날 배치표에 적힌 출석 확인 시간을 먼저 확인해 주세요.',context:{topics:[]}};
+  const fixed=/고정시간표|고정시간/.test(q)&&topics.every(t=>['출근 보고','백대기'].includes(t));
+  if(fixed&&conversation)choice.fixed=true;
   let result;
-  if(!local&&!redraw.test(compact(question))&&(conversation||!['준비 자료','문의 문안'].includes(choice.review))){
+  if(!local&&(conversation||!fixed&&!redraw.test(s)&&!['준비 자료','문의 문안'].includes(choice.review))){
     try{result=await consult(choice,id,dir,notify,signal);}catch{/* Never log questions, credentials or provider errors. */}
   }
   if(result?.outside)return outside();
+  if(fixed&&(!result||/\d+\s*분/.test(result.answer)))return {answer:'고정 시간표가 있는 날은 일반 근무 시간으로 계산하면 달라질 수 있어요. 그날 배치표에 적힌 출석 확인 시간을 먼저 확인해 주세요.',context:{topics,facts:facts.slice(0,8)}};
   if(result?.general)return {answer:result.answer,context:{topics:['일반 상담'],facts:terms.slice(0,8)}};
   const review=choice.review?buildReview(choice,result?.answer):null;
   const visual=ruleGraphic(choice,index,q);

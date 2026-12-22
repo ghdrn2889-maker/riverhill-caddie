@@ -40,13 +40,13 @@ export function blocked(raw){
 }
 
 export function scope(raw){
+  // Only redact a reported insult. Joining adjacent Korean words here
+  // would turn ordinary phrases such as “변경 시 발생” into false positives.
   const s=compact(raw);
-  if(/씨발|시발(?!점)|개새끼|병신|좆|지랄|ㅅㅂ|ᄉᄇ|fuck|개같은|썅/.test(s)){
+  if(/씨\s*발|(?<![가-힣])시\s*발(?![가-힣])|개새끼|병신|좆|지랄|ㅅㅂ|ᄉᄇ|fuck|개같은|썅/i.test(raw)){
     if(/(?:욕설|폭언|모욕|라고했|라고하|들었|들었어|욕을|신고|증거|대처|대응|고객|손님|피해)/.test(s))return 'report';
     return 'abuse';
   }
-  if(/로또번호|연예인가십|야동|포르노|코인추천|주식종목추천|대통령선거예측|게임공략|소설써줘/.test(s)&&
-      !/골프|캐디|손님|근무|업무|경기팀/.test(s))return 'outside';
 }
 
 // This runs before constructing the request. No roster data goes to the provider.
@@ -54,8 +54,7 @@ export function maskQuestion(raw,names=[]){
   let t=flatten(raw);
   if(!t||blocked(t))return;
   if(scope(t)==='report'){
-    t=t.replace(/씨[^\p{L}\p{N}]*발|시[^\p{L}\p{N}]*발|개[^\p{L}\p{N}]*새[^\p{L}\p{N}]*끼|병[^\p{L}\p{N}]*신|좆|지[^\p{L}\p{N}]*랄|[ㅅᄉ][^\p{L}\p{N}]*[ㅂᄇ]|f[^\p{L}\p{N}]*u[^\p{L}\p{N}]*c[^\p{L}\p{N}]*k|개[^\p{L}\p{N}]*같[^\p{L}\p{N}]*은|썅/giu,'[욕설]');
-    if(scope(t))return;
+    t=t.replace(/씨[^\p{L}\p{N}]*발|시[^\p{L}\p{N}]*발(?![가-힣])|개[^\p{L}\p{N}]*새[^\p{L}\p{N}]*끼|병[^\p{L}\p{N}]*신|좆|지[^\p{L}\p{N}]*랄|[ㅅᄉ][^\p{L}\p{N}]*[ㅂᄇ]|f[^\p{L}\p{N}]*u[^\p{L}\p{N}]*c[^\p{L}\p{N}]*k|개[^\p{L}\p{N}]*같[^\p{L}\p{N}]*은|썅/giu,'[욕설]');
   }
   for(const name of names){
     const n=String(name||'').normalize('NFKC').replace(/\s/g,'').replace(/^(\p{Script=Hangul}{2,5})[0-9A-Za-z]+$/u,'$1');
