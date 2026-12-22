@@ -47,6 +47,12 @@
     '8-2':{size:13,label:[1,6,9,11]},
     '9-2':{size:9,penaltyHead:[7],note:[9]},
   };
+  // The original contents page groups the twelve topics of chapter 1 by shift phase.
+  const workPhases=['출근','출근','출근','출근','근무 중','근무 중','근무 중','근무 중','근무 중','근무 중','근무 후','근무 후'];
+  // Short lead-ins govern only their own sublist. Example lines keep their
+  // source wording and never absorb the next rule or exception.
+  const leadIns={'1-2':[3],'1-5':[5,8],'4-2':[3],'5-1':[7],'7-1':[5],'7-3':[2]};
+  const examples={'1-2':[5,6],'1-5':[10,11,12],'2-2':[2,3,6],'2-3':[4,5],'4-4':[5,6,15,17]};
   function groupLines(section,id){
     const spec=outline[id],roles=[];
     if(spec && spec.size===section.lines.length){
@@ -63,8 +69,9 @@
       }
       if(!blocks.length)blocks.push({items:[]});
       const items=blocks[blocks.length-1].items;
-      if(role==='sub'&&items.length)items[items.length-1].children.push(value);
-      else items.push({value,children:[]});
+      if(role==='sub'&&items.length){
+        items[items.length-1].children.push({value,example:examples[id]?.includes(i+1)});
+      }else items.push({value,lead:leadIns[id]?.includes(i+1),children:[]});
     });
     return blocks;
   }
@@ -75,8 +82,8 @@
     const url='/api/work-rules/31101';
     const cleanup=()=>{controller.abort();if(dialog?.open)dialog.close();host.replaceChildren()};
     host.className='ruleRead manual';
-    const info=['처음 읽을 때','출근 보고, 백대기, 지각','휴무 신청, 취소, 확정휴무','하계, 동계, 장기휴가','찾근, 조출, 후출, 대바','우천 대기, 조출 취소','전화 조퇴, 우천 시 기준','병가, 가족 돌봄, 경조 휴무','경고 소멸, 당번 근무','지정카트, 반납과 관리','마샬, 경기팀 지원'];
-    const header='<div class="rrCover"><div><small>2027. 1. 1. 시행 <em>개정안</em></small><strong>자율 근무 수칙</strong><span>머리말과 10개 장 · 38개 항목</span></div>'+art+'</div>';
+    const info=['처음 읽을 때','출근, 근무 중, 근무 후','휴무 신청, 취소, 확정휴무','하계, 동계, 장기휴가','찾근, 조출, 후출, 대바','우천 대기, 조출 취소','전화 조퇴, 우천 시 기준','병가, 가족 돌봄, 경조 휴무','경고 소멸, 당번 근무','지정카트, 반납과 관리','마샬, 경기팀 지원'];
+    const header='<div class="rrCover"><div><small>2027. 1. 1. 시행 <em>개정안</em></small><strong role="heading" aria-level="1">자율 근무 수칙</strong><span>머리말과 10개 장 · 38개 항목</span></div>'+art+'</div>';
     const search='<label class="rrSearch">'+glass+'<input type="search" aria-label="근무 수칙 검색" placeholder="찾근, 지각, 경조 휴무 검색" maxlength="60" autocomplete="off"></label>';
     function start(data){
       if(controller.signal.aborted)return;
@@ -87,56 +94,92 @@
       dialog=find('dialog');
       const input=find('input'),out=find('.rrResults');
       const norm=s=>String(s).toLowerCase().replace(/[\s·,().?]/g,'').replaceAll('대바','대기바꿈').replaceAll('컴플레임','컴플레인').replaceAll('퇴근보고서','퇴근보고').replaceAll('3부제당번','3부반당번');
-      const bodies=new Map();
+      const bodies=new Map(),phases=new Map();
       doc.chapters.forEach((chapter,i)=>chapter.sections.forEach((section,j)=>{
         bodies.set(section,groupLines(section,i+'-'+(j+1)));
+        if(i===1 && chapter.sections.length===workPhases.length)phases.set(section,workPhases[j]);
       }));
       function list(){
         const term=norm(input.value);
         host.querySelectorAll('.rrChips button').forEach(b=>b.setAttribute('aria-pressed',!!term&&term===norm(b.textContent)));
         let count=0;
         const hit=x=>term&&norm(x).includes(term)?' class="rrHit"':'';
-        const text=x=>'<span'+hit(x)+'>'+safe(x)+'</span>';
-        function lines(items){
-          if(!items.length)return '';
-          let html='<ul>',table=false;
-          for(const {value:x,children} of items){
-            if(Array.isArray(x)){
-              if(!table)html+='<li class="rrTab"><table>';
-              const tag=table?'td':'th';
-              html+='<tr'+hit(x)+'>'+x.map(v=>'<'+tag+'>'+safe(v)+'</'+tag+'>').join('')+'</tr>';
-              table=true;
-            }else{
-              if(table)html+='</table></li>';
-              table=false;
-              html+='<li>'+text(x);
-              if(children.length)html+='<ul>'+children.map(child=>'<li>'+text(child)+'</li>').join('')+'</ul>';
-              html+='</li>';
-            }
+        function text(x){
+          const split=x.indexOf(': ');
+          let value=safe(x);
+          if(split>0 && !x.startsWith('예)')){
+            const label=safe(x.slice(0,split+1)),detail=x.slice(split+2);
+            value=/^\d+일$/.test(detail)
+              ? label+' <strong>'+safe(detail)+'</strong>'
+              : '<strong>'+label+'</strong> '+safe(detail);
           }
-          return html+(table?'</table></li>':'')+'</ul>';
+          return '<span'+hit(x)+'>'+value+'</span>';
         }
-        function topicBody(section){
+        function table(rows){
+          const [head,...body]=rows;
+          const header='<thead><tr'+hit(head)+'>'+head.map(v=>'<th scope="col">'+safe(v)+'</th>').join('')+'</tr></thead>';
+          const content=body.map(row=>{
+            // A shared outcome occupies both round columns in the original.
+            const shared=row.length===2&&head.length===3;
+            return '<tr'+hit(row)+'><th scope="row">'+safe(row[0])+'</th>'+
+              row.slice(1).map(v=>'<td'+(shared?' colspan="2"':'')+'>'+safe(v)+'</td>').join('')+'</tr>';
+          }).join('');
+          return '<table class="rrTab">'+header+'<tbody>'+content+'</tbody></table>';
+        }
+        function item({value,lead,children},level){
+          if(!children.length)return '<li>'+text(value)+'</li>';
+          const lettered=children.every((c,i)=>c.value.startsWith('가나다라마바사아자차카타파하'[i]+')'));
+          const sub=children.map(c=>'<li'+(c.example?' class="rrExample"':'')+'>'+text(c.value)+'</li>').join('');
+          const title=lead?'<span role="heading" aria-level="'+level+'">'+text(value)+'</span>':text(value);
+          return '<li'+(lead?' class="rrClause"':'')+'>'+title+
+            '<ul'+(lettered?' class="rrLettered" role="list"':'')+'>'+sub+'</ul></li>';
+        }
+        function lines(items,level){
+          let html='';
+          for(let i=0;i<items.length;){
+            const start=i,isRow=Array.isArray(items[i].value);
+            while(i<items.length && Array.isArray(items[i].value)===isRow)i++;
+            const run=items.slice(start,i);
+            html+=isRow?table(run.map(r=>r.value)):'<ul>'+run.map(row=>item(row,level)).join('')+'</ul>';
+          }
+          return html;
+        }
+        function topicBody(section,level){
           return bodies.get(section).map(({role,title,items})=>{
-            if(!role)return lines(items);
-            if(role==='note')return '<aside class="rrNote"><span aria-hidden="true">※</span>'+text(title)+lines(items)+'</aside>';
-            const heading='<h4>'+text(title)+'</h4>';
+            if(!role)return lines(items,level);
+            if(role==='note')return '<aside class="rrNote"><span aria-hidden="true">※</span>'+text(title)+lines(items,level+1)+'</aside>';
+            const heading='<h'+level+' class="rrSubhead">'+text(title)+'</h'+level+'>';
             if(role==='penaltyHead'){
-              const body=items.length===1?'<p'+hit(items[0].value)+'>'+safe(items[0].value)+'</p>':lines(items);
+              const body=items.length===1?'<p'+hit(items[0].value)+'>'+safe(items[0].value)+'</p>':lines(items,level+1);
               return '<section class="rrAction">'+heading+body+'</section>';
             }
-            return '<section class="'+(role==='noteHead'?'rrException':'rrSubgroup')+'">'+heading+lines(items)+'</section>';
+            return '<section class="'+(role==='noteHead'?'rrException':'rrSubgroup')+'">'+heading+lines(items,level+1)+'</section>';
           }).join('');
+        }
+        function topic(s){
+          const level=phases.has(s)?4:3;
+          return '<details class="rrTopic" '+(term?'open':'')+'><summary><span role="heading" aria-level="'+level+'">'+safe(s.title)+'</span>'+arrow+
+            '</summary><small class="rrReview">옮긴 글 · 원본 대조 중</small>'+topicBody(s,level+1)+
+            '<button data-page="'+s.page+'">'+svg(icons[0],18)+' 원본 '+s.page+'쪽 보기 '+arrow+'</button></details>';
         }
         const ordered=doc.chapters.map((c,i)=>({c,i,score:!term?0:c.sections.some(s=>norm(s.title)===term)?3:c.sections.some(s=>norm(s.title).includes(term))?2:norm(c.title).includes(term)?1:0}));
         const blocks=ordered.sort((a,b)=>b.score-a.score).map(({c,i})=>{
-          const all=c.sections.filter(s=>!term||norm([c.title,s.title,...s.lines].join(' ')).includes(term));
+          const all=c.sections.filter(s=>!term||norm(phases.get(s)||'')===term||norm([c.title,s.title,...s.lines].join(' ')).includes(term));
           count+=all.length;
           if(!all.length)return '';
           const names=i===7?'병가·가족 돌봄·경조':c.title;
           if(term)all.sort((a,b)=>Number(norm(b.title).includes(term))-Number(norm(a.title).includes(term)));
-          const details=all.map(s=>'<details class="rrTopic" '+(term?'open':'')+'><summary>'+safe(s.title)+arrow+'</summary><small class="rrReview">옮긴 글 · 원본 대조 중</small>'+topicBody(s)+'<button data-page="'+s.page+'">'+svg(icons[0],18)+' 원본 '+s.page+'쪽 보기 '+arrow+'</button></details>').join('');
-          return '<details class="rrGroup" '+(term?'open':'')+'><summary><span class="rrIcon">'+svg(icons[i],23)+'</span><span class="rrLabels"><b>'+safe(names)+'</b><small>'+info[i]+'</small></span><span class="rrNum">'+(i?i+'장':'')+'</span>'+arrow+'</summary><div class="rrTopics">'+details+'</div></details>';
+          const groups=new Map();
+          for(const section of all){
+            const phase=phases.get(section);
+            if(!groups.has(phase))groups.set(phase,[]);
+            groups.get(phase).push(section);
+          }
+          const details=Array.from(groups,([phase,sections])=>{
+            const content=sections.map(topic).join('');
+            return phase?'<section class="rrPhase"><h3>'+text(phase)+'</h3>'+content+'</section>':content;
+          }).join('');
+          return '<details class="rrGroup" '+(term?'open':'')+'><summary><span class="rrIcon">'+svg(icons[i],23)+'</span><span class="rrLabels"><b role="heading" aria-level="2">'+safe(names)+'</b><small>'+info[i]+'</small></span><span class="rrNum">'+(i?i+'장':'')+'</span>'+arrow+'</summary><div class="rrTopics">'+details+'</div></details>';
         });
         find('.rrHead b').textContent=term?'검색 결과 '+count+'건':'목차';
         out.innerHTML=count?blocks.join(''):'<div class="rrEmpty">일치하는 항목이 없어요.<button>전체 목차 보기</button></div>';

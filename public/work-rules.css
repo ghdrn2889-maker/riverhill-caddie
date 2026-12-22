@@ -49,20 +49,41 @@
 .rrTopic li{margin-bottom:10px}
 .rrReview{display:block;font-size:13px;color:#64776d;margin:-6px 0 12px}
 .rrAction{margin:15px 0 0;padding:12px 14px;border-left:3px solid #bc5041;border-radius:3px 12px 12px 3px;background:#fff2ee;color:#432e29;font-size:16px;line-height:1.6;break-inside:avoid}
-.rrAction h4{color:#992f21;font-size:1em;line-height:1.4;font-weight:750;margin:0 0 5px}
+.rrAction .rrSubhead{color:#992f21;font-size:1em;line-height:1.4;font-weight:750;margin:0 0 5px}
 .rrAction p,.rrAction li:last-child{margin:0}
 .rrAction ul{color:inherit;line-height:inherit;padding-left:18px}
 .rrTopic .rrAction li::marker{color:#b94c3d}
 .rrNote{display:flex;align-items:baseline;gap:7px;margin:8px 0 0;padding:11px 13px;border-radius:10px;background:#f3f5f5;color:#42504d;font-size:15px;line-height:1.6}
 .rrSubgroup+.rrSubgroup{margin-top:17px;border-top:1px solid var(--rim);padding-top:17px}
-.rrSubgroup h4,.rrException h4{margin:0 0 8px;font-size:16px;line-height:1.45;font-weight:750;break-after:avoid}
-.rrSubgroup h4{width:fit-content;padding:4px 10px;border-radius:7px;background:#e6f3ed;color:#0b5646}
+.rrSubgroup .rrSubhead,.rrException .rrSubhead{margin:0 0 8px;font-size:16px;line-height:1.45;font-weight:750;break-after:avoid}
+.rrSubgroup .rrSubhead{width:fit-content;padding:4px 10px;border-radius:7px;background:#e6f3ed;color:#0b5646}
 .rrSubgroup li:last-child,.rrException li:last-child{margin-bottom:0}
 .rrException{background:#f3f5f5;border-radius:10px;padding:12px 14px}
-.rrTopic li>ul{margin-top:5px;color:#445c54;list-style-type:circle;font-size:15px;padding-left:16px}
-.rrTopic li>ul>li{margin-bottom:4px}
+.rrTopic li>ul{color:#445c54;list-style-type:circle;font-size:15px}
 .rrTopic span.rrHit,.rrAction p.rrHit{background:#fff5ce;border-radius:5px;box-shadow:0 0 0 3px #fff5ce}
-.rrTab{list-style:none;margin-left:-20px}.rrTab table{width:100%;font-size:14px;line-height:1.5;table-layout:fixed;border-collapse:collapse}.rrTab th,.rrTab td{border:1px solid var(--rim);padding:8px 5px;text-align:center}.rrTab th{background:#e7f5ee}.rrTab tr.rrHit{background:#fff5ce}
+.rrTab{width:100%;margin:10px 0 16px;font-size:14px;line-height:1.55;table-layout:fixed;border-collapse:collapse}
+.rrTab th,.rrTab td{border:1px solid var(--rim);padding:9px 5px;text-align:center}
+.rrTab thead th{background:#e7f5ee;color:#154d40}
+.rrTab th:first-child{width:27%}
+.rrTab tbody th{background:#f4f8f6;font-weight:650}
+.rrTab tr.rrHit>*{background:#fff5ce}
+.rrPhase h3{margin:0 -14px;padding:9px 15px;border-block:1px solid #e0ebe5;background:#f5f8f6;color:#275d50;font-size:15px;line-height:1.45;font-weight:750}
+.rrPhase h3:before{content:"";display:inline-block;width:4px;height:1em;margin-right:8px;vertical-align:-.13em;border-radius:3px;background:#448b75}
+.rrGroup[open] .rrLabels b{font-size:19px}
+.rrTopic[open]>summary{color:#0a5f50;font-size:18px}
+.rrTopic li>ul{border-left:2px solid #deebe5;margin:7px 0 14px;padding:0 0 0 22px}
+.rrTopic li>ul>li{margin-bottom:6px}
+.rrTopic .rrClause{list-style:none;margin-left:-20px;margin-top:16px}
+.rrClause>span{font-weight:750;color:#174f42;line-height:1.5}
+.rrTopic .rrClause>ul{font-size:16px;color:#253e36}
+.rrTopic li>ul.rrLettered{list-style:none;padding-left:12px}
+.rrLettered>li{padding-left:1.55em;text-indent:-1.55em}
+.rrTopic .rrExample{list-style:none;margin-left:-12px;padding:6px 9px;border-radius:7px;background:#f4f7f6;color:#475e56;font-size:15px}
+.rrTopic .rrExample:has(+.rrExample){margin-bottom:0;border-radius:7px 7px 0 0}
+.rrTopic .rrExample+.rrExample{border-top:1px solid #e5ebe8;border-top-left-radius:0;border-top-right-radius:0}
+.rrNote:has(+.rrNote){border-radius:10px 10px 0 0}
+.rrNote+.rrNote{margin-top:0;padding-top:0;border-top-left-radius:0;border-top-right-radius:0}
+.rrTopic .rrSubhead{break-after:avoid}
 .rrTopic li::marker{color:#51937a}
 .rrTopic button,.rrEmpty button,.rrPager button{background:#e9f4ee;color:var(--rr);border-radius:12px;height:46px;width:100%;margin:12px 0 16px}
 .rrWarn,.rrEmpty{padding:18px;background:#fff4dc;border-radius:15px}
