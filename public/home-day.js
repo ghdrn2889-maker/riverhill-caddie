@@ -2629,6 +2629,7 @@ function activeBoard(){
   d.place=s.offType==='sick'?'recovery':s.offType==='vacation'?'vacation':['vernal','holiday','amber','snowday'][seasonPick];
   d.hint=iso===today?'오늘은':isoDay(today,1)===iso?'내일은':'이날은';
   d.value=d.place==='recovery'?'병가':d.place==='vacation'?'휴가':'휴무';d.status='';d.sub=d.place==='recovery'?'푹 쉬세요':d.place==='vacation'?'잘 다녀오세요':'편히 쉬세요';
+  if(s._boardOff&&d.place!=='recovery'&&d.place!=='vacation'){d.value='배치 휴무';d.sub='순번 밖 · 대바로 들어갈 수 있어요'}
  }else if(spare){
   wasSpare=partId;d.place='lounge';d.status='배정 대기';d.hint=rank===1?'스페어':'내 앞 대기';
   d.value=rank===1?'다음 차례':rank-1;d.unit=rank===1?'':'명';d.sub=me+'번 · 스페어 '+rank+'번째';

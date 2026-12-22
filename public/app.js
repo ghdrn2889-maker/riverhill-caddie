@@ -1167,7 +1167,8 @@ function renderToday(t) {
   const offRemoved = st === 'off' && s.offReason === 'removed';
   const offSick = st === 'off' && s.offType === 'sick';
   const offVac = st === 'off' && s.offType === 'vacation';
-  const offToday = st === 'off' && off < 1 && !offRemoved && !offSick && !offVac;   // 평소 휴무만 랜덤 쉼 문구 로테이션
+  const offBoard = st === 'off' && !!s._boardOff && !offRemoved && !offSick && !offVac;   // 배치 휴무 — 순번 밖, 대바 가능
+  const offToday = st === 'off' && off < 1 && !offRemoved && !offSick && !offVac && !offBoard;   // 평소 휴무만 랜덤 쉼 문구 로테이션
   const notOn = notOnBoard(s);   // board는 확보됐는데 내 이름이 없음 → 오늘 미배치
   if (offToday) {
     startOffTitle();                    // 랜덤 문구 + 슬라이드 로테이션 시작
@@ -1179,6 +1180,7 @@ function renderToday(t) {
       : offRemoved ? '오늘은 근무가 없어요'
       : offSick ? `${dayW} 병가예요`
       : offVac ? `${dayW} 휴가예요`
+      : offBoard ? `${dayW} 배치 휴무예요`
       : st === 'off' ? `${dayW} 휴무예요`
       : notOn ? `${dayW} 배치 없음`
       : isSpare ? `${dayW} ${heroPart} 스페어${posTxt}` : '대기 중';
@@ -1190,6 +1192,7 @@ function renderToday(t) {
     : offRemoved ? '최신 배치표에서 순번이 빠졌어요.'
     : offSick ? '무리하지 말고 몸부터 잘 회복해요.'
     : offVac ? (off >= 1 ? '잘 다녀오세요. 배치표 걱정은 내려놓고요.' : '오늘은 푹 놀다 오세요.')
+    : offBoard ? '팀이 적어 순번 밖이에요. 본인 휴무가 아니라 대바로 들어갈 수 있어요.'
     : st === 'off' ? (off >= 1 ? `${dayW}은 예정된 근무가 없어요. 미리 푹 쉬어요.` : '예정된 근무가 없어요. 오늘은 푹 쉬어요.')
     : notOn ? `${dayW} ${heroPart} 배치표에 이름이 아직 없어요. 배치되면 바로 알려드릴게요.`
     : isSpare ? '아래에서 대기 순번과 확정선을 확인하세요.'
@@ -1771,7 +1774,7 @@ function boardRounds() {
     return { part: b.part, status: b.status, roster, unsure, lost: !myPos && lostTo, teeMap, cut: Number(b.s.cutLine) || 0,
       interns: internsOfPart(b.part),
       myPos, tee: myTee && myTee.time ? myTee.time : '', course: myTee && myTee.course ? myTee.course : '',
-      offType: b.s.offType || '', offReason: b.s.offReason || '' };   // 병가·휴가·순번제외 구분(홈 대시보드와 일치)
+      offType: b.s.offType || '', offReason: b.s.offReason || '', boardOff: !!b.s._boardOff };   // 병가·휴가·순번제외·배치휴무 구분(홈 대시보드와 일치)
   });
   // ★내가 안 뛰는 부를 덧붙인다(구경용). 내 부가 이미 있으면 절대 덮지 않는다 — 회원별 교정이 반영된 today가 정답.
   const have = new Set(mine.map((x) => x.part));
@@ -1824,6 +1827,7 @@ function boardOffLabel(r) {
   if (r.offType === 'sick') return { badge: '병가', line: '몸조리 잘 하세요' };
   if (r.offType === 'vacation') return { badge: '휴가', line: '오늘은 휴가예요' };
   if (r.offReason === 'removed') return { badge: '배치 없음', line: '순번에서 빠졌어요' };
+  if (r.boardOff) return { badge: '배치 휴무', line: '순번 밖이에요 · 대바로 들어갈 수 있어요' };
   return { badge: '휴무', line: '오늘은 푹 쉬어요' };
 }
 function boardHeroFor(r) {
@@ -2131,7 +2135,7 @@ function jDayBadge(d) {
   //  그날은 캐디피가 나오는 날인데 당번으로 덮으면 '무보수'로 잎혔 그달 수입이 빈다.
   if (d.duty && d.duty.kind && d.kind !== 'work') return [d.duty.kind === '벌당' ? 'beoldang' : 'dangbeon', d.duty.kind];
   if (d.excluded) return ['removed', '제외'];   // 셀은 좁아 짧게(편집기 칩은 '순번 제외' 그대로)
-  if (d.kind === 'off') return d.offType === 'sick' ? ['sick', '병가'] : d.offType === 'vacation' ? ['vac', '휴가'] : ['off', '휴무'];
+  if (d.kind === 'off') return d.offType === 'sick' ? ['sick', '병가'] : d.offType === 'vacation' ? ['vac', '휴가'] : d.offType === 'board' ? ['off', '배치휴무'] : ['off', '휴무'];
   if (d.kind === 'spare') return ['spare', '스페어'];
   if (d.kind === 'work') { const eff = (d.effParts && d.effParts.length) ? d.effParts : ['3']; return (d.danbu && eff.length === 1) ? ['jc-p1', '단부제'] : [jComboClass(eff), jCombo(eff)]; }   // ★단부제 날은 '2부'가 아니라 '단부제' — 색은 1부처럼 분홍(12/17 사용자)
   return null;
@@ -2275,12 +2279,14 @@ async function renderJournalCal() {
   const cnt = (f) => md.filter(f).length;
   // ★근무는 서버가 붙여준 표식(settled)을 읽는다 — 여기서 직접 세면 정산·트로피와 숫자가 갈라졌다.
   //  아직 라운드를 안 마친 날(오늘·내일 배치표)은 '예정'으로 따로 센다.
-  const sub = [`근무 ${cnt((d) => d.settled)}`, `스페어 ${cnt((d) => d.kind === 'spare')}`, `휴무 ${cnt((d) => d.kind === 'off' && !d.excluded && d.offType !== 'vacation' && d.offType !== 'sick')}`];
+  const sub = [`근무 ${cnt((d) => d.settled)}`, `스페어 ${cnt((d) => d.kind === 'spare')}`, `휴무 ${cnt((d) => d.kind === 'off' && !d.excluded && d.offType !== 'vacation' && d.offType !== 'sick' && d.offType !== 'board')}`];
+  const boardOffN = cnt((d) => d.kind === 'off' && !d.excluded && d.offType === 'board');   // 배치 휴무 — 본인 휴무와 따로
   const upc = cnt((d) => d.upcoming);
   const vac = cnt((d) => d.kind === 'off' && !d.excluded && d.offType === 'vacation');
   const sick = cnt((d) => d.kind === 'off' && !d.excluded && d.offType === 'sick');
   const rem = cnt((d) => d.excluded);
   if (upc) sub.push(`예정 ${upc}`);
+  if (boardOffN) sub.push(`배치 휴무 ${boardOffN}`);
   if (vac) sub.push(`휴가 ${vac}`);
   if (sick) sub.push(`병가 ${sick}`);
   if (rem) sub.push(`순번제외 ${rem}`);

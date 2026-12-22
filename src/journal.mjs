@@ -85,6 +85,7 @@ export function recordDayStatus(dateISO, info = {}, userId = 1) {
   //  그러면 카드는 휴무인데 일지만 휴가로 남아 둘이 딴말을 한다(실측).
   const offType = overall === 'off'
     ? (info.offType === 'sick' ? 'sick' : info.offType === 'vacation' ? 'vacation'
+      : info.offType === 'board' ? 'board'   // 배치 휴무 — 순번 밖(본인 휴무 아님·대바 가능)
       : (info.dutyFirm ? 'off' : (prev.offType || 'off')))
     : null;
   j[dateISO] = {
@@ -220,7 +221,8 @@ export function summary({ year, month } = {}, userId = 1) {
   return {
     work: days.filter((d) => d.kind === 'work').length,
     spare: days.filter((d) => d.kind === 'spare').length,
-    off: off.filter((d) => !d.excluded && d.offType !== 'vacation' && d.offType !== 'sick').length, // 순수 휴무
+    off: off.filter((d) => !d.excluded && d.offType !== 'vacation' && d.offType !== 'sick' && d.offType !== 'board').length, // 순수 휴무
+    boardOff: off.filter((d) => !d.excluded && d.offType === 'board').length,   // 배치 휴무(순번 밖) — 본인 휴무와 따로 센다
     vacation: off.filter((d) => !d.excluded && d.offType === 'vacation').length,
     sick: off.filter((d) => !d.excluded && d.offType === 'sick').length,
     removed: off.filter((d) => d.excluded).length,

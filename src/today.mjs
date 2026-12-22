@@ -59,7 +59,8 @@ function syncJournal(s, userId, part, opts = null) {
       cutoffName: s.cutoffName || '',
       offReason: s.offReason || s._offReason || '',
       prevPosition: s.prevPosition ?? null,
-      offType: s.offType || null,
+      // ★배치 휴무(단부제 순번 밖 — 팀이 적어 못 선 날)는 일지에 따로 남긴다. 본인 휴무가 아니라 휴무 개수에 안 들어간다.
+      offType: (s.status === 'off' && s._boardOff && s.offType !== 'sick' && s.offType !== 'vacation') ? 'board' : (s.offType || null),
       part: String(part || '3'),
       dutyFirm: !!(opts && opts.dutyFirm),   // 사람이 못 박은 근태 — 옛 병가·휴가를 붙들지 말라는 말
       dutyRest: !!(opts && opts.dutyRest),   // 그중에서도 '오늘 이 사람은 쉰다'고 못 박은 것
@@ -523,7 +524,11 @@ export function applyVerdict(prev, verdict, article, opts = {}) {
         : (verdict.offType === 'vacation' || sig === 'vacation') ? 'vacation' : null;
       next.offType = signalled
         || ((cur.offType === 'sick' || cur.offType === 'vacation') ? cur.offType : 'off');
-    } else if (next.offType) delete next.offType;
+    } else {
+      if (next.offType) delete next.offType;
+      // ★배치 휴무였다가 대바 등으로 순번에 들어왔으면 표식도 걷는다 — 근무 카드에 '배치 휴무'가 남지 않게.
+      if (next._boardOff) { delete next._boardOff; delete next.boardOffNote; }
+    }
   }
 
   next.timeline.push({ id: article.id, at: Date.now(), category: verdict.category || '', summary: verdict.summary || '' });
