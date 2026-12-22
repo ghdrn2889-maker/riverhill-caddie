@@ -1,0 +1,571 @@
+// 캐디 총무 · 전체 배치표. Use the app's membership, swap and rank decisions unchanged.
+(()=>{
+'use strict';
+const view=document.getElementById('view-board');
+if(!view||!Element.prototype.attachShadow)return;
+const box=document.createElement('div');
+box.id='teeBoard';
+const tree=box.attachShadow({mode:'open'});
+const host=document.createElement('section');
+host.className='phone d';
+const sheet=document.createElement('style');
+sheet.textContent=`
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+button,input{border:0;font:inherit;color:inherit;letter-spacing:inherit;background:none;padding:0}
+button{display:inline-flex;justify-content:center;align-items:center;gap:5px;cursor:pointer;min-height:40px;font-weight:650;touch-action:manipulation}
+button:focus-visible,input:focus-visible{outline:2px solid #368f80;outline-offset:-2px}
+button:active{opacity:.62}
+svg{flex:none;display:block}
+.phone{width:390px;height:844px;background:white;border-radius:30px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 16px 36px -22px #14372a44,0 0 0 1px #14372a10;position:relative;--ink:#075b47;--accent:#067057;--soft:#ddf4e9;--line:#459e80;--bg:#eff8f3;--quiet:#45685b;--border:#a1cabb;--pale:#c8e9d8;--paper:#e7f5ed}
+.phone[data-day="1"]{--ink:#875008;--accent:#9c5c07;--soft:#fff1ce;--line:#ce861a;--bg:#fff8e8;--quiet:#806337;--border:#dcb975;--pale:#f6d794;--paper:#fff4dc}
+.phone[data-day="-1"]{--ink:#3a5066;--accent:#47637c;--soft:#e9f0f8;--line:#879caf;--bg:#edf3f7;--quiet:#586e80;--border:#a4b2c0;--paper:#ecf2fa}
+.top{display:grid;grid-template-columns:82px 1fr 82px;align-items:center;height:54px;padding:0 6px;flex:none;background:#fff}
+.top button{width:40px}
+.top div{display:flex;justify-content:flex-end}
+h1{margin:0;text-align:center;font-size:19.5px;font-weight:760;letter-spacing:-.035em}
+nav{display:flex;flex:none;border-bottom:1px solid #e2e8e5;padding:0 16px;gap:8px}
+nav button{position:relative;height:46px;flex:1;color:#66716d;gap:7px;font-weight:650;font-size:16.5px}
+nav small{font-size:14px;font-weight:520;letter-spacing:-.01em}
+nav [aria-pressed=true]{font-weight:770;color:var(--ink)}
+nav [aria-pressed=true] small{font-weight:650}
+nav [aria-pressed=true]:after{content:"";position:absolute;bottom:-1px;left:0;right:0;height:3px;border-radius:3px 3px 0 0;background:var(--accent)}
+.parts,.tools{display:flex;align-items:center;justify-content:space-between}
+.part{padding:3px;background:#f0f3f1;border-radius:11px;display:flex}
+.part button{min-height:33px;width:56px;color:#596762;font-weight:620;font-size:15px}
+.part [aria-pressed=true]{border-radius:8px;background:#fff;color:#13382e;box-shadow:0 1px 4px #152d2226;font-weight:760}
+.tally{font-size:14.5px;color:#53605b;display:flex;align-items:center;gap:8px}
+.tally b{color:#24352f;font-weight:720}
+.tally i,.second i{height:12px;width:1px;background:#cdd7d2}
+.first b{font-weight:750}
+.sort{display:flex;gap:3px}
+.sort button{font-size:15px;color:#6c7873;padding:0 5px;font-weight:580}
+.sort [aria-pressed=true]{color:#1a3028;font-weight:745}
+.sort svg{color:var(--accent)}
+.sort:before{content:'';order:1;align-self:center;height:12px;width:1px;background:#dce2df;margin:0 3px}
+.sort button:last-child{order:2}
+.jump{color:var(--ink);font-size:15px;padding:0 5px;font-weight:700}
+.cols,.row{display:grid;grid-template-columns:18% 33% 19% 30%;align-items:center;text-align:center}
+.cols{background:#f5f7f6;color:#576660;font-size:13.5px;font-weight:610;flex:none;border-block:1px solid #e9eeeb;height:35px}
+.cols span:nth-child(2),.name{text-align:left;padding-left:10px}
+.cols span:last-child,.when{text-align:right;padding-right:21px}
+.list{flex:auto;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:none;touch-action:pan-y pinch-zoom;position:relative;padding-bottom:env(safe-area-inset-bottom)}
+.list::-webkit-scrollbar{display:none}
+.row{height:48px;position:relative;font-size:16.5px;line-height:1.2}
+.row+.row:before{content:'';position:absolute;top:0;left:16px;right:16px;border-top:1px solid #edf0ee}
+.num{color:#56655f;font-weight:540;font-size:16px}
+.name{font-weight:610;display:flex;align-items:center;gap:6px}
+.course{font-size:14px;font-weight:630;color:#4a6861;letter-spacing:.01em}
+.course.in{color:#50688a}
+.when{font-weight:660;letter-spacing:0;font-size:17.5px}
+.row.me{background:var(--soft);box-shadow:inset 4px 0 var(--accent);color:var(--ink)}
+.me .num,.me .name,.me .when,.me .course{color:inherit;font-weight:760}
+.name em{font-style:normal;font-weight:720;font-size:12px;background:var(--accent);padding:3px 5px;border-radius:5px;color:white;line-height:1.05}
+.row.me:before,.row.me+.row:before{content:none}
+.spare:not(.me){color:#5c6b65}
+.spare .when{font-size:15px;letter-spacing:-.02em;font-weight:590}
+.cut{height:34px;font-size:13px;font-weight:660;display:flex;align-items:center;justify-content:center;gap:10px;color:var(--ink);padding:0 16px}
+.cut:before,.cut:after{content:"";border-top:1px dashed var(--border);flex:1}
+.lookup{display:flex;align-items:center;gap:10px;padding:8px 14px;border-bottom:1px solid #edf0ee}
+.lookup label{display:flex;gap:10px;align-items:center;flex:1;background:#f1f5f3;border-radius:10px;padding:0 10px;color:#5c736a}
+.lookup input{min-width:0;width:100%;height:41px;font-size:16px;color:#19352b}
+.lookup button{font-size:15px;padding:0 3px}
+.empty{text-align:center;padding:52px 10px;color:#64716b;font-size:15px}
+.foot{color:#6c7b74;font-size:13px;text-align:center;padding:22px 10px 32px}
+[hidden]{display:none!important}
+@media(max-width:359px){.top{grid-template-columns:78px 1fr 78px}.top button{width:37px}.over{padding:10px 12px 0}.personal{padding:10px 12px;min-height:80px}.personal svg{max-width:35%}.part button{width:48px}.tally{gap:6px;font-size:13.5px}.row{height:46px}.when,.cols span:last-child{padding-right:14px}.personal .second{gap:6px}.second strong{font-size:23px}.second small{font-size:15px}.pair .name{gap:4px;font-size:14.5px}nav{padding:0 10px}nav button{font-size:15px}nav small{font-size:13px}.name{gap:4px}}
+@media(max-height:700px){.top{height:45px}nav button{height:40px}.tools{height:46px}.personal{margin-top:8px;min-height:68px;padding:9px 13px}.personal svg{width:111px}.second strong{font-size:22px}.over{padding-top:8px}.row{height:44px}}
+.row{height:var(--row,48px)}
+.spLabel{background:#f5f7f6;margin-top:0}
+.spLabel span:first-child{padding-left:0}
+
+
+.phone{--deep:#074f42;--dew:#e6f4ed;--hot:#ffe197;--top:#134f43}
+.phone[data-day="1"]{--top:#2d4658}
+.phone[data-day="-1"]{--deep:#344957;--top:#344957}
+.top{height:53px;padding:0 9px}
+.top button{width:41px}
+.dayline,.toolrow,.cbar,footer,.digest,.return,.primary,.courseHd>span,.reserve,.waitTitle{display:flex;align-items:center;justify-content:space-between}
+.top,.dayline,.toolrow,.cbar,footer,.digest,.cols{flex:none}
+.toolrow,.cbar{padding:0 16px;height:47px}
+nav{padding:0;border:0;gap:0}
+nav button{height:43px;font-size:16px}
+nav small{font-size:13.5px}
+.sort{gap:1px;margin-right:-4px}
+.sort button{font-size:14px;padding:0 4px;gap:2px}
+.tally{font-size:14px;gap:7px}
+.tally b{font-weight:710}
+.tally i{height:11px}
+.part{border-radius:9px}
+.part button{width:46px;min-height:30px;font-size:14.5px}
+.primary{font-size:16px;font-weight:630;gap:10px;justify-content:flex-start;line-height:1.15;margin-top:4px}
+.primary b{font-size:24px;font-weight:770;letter-spacing:-.025em}
+.primary s{width:1px;height:14px;background:currentColor;opacity:.35}
+.status{font-weight:590;font-size:14px}
+.return{min-height:40px;gap:6px;padding:0 13px;border-radius:30px;font-size:14.5px}
+.courseHd,.slot{display:grid;grid-template-columns:1fr 21.5% 1fr;align-items:center;text-align:center}
+.courseHd{position:sticky;top:0;background:#edf2ef;z-index:2;height:36px;color:#4b6359;border-bottom:1px solid #dfe8e3}
+.courseHd>span{justify-content:center;gap:6px;font-size:14px;letter-spacing:.005em;font-weight:700}
+.courseHd>span:nth-child(2){font-size:13px;letter-spacing:-.03em;font-weight:610}
+.courseHd>span:last-child{color:#485b76}
+.slot{height:52px;margin:0 8px;position:relative}
+.slot+.slot{border-top:1px solid #eef1ee}
+.slot strong{font-size:17px;font-weight:690;letter-spacing:-.015em;color:#1e3b32;z-index:1;position:relative}
+.slot .name{padding:0;justify-content:center;gap:8px;font-size:16.5px;font-weight:610;min-height:37px}
+.slot .num{font-size:14px;display:inline-block;min-width:19px;color:#73807a;text-align:center}
+.slot .me,.reserve.me{background:var(--soft);border-radius:10px;color:var(--ink);font-weight:740}
+.slot .me{gap:5px}
+.slot.on strong{color:var(--accent);font-weight:780}
+.waitTitle{height:32px;padding:0 19px;background:#f3f5f2;font-size:13.5px;color:#54645d;font-weight:590}
+.reserve{height:43px;margin:0 8px;padding:0 12px}
+.reserve+.reserve{border-top:1px solid #eef0ed}
+.reserve .name{padding:0;font-weight:600}
+.reserve .num{width:34px;font-size:15px}
+.reserve .place{font-weight:610;font-size:15px}
+.reserve.me .name,.reserve.me .place{font-weight:740}
+@media(max-width:375px){
+.tally,.c .tally{gap:5px;font-size:13.5px}.sort button{font-size:13px;padding:0 3px}
+}
+@media(max-width:344px){
+.primary{gap:7px;font-size:14px}.b .primary b,.c .primary b{font-size:22px}.status,.c .status{font-size:13px}.slot .num{font-size:13px;min-width:16px}.slot .name{font-size:14px}.slot em{font-size:11px;padding:2px 4px}
+}
+
+
+
+.phone{--side:18px;--mid:22%;--paper:#fff;--lawn:#a3d6a0;--fairway:#66afa0;--light:#f0f7f4;--soft:#d9f3e7}
+.phone[data-day="1"]{--soft:#ffedc0;--light:#fff7e8;--lawn:#c2d08b;--fairway:#9bb670;--ink:#7e4b09;--accent:#96590c}
+.phone[data-day="-1"]{--soft:#e6edf4;--light:#f2f6fa}
+.top{height:55px}
+.d .top{display:flex;gap:0;justify-content:flex-start}
+.d h1{text-align:left;font-size:19.5px;margin:0 14px 0 3px}
+.d .top>div:last-child{margin-left:auto}
+.d .top .part button{width:45px}
+.d .dayline{padding:0 15px}
+.d nav{width:100%;border:0;background:#f0f3f2;border-radius:11px;padding:3px}
+.d nav button{color:#55655f;min-height:38px;height:38px;font-size:15.5px}
+.d nav [aria-pressed=true]{background:white;color:var(--ink);border-radius:9px;box-shadow:0 1px 4px #11251e24}
+.d nav button[aria-pressed=true]:after{display:none}
+.toolrow{height:49px;padding:0 var(--side)}
+.tally,.sort button{font-size:14.5px}
+.d footer{background:var(--light);border-top:1px solid var(--border);padding:13px var(--side) calc(13px + env(safe-area-inset-bottom));color:var(--ink)}
+.d .return{border-radius:11px;background:var(--ink);color:white}
+.d .list{padding-bottom:0}
+.scheduled .courseHd,.scheduled .slot{display:grid;grid-template-columns:minmax(0,1fr) var(--mid) minmax(0,1fr);margin:0}
+.scheduled .courseHd{height:39px;background:#f3f6f4;border-top:1px solid #e6eae8;border-bottom:1px solid #e5eae8}
+.courseHd span b{display:flex;font-size:14px;font-weight:710;gap:5px;align-items:center;white-space:nowrap}
+.courseHd span small{font-weight:590;font-size:13px;color:#687671;width:31px;text-align:center}
+.courseHd span:first-child,.courseHd span:last-child{justify-content:space-between;padding:0 10px 0 var(--side)}
+.courseHd span:last-child{padding:0 var(--side) 0 10px}
+.courseHd span:nth-child(2){font-size:13.5px;color:var(--ink);letter-spacing:-.02em}
+.scheduled .name{justify-content:space-between;gap:3px;padding:0 10px 0 var(--side);border-radius:0;height:100%;min-height:0}
+.scheduled .name:last-child{flex-direction:row-reverse;padding:0 var(--side) 0 10px}
+.scheduled .name b{display:flex;gap:5px;align-items:center;white-space:nowrap;font-size:17px;letter-spacing:-.035em;font-weight:610}
+.scheduled .name:last-child b{flex-direction:row-reverse}
+.scheduled .name.me b{font-weight:760}
+.scheduled .num{font-size:15.5px;width:31px;font-weight:540;color:#64736f}
+.scheduled .me .num{font-weight:740;color:var(--ink)}
+.scheduled .slot strong{display:flex;height:100%;justify-content:center;align-items:center;font-size:18px;font-weight:710}
+.d .slot{height:49px;border-bottom:1px solid #e9eeec}
+.d .slot+.slot{border-top:none}
+.d .slot strong{background:var(--light);color:var(--ink)}
+.d .courseHd span:nth-child(2){height:100%;background:var(--soft);font-weight:710}
+.d .slot.on strong{background:var(--ink);color:#fff}
+.d .slot .name.me:first-child{box-shadow:inset 4px 0 var(--ink)}
+.d .slot .name.me:last-child{box-shadow:inset -4px 0 var(--ink)}
+.d .reserve.me{border-radius:0;margin:0;padding:0 20px;box-shadow:inset 4px 0 var(--ink)}
+.d .reserve{height:44px}
+.d .cut{height:35px}
+.d .waitTitle{height:33px}
+.d .row.me{background:var(--soft)}
+.pin{width:51px;height:51px}
+@media(max-width:375px){
+.d .courseHd span b svg{display:none}
+.phone{--side:13px;--mid:22%}
+.d .top .part button,.e .part button{width:41px}
+.scheduled .slot strong{font-size:16.5px}.sort button,.tally{font-size:13.5px}
+.scheduled .courseHd span:nth-child(2){font-size:12.5px}
+}
+@media(max-width:344px){
+.d h1{margin:0 7px 0 0;font-size:18px}.d .top .part button{width:37px}.top{padding-inline:6px}.top button{width:37px}
+.d .dayline{padding:0 10px}.d nav button{font-size:15px}
+.tally,.sort button{font-size:12.6px}
+.scheduled .courseHd span b{font-size:13px;gap:2px}
+.d .courseHd span small{font-size:12px}
+.courseHd span:first-child,.scheduled .name{padding-right:5px}
+.courseHd span:last-child,.scheduled .name:last-child{padding-left:5px}
+.scheduled .name b{font-size:15px;gap:3px}
+.scheduled .name em{font-size:10px;padding:2px 4px}
+.scheduled .slot strong{font-size:16px}.scheduled .courseHd span:nth-child(2){font-size:12px}
+}
+@media(max-height:700px){
+.top{height:46px}.toolrow{height:42px}.d footer{padding-block:9px}.e .dayline .part{margin-bottom:7px}.e nav button{height:45px;padding-bottom:7px}.e .list:has(.reserve.me) .slot{height:45px}
+.d .list .waitTitle{height:38px}
+}
+
+
+
+.d .options{flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 15px;height:53px}
+.d .options .sort button{font-size:14px}
+.d .top{height:51px}
+.d .top h1{margin-right:11px}
+.d .top .part button{width:44px}
+.d .toolrow{height:36px;padding-inline:16px;border-top:1px solid #eff2ef}
+.d .tally{font-size:13.5px}
+.infoLabel{color:#67756e;font-size:13px;font-weight:560}
+.modes{display:flex;background:#f1f4f2;padding:3px;border-radius:10px}
+.modes button{height:32px;min-height:32px;font-size:14px;font-weight:640;border-radius:8px;color:#5d6964;padding:0 10px}
+.modes [aria-pressed=true]{background:var(--ink);color:#fff}
+.d .slot{height:46px}
+.phone.d{--idle:#f0f2f4;--idle-rule:#dfe3e6;--idle-text:#606971}
+.vacant{height:100%;width:100%;min-height:0;background:var(--idle);box-shadow:0 1px var(--idle-rule)}
+.d .reservelist,.d .row.spare{background:var(--idle);color:var(--idle-text)}
+.d .waitTitle{background:#e5e9ec;color:#505961}
+.d .reserve+.reserve,.d .row.spare+.row.spare:before{border-color:var(--idle-rule)}
+.d :is(.reserve,.row.spare):not(.me) :is(.name,.num,.place,.when,.course){color:var(--idle-text);font-weight:540}
+.d .reserve.me,.d .row.spare.me{background:#e5e9ec;color:var(--ink);box-shadow:inset 4px 0 var(--accent)}
+.openTee[aria-pressed=true]{background:var(--soft);box-shadow:inset 0 0 0 1.5px var(--line)}
+.openTee:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}
+.d .slot .reference:not(.me){background:var(--soft)}
+.d footer.calc{display:grid;grid-template-columns:1fr auto;gap:6px;padding:10px 15px calc(10px + env(safe-area-inset-bottom))}
+.calcRow{display:flex;align-items:center;gap:5px;font-size:14.5px;font-weight:640}
+.calcRow label{position:relative;display:flex;align-items:center;gap:2px;height:26px;border-bottom:1px solid var(--border);cursor:pointer}
+.calcRow span{font-size:13px;color:var(--quiet)}
+.calcRow select{position:absolute;inset:-7px 0 0;width:100%;height:39px;opacity:0;cursor:pointer;font-size:16px}
+.calcRow label:focus-within{outline:2px solid var(--accent)}
+.calc strong{display:block;font-size:23px;line-height:1.3;margin-top:3px;letter-spacing:-.035em}
+.calc .hint{display:block;margin-top:7px;font-size:15px;line-height:1.45}
+.calc>small{grid-column:1/-1;color:#52675f;font-size:12.3px;font-weight:520;line-height:1.4;word-break:keep-all}
+.calc .return{font-size:14px;padding-inline:11px}
+@media(max-width:365px){.d .options{padding-inline:11px}.d .options .sort button{font-size:13px}.modes button{font-size:13px;padding-inline:8px}.calcRow{font-size:13.5px}.calc .hint{font-size:13.5px}.calc .return{padding:0 8px;font-size:13px}.d footer.calc{padding-inline:11px}.calc>small{font-size:11.5px}.infoLabel{font-size:12px}.d .tally{font-size:12px}}
+@media(max-height:700px){.d .top{height:45px}.d .options{height:46px}.d .slot{height:43px}.d .toolrow{height:30px}.d footer.calc{padding-block:7px;gap:4px}.calc strong{font-size:20px}.d .courseHd{height:34px}}
+
+
+
+:host{display:block}
+.phone.d{width:100%;max-width:540px;height:100%;margin:auto;border-radius:0;box-shadow:none;padding:var(--ibh,env(safe-area-inset-top,0px)) 0 0;letter-spacing:-.025em;color:#1a2925;font:500 16px "Pretendard",-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;font-variant-numeric:tabular-nums}
+.d .top .part:empty{display:none}
+.d .part[data-size="3"] button{width:38px}
+.d .part button:only-child{width:auto;padding-inline:10px}
+.d nav button,.d .part button{white-space:nowrap}
+.d .list{padding-bottom:0}
+.d .slot{height:auto;min-height:46px}
+.d .slot .name{padding-block:5px;min-height:45px;height:auto;align-self:stretch}
+.d .slot .stack{align-self:stretch;display:flex;flex-direction:column}
+.d .slot .stack .name{flex:1}
+.d .slot .stack:first-child .name{flex-direction:row;padding:5px 10px 5px var(--side)}
+.d .slot .stack:first-child .name b{flex-direction:row}
+.d .slot .stack .name+.name{border-top:1px solid #dfe3e6}
+.d .vacant{font-size:13px;color:var(--idle-text);height:auto;align-self:stretch}
+.d .row,.d .reserve{min-height:45px;height:auto;padding-block:6px}
+.d .row .name,.d .slot .name b{min-width:0;white-space:normal}
+.d .name em{flex:none}
+.who{overflow-wrap:anywhere;line-height:1.22;min-width:0;text-align:left}
+.name:last-child .who{text-align:right}
+.who small{display:block;font-size:12px;font-weight:560;color:#596860}
+.name[data-edit],.row[data-edit],.reserve[data-edit]{cursor:pointer}
+[data-edit]:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.warning{font-size:13px;padding:6px 16px;background:#fff4d4;color:#774f08}
+.d .primary{font-size:15px}
+.d .slot .num{flex:none}
+.d .lookup label{min-width:0}
+.d .slot .name.me{gap:3px}
+.d .calc .return{white-space:nowrap}
+@media(max-width:375px){.d .top h1{font-size:17px;margin-right:6px}.d .top button{width:35px}.d .top .part button{width:37px}.d .part[data-size="3"] button{width:32px}.d .part button:only-child{width:auto}}
+@media(max-width:345px){.d .top{padding:0 4px}.d .top h1{font-size:16px;white-space:nowrap}.d .top .part button{width:33px}.d .part button:only-child{width:auto}.d .top button{width:32px}.d .part[data-size="3"] button{width:30px}.d .scheduled .name b{font-size:14.5px}.d .slot .num{width:24px}}
+@media(max-height:600px){.d .top{height:40px}.d .dayline nav button{height:33px;min-height:32px}.d .toolrow{height:28px}.d .options{height:42px}.d .slot,.d .slot .name{min-height:42px}.d .list{min-height:84px}.d footer.calc{padding-block:5px}.d .hint{margin-top:2px}.d .calc>small{display:none}.d:has(.lookup) :is(.dayline,.toolrow,footer){display:none}}
+@media(max-height:410px){.d .toolrow{display:none}.d footer{padding-block:5px}.d .dayline{display:none}.d .status{display:none}}
+
+
+`;
+tree.append(sheet,host);
+view.prepend(box);
+const styles=document.createElement('style');
+styles.textContent=`
+#teeBoard{display:none}
+body.on-board.fbxOn.teeMode #teeBoard{display:block;position:fixed;inset:0;z-index:39;background:#eff3f1}
+body.on-board.fbxOn.teeMode :is(#vbackBtn,#fbSw,#fbPager){display:none!important}
+body.on-board.fbxOn.teeMode main{overflow:hidden;padding:0}
+`;
+document.head.append(styles);
+const icons={
+back:'<path d="M19 12H4m7-7-7 7 7 7"/>',
+search:'<circle cx="10.5" cy="10.5" r="7.2"/><path d="m16 16 5 5"/>',
+history:'<path d="M3.3 10A9 9 0 1 1 5 17M3 4v6h6M12 7v5l3 2"/>',
+locate:'<circle cx="12" cy="12" r="7.4"/><circle cx="12" cy="12" r="2.6" fill="currentColor" stroke="none"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/>',
+check:'<path stroke-width="2.4" d="m4 12 5 5L20 6"/>',
+};
+const ico=(key,size=22)=>'<svg aria-hidden="true" width="'+size+'" height="'+size+'" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round">'+icons[key]+'</svg>';
+const svg=(g,w=18)=>'<svg width="'+w+'" height="'+w+'" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.8">'+g+'</svg>';
+const q=s=>host.querySelector(s);
+const html=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const norm=v=>String(v||'').trim().replace(/\s/g,'').toLowerCase();
+const hm=v=>/^(?:[01]?\d|2[0-3]):[0-5]\d$/.test(String(v))?String(v).padStart(5,'0'):'';
+const course=v=>({IN:'IN',OUT:'OUT','인':'IN','아웃':'OUT'})[String(v||'').toUpperCase().replace(/\s|코스/g,'')]||'';
+const dateKey=s=>String(s||'').match(/^\d{4}-\d\d-\d\d/)?.[0]||isoOfLabel(s||'')||'';
+function short(s){
+ const d=new Date(s+'T00:00:00Z');
+ return Number.isNaN(+d)?'':(d.getUTCMonth()+1)+'.'+d.getUTCDate()+' ('+'일월화수목금토'[d.getUTCDay()]+')';
+}
+let main=[],entries,edit,ga=null,draft=false,gaPart='',active=false,stamp='',uid;
+let full=false,time=true,search=false,filter='',baseId=0,target=null,start=null;
+let r,day,all=[],days=[],cut=0,tools=[],hasTimes=false;
+const previous=()=>!!boardPrevOn;
+const parts=()=>draft?ga.parts:main;
+function sourceFor(x){
+ if(draft)return x;
+ const iso=x.targetISO||mainDate();
+ return (previous()?boardPrev?.parts:otherBoards)?.find(b=>String(b.part)===String(x.part)&&iso&&b.targetISO===iso);
+}
+function label(x){
+ const single=x.danbu??sourceFor(x)?.danbu??(!draft&&!previous()&&!x.viewOnly&&lastToday?.danbu);
+ return single?'단부제':html(x.part)+'부';
+}
+const me=()=>all.find(x=>x.me);
+const anchor=()=>all.find(x=>x.tee&&(baseId?x.id===baseId:x.me));
+const choices=()=>all.filter(x=>x.tee);
+const clear=()=>{baseId=0;target=null};
+function reset(){
+ clear();filter='';search=false;stamp='';start=null;
+}
+function close(){
+ document.body.classList.remove('teeMode');host.replaceChildren();active=false;
+ draft=false;gaPart='';main=[];all=[];days=[];r=null;edit=null;reset();
+}
+function mainDate(){
+ return previous()?boardPrev?.iso:dateKey(lastToday?.date)||main[boardActiveIdx]?.targetISO||main[0]?.targetISO;
+}
+function prepare(){
+ day=draft?1:previous()?-1:0;
+ const list=parts();
+ r=draft?(list.find(x=>x.part===gaPart)||list.find(x=>x.myPos)||list[0]):list[boardActiveIdx]||list[0];
+ all=[];days=[];cut=0;hasTimes=false;
+ if(!r)return;
+ if(draft)gaPart=r.part;
+ cut=Number(r.cut)||0;
+ const raw=draft?r.rows.map(x=>({p:x.n,nm:x.name,tag:x.tag,tee:cut&&x.n>cut?'':x.tee,crs:x.crs,me:r.myPos===x.n})):entries(r);
+ // Additional time labels may come only from the matching date and part.
+ const source=sourceFor(r);
+ const ticks=(source?.teeTimes||[]).map(hm).filter(Boolean);
+ hasTimes=ticks.some(t=>!raw.some(x=>hm(x.tee)===t));
+ all=raw.map((x,i)=>{
+  const n=Number(x.p)||0,tee=hm(x.tee),crs=course(x.crs);
+  return {id:x.intern?'i'+i:'p'+n,n,tee,crs,name:String(x.nm||'—'),tag:x.uk?'확인 필요':String(x.tag||''),me:!!x.me,
+   intern:!!x.intern,sp:(!tee&&cut&&n>cut)?n-cut:0};
+ });
+ // Do not offer a time as empty when the time is known but course is missing.
+ const groups=new Map();
+ function group(t){
+  if(!groups.has(t))groups.set(t,{t,IN:[],OUT:[],unknown:[]});
+  return groups.get(t);
+ }
+ ticks.forEach(group);
+ all.forEach(x=>{if(x.tee)group(x.tee)[x.crs||'unknown'].push(x)});
+ days=Array.from(groups.values()).sort((a,b)=>a.t.localeCompare(b.t));
+ if(baseId&&!anchor())clear();
+ if(target&&!days.some(g=>g.t===target.t&&!g[target.course].length&&!g.unknown.length))target=null;
+}
+const button=(key,text,on)=>'<button data-key="'+key+'" aria-pressed="'+on+'">'+text+'</button>';
+const icon=(key,name,title,size)=>'<button data-key="'+key+'" title="'+title+'" aria-label="'+title+'">'+ico(name,size)+'</button>';
+const back=()=>showView('today');
+const tab=(key,title,iso,on)=>button(key,title+'<small>'+short(iso)+'</small>',on);
+const mine=x=>x.me?'<em>나</em>':'';
+const who=x=>'<span class="who">'+html(x.name)+(x.tag?'<small>'+html(x.tag)+'</small>':'')+'</span>'+mine(x);
+function attr(x){
+ return ' data-id="'+x.id+'"'+(edit&&!draft&&!previous()&&x.n?' data-edit="'+x.n+'" role="button" tabindex="0"':'');
+}
+function member(x){
+ return '<div class="name'+(x.me?' me':'')+'"'+attr(x)+'><b>'+who(x)+'</b><span class="num">'+(x.n||'')+'</span></div>';
+}
+function row(x){
+ return '<div class="row'+(x.sp?' spare':'')+(x.me?' me':'')+'"'+attr(x)+'><span class="num">'+(x.n||'–')+'</span><span class="name">'+who(x)+'</span><span class="course '+(x.crs==='IN'?'in':'')+'">'+(x.crs||'—')+'</span><span class="when">'+(x.sp?'스페어 '+x.sp:x.tee||'미정')+'</span></div>';
+}
+function reserve(x){
+ return '<div class="reserve'+(x.me?' me':'')+'"'+attr(x)+'><div class="name"><span class="num">'+x.n+'</span>'+who(x)+'</div><span class="place">스페어 '+x.sp+'</span></div>';
+}
+const line=()=>'<div class="cut">'+(draft?'예상 근무선':previous()?'근무선':'근무 확정선')+' · '+cut+'번까지</div>';
+const flag=col=>svg('<path d="M5 21V4"/><path fill="'+col+'" stroke="none" d="M5 3c6-4 9 4 16 0v10c-6 4-9-4-16 0Z"/><path d="M2 21h6"/>',16);
+const header=()=>'<div class="courseHd"><span><b>'+flag('#19936b')+'OUT 코스</b><small>순번</small></span><span>'+(draft?'예상 티오프':'티오프')+'</span><span><small>순번</small><b>IN 코스'+flag('#6688bc')+'</b></span></div>';
+function cell(g,k){
+ const xs=g[k];
+ if(xs.length)return xs.length===1?member(xs[0]):'<div class="stack">'+xs.map(member).join('')+'</div>';
+ if(g.unknown.length)return '<div class="vacant">확인 필요</div>';
+ if(!full)return '<div class="vacant" aria-label="미배정"></div>';
+ return '<button class="openTee vacant" data-key="gap'+g.t+k+'" aria-label="'+g.t+' '+k+' 시간 차 계산" aria-pressed="'+(target?.t===g.t&&target?.course===k)+'"></button>';
+}
+function list(){
+ const v=norm(filter).replace(/번$/,'');
+ const match=x=>!v||norm(x.name+x.tag).includes(v)||String(x.n)===v||norm(x.crs)===v||(x.sp&&('스페어'+x.sp).includes(v));
+ const byTime=t=>v&&t.replace(':','').includes(v.replace(':',''));
+ const shown=all.filter(x=>match(x)||byTime(x.tee));
+ let body='';
+ if(time){
+  const groups=days.filter(g=>!v||byTime(g.t)||[...g.IN,...g.OUT,...g.unknown].some(match))
+    .filter(g=>full||g.IN.length||g.OUT.length||g.unknown.length);
+  if(groups.length)body='<section class="scheduled">'+header()+groups.map(g=>{
+   const own=[...g.IN,...g.OUT].some(x=>x.me);
+   return '<div data-t="'+g.t+'" class="slot'+(own?' on':'')+'">'+cell(g,'OUT')+'<strong><time>'+g.t+'</time></strong>'+cell(g,'IN')+'</div>'+
+    g.unknown.map(x=>row({...x,tag:(x.tag?x.tag+' · ':'')+'코스 미정'})).join('');
+  }).join('')+'</section>';
+  const pending=shown.filter(x=>!x.tee&&!x.sp),wait=shown.filter(x=>x.sp);
+  if(pending.length)body+='<div class="waitTitle">티오프 미정</div>'+pending.map(row).join('');
+  if(wait.length)body+=line()+'<section class="reservelist"><div class="waitTitle"><span>순번　이름</span><span>'+(draft?'예상 대기':'대기 순서')+'</span></div>'+wait.map(reserve).join('')+'</section>';
+ }else{
+  let marked=false;
+  body=shown.map(x=>{const boundary=x.sp&&!marked;if(boundary)marked=true;return (boundary?line():'')+row(x)}).join('');
+ }
+ q('.list').innerHTML=body||'<div class="empty">일치하는 기록이 없어요.</div>';
+ status();
+}
+function summary(){
+ const x=me(),s=x?.sp;
+ const name=x?('내 순번 '+x.n+'번 · '):'';
+ const place=x?(s?'스페어 '+s+'번':x.tee||'시간 미정'):r.lost?'확인 필요':'명단 밖';
+ const state=s?'대기':!x?'':draft?'근무 예상':previous()?'지난 근무':r.viewOnly?'배치표 기준':r.status==='work'?'근무 확정':'배치표 기준';
+ const sub=x?(s?(s===1?'바로 다음':'앞에 '+(s-1)+'명'):x.crs?x.crs+' 코스':''):'';
+ return '<footer><div><div class="status">'+(x?name+state:label(r))+'</div><div class="primary"><b>'+place+'</b>'+(sub?'<s></s>'+sub:'')+'</div></div>'+
+  (x?'<button class="return" data-key="me">'+ico('locate',18)+'내 줄로</button>':'')+'</footer>';
+}
+const minutes=t=>Number(t.slice(0,2))*60+Number(t.slice(-2));
+const duration=n=>(n>=60?Math.floor(n/60)+'시간':'')+(n%60?' '+n%60+'분':'');
+function calculator(){
+ const a=anchor(),diff=a&&target?minutes(target.t)-minutes(a.tee):0;
+ const label=a?a.tee+' '+a.crs:'기준 선택';
+ const delta=diff===0?'같은 시각':duration(Math.abs(diff))+(diff<0?' 전':' 후');
+ const options=choices().sort((a,b)=>a.tee.localeCompare(b.tee)).map(x=>'<option value="'+x.id+'" '+(a===x?'selected':'')+'>'+x.tee+' '+x.crs+' · '+html(x.name)+' '+(x.n?x.n+'번':'')+'</option>').join('');
+ return '<footer class="calc"><div><div class="calcRow"><label>'+label+svg('<path d="m5 9 7 7 7-7"/>',14)+'<select aria-label="기준 티오프 선택">'+(!a?'<option value="">기준 선택</option>':'')+options+'</select></label>'+
+   (target?'<span>→</span><b>'+target.t+' '+target.course+'</b>':a?'<span>기준</span>':'')+'</div>'+
+   (target&&a?'<strong>'+delta+'</strong>':'<b class="hint">'+(a?'비어 있는 칸을 눌러 시간 차 확인':'기준 티오프를 골라 주세요')+'</b>')+'</div>'+
+   (target?'<button class="return" data-key="clearGap">초기화</button>':a||me()?'<button class="return" data-key="base">'+ico('locate',16)+(a&&!a.me?'기준으로':'내 줄로')+'</button>':'')+
+   '<small>표시된 배치 기준이에요. 후반 진입은 현장에서 확인하세요.</small></footer>';
+}
+function status(){
+ const f=q('footer.calc');if(!f)return;
+ f.outerHTML=calculator();
+ host.querySelectorAll('.openTee').forEach(el=>el.setAttribute('aria-pressed',el.dataset.key==='gap'+target?.t+target?.course));
+ host.querySelectorAll('.reference').forEach(el=>el.classList.remove('reference'));
+ if(anchor())q('[data-id="'+anchor().id+'"]')?.classList.add('reference');
+}
+host.onchange=e=>{if(e.target.matches('.calc select')){baseId=e.target.value;status()}};
+
+function jump(x=me(),smooth=false){
+ const sc=q('.list'),el=x&&q('[data-id="'+x.id+'"]');
+ if(!sc||!el)return;
+ const line=el.closest('.slot')||el;
+ const y=line.getBoundingClientRect().top-sc.getBoundingClientRect().top+sc.scrollTop;
+ const h=line.offsetHeight||46;
+ const margin=(q('.courseHd')?.offsetHeight||0)+Math.max(0,Math.floor((sc.clientHeight*.45-35)/h))*h;
+ sc.scrollTo({top:Math.max(0,y-margin),behavior:smooth&&!matchMedia('(prefers-reduced-motion:reduce)').matches?'smooth':'instant'});
+}
+function render(force=false){
+ if(!active)return;
+ if(!ga?.parts?.length||previous())draft=false;
+ prepare();
+ const iso=draft?ga.date:mainDate();
+ const key=JSON.stringify([day,iso,r?.part]);
+ const content=JSON.stringify([key,parts().map(label),all,cut,hasTimes,days.map(x=>x.t),!!edit,ga?.date,mainDate(),r?.dateMismatch,r?.status,r?.lost,r?.teamCount,previous()&&!!boardPrev?.parts]);
+ if(!force&&stamp===content)return;
+ const same=host.dataset.key===key;
+ const scroll=same?q('.list')?.scrollTop:null;
+ if(!same){clear();filter='';search=false}
+ stamp=content;host.dataset.key=key;host.dataset.day=day;
+ const partBar=parts().map((x,i)=>button('part'+i,label(x),x===r)).join('');
+ const tabs=previous()?tab('backPrev','지난 배치',iso,true)+button('backPrev','지금 배치표',false):
+  tab('main','본배치',mainDate(),!draft)+(ga?.parts?.length?tab('ga','가배치',ga.date,draft):'');
+ const top=`<header class="top">${icon('back','back','홈으로',24)}<h1>전체 배치표</h1><div class="part" data-size="${parts().length}">${partBar}</div><div>${icon('history','history',previous()?'지금 배치표':'전날 배치표',21)}${icon('search','search','배치표 검색')}</div></header>
+ <div class="dayline"><nav aria-label="배치표 전환">${tabs}</nav></div>`;
+ if(!r){
+  const msg=previous()?(boardPrev?.parts?'전날 배치표 기록이 없어요.':'전날 배치표를 불러오고 있어요.'):'현재 표시할 본배치가 없어요.';
+  host.innerHTML=top+'<div class="empty">'+msg+'</div>';return;
+ }
+ const count=(r.viewOnly?r.teamCount||cut:cut)+all.filter(x=>x.intern).length;
+ const tally='<div class="tally"><span>'+(count?'편성 <b>'+count+'팀':'명단 <b>'+all.length+'명')+'</b></span>'+(cut?'<i></i><span><b>'+cut+'번</b>까지 '+(draft?'예상':'확정')+'</span>':'')+'</div>';
+ const modes='<div class="modes">'+button('compact','간략히 보기',!full)+button('full','전체 보기',full)+'</div>';
+ const switcher='<div class="sort">'+button('seq',(!time?ico('check',16):'')+'순번순',!time)+button('time',(time?ico('check',16):'')+'시간순',time)+'</div>';
+ const note=r.dateMismatch?'<div class="warning">'+html(r.dateLabel)+' 배치표예요. 날짜를 확인하세요.</div>':'';
+ host.innerHTML=top+note+`
+  ${search?'<div class="lookup"><label>'+ico('search',18)+'<input type="search" aria-label="이름, 순번, 시간 검색" placeholder="이름, 순번 또는 시간 검색"></label><button data-key="cancel">취소</button></div>':''}
+  <div class="options">${modes}${switcher}</div>
+  <div class="toolrow">${tally}<span class="infoLabel">${!time?'순번별 명단':full?(hasTimes?'확인된 전체 시각':'확인된 시각만'):'배정 있는 시각만'}</span></div>
+  ${time?'':'<div class="cols"><span>순번</span><span>이름</span><span>코스</span><span>'+(draft?'예상 티오프':'티오프')+'</span></div>'}
+  <div class="list" tabindex="0" aria-label="배치 명단"></div>
+  ${full&&time&&days.length?'<footer class="calc"></footer>':search?'':summary()}`;
+ list();
+ if(search){
+  const input=q('input');input.value=filter;
+  input.oninput=()=>{filter=input.value;list();q('.list').scrollTop=0};
+  input.focus({preventScroll:true});
+ }
+ if(same&&!force&&scroll!=null)q('.list').scrollTop=scroll;
+ else if(!search)jump();
+}
+function swap(to){
+ if(to&&!ga?.parts?.length)return;
+ draft=to;reset();render(true);
+}
+function action(key){
+ if(key==='back'){if(search){search=false;filter='';render(true)}else back();return}
+ if(key==='history'||key==='backPrev'){draft=false;reset();toggleBoardPrev();return}
+ if(key==='ga'||key==='main'){swap(key==='ga');return}
+ if(!r)return;
+ if(key.startsWith('part')){
+  const idx=Number(key.slice(4));
+  if(draft)gaPart=parts()[idx].part;
+  else boardActiveIdx=idx;
+  reset();render(true);return;
+ }
+ if(key==='search'||key==='cancel'){search=key==='search'&&!search;filter='';render(true);return}
+ if(key==='me'||key==='base'){
+  if(search){search=false;filter='';render(true)}
+  jump(key==='me'?me():anchor()||me(),true);return;
+ }
+ if(key==='full'||key==='compact'){
+  const sc=q('.list');
+  const mark=[...host.querySelectorAll('[data-t]')].find(el=>el.getBoundingClientRect().top>=sc.getBoundingClientRect().top+32);
+  full=key==='full';time=true;render(true);
+  if(mark){
+   const next=[...host.querySelectorAll('[data-t]')].find(el=>el.dataset.t>=mark.dataset.t);
+   if(next)q('.list').scrollTop=next.offsetTop-q('.courseHd').offsetHeight;
+  }
+  return;
+ }
+ if(key.startsWith('gap')){target={t:key.slice(3,8),course:key.slice(8)};status();return}
+ if(key==='clearGap'){clear();status();return}
+ if(key==='time'||key==='seq'){time=key==='time';render(true)}
+}
+host.onclick=e=>{
+ const el=e.target.closest('[data-edit],[data-key]');if(!el)return;
+ if(el.dataset.edit){
+  if(edit&&!draft&&!previous()&&meState?.user?.role==='admin')edit(r,+el.dataset.edit);
+ }else action(el.dataset.key);
+};
+host.onkeydown=e=>{
+ if(e.key==='Escape')action('back');
+ if(e.target.dataset.edit&&['Enter',' '].includes(e.key)){e.preventDefault();e.target.click()}
+};
+box.addEventListener('pointerdown',e=>e.stopPropagation());
+host.addEventListener('touchstart',e=>{start=e.touches.length===1&&!search&&!previous()?e.touches[0]:null},{passive:true});
+host.addEventListener('touchend',e=>{
+ if(!start)return;
+ const dx=e.changedTouches[0].clientX-start.clientX,dy=e.changedTouches[0].clientY-start.clientY;start=null;
+ if(Math.abs(dx)>65&&Math.abs(dx)>Math.abs(dy)*1.65&&draft!==(dx<0))swap(dx<0);
+},{passive:true});
+new MutationObserver(()=>{
+ if(active&&(view.hidden||!document.body.classList.contains('fbxOn'))){close();ga=null}
+}).observe(view,{attributes:true,attributeFilter:['hidden']});
+window.teeSheet={
+ paint(rounds,extract,adminEdit){
+  if(view.hidden||!document.body.classList.contains('on-board'))return false;
+  try{
+   const owner=meState?.user?.id;
+   if(owner!==uid){close();uid=owner;ga=null;full=false;time=true}
+   main=rounds;entries=extract;edit=adminEdit;active=true;
+   if(boardActiveIdx>=main.length)boardActiveIdx=0;
+   document.body.classList.add('teeMode');render();return true;
+  }catch{close();return false}
+ },
+ draft(data){
+  ga=data?.parts?.length?data:null;
+  if(active){try{render()}catch{close()}}
+ },
+ openDraft(){if(!active||!ga||previous())return false;swap(true);return true}
+};
+})();

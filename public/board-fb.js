@@ -218,6 +218,7 @@
     ADM = isAdm() && !prevOn();   // 지난 배치표는 보기만 — 관리자 고치기도 막는다
     var t = lastToday;
     var rounds = boardRounds();
+    if (window.teeSheet && window.teeSheet.paint(rounds, entriesOf, ADM ? admOpen : null)) return;
     if (!rounds.length && prevOn()) return prevEmpty(host);
     if (!rounds.length) { host.classList.remove('fbx'); return orig.apply(this, arguments); }   // 빈 안내는 원래 판 문구 그대로
     if (boardActiveIdx >= rounds.length) boardActiveIdx = 0;

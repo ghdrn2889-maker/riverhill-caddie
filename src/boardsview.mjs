@@ -27,6 +27,8 @@ const internsFor = (boardInterns, iso, part) => {
 //  확정선은 '사람이 확인한 지금의 근무선'이므로 이쪽이 이긴다.
 export const teamsOf = (d) => Number(d.cutLine) || Number(d.teamCount) || Number(d.cutoffPosition) || 0;
 export const cutOf = (d) => Number(d.cutLine) || Number(d.cutoffPosition) || Number(d.teamCount) || 0;
+// Only the clock labels read from this part. Never manufacture slots between teams.
+const timesOf = b => (Array.isArray(b.teeTimes) ? b.teeTimes : []).filter(t => typeof t === 'string' && /^(?:[01]?\d|2[0-3]):[0-5]\d$/.test(t));
 
 const isoToLabel = (iso) => {
   const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
@@ -61,7 +63,7 @@ export function boardsOfDay(iso) {
     const b = c.parts[p];
     if (!b || !Array.isArray(b.roster) || !b.roster.length) continue;
     if (b.targetISO && b.targetISO !== iso) continue;
-    out.push({ part: p, roster: b.roster.filter((x) => x != null).map(String),
+    out.push({ part: p, roster: b.roster.filter((x) => x != null).map(String), teeTimes: timesOf(b),
       teeGrid: Array.isArray(b.teeGrid) ? b.teeGrid : [], interns: internsFor(b.internTees, iso, p),
       cut: cutOf(b), cutoffName: String(b.cutoffName || ''), teamCount: teamsOf(b),
       dateLabel: isoToLabel(iso), targetISO: iso, at: Number(b.boardAt) || 0 });
@@ -94,6 +96,7 @@ export function buildBoardsView({ labelToISO = () => '' } = {}) {
       const label = b.targetISO ? isoToLabel(b.targetISO) : (b.dateLabel || '');
       push(p, b.roster, b.teeGrid, cutOf(b), b.cutoffName, teamsOf(b), label, b.at, b.internTees);
     }
+    for (const panel of out) panel.teeTimes = timesOf(all[panel.part]);
   } catch (e) { console.error('[boards 오류]', e.message); }
   out.sort((a, b) => Number(a.part) - Number(b.part));
   markStaleParts(out);

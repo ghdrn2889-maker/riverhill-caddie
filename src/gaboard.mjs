@@ -117,6 +117,7 @@ export async function ingestProvisional(buf, { source = '', at = Date.now(), for
     const parts = {};
     for (const [p, pd] of Object.entries(board.parts)) {
       parts[p] = { roster: Array.isArray(pd.roster) ? pd.roster : [], cut: Number(pd.cut) || 0, danbu: !!pd._danbu,
+        times: (Array.isArray(pd.times) ? pd.times : []).map(t => String(t).match(/\b(?:[01]?\d|2[0-3]):[0-5]\d\b/)?.[0]).filter(Boolean),
         tee: (pd.tee || []).map((t) => ({ pos: Number(t.pos), time: String(t.time || ''), course: /^(IN|OUT)$/i.test(String(t.course || '')) ? String(t.course).toUpperCase() : '' })).filter((t) => t.pos > 0 && /^\d{1,2}:\d{2}$/.test(t.time)) };
     }
     const all = loadLive();
@@ -198,6 +199,7 @@ export function provisionalBoardFor(boardName, now = Date.now()) {
     const i = nk ? cells.findIndex((c) => c.holder === nk) : -1;
     return {
       part: p, label: pd.danbu ? '단부제' : `${p}부`, danbu: !!pd.danbu, cut: Number(pd.cut) || 0,
+      teeTimes: Array.isArray(pd.times) ? pd.times : [],
       myPos: i >= 0 && !OFF_RE.test(cells[i].duty || '') ? i + 1 : 0,
       // tag = 명단 칸에 같이 적힌 근무 표시(찾근·조출·프조…). 12/18 사용자: 1부가 조출인지 찾근인지 안 나온다.
       rows: cells.map((c, k) => ({ n: k + 1, name: c.name || '', tag: !c.cross && c.duty && !OFF_RE.test(c.duty) ? c.duty : '', tee: teeOf[k + 1] || '', crs: crsOf[k + 1] || '' })),

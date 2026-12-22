@@ -14,6 +14,7 @@
     try { var m = String((lastToday && lastToday.date) || '').match(/(\d{1,2})\s*월\s*(\d{1,2})\s*일/); return m ? +m[1] + '/' + +m[2] : ''; } catch (x) { return ''; }
   }
   function paintSw() {
+    window.teeSheet?.draft(data);
     var sw = $('fbSw'); if (!sw) return;
     var on = !!(data && data.parts && data.parts.length);
     sw.hidden = !on; $('fbPager').classList.toggle('solo', !on); $('fbGaPg').hidden = !on;
@@ -161,7 +162,7 @@
     wantGa = true;
     try { if (typeof showView === 'function') showView('board'); } catch (x) { /* 무해 */ }
     wantGa = false;
-    load().then(function () { if (data) go(1, false); });
+    load().then(function () { if (data && !window.teeSheet?.openDraft()) go(1, false); });
   }
   window.openGaFull = openGa;
   // 다른 길(홈 '전체 배치표' 등)로 들어오면 늘 본배치부터 — 지난번에 가배치를 보다 나갔어도
