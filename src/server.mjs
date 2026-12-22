@@ -566,7 +566,11 @@ app.use('/api', (req, res, next) => {
   next();
 });
 
-registerWorkRules(app, {dataDir: DATA_DIR, requireAuth, latestSnapshot, memberNames:()=>activeMembers().map(m=>m.board_name)});
+const didiInterpreter=createInterpreter();
+let receiptReaders=0;
+const agentIdle=()=>!mainReadActive()&&!_auditBusy&&!recheckBusy&&!receiptReaders;
+registerWorkRules(app, {dataDir: DATA_DIR, requireAuth, latestSnapshot,
+  localPlan:input=>didiInterpreter.rules(input,agentIdle),memberNames:()=>activeMembers().map(m=>m.board_name)});
 
 // 프로젝트 허브(다른 AI·사람 공유용 단일 진실 소스) — 마크다운 원문 서빙.
 //  https://…/project/PROJECT.md 등으로 브라우징 되는 AI가 링크만으로 열람.
@@ -1183,7 +1187,7 @@ const didiData = {
   hold:didiChecks.hold,
   learning:didiLearning,
   requestList:(name,month)=>reqReady()?listMine(name,month):null,
-  understand:guardProposals(createInterpreter(),didiChecks.hold),
+  understand:guardProposals(didiInterpreter,didiChecks.hold),
   wd, journal, worklog, danbuPartOn, dutyForToday:dutyMod.dutyForToday,
   ledger, cartcheck, workSettings:worklog.getSettings, rounds:journal.getDay, retainDays:()=>ROUNDCHECK_RETAIN_DAYS,
   getProfile, forecastFor, provisionalCardFor, labelToISO: worklog.labelToISO, weather,
@@ -1825,7 +1829,10 @@ app.post('/api/ledger/scan', async (req, res) => {
   console.log(`🧾 [scan] 요청 도달 uid=${req.user?.id ?? '?'} imageLen=${(image || '').length}`);
   if (!image) return res.status(400).json({ ok: false, error: 'no image' });
   try {
-    let parsed = await analyzeReceiptLocal(image).finally(didiLab.busy());
+    receiptReaders++;
+    let parsed;
+    try{parsed=await analyzeReceiptLocal(image).finally(didiLab.busy());}
+    finally{receiptReaders--;}
     let source = parsed ? 'local' : null;
     const fbOn = ['1', 'true', 'yes'].includes(String(process.env.LEDGER_SCAN_GEMINI_FALLBACK || '').toLowerCase());
     if (!parsed && fbOn) { parsed = await analyzeReceipt(image); source = parsed ? 'gemini' : null; }

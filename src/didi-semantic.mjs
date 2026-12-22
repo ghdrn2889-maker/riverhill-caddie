@@ -200,6 +200,33 @@ export function createInterpreter({send=fetch,clock=Date.now}={}) {
   // Both routes share the same local queue, cancellation and per-user budget.
   const understand=input=>interpret(input);
   understand.plan=(input,summary)=>interpret(input,true,summary);
+  // Rule consultations run only in spare capacity. Never queue behind a
+  // receipt or block a normal Didi query. Cancel when a primary read starts.
+  understand.rules=async ({uid,signal,prompt,format},idle=()=>false)=>{
+    const now=clock();
+    if(!idle()||signal?.aborted||now<until||active.size||waiting.size||
+       !Number.isSafeInteger(uid)||uid<1||typeof prompt!=='string'||prompt.length>1800)return null;
+    for(const [key,record] of recent)if(now-record.start>=60000)recent.delete(key);
+    const rate=recent.get(uid);
+    if(rate?.count>=12)return null;
+    if(rate)rate.count++;else recent.set(uid,{start:now,count:1});
+    active.add(uid);
+    const stop=new AbortController();
+    const monitor=setInterval(()=>{if(!idle()||waiting.size||active.size>1)stop.abort();},80);
+    const combined=AbortSignal.any([signal,stop.signal,AbortSignal.timeout(2400)].filter(Boolean));
+    try{
+      const r=await send(endpoint,{method:'POST',redirect:'error',signal:combined,
+        headers:{'content-type':'application/json'},body:JSON.stringify({model:'qwen2.5vl:7b',
+          stream:false,keep_alive:'1m',format,prompt,options:{num_predict:36,temperature:0}})});
+      if(!r.ok||combined.aborted)return null;
+      const body=await r.json();
+      if(combined.aborted||!idle()||typeof body.response!=='string'||body.response.length>160)return null;
+      const {action,subject}=JSON.parse(body.response);
+      return format.properties.action.enum.includes(action)&&format.properties.subject.enum.includes(subject)?
+        {action,subject}:null;
+    }catch{return null;}
+    finally{clearInterval(monitor);release(uid);}
+  };
   return understand;
 }
 

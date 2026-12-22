@@ -1,4 +1,4 @@
-import {readFileSync, writeFileSync, renameSync, statSync} from 'node:fs';
+import {readFileSync, writeFileSync, renameSync, statSync, existsSync} from 'node:fs';
 import {createHmac,randomBytes} from 'node:crypto';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
@@ -13,6 +13,7 @@ import {forecastDate} from './didi-coach.mjs';
 import {reviewIntent,reviewInstruction,buildReview,scopeNote} from './didi-rule-review.mjs';
 import {ruleGraphic,redraw,plainRule} from './didi-rule-graphics.mjs';
 import {ruleGreeting,ruleSummary} from './didi-rule-voice.mjs';
+import {currentManual,entryFor,citation,simpleDuration,planRequest,groundedPlan,differentSubject} from './didi-handbook.mjs';
 import {EFFECTIVE} from './rules2027.mjs';
 
 const home=join(homedir(),'.config','didi-agent');
@@ -21,9 +22,15 @@ export function agentEnabled(dir=home){
   try{return readFileSync(join(dir,'enabled'),'utf8').trim()==='rules-v1';}catch{return false;}
 }
 // One PM2 process. No await between reading and atomically reserving an attempt.
-// Even failures consume a slot. The independent workspace limit is authoritative.
+// All outbound attempts consume the global budget. Only accepted responses
+// delivered by the server count toward the member's six consultations.
+const pending=new Set(),backoff=new Map();
+function saveUsage(file,book){
+  writeFileSync(file+'.new',JSON.stringify(book),{mode:0o600});
+  renameSync(file+'.new',file);
+}
 export function reserve(dir,id,now=Date.now(),state){
-  if(!id || !agentEnabled(dir))return;
+  if(!id || !agentEnabled(dir)||existsSync(join(dir,'source-only')))return;
   const path=join(dir,'anthropic.key'), file=join(dir,'usage.json');
   if((statSync(path).mode&0o077)!==0)return;
   const key=readFileSync(path,'utf8').trim();
@@ -38,9 +45,39 @@ export function reserve(dir,id,now=Date.now(),state){
   const n=book.users[user]??0;
   if(!Number.isInteger(n)||n<0||!Number.isInteger(book.total)||book.total<0)return;
   if(n>=6||book.total>=80){if(state)state.limit=true;return;}
-  book.total++;book.users[user]=n+1;
-  writeFileSync(file+'.new',JSON.stringify(book),{mode:0o600});
-  renameSync(file+'.new',file);
+  const slot=file+':'+user;
+  const failures=backoff.get(slot);
+  if(pending.has(slot)||failures?.until>now)return;
+  book.attempts??={};
+  const attempts=book.attempts[user]??n;
+  if(!Number.isSafeInteger(attempts)||attempts<n||attempts>=10){if(state)state.limit=true;return;}
+  book.attempts[user]=attempts+1;
+  book.total++;
+  if(!state?.ticket)book.users[user]=n+1;
+  saveUsage(file,book);
+  if(state?.ticket){
+    pending.add(slot);
+    let settled=false;
+    const finish=delivered=>{
+      if(settled)return;
+      settled=true;clearTimeout(timer);pending.delete(slot);
+      if(!delivered){
+        const count=(failures?.count||0)+1;
+        if(backoff.size>=256)backoff.delete(backoff.keys().next().value);
+        backoff.set(slot,{count,until:count>=4?Date.now()+30000:0});
+        return;
+      }
+      backoff.delete(slot);
+      try{
+        const current=JSON.parse(readFileSync(file,'utf8'));
+        if(current.day!==day||current.salt!==book.salt)return;
+        current.users[user]=(current.users[user]||0)+1;
+        saveUsage(file,current);
+      }catch{console.warn('[didi-rules] usage settlement unavailable');}
+    };
+    const timer=setTimeout(()=>finish(false),60000);timer.unref();
+    state.ticket.finish=finish;
+  }
   return key;
 }
 
@@ -54,7 +91,7 @@ const cues=[
  ['1.3','대기 넘김',/대기넘/],['1.4','광장 대기',/광장|카트복귀/],
  ['1.5','진행',/진행속도|앞팀|진행시간|라운드시간/],['1.6','나인턴',/나인턴|그늘집/],
  ['1.7','클럽 관리',/클럽|골프채|채분실/],['1.8','무전',/무전/],
- ['1.9','컴플레인',/컴플|불만|체인|항의/],['1.10','퇴근 보고',/퇴근보고|퇴근할/],
+ ['1.9','컴플레인',/컴플|불만|체인|항의|(?:손님|고객).{0,12}교체/],['1.10','퇴근 보고',/퇴근보고|퇴근할/],
  ['1.11','소지품',/소지품|유실물|분실물|미전달/],
  ['2.0','휴무',/휴무|쉬는날/],['2.1','휴무 신청',/휴무.*(?:신청|취소|마감|누락)|하우스휴무/],
  ['2.2','확정휴무',/확정휴무|휴무확정/],['2.3','3부반 휴무',/3부.*휴무|휴무.*3부/],
@@ -217,7 +254,8 @@ export function requestBody(choice){
   return body;
 }
 let running=0,blockedUntil=0;
-async function consult(choice,id,dir,notify,signal){
+async function consult(choice,id,dir,notify,signal,ticket){
+  choice.ticket=ticket;
   if(signal?.aborted)return;
   const body=choice.kind==='first'?choice.body:requestBody(choice);
   if(running>=3||blockedUntil>Date.now()||Buffer.byteLength(body)>(choice.manual?manualLimit:11500))return;
@@ -246,7 +284,9 @@ async function consult(choice,id,dir,notify,signal){
       if(unsafe(result?.answer))return;
       if(unsafe(result?.draft))delete result.draft;
     }
-    return choice.kind==='first'?decision(result,choice,validate):validate(result,choice);
+    const checked=choice.kind==='first'?decision(result,choice,validate):validate(result,choice);
+    if(ticket&&checked?.answer)ticket.answer=checked.answer;
+    return checked;
   }finally{clearInterval(monitor);running--;}
 }
 export function validate(result,choice){
@@ -300,6 +340,28 @@ function remembered(previous){
 }
 const outside=()=>({answer:'골프장 일이나 생활에 도움이 되는 고민을 같이 풀어볼게요. 이 주제는 제가 도와드리기 어려워요.',context:{topics:[]}});
 export async function advise(options){
+  const ticket={};
+  let delegated=false;
+  try{
+    const result=await handleAdvice({...options,ticket});
+    if(ticket.finish&&ticket.answer&&result.answer.includes(ticket.answer)&&!options.signal?.aborted){
+      if(options.onDelivery)options.onDelivery(ticket.finish);
+      else ticket.finish(true);
+      delegated=true;
+    }
+    return result;
+  }finally{if(!delegated)ticket.finish?.(false);}
+}
+function fromManual(index,entry,notify,limit=false){
+  const found=citation(index,entry);
+  if(!found)return;
+  const {source,lead,answer}=found;
+  const topics=[entry.topic],facts=entry.id==='8.1'&&entry.rows.some(i=>[1,9,11].includes(i))?['근무시간']:[];
+  notify?.('lookup',lead);
+  return {answer,context:{topics,facts},counsel:{engine:'수칙 조회',note:(limit?'오늘 상담 한도를 다 써서 보관한 수칙으로 안내했어요. ':'')+editionNote,
+    labels:[...topics,...facts],sources:[source],lead}};
+}
+async function handleAdvice(options){
   const {question,previous,id,local,natural=false,memberNames=[]}=options;
   if(blocked(question))return {answer:'개인정보나 보안 정보는 빼고, 궁금한 내용만 다시 말씀해 주세요.',context:{topics:[]}};
   if(!natural||local)return answerTurn(options);
@@ -317,8 +379,41 @@ export async function advise(options){
   const quoted=sourceOnly?last?.lead:undefined;
   const unclearInjury=!explicit&&injury.test(q)&&!taxTopic(q);
   const conversation={question:clean,history,sourceOnly,quoted,unclearInjury,explicit};
-  const result=await answerTurn({...options,previous:trusted,question:clean,conversation});
-  if(result.counsel?.sources?.length){
+  const pinned=currentManual(options.index);
+  const available=pinned&&!earlier(clean,options.now??Date.now());
+  const lastTurn=turns.at(-1);
+  const sameQuestion=lastTurn?.question===clean&&!clean.includes('[');
+  let result;
+  if(available&&sameQuestion&&last?.repeat){
+    result=structuredClone(last.repeat);
+    if(result.counsel?.lead)options.notify?.('lookup',result.counsel.lead);
+  }
+  if(!result&&available&&!last?.historical){
+    const durationEntry=simpleDuration(q,last?.topics);
+    const grant=/^(?:그럼|그러면|이때|그날)?찾근[은는이가을를]?(?:몇번|몇회|몇개|한번|하나|두번|또|도)?(?:주|줘|받|생|발생|나오|적립|얻)/.test(q)&&
+      !/신청|한도|누가|여러|다른|조출|대바|휴무|몇명|왜|법적|말고|예외|언제|어떻게/.test(q);
+    const duty=last?.topics?.filter(t=>['병가당번','순번 당번'].includes(t));
+    const grantEntry=grant&&duty?.length===1&&entryFor(duty[0]+'찾근');
+    const entry=entryFor(clean)||durationEntry||grantEntry;
+    if(entry){
+      result=fromManual(options.index,entry,options.notify);
+      if(result&&(durationEntry||grantEntry)&&last?.topics?.some(t=>t===entry.topic||t==='병가'&&entry.topic==='병가당번')){
+        result.context.facts=[...(durationEntry?['근무시간']:[]),...(last.facts||[]).filter(x=>!['근무시간','문의 문안 요청'].includes(x))].slice(0,8);
+      }
+    }
+    if(!result&&sourceOnly&&quoted){
+      const [i,j]=quoted.id.split('.');
+      const src=options.index.chapters[i]?.sections[j];
+      if(src&&quoted.lines.every(l=>src.lines.map(norm).includes(l))){
+        const source={...src,id:quoted.id,lines:src.lines.map(norm),fingerprint:options.index.hashes[src.page-1].slice(0,12)};
+        options.notify?.('lookup',quoted);
+        result={answer:'앞서 살펴본 내용은 '+quoted.page+'쪽 ‘'+src.title+'’에 있어요. 원본에서 앞뒤 내용까지 확인할 수 있어요.',
+          context:{topics:last.topics,facts:last.facts},counsel:{engine:'수칙 조회',note:editionNote,labels:last.topics,sources:[source],lead:quoted}};
+      }
+    }
+  }
+  if(!result)result=await answerTurn({...options,previous:trusted,question:clean,conversation});
+  if(result.counsel?.sources?.length&&!result.counsel.lead){
     result.counsel.lead=quoted&&result.counsel.sources.some(s=>s.id===quoted.id)?quoted:
       ruleLead(result.counsel.sources,clean,[...result.counsel.labels,...result.context.facts]);
   }
@@ -337,6 +432,12 @@ export async function advise(options){
     }else if(!refs&&explicit&&context.topics[0]!=='종합소득세'){
       state.topics=explicit.topics;state.facts=[...new Set([...explicit.facts,...state.facts])].slice(0,8);
     }
+    // Only repeat a fully screened explanation with pinned material. Never
+    // share a draft, names, questions or model response between accounts.
+    if(available&&refs?.length&&!result.law&&!result.counsel.review&&!text&&!clean.includes('[')&&
+       answer===result.answer.replace(/\s+/g,' ').trim()&&!sourceOnly){
+      state.repeat=structuredClone({...result,answer,context:{topics:context.topics,facts:context.facts||[]}});
+    }
     const thread=remember(id,previous?.thread,{question:clean,answer,...(draft?{draft}:{}),...(refs?{refs}:{}),
       state:{...state,topics:[...state.topics],facts:[...state.facts],lead:state.lead&&structuredClone(state.lead)}});
     if(thread)context.thread=thread;
@@ -348,16 +449,19 @@ const clarifySource=injured=>({answer:injured?'아까 말씀하신 부상과 관
 const priorEdition=()=>({answer:'그날은 제가 확인한 개정안의 시행일인 2027년 1월 1일 전이에요. 그때 적용된 공지와 근거 조항을 경기팀에 확인해 주세요.',context:{topics:[]}});
 function earlier(q,now){
   const today=new Date(now+32400000).toISOString().slice(0,10);
-  const date=forecastDate(q,today);
+  // Predicate endings like "시간이 달라?" are not the relative month 이달.
+  const date=forecastDate(q.replace(/이\s*달(?=라|랐)/g,''),today);
   return /202[0-6]년|202[0-6][.\/-]|26년/.test(q)||
     (date?.length>=4&&date.slice(0,4)<EFFECTIVE.slice(0,4))||
     (today<EFFECTIVE&&/오늘|어제|지난|지금|현재|올해/.test(q));
 }
 
-async function answerTurn({index,question,previous,id,dir=home,local=false,now=Date.now(),notify=()=>{},signal,conversation}){
+async function answerTurn({index,question,previous,id,dir=home,local=false,now=Date.now(),notify=()=>{},signal,conversation,ticket,localPlan}){
   const q=question.normalize('NFKC').replace(/\s/g,'');
   const s=compact(q);
   const tax=taxTopic(s,previous);
+  const greeting=conversation&&!tax&&/^(?:디디야?)?(?:안녕|안녕하세요|반가워|고마워요?|감사해요?|감사합니다|응|네|알겠어|알겠어요|너는누구야|네이름이뭐야)?$/.test(s)&&s&&ruleGreeting(question);
+  if(greeting)return {answer:greeting,context:previous?{topics:previous.topics,facts:previous.facts}:{topics:['일반 상담'],facts:[]}};
   const terms=concepts(s);
   const independent=terms.some(t=>/^(?:손님|고객|연습|응대|저축|예산|면접|사과|정산|수익|매출|스윙|골프공|퍼팅|그린|에티켓|인사|위로|스트레스|갈등|긴장|응원|기름값|지출|보험료)$/.test(t));
   const prior=remembered(previous);
@@ -373,9 +477,12 @@ async function answerTurn({index,question,previous,id,dir=home,local=false,now=D
   if(sourceOnly){
     choice=selectRules(index,previous?.lead?.id==='8.1'&&prior.facts.includes('근무시간')?'몇 시간이야?':'그럼',previous);
   }
+  const historyHearing=prior.topics.includes('컴플레인')&&(intent==='decision'||/물어보|의견|소명|듣고|들어주|내말|제말|해명/.test(s))&&
+    (!conversation?.explicit||conversation.explicit.topics.every(t=>['컴플레인','당번','벌당번'].includes(t)));
+  if(historyHearing&&!/말고|아니고|다른질문/.test(s))choice=selectRules(index,'체인 최종 결정 '+question.replace(/벌당번?/g,''),previous);
   const historical=!!conversation&&(earlier(q,now)||(sourceOnly||followCase)&&previous?.historical);
   const unknownDuty=intent==='decision'&&choice?.topics.every(t=>t==='당번');
-  const accident=choice&&!historical&&accidentRule(choice.sections,[...choice.topics,...choice.facts]);
+  let accident=choice&&!historical&&accidentRule(choice.sections,[...choice.topics,...choice.facts]);
   const clarifyDuty=()=>({answer:previous?.injury||injury.test(s)?
       '다치신 일과 관련해 병가당번인지 벌당번인지에 따라 기준이 달라요. 어느 쪽으로 안내받으셨어요?':
       '어떤 당번인지에 따라 적용할 수칙이 달라요. 병가당번인가요, 벌당번인가요?',
@@ -389,10 +496,11 @@ async function answerTurn({index,question,previous,id,dir=home,local=false,now=D
     if(sourceOnly&&historical)return priorEdition();
     const related=previous?.thread&&conversation.history.length&&!fresh?selectRules(index,'그럼',previous):undefined;
     const input=packet({model,index,conversation,choice,prior:related,historical,fixed,tax,law});
-    if(unknownDuty)input.lead=undefined;
+    const switched=differentSubject(s)&&!tax&&!law&&(!conversation.explicit||/카트사진|사진보여|내순번|어제저장한/.test(s)&&!/(?:규정|위반|벌당|규칙|증빙|수칙|근거)/.test(s)||/수면|잤|통근|잠을|치료비|식사시간|요양신청/.test(s));
+    if(unknownDuty||switched)input.lead=undefined;
     if(input.manual&&!signal?.aborted)notify('lookup',input.lead);
     const request={...input,kind:'first',facts:[],taxKeys:tax?.keys};
-    try{first=await consult(request,id,dir,notify,signal);}catch{/* Use the reviewed material below. */}
+    try{if(!(redraw.test(s)&&choice))first=await consult(request,id,dir,notify,signal,ticket);}catch{/* Use the reviewed material below. */}
     limit=request.limit===true;
     if(intent==='decision'&&first&&['rule','dialogue'].includes(first.route)){
       const reply=compact(first.answer);
@@ -401,7 +509,30 @@ async function answerTurn({index,question,previous,id,dir=home,local=false,now=D
       if(hours&&(!decision||unknownDuty)||accident?.draft&&first.route==='rule'&&
         (!first.sections.some(x=>x.id==='7.0')||!decision))first=undefined;
     }
-    if(unknownDuty&&!first)return clarifyDuty();
+    if(!first&&switched&&currentManual(index)){
+      const answer=/수면|잠을|잤|휴식/.test(s)?'근무시간과 실제 쉬거나 주무신 시간은 따로 봐야 해요. 언제부터 언제까지 쉬셨나요?':
+        /치료비|요양신청|보험청구/.test(s)?'이 수칙으로는 치료비 청구처를 확인할 수 없어요. 사고 접수 기록과 함께 담당 부서에 청구 절차를 확인해 보세요.':
+        '이 질문은 근무 수칙에서 확인하기 어려워요. 개인 기록이나 날씨는 일반 디디에서 확인할 수 있어요.';
+      return {answer,context:{topics:[]}};
+    }
+    if(!first&&!historical&&!tax&&!law&&!sourceOnly&&currentManual(index)){
+      if(localPlan&&!signal?.aborted&&!existsSync(join(dir,'source-only'))&&!existsSync(join(dir,'local-off'))){
+        const requestPlan=planRequest(question,prior.topics,conversation.history.at(-1)?.question);
+        if(requestPlan){
+          let proposal;
+          try{proposal=await localPlan({uid:id,signal,...requestPlan});}catch{/* local-only, fail closed */}
+          const plan=groundedPlan(s,prior.topics,proposal);
+          if(plan?.entry&&!choice?.review)return fromManual(index,plan.entry,notify,limit);
+          if(plan?.query){
+            const revised=selectRules(index,plan.query,previous);
+            if(revised&&(!choice?.review||revised.review===choice.review)&&(!choice||unknownDuty||choice.topics.every(t=>revised.topics.includes(t)||t==='당번'||t==='벌당번'))){
+              choice={...revised,facts:[...new Set([...(choice?.facts||[]),...revised.facts])].slice(0,8)};
+            }
+          }
+        }
+      }
+    }
+    if(unknownDuty&&!first&&choice?.topics.every(t=>t==='당번'))return clarifyDuty();
     if(sourceOnly){
       // A request for the source of the last explanation cannot silently
       // change the subject. Don't show a mismatched preview or final card.
@@ -415,15 +546,16 @@ async function answerTurn({index,question,previous,id,dir=home,local=false,now=D
     if(first?.outside)return outside();
     // Check default-vs-final decisions after generation, never as an intent gate.
     if(!historical){
-      const decision=conversation.quoted?.lines.some(line=>/양쪽 말을 들.*최종 결정/.test(line));
-      process=accident?.draft?accident:procedure(choice,decision?'최종 결정':question);
+      const decision=historyHearing||conversation.quoted?.lines.some(line=>/양쪽 말을 들.*최종 결정/.test(line));
+      if(!first&&choice)accident=accidentRule(choice.sections,[...choice.topics,...choice.facts]);
+      process=accident?.draft?accident:procedure(choice,decision?question+' 최종 결정':question);
     }
     if(first&&process?.hearing&&['rule','dialogue'].includes(first.route)&&!['문의 문안','준비 자료'].includes(first.review)&&
        (!first.sections.some(item=>item.id===process.section.id)||!responsive(first.answer,process)))first=undefined;
     if(first?.route==='dialogue')return {answer:first.answer,context:{topics:['일반 상담'],facts:terms.slice(0,8)}};
     if(first?.route==='tax')return taxReply(tax||taxTopic('종합소득세'),first);
     if(!first&&tax)choice=null;
-    if(!first&&!tax&&!choice&&input.lead){
+    if(!first&&!tax&&!choice&&input.lead&&!differentSubject(s)){
       const item=input.sections.find(entry=>entry.id===input.lead.id);
       if(item)choice={topics:[cues.find(c=>c[0]===item.id)?.[1]||item.title.slice(0,24)],facts:[],sections:[item]};
     }
@@ -476,13 +608,13 @@ async function answerTurn({index,question,previous,id,dir=home,local=false,now=D
     const context={topics:task.topics,facts:[...new Set([...task.facts,...task.previous])].slice(0,8)};
     let reply;
     if(!local&&!conversation&&(task.concepts.length||task.previous.length||tax)&&!task.keys?.includes('example')){
-      try{reply=await consult(task,id,dir,notify,signal);}catch{/* No sensitive logging. */}
+      try{reply=await consult(task,id,dir,notify,signal,ticket);}catch{/* No sensitive logging. */}
     }
     if(reply?.outside)return outside();
     if(tax)return taxReply(tax,reply);
     if(reply)return {answer:reply.answer,context};
     if(historical)return priorEdition();
-    if(limit)return {answer:'오늘 상담 한도를 다 썼어요. 내일 다시 이야기해요. 근무 수칙은 지금도 찾아드릴 수 있어요.',context};
+    if(limit&&!intent)return {answer:'오늘 추가 상담 한도에 도달했어요. 수칙은 계속 찾아볼 수 있지만, 이 질문에 맞는 근거는 찾지 못했어요. 어떤 상황에서 생긴 일인가요?',context};
     const answer=intent==='법적 쟁점'?(/캐디|노무제공|근로자성/.test(q)?scopeNote:'관련 법령을 직접 확인하지 못해서 지금은 단정하기 어려워요.')+'\n어떤 조치를 받으셨나요?':
       intent?'불이익이 걱정되시는군요. 어떤 일이 있었는지 한 가지만 말씀해 주시면 확인할 수칙과 대응 방법을 정리해 드릴게요.':
       /수익|수입|정산|사진|순번|날씨/.test(s)?'내 기록을 직접 보려면 위에서 일반 디디로 바꿔 주세요. 정산이나 배치표를 확인할 수 있어요.':
@@ -496,7 +628,7 @@ async function answerTurn({index,question,previous,id,dir=home,local=false,now=D
   const {sections,topics,facts}=choice;
   let result=first;
   if(!conversation&&!local&&!fixed&&!redraw.test(s)&&!['준비 자료','문의 문안'].includes(choice.review)){
-    try{result=await consult(choice,id,dir,notify,signal);}catch{/* Never log questions, credentials or provider errors. */}
+    try{result=await consult(choice,id,dir,notify,signal,ticket);}catch{/* Never log questions, credentials or provider errors. */}
   }
   if(result?.outside)return outside();
   if(fixed&&(!result||/\d+\s*분/.test(result.answer)))return {answer:'고정 시간표가 있는 날은 일반 근무 시간으로 계산하면 달라질 수 있어요. 그날 배치표에 적힌 출석 확인 시간을 먼저 확인해 주세요.',context:{topics,facts:facts.slice(0,8)}};

@@ -142,6 +142,11 @@ try{
   assert.match((await ask(issue,undefined,'model-first')).answer,/양쪽/);
   response={route:'rule',refs:['77.77'],answer:'근거 없는 답변이에요.'};
   assert.match((await ask(issue,undefined,'model-first')).answer,/양쪽/);
+  // Three rejected generations consumed global attempts, not member answers.
+  response={route:'rule',refs:['1.9'],answer:explanation};
+  const retryStart=sent.length;
+  for(let i=0;i<3;i++)assert.equal((await ask(issue,undefined,'model-first')).answer,explanation);
+  assert.equal(sent.length,retryStart+3);
   const exhausted=sent.length;
   const local=await ask(issue,undefined,'model-first');
   assert.equal(sent.length,exhausted);
@@ -249,6 +254,32 @@ try{
   assert.equal(sent.length,count);
   await ask('손님에게 사과하고 싶어',undefined,'legacy',{natural:false});
   assert(!('question' in sent.at(-1))&&!('history' in sent.at(-1)));
+  const usage=()=>JSON.parse(fs.readFileSync(join(dir,'usage.json'),'utf8'));
+  const personal=()=>Object.values(usage().users).reduce((a,b)=>a+b,0);
+  const total=usage().total,charged=personal();
+  response={route:'dialogue',answer:'손님께 먼저 불편했던 점을 듣고 싶다고 짧게 말씀드려 보세요.'};
+  const request='손님께 사과하는 방법 알려줘';
+  let finish;
+  const deliver=()=>ask(request,undefined,'delivery',{onDelivery:fn=>{finish=fn;}});
+  await ask('안녕하세요',undefined,'delivery');
+  assert.equal(usage().total,total);
+  await deliver();
+  assert.equal(usage().total,total+1);
+  assert.equal(personal(),charged);
+  await ask(request,undefined,'delivery');
+  assert.equal(usage().total,total+1);
+  finish(false);finish(true);
+  assert.equal(personal(),charged);
+  await deliver();
+  finish(true);finish(true);finish(false);
+  assert.equal(personal(),charged+1);
+  response={route:'rule',refs:['404.0'],answer:'근거가 없는 안내'};
+  await ask(request,undefined,'delivery');
+  assert.equal(usage().total,total+3);
+  assert.equal(personal(),charged+1);
+  fs.writeFileSync(join(dir,'source-only'),'');
+  await ask(request,undefined,'delivery');
+  assert.equal(usage().total,total+3);
   console.log('open advice, redaction, law, fallback, history & isolation PASS');
 }finally{
   global.fetch=original;fs.statSync=stat;syncBuiltinESMExports();

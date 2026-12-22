@@ -16,7 +16,7 @@ const instructions=[
 
 const compact=s=>s.replace(/[^\p{L}\p{N}]/gu,'');
 // Document names describe the search scope, never the subject of a clause.
-const general=/^(근무|근무수칙|수칙|규정|규칙|지침|내규|매뉴얼|메뉴얼|조항|원문|관련|근거|내용|어떻게|어디|나와있어|확인|경위|자료|진료|경우|신청|사용|따라|경기팀|경기과|캐디|상황|해당|처리|문안|기준|필요)$/;
+const general=/^(근무|근무수칙|수칙|규정|규칙|지침|내규|매뉴얼|메뉴얼|조항|원문|관련|근거|내용|어떻게|어디|나와있어|확인|경위|자료|진료|경우|신청|사용|따라|경기팀|경기과|캐디|상황|해당|처리|문안|기준|필요|정리|영수증|어떻게하더라|그거|이거|하더라|그게|그건|하는지|어땠지)$/;
 function retrieve(index,question,selected,prior){
   const sections=new Map();
   for(const item of [...selected,...prior])if(!sections.has(item.id))sections.set(item.id,item);

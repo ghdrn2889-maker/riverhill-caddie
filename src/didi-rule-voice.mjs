@@ -49,7 +49,7 @@ function leaveAnswer(section,has){
 }
 
 // Only change familiar sentence endings. Keep conditions and parentheses intact.
-function speak(line){
+export function speak(line){
   const m=line.match(/^(.*?)(하지 않는다|되지 않는다|않는다|가능하다|한다|된다|있다|없다|따른다|들어간다|가진다|맞춘다|묶는다)(\s*\(.*\))?$/);
   if(!m)return;
   const ending={'가능하다':'가능해요','하지 않는다':'하지 않아요','되지 않는다':'되지 않아요','않는다':'않아요','한다':'해요','된다':'돼요','있다':'있어요','없다':'없어요','따른다':'따라요','들어간다':'들어가요','가진다':'가져요','맞춘다':'맞춰요','묶는다':'묶어요'};
