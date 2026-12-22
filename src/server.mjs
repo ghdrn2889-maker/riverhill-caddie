@@ -3267,6 +3267,11 @@ async function handleStandalonePartBoard(full, part, opts = {}) {
       const scope = boardScope(full, vp, part);
       const saved = setBoardPart(full.id, { at: Date.now(), dateLabel: vp.dateLabel || '', subject: full.subject || '',
         image: (full.images && full.images[0]) || '', url: full.url || '', scope: scope.parts, scopeSource: scope.source }, full, part, partData);
+      // ★단부제 날이면 같은 날 다른 부로 잘못 든 판·카드를 걷는다(12/22 #31096 — 이 길로 왔다)
+      try {
+        const _iso4 = String(saved?.parts?.[String(part)]?._targetISO || '');
+        if (_iso4 && danbuPartOn(_iso4) === String(part)) dropWrongPartOfArticle(full, _iso4, String(part));
+      } catch (e) { console.error('[단부제 잘못 든 부 정리 오류]', e.message); }
       const kept = Object.keys(saved.parts || {}).filter((k) => k !== String(part));
       console.log(`·  [단독 ${part}부 배치표] 모니터 반영: ${(keepRoster || vp.part3Roster).length}명 (컷 ${vp.cutoffPosition || '-'})`
         + `${keepRoster ? ` · ★명단 보호(판독 ${vp.part3Roster.length}명 무시)` : ''}${kept.length ? ` · 보존 부: ${kept.join(',')}부` : ''}`);
@@ -3947,6 +3952,12 @@ async function notifyForArticle(full, result = {}, opts = {}) {
             ...(vp._gridFlaw ? { _gridFlaw: vp._gridFlaw } : {}),   // ★티오프표 자가검산 경고 — 3부처럼 검수 화면에(12/8)
           });
         } catch (e) { console.error('[board-parts 저장 오류]', e.message); }
+        // ★단부제 날 그 부 판을 저장했으면, 같은 날 다른 부로 잘못 든 판·카드를 걷는다 — 모든 배치표가 지나는 자리(12/22:
+        //  짧은 글+사진(#31096)은 위 '배치표 글' 판정을 안 지나가 거기 둔 정리가 안 돌았다).
+        try {
+          const _iso3 = worklog.labelToISO(vp.dateLabel || out.rawVerdict?.dateLabel || '');
+          if (_iso3 && danbuPartOn(_iso3) === String(p)) dropWrongPartOfArticle(full, _iso3, String(p));
+        } catch (e) { console.error('[단부제 잘못 든 부 정리 오류]', e.message); }
       }
       // ★member 1도 다른 회원과 '동일하게' 그 부 명단 기반으로 재해석 — 전체 배치표의 3부 섹션 본인을
       //  1·2부로 오검출하는 것을 차단(그 부 명단에 없으면 순번 없음 = 무관). (opts.boardISO=이번 배치표 날짜)
