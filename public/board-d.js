@@ -149,19 +149,21 @@ nav small{font-size:13.5px}
 .d footer{background:var(--light);border-top:1px solid var(--border);padding:13px var(--side) calc(13px + env(safe-area-inset-bottom));color:var(--ink)}
 .d .return{border-radius:11px;background:var(--ink);color:white}
 .d .list{padding-bottom:0}
+/* 순번 헤더와 양쪽 코스의 모든 행은 같은 폭과 티오프 쪽 여백을 쓴다. */
+.scheduled{--rank:31px;--rail:10px}
 .scheduled .courseHd,.scheduled .slot{display:grid;grid-template-columns:minmax(0,1fr) var(--mid) minmax(0,1fr);margin:0}
 .scheduled .courseHd{height:39px;background:#f3f6f4;border-top:1px solid #e6eae8;border-bottom:1px solid #e5eae8}
 .courseHd span b{display:flex;font-size:14px;font-weight:710;gap:5px;align-items:center;white-space:nowrap}
-.courseHd span small{font-weight:590;font-size:13px;color:#687671;width:31px;text-align:center}
-.courseHd span:first-child,.courseHd span:last-child{justify-content:space-between;padding:0 10px 0 var(--side)}
-.courseHd span:last-child{padding:0 var(--side) 0 10px}
+.courseHd span small{font-weight:590;font-size:13px;color:#687671;flex:0 0 var(--rank);text-align:center;white-space:nowrap;letter-spacing:-.03em}
+.courseHd span:first-child,.courseHd span:last-child{justify-content:space-between;padding:0 var(--rail) 0 var(--side)}
+.courseHd span:last-child{padding:0 var(--side) 0 var(--rail)}
 .courseHd span:nth-child(2){font-size:13.5px;color:var(--ink);letter-spacing:-.02em}
-.scheduled .name{justify-content:space-between;gap:3px;padding:0 10px 0 var(--side);border-radius:0;height:100%;min-height:0}
-.scheduled .name:last-child{flex-direction:row-reverse;padding:0 var(--side) 0 10px}
+.scheduled .name{justify-content:space-between;gap:3px;padding:0 var(--rail) 0 var(--side);border-radius:0;height:100%;min-height:0}
+.scheduled .slot>.name:last-child,.scheduled .stack:last-child .name{flex-direction:row-reverse;padding-inline:var(--rail) var(--side)}
 .scheduled .name b{display:flex;gap:5px;align-items:center;white-space:nowrap;font-size:17px;letter-spacing:-.035em;font-weight:610}
-.scheduled .name:last-child b{flex-direction:row-reverse}
+.scheduled .slot>.name:last-child b,.scheduled .stack:last-child .name b{flex-direction:row-reverse}
 .scheduled .name.me b{font-weight:760}
-.scheduled .num{font-size:15.5px;width:31px;font-weight:540;color:#64736f}
+.scheduled .num{font-size:15.5px;width:var(--rank);font-weight:540;color:#64736f}
 .scheduled .me .num{font-weight:740;color:var(--ink)}
 .scheduled .slot strong{display:flex;height:100%;justify-content:center;align-items:center;font-size:18px;font-weight:710}
 .d .slot{height:49px;border-bottom:1px solid #e9eeec}
@@ -190,8 +192,6 @@ nav small{font-size:13.5px}
 .tally,.sort button{font-size:12.6px}
 .scheduled .courseHd span b{font-size:13px;gap:2px}
 .d .courseHd span small{font-size:12px}
-.courseHd span:first-child,.scheduled .name{padding-right:5px}
-.courseHd span:last-child,.scheduled .name:last-child{padding-left:5px}
 .scheduled .name b{font-size:15px;gap:3px}
 .scheduled .name em{font-size:10px;padding:2px 4px}
 .scheduled .slot strong{font-size:16px}.scheduled .courseHd span:nth-child(2){font-size:12px}
@@ -266,15 +266,13 @@ nav small{font-size:13.5px}
 .d .slot .name{padding-block:5px;min-height:45px;height:auto;align-self:stretch}
 .d .slot .stack{align-self:stretch;display:flex;flex-direction:column}
 .d .slot .stack .name{flex:1}
-.d .slot .stack:first-child .name{flex-direction:row;padding:5px 10px 5px var(--side)}
-.d .slot .stack:first-child .name b{flex-direction:row}
 .d .slot .stack .name+.name{border-top:1px solid #dfe3e6}
 .d .vacant{font-size:13px;color:var(--idle-text);height:auto;align-self:stretch}
 .d .row,.d .reserve{min-height:45px;height:auto;padding-block:6px}
 .d .row .name,.d .slot .name b{min-width:0;white-space:normal}
 .d .name em{flex:none}
 .who{overflow-wrap:anywhere;line-height:1.22;min-width:0;text-align:left}
-.name:last-child .who{text-align:right}
+.slot>.name:last-child .who,.slot>.stack:last-child .who{text-align:right}
 .who small{display:block;font-size:12px;font-weight:560;color:#596860}
 .name[data-edit],.row[data-edit],.reserve[data-edit]{cursor:pointer}
 [data-edit]:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
@@ -305,9 +303,10 @@ nav small{font-size:13.5px}
 .d .slot .name.me{gap:3px}
 .d:not([data-day="1"]) .who{font-size:min(16px,1em)}
 /* 대바는 두 이름이 순번 옆의 실제 남은 너비를 공유한다. */
-.d .slot .name[data-pair]{padding-inline:clamp(5px,calc(10vw - 27px),15px);gap:3px}
 .d .slot .name[data-pair] b{flex:1}
-.d .slot [data-pair] .num{width:22px;font-size:14.5px}
+.d .slot [data-pair] .num{position:relative}
+.d .slot [data-pair] .num em{position:absolute;inset:calc(50% + 8px) 0 auto;margin:0 auto;padding:0 4px;line-height:12px}
+@media(max-width:400px){.scheduled{--rank:28px;--rail:6px}}
 .d [data-pair] .num em{display:block;width:fit-content;margin:2px auto 0;padding:2px 4px;border-radius:4px;background:var(--accent);font-size:10px;font-weight:700;line-height:1.1;font-style:normal;color:#fff}
 .d .reserve[data-pair] .name{flex:1;min-width:0}
 .d .reserve .num{flex:none}
@@ -322,7 +321,7 @@ nav small{font-size:13.5px}
 }
 .d .calc .return{white-space:nowrap}
 @media(max-width:375px){.d .top h1{font-size:17px;margin-right:6px}.d .top button{width:35px}}
-@media(max-width:345px){.d .top{padding:0 4px}.d .top h1{font-size:16px;white-space:nowrap}.d .top button{width:32px}.d .scheduled .name b{font-size:14.5px}.d .slot .num{width:24px}}
+@media(max-width:345px){.d .top{padding:0 4px}.d .top h1{font-size:16px;white-space:nowrap}.d .top button{width:32px}.d .scheduled .name b{font-size:14.5px}.scheduled{--rank:26px;--rail:4px}}
 @media(max-height:600px){.d .top{height:40px}.d .dayline nav button{height:33px;min-height:32px}.d .toolrow{height:28px}.d .options{height:42px}.d .slot,.d .slot .name{min-height:42px}.d .list{min-height:84px}.d footer.calc{padding-block:5px}.d .hint{margin-top:2px}.d .calc>small{display:none}}
 @media(max-height:410px){.d .toolrow{display:none}.d footer{padding-block:5px}.d .dayline{display:none}.d .status{display:none}}
 
