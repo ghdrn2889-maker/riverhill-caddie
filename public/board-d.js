@@ -243,6 +243,9 @@ nav small{font-size:13.5px}
 :host{display:block}
 .phone.d{width:100%;max-width:540px;height:100%;margin:auto;border-radius:0;box-shadow:none;padding:var(--ibh,env(safe-area-inset-top,0px)) 0 0;letter-spacing:-.025em;color:#1a2925;font:500 16px "Pretendard",-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;font-variant-numeric:tabular-nums}
 .d .top h1{white-space:nowrap}.d .top>div:last-child{flex:none}
+.d .top button:disabled{color:#b7c1bf;cursor:default}
+.d[data-day="-1"] .top [data-key="history"]{color:var(--ink);border-radius:50%;background:radial-gradient(circle,var(--soft) 16px,transparent 17px)}
+.d .empty [data-key="retry"]{display:block;color:var(--ink);background:var(--soft);padding:0 18px;border-radius:10px;margin:12px auto}
 .d .top .tally{color:#63746e;font-size:13px;gap:6px;line-height:1.25}
 .d .top .tally b{color:#42564e;font-weight:650}
 .d .top .tally i{height:10px}
@@ -339,6 +342,7 @@ check:'<path stroke-width="2.4" d="m4 12 5 5L20 6"/>',
 };
 const ico=(key,size=22)=>'<svg aria-hidden="true" width="'+size+'" height="'+size+'" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round">'+icons[key]+'</svg>';
 const svg=(g,w=18)=>'<svg width="'+w+'" height="'+w+'" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.8">'+g+'</svg>';
+icons.present='<path d="M20.7 10A9 9 0 1 0 19 17M21 4v6h-6M12 7v5l3 2"/>';
 const q=s=>host.querySelector(s);
 const html=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const norm=v=>String(v||'').trim().replace(/\s/g,'').toLowerCase();
@@ -352,6 +356,7 @@ function short(s){
 let main=[],entries,edit,ga=null,draft=false,gaPart='',active=false,stamp='',uid;
 let time=true,search=false,filter='',baseId=0,target=null,start=null;
 let r,day,all=[],days=[],cut=0;
+let returnView=null;
 const previous=()=>!!boardPrevOn;
 const parts=()=>draft?ga.parts:main;
 function sourceFor(x){
@@ -372,7 +377,7 @@ function reset(){
 }
 function close(){
  document.body.classList.remove('teeMode');host.replaceChildren();active=false;
- draft=false;gaPart='';main=[];all=[];days=[];r=null;edit=null;reset();
+ draft=false;gaPart='';main=[];all=[];days=[];r=null;edit=null;returnView=null;reset();
 }
 function mainDate(){
  return previous()?boardPrev?.iso:dateKey(lastToday?.date)||main[boardActiveIdx]?.targetISO||main[0]?.targetISO;
@@ -503,15 +508,16 @@ function render(force=false,keepQuery=false){
  prepare();
  const iso=draft?ga.date:mainDate();
  const key=JSON.stringify([day,iso,r?.part]);
- const content=JSON.stringify([key,parts().map(label),all,cut,days.map(x=>x.t),!!edit,ga?.date,mainDate(),r?.dateMismatch,r?.status,r?.lost,r?.teamCount,previous()&&!!boardPrev?.parts]);
+ const content=JSON.stringify([key,parts().map(label),all,cut,days.map(x=>x.t),!!edit,ga?.date,mainDate(),r?.dateMismatch,r?.status,r?.lost,r?.teamCount,previous()&&!!boardPrev?.parts,previous()&&boardPrev?.failed]);
  if(!force&&stamp===content)return;
  const same=host.dataset.key===key;
  const scroll=same?q('.list')?.scrollTop:null;
  if(!same){clear();if(!keepQuery||!r){filter='';search=false}}
  stamp=content;host.dataset.key=key;host.dataset.day=day;
  const partBar='<div class="part" role="group" aria-label="근무 부 선택" data-size="'+parts().length+'">'+parts().map((x,i)=>button('part'+i,label(x),x===r)).join('')+'</div>';
- const tabs=previous()?tab('backPrev','지난 배치',iso,true)+button('backPrev','지금 배치표',false):
+ const tabs=previous()?[1,2].map(n=>tab('past'+n,n===1?'하루 전':'이틀 전',isoAddDays(boardPrev.baseISO,-n),boardPrev.offset===n)).join(''):
   tab('main','본배치',mainDate(),!draft)+(ga?.parts?.length?tab('ga','가배치',ga.date,draft):'');
+ const historyButton=previous()?icon('history','present',returnView?.draft?'가배치로 돌아가기':'현재 배치표로 돌아가기',22):icon('history','history','지난 이틀 배치표 보기',22);
  const count=r? (r.viewOnly?r.teamCount||cut:cut)+all.filter(x=>x.intern).length:0;
  const tally=r?'<div class="tally"><span>'+(count?'<b>'+count+'팀</b>':'명단 <b>'+all.length+'명</b>')+'</span>'+(cut?'<i></i><span>'+cut+'번까지 '+(draft?'예상':'확정')+'</span>':'')+'</div>':'';
  const top= (search?
@@ -519,11 +525,15 @@ function render(force=false,keepQuery=false){
     <div class="field">${ico('search',19)}<input type="search" aria-label="이름, 순번 또는 시간 검색" placeholder="이름, 순번 또는 시간 검색" autocomplete="off" enterkeyhint="search">
     <button data-key="erase" aria-label="검색어 지우기" hidden>${svg('<circle cx="12" cy="12" r="10" fill="currentColor" stroke="none"/><path d="m9 9 6 6m0-6-6 6" stroke="white"/>',19)}</button></div>
     <button data-key="cancel">취소</button></header>`:
-  `<header class="top">${icon('back','back','홈으로',24)}<h1>전체 배치표</h1>${tally}<div>${icon('history','history',previous()?'지금 배치표':'전날 배치표',21)}${r?icon('search','search','배치표 검색'):''}</div></header>`)+
+  `<header class="top">${icon('back','back','홈으로',24)}<h1>전체 배치표</h1>${tally}<div>${historyButton}${r?icon('search','search','배치표 검색'):'<button disabled aria-label="검색">'+ico('search',21)+'</button>'}</div></header>`)+
   `<div class="dayline"><nav aria-label="배치표 전환">${tabs}</nav></div>`;
  if(!r){
-  const msg=previous()?(boardPrev?.parts?'전날 배치표 기록이 없어요.':'전날 배치표를 불러오고 있어요.'):'현재 표시할 본배치가 없어요.';
-  host.innerHTML=top+'<div class="empty">'+msg+'</div>';return;
+  let msg='현재 표시할 본배치가 없어요.';
+  if(previous()){
+   msg=boardDayShort(iso)+(boardPrev.parts?' 배치표 기록이 없어요.':' 배치표를 불러오고 있어요.');
+   if(boardPrev.failed)msg=boardDayShort(iso)+' 배치표를 불러오지 못했어요.<button data-key="retry">다시 시도</button>';
+  }
+  host.innerHTML=top+'<div class="empty" role="status">'+msg+'</div>';return;
  }
  const modes='<div class="modes" role="group" aria-label="정렬 방식">'+button('seq','순번순',!time)+button('time','시간순',time)+'</div>';
  const note=r.dateMismatch?'<div class="warning">'+html(r.dateLabel)+' 배치표예요. 날짜를 확인하세요.</div>':'';
@@ -548,7 +558,24 @@ function swap(to){
 }
 function action(key){
  if(key==='back'){if(search){search=false;filter='';render(true)}else back();return}
- if(key==='history'||key==='backPrev'){draft=false;reset();toggleBoardPrev();return}
+ if(key==='history'){
+  reset();
+  if(!previous()){
+   returnView={draft,time,scroll:q('.list')?.scrollTop};
+   draft=false;toggleBoardPrev();
+  }else{
+   const saved=returnView;returnView=null;
+   draft=!!saved?.draft;time=saved?.time??time;
+   toggleBoardPrev();
+   if(saved?.scroll!=null&&q('.list'))q('.list').scrollTop=saved.scroll;
+  }
+  return;
+ }
+ if(previous()&&(key==='past1'||key==='past2'||key==='retry')){
+  const n=key==='retry'?boardPrev.offset:Number(key.slice(-1));
+  if(boardPrev.offset!==n||boardPrev.failed){reset();showBoardPast(n)}
+  return;
+ }
  if(key==='ga'||key==='main'){swap(key==='ga');return}
  if(!r)return;
  if(key.startsWith('part')){

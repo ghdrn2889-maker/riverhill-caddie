@@ -1638,7 +1638,7 @@ function renderSpareBoard(s, partLabel = '3부') {
 let boardOrder = 'seq';   // 'seq'(순번순) | 'time'(시간순)
 let boardActiveIdx = 0;   // 중복근무 시 활성 부(스위처·스와이프)
 let boardSlideDir = 0;    // 부 전환 슬라이드 방향(−1 왼쪽/이전 · +1 오른쪽/다음 · 0 없음)
-// ★전날 배치표(12/20) — 지금 보는 배치표 날의 하루 전. 서버 칠판에 남은 그날 마지막 모습을 보기만 한다.
+// 본배치 날짜를 기준으로 하루 전과 이틀 전의 마지막 배치표를 읽기 전용으로 연다.
 let boardPrevOn = false;
 let boardPrev = null;     // { iso, parts } — /api/boards?date=
 const isoAddDays = (iso, n) => { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
@@ -1650,17 +1650,39 @@ function boardDayISO() {
   const n = new Date(); return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`;
 }
 function boardDayShort(iso) { const d = new Date(iso + 'T12:00:00Z'); return `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일(${'일월화수목금토'[d.getUTCDay()]})`; }
-async function toggleBoardPrev() {
-  if (boardPrevOn) { boardPrevOn = false; boardActiveIdx = boardFocusIdx(); renderFullBoard(); return; }
-  const iso = isoAddDays(boardDayISO(), -1);
+function toggleBoardPrev() {
+  if (!boardPrevOn) return showBoardPast(1);
+  const originalPart = boardPrev?.originalPart;
+  boardPrevOn = false; boardPrev = null;
+  const i = boardRounds().findIndex(x => x.part === originalPart);
+  boardActiveIdx = i < 0 ? boardFocusIdx() : i;
+  renderFullBoard();
+}
+async function showBoardPast(offset) {
+  if (offset !== 1 && offset !== 2) return;
+  const prior = boardPrevOn ? boardPrev : null;
+  const part = boardRounds()[boardActiveIdx]?.part;
+  const baseISO = prior?.baseISO || boardDayISO();
+  const iso = isoAddDays(baseISO, -offset);
+  if (prior?.iso === iso && !prior.failed) return;
+  const request = { iso, baseISO, offset, parts: null, originalPart: prior ? prior.originalPart : part };
+  boardPrev = request;
   boardPrevOn = true; boardActiveIdx = 0;
-  if (!boardPrev || boardPrev.iso !== iso) {
-    boardPrev = { iso, parts: null };
-    renderFullBoard();
-    try { const r = await (await fetch('/api/boards?date=' + iso)).json(); if (boardPrev.iso === iso) boardPrev.parts = Array.isArray(r.parts) ? r.parts : []; }
-    catch { if (boardPrev.iso === iso) boardPrev.parts = []; }
+  renderFullBoard();
+  try {
+    const res = await fetch('/api/boards?date=' + iso);
+    const result = await res.json();
+    if (!res.ok || !result.ok || result.date !== iso || !Array.isArray(result.parts)) throw new Error('Invalid board response');
+    request.parts = result.parts;
+  } catch {
+    request.failed = true;
+    request.parts = [];
   }
-  if (boardPrevOn) renderFullBoard();
+  // 응답 순서가 바뀌어도 마지막으로 선택한 날짜만 반영한다.
+  if (!boardPrevOn || boardPrev !== request) return;
+  const i = boardPrevRounds().findIndex(x => x.part === (part || request.originalPart));
+  boardActiveIdx = i < 0 ? 0 : i;
+  renderFullBoard();
 }
 function boardPrevRounds() {
   const src = (boardPrev && boardPrev.parts) || [];
@@ -1674,15 +1696,14 @@ let otherBoards = null;
 async function loadBoards() {
   // ★목록에 옆 부가 끼면 인덱스가 밀린다 — 보고 있던 '부'를 기억했다가 그 부로 되돌린다.
   //  (안 그러면 3부를 보다가 옆 부 도착 순간 1부로 튄다.)
-  const before = boardRounds();
-  const keepPart = (before[boardActiveIdx] || {}).part || '';
   try {
     const r = await (await fetch('/api/boards')).json();
+    const keepPart = boardRounds()[boardActiveIdx]?.part;
     otherBoards = Array.isArray(r.parts) ? r.parts : [];
+    if (boardPrevOn) return;
+    const i = keepPart ? boardRounds().findIndex((x) => x.part === keepPart) : -1;
+    boardActiveIdx = i >= 0 ? i : boardFocusIdx();
   } catch { otherBoards = otherBoards || []; }   // 실패해도 내 부 배치표는 그대로 보인다
-  const after = boardRounds();
-  const i = keepPart ? after.findIndex((x) => x.part === keepPart) : -1;
-  boardActiveIdx = i >= 0 ? i : boardFocusIdx();
   if (document.body.classList.contains('on-board')) renderFullBoard();
 }
 // 날씨 하늘 백드롭 — 히어로 날씨 CSS(.hero.has-wx.w-*.wx-*)를 #skyBg에 그대로 재사용.
