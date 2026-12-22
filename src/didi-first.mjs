@@ -48,7 +48,7 @@ export function packet({index,conversation,choice,prior,historical,fixed,tax,law
   const payload={...(manual?{edition:'2027년 1월 1일 시행으로 적힌 개정안 · 대조 중인 전사본',sections:handbook,focus}: {sections:[]}),
     question,history:[...history],law:[],tax:[]};
   let system=instructions;
-  if(manual)system='먼저 sections에 제공된 근무 수칙 매뉴얼 전체를 읽고 질문에 적용되는 본문과 예외, 결정 절차를 대조해. focus는 앱의 검색 후보일 뿐이야. 더 맞는 조항을 직접 선택해. 수칙과 관련된 답은 rule 또는 legal로, 실제 근거 id를 refs에 가장 중요한 순서로 넣어. 관련 근거가 없으면 수칙에서 확인할 수 없다고 말하고 추측하지 마. 사내 규정과 법률은 구분해. 앱이 수칙 원문을 먼저 보여 주니 그 문구를 반복하지 말고 사용자 상황에서 의미하는 바와 다음 행동을 설명해.\n'+system;
+  if(manual)system='먼저 sections에 제공된 근무 수칙 매뉴얼 전체를 읽고 질문에 적용되는 본문과 예외, 결정 절차를 대조해. focus는 앱의 검색 후보일 뿐이야. 더 맞는 조항을 직접 선택해. 수칙과 관련된 답은 rule 또는 legal로, 실제 근거 id를 refs에 가장 중요한 순서로 넣어. 관련 근거가 없으면 수칙에서 확인할 수 없다고 말하고 추측하지 마. 사내 규정과 법률은 구분해. 페이지와 시행일은 앱이 표시하므로 반복하지 마. 잘못된 수치를 바로잡을 때는 수칙에 실제로 적힌 수치만 말해. 앱이 수칙 원문을 먼저 보여 주니 그 문구를 반복하지 말고 사용자 상황에서 의미하는 바와 다음 행동을 설명해.\n'+system;
   if(historical)system+='\n시행 전 사건이므로 개정안이나 대화 중의 조항을 적용하지 말고 당시 공지를 확인하도록 안내해.';
   if(fixed)system+='\n고정 시간표는 일반 보고 시간으로 계산하지 말고 그날의 출석 확인 시간을 안내해.';
   const encode=()=>JSON.stringify({model,max_tokens:1250,system,messages:[{role:'user',content:JSON.stringify(payload)}]});
@@ -86,7 +86,7 @@ export function decision(result,task,validate){
   let checked;
   if(route==='rule'){
     if(!task.manual||!sections.length||/근로기준법|판례|민법|세율|법률상/.test(result.answer))return;
-    const criteria={sections,topics:sections.some(s=>s.id==='4.1')?['찾근']:[]};
+    const criteria={sections,question:task.question,topics:sections.some(s=>s.id==='4.1')?['찾근']:[]};
     checked=validate(result,criteria);
     if(checked&&result.draft)checked.draft=validate({answer:result.draft,refs},criteria)?.answer;
   }else if(route==='legal'){

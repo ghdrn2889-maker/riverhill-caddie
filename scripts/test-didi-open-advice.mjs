@@ -99,6 +99,15 @@ try{
     '발생 시','벌당 1일을 원칙으로 하며, 근무자와 고객 양쪽 말을 들은 뒤 최종 결정한다']};
   const explanation='무조건은 아니에요. 벌당 1일이 원칙이지만 고객과 캐디 양쪽 설명을 들은 뒤 최종 결정해요.';
   response={route:'rule',answer:explanation,refs:['1.9']};
+  const correction="아니요, 무조건 확정되는 건 아니에요. 2027년 개정안 기준으로 '1회'가 아니라 벌당 1일이 원칙이지만, 근무자와 고객 양쪽 말을 들은 뒤에 최종 결정해요.";
+  const check=answer=>validate({answer,refs:['1.9']},{question:issue,sections:[{id:'1.9',...index.chapters[1].sections[9]}],topics:['컴플레인']});
+  assert.equal(check(correction).answer,correction);
+  for(const bad of [correction.replace('1일','9일'),correction.replace('1회','2회'),correction.replace('2027년','2028년'),'벌당 1회예요.','2027일 동안이에요.','6쪽에 있어요.','무조건 확정입니다.'])assert(!check(bad),bad);
+  response={route:'rule',answer:correction,refs:['1.9']};
+  const corrected=await ask(issue,undefined,'correction-check');
+  assert.equal(corrected.answer,correction);
+  assert.equal(corrected.counsel.engine,'상담');
+  response={route:'rule',answer:explanation,refs:['1.9']};
   const countBefore=sent.length;
   const sequence=[];
   const direct=await ask(issue,undefined,'model-first',{notify:(activity,lead)=>{

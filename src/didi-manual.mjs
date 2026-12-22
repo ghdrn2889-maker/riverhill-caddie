@@ -1,6 +1,24 @@
 // Both the model and the source card use the pinned reader snapshot. Never
 // quote generated text or client-provided labels as part of the handbook.
 export const manualLimit=40960;
+
+// Only omit a number from the quantity check if it identifies this edition,
+// or explicitly rejects the user's proposed unit in favour of the cited one.
+// Keep the original text for all other validation and for presentation.
+export function quantities(answer,question,sources){
+  const flat=s=>s.normalize('NFKC').replace(/[\s'"\u2018\u2019\u201c\u201d「」『』]/gu,'');
+  const raw=flat(question);
+  const text=flat(answer)
+    .replace(/(?<!\d)2027년(?:1월1일)?(?:시행(?:예정|표기|으로적힌)?)?(?=(?:근무수칙|개정안|개정수칙))/g,'')
+    .replace(/(?<!\d)2027년1월1일(?=시행)/g,'')
+    .replace(/(?<!\d)(\d+)쪽(?=(?:의|에|을|에서|기준|참고|[.,)]|$))/g,(all,n)=>sources.some(s=>String(s.page)===n)?'':all);
+  return text.replace(/(?<!\d)(\d+)(회|일|명|팀|분|시간)(?=(?:이|가|은|는)?(?:아니라|아니고|아닌|아니에요)[.,]*([가-힣]{0,8})(\d+)(회|일|명|팀|분|시간))/g,
+    (all,n,unit,description,fact,actual)=>{
+      const asked=raw.match(/\d+(?:회|일|명|팀|분|시간)/g)||[];
+      if(!asked.includes(all)||n===fact&&unit===actual)return all;
+      return sources.some(s=>s.lines.some(line=>(flat(line).match(/\d+(?:회|일|명|팀|분|시간)/g)||[]).includes(fact+actual)))?'':all;
+    });
+}
 export function completeHandbook(index){
   return index.chapters.flatMap((chapter,i)=>chapter.sections.map((s,j)=>({
     id:i+'.'+j,page:s.page,title:s.title,lines:s.lines.map(l=>Array.isArray(l)?l.join(' | '):l)

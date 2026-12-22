@@ -32,6 +32,16 @@ test('agent handles fragmented Korean, legacy JSON, mid-stream stop and unavaila
   assert.equal((await parse(Response.json({answer:'기존'}),notify)).answer,'기존');
   assert.equal((await parse(stream({status:200,result:{answer:'수칙'}}),notify)).answer,'수칙');
   assert.deepEqual(jobs,['lookup']);
+  const lead={title:'판단 근거',page:5,lines:['양쪽 설명을 확인한다']};
+  const events=[{activity:'lookup',lead},{activity:'evaluate'},{status:200,result:{answer:'추가 해석'}}];
+  const packets=[];
+  const staged=new Response(new ReadableStream({start(controller){
+    for(const e of events)for(const b of new TextEncoder().encode(JSON.stringify(e)+'\n'))controller.enqueue(Uint8Array.of(b));
+    controller.close();
+  }}),{headers:{'Content-Type':'application/x-ndjson'}});
+  const result=await parse(staged,(job,source)=>packets.push([job,source?.page,source?.lines?.[0]]));
+  assert.deepEqual(packets,[['lookup',5,lead.lines[0]],['evaluate',undefined,undefined]]);
+  assert.equal(result.answer,'추가 해석');
   assert.equal((await parse(stream({status:410,result:{}}),notify)).stopped,true);
   assert.match((await parse(stream({status:503,result:{}}),notify)).answer,/수칙/);
   await assert.rejects(()=>parse(stream({activity:'reading'}),notify),/Incomplete/);
