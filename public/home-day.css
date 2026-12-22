@@ -385,22 +385,17 @@ button:focus-visible{outline:3px solid #ed9b33;outline-offset:-3px}button:active
 .inPlay .courseEnd button:last-child{color:white}
 .day .P .phone,.day .P .hero{border-top-left-radius:0;border-top-right-radius:0}
 .notice{font-size:15px;background:var(--grass);color:white;padding:12px 5cqw;margin:0;word-break:keep-all}
-.queueCall{position:relative;isolation:isolate;display:flex;gap:3.6cqw;align-items:center;min-height:72px;overflow:hidden;padding:8px 4cqw 12px;color:white;background:linear-gradient(var(--grass),transparent 42%),linear-gradient(107deg,#075e47,#074d40 72%,#0a594a);font-variant-numeric:tabular-nums}
-.queueCall:after{content:"";position:absolute;z-index:-1;inset:0 0 0 64%;background:repeating-radial-gradient(ellipse 96px 65px at 112% 110%,transparent 0 10px,#bae8c315 10.5px 11.5px,transparent 12px 15px);mask-image:linear-gradient(to right,transparent,#000)}
-.queuePin{flex:none;width:clamp(42px,13.5cqw,56px);overflow:visible}
-.queueCall>div{display:grid;gap:1px;word-break:keep-all}
-.queueCall span{font-weight:610;color:#c1e9d9;font-size:14px}
-.queueCall strong{font-size:clamp(16px,4.9cqw,20px);line-height:1.35;font-weight:710;letter-spacing:-.035em}
-.queueCall b{font-size:1.14em;font-weight:810;color:#ffe086}
-@media(prefers-reduced-motion:no-preference){
- .queueCall.arriving span{animation:queueRise .32s ease-out backwards}
- .queueCall.arriving strong{animation:queueRise .44s .09s cubic-bezier(.2,.8,.2,1) backwards}
- .queueCall.arriving .queueBall{animation:queueRoll .78s cubic-bezier(.16,.7,.32,1) backwards}
- .queueCall.arriving .queueFlag{transform-origin:34px 12px;animation:queueWave .62s .35s ease-in-out}
+.day .P[data-watch=on] .field{background:#fff}
+.day .P[data-watch=on] .sceneTrim{display:none}
+.day .P[data-watch=on] .vista:after{height:36px;bottom:0;background:linear-gradient(to bottom,transparent,#fff 98%)}
+.day .P[data-watch=on] .near header{min-height:37px}
+.day .P[data-watch=on] button.nearRow{min-height:42px}
+.day .P[data-watch=on] .nearRow.skipped{border-top:1px dashed #cfddd6;border-radius:0}
+.day .P[data-watch=on] .didi b{opacity:0;visibility:hidden;transform:translateY(-4px) scale(.96);transform-origin:50% 0;transition:opacity .21s,transform .24s,visibility 0s .24s;pointer-events:none}
+.day .P[data-watch=on] .didi.speaking b{opacity:1;visibility:visible;transform:none;transition-delay:0s}
+@media(prefers-reduced-motion:reduce){
+ .day .P[data-watch=on] .didi b{opacity:1;visibility:visible;transform:none}
 }
-@keyframes queueRise{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}
-@keyframes queueRoll{from{transform:translate(-46px,4px)}to{transform:none}}
-@keyframes queueWave{0%,100%{transform:none}38%{transform:skewY(-10deg) scaleX(.91)}72%{transform:skewY(4deg)}}
 .duty{margin:0;background:#fff1ce;padding:12px 5cqw;color:#71410c;font-size:16px;font-weight:700}
 nav{padding:6px 12px;gap:6px;background:var(--sky)}
 nav button{flex:1;min-height:41px;font-size:15px;border-radius:12px;font-weight:700}

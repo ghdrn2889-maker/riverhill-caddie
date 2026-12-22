@@ -14,6 +14,7 @@ const roots={P:frame.firstElementChild},root=roots.P,hero=root.querySelector('.h
 const reduced=matchMedia('(prefers-reduced-motion:reduce)');
 let loaded=false,seasonPick=0,rig,scene='',boardSig='',toolSig='',forecastDate='',selectedPart='',selectedGa=false,detail=false,wasSpare='',alertUntil=0;
 const artist=document.createElement('button');
+let queueKey='',queueStart=0;
 artist.className='didi';artist.dataset.act='didi';artist.setAttribute('aria-label','디디 채팅 열기');
 artist.innerHTML='<i aria-hidden="true"></i><b></b>';
 const where=d=>d.place;
@@ -1146,7 +1147,9 @@ function mountDidi(host, initial) {
           const vow=cheer&&!still?ease((time-.2)/.5)-ease((time-1.48)/.6):0;
           const shake=vow*sin(PI*4*(time-.66));
           const reading=still?0:sin(time*1.16),breath=still?0:sin(time*1.72);
-          const lookUp=still?0:ease((time%17-8)/.8)-ease((time%17-10)/.95);
+          const cycle=Math.max(0,time+(start-queueStart)/1000)%22;
+          const lookUp=still||!queueKey?0:ease((cycle-1)/.72)-ease((cycle-4.9)/.86);
+          artist.classList.toggle('speaking',!!queueKey&&!still&&cycle>=1.55&&cycle<6.25);
           const focus=Math.max(vow,lookUp);
           move(j.ping,`translate(214 ${61-3*vow}) rotate(${shake*14}) scale(${1.26+.16*vow})`);
           const px=120-20*vow,py=181-2*reading+3*lookUp;
@@ -2129,7 +2132,7 @@ function moreScenes(mode){
  <linearGradient id="readingFade"><stop offset=".63" stop-color="#fffbed"/><stop offset="1" stop-color="#fffbed" stop-opacity="0"/></linearGradient>
  <linearGradient id="readingCap" x2="0" y2="1"><stop stop-color="${tint}"/><stop offset=".65" stop-color="${tint}"/><stop offset="1" stop-color="${tint}" stop-opacity="0"/></linearGradient></defs>
  ${art()}<rect width="${mode==='evening'?189:197}" height="215" fill="url(#readingFade)"/>
- <rect width="380" height="${mode==='evening'?42:48}" fill="url(#readingCap)"/><path d="M0 206H380V215H0Z" fill="#075740"/></svg></div>`;
+ <rect width="380" height="${mode==='evening'?42:48}" fill="url(#readingCap)"/><path class="sceneTrim" d="M0 206H380V215H0Z" fill="#075740"/></svg></div>`;
 }
 function lightCommute(){
  const kst=new Date(Date.now()+9*3600000);
@@ -2677,30 +2680,30 @@ function courseLine(d){
 function bottomLine(d){
  return `<div class="courseEnd"><span>${d.checked?koreanTime(d.checked)+' 기준':d.draft?'가배치':'본배치'}</span><button data-act="board">${d.draft?'가배치 보기':'전체 배치표'} ${ic('arrow',15)}</button></div>`
 }
+function sparePositions(d){
+ // Keep the last assigned position visible even when the waiting list is long.
+ const last=d.spare.cut;
+ if(d.me<=last+4){
+  const start=Math.max(1,Math.min(d.list.length-4,last,d.me-3));
+  return Array.from({length:5},(_,i)=>start+i);
+ }
+ const start=Math.min(d.me-2,d.list.length-3);
+ return [last,start,start+1,start+2,start+3];
+}
 function nearLine(d){
  if(!d.me||!d.list.length)return bottomLine(d);
- const raw=d.spare?[d.spare.cut,d.rank>1?d.me-1:d.me+1,d.me].sort((a,b)=>a-b):[d.me-1,d.me,d.me+1];
- const rows=[...new Set(raw.filter(n=>n>0&&n<=d.list.length))].map(n=>{
+ const raw=d.spare?sparePositions(d):[d.me-1,d.me,d.me+1];
+ const rows=raw.filter(n=>n>0&&n<=d.list.length).map((n,i,items)=>{
+  const gap=i>0&&n>items[i-1]+1;
   const tee=d.grid.find(v=>+v.pos===n)||(n===d.me?{time:d.times[3],course:d.course}:null);
   const person=n===d.me?boardOwnerName():d.spare?.nm(n)||occName(d.list[n-1]);
-  return `<button class="nearRow" data-act="board" ${n===d.me?'aria-current="true"':''}><span>${n}</span><span>${safe(person||'—')}${n===d.me?'<em>나</em>':''}</span><span>${safe(tee?.time||'—')}</span><span>${d.spare&&n>d.spare.cut?'스페어 '+(n-d.spare.cut):safe(tee?.course?tee.course+' 코스':'—')}</span></button>`
+  return `<button class="nearRow${gap?' skipped':''}" data-act="board" ${n===d.me?'aria-current="true"':''}><span>${n}</span><span>${safe(person||'—')}${n===d.me?'<em>나</em>':''}</span><span>${safe(tee?.time||'—')}</span><span>${d.spare&&n>d.spare.cut?'스페어 '+(n-d.spare.cut):safe(tee?.course?tee.course+' 코스':'—')}</span></button>`
  }).join('');
  return `<section class="near"><header><strong>${d.spare?'배정과 대기 순번':'앞뒤 순번'}</strong></header><div class="nearRow headings"><span>순번</span><span>이름</span><span>티오프</span><span>코스·대기</span></div>${rows}${bottomLine(d)}</section>`
 }
-function queueNotice(d){
- const message=d.rank===1?'<b>다음</b>은 내 차례예요':'<b>'+d.rank+'팀</b> 더 들어오면 내 차례예요';
- return `<div class="queueCall" data-queue="${safe(d.queueKey)}" role="status" aria-atomic="true">
-  <svg class="queuePin" viewBox="0 0 60 54" aria-hidden="true">
-   <ellipse cx="30" cy="42" rx="28" ry="9" fill="#0b4335"/>
-   <path fill="#62bf80" d="M2 40c0-6 14-10 30-10s26 4 26 10-13 10-29 10S2 46 2 40"/>
-   <path fill="#a4dc83" d="M2 40c0-6 14-10 30-10 12 0 21 3 24 6-12-1-20 2-25 6-5 4-12 5-20 5-6-2-9-4-9-7"/>
-   <ellipse cx="33" cy="39" rx="6" ry="2.4" fill="#195e40"/>
-   <path d="M33 38V6" stroke="#fffae0" stroke-width="2.4" stroke-linecap="round"/>
-   <path class="queueFlag" d="M34 5q5-2 11 1t11 1v13q-5 2-11-1t-11-1Z" fill="#ffd567"/>
-   <g class="queueBall"><ellipse cx="19" cy="43" rx="6" ry="1.8" fill="#427e50" opacity=".6"/><circle cx="18" cy="38" r="5" fill="#fff"/><path d="M15 40q3 3 6-1" stroke="#c7dfd9" stroke-width="1.4" fill="none"/></g>
-  </svg>
-  <div><span>${d.spare.cut}번까지 배정</span><strong>${message}</strong></div>
- </div>`
+function spareMessage(d){
+ const next=d.rank===1?'다음은 내 차례예요!':d.rank+'팀 더 오면 차례예요!';
+ return d.spare.cut+'번까지 배정됐어요.<br>'+next;
 }
 function controls(d){
  const tabs=d.provisional?`<nav><button data-act="main" aria-pressed="${!d.draft}">본배치</button><button data-act="ga" aria-pressed="${d.draft}">${d.provisional.date===isoDay(kDate(),1)?'내일 ':''}가배치</button></nav>`:'';
@@ -2711,10 +2714,14 @@ function paintBoard(d){
  const phase=d.phase;
  const times=phase<4?`<div class="progressLine">${d.times.map((tm,i)=>d.chained&&i<2?'':`<button data-act="detail" class="${i===phase?'currentTime':i<phase?'passed':''}"><span>${d.labels[i]}</span><i></i><b>${safe(tm)}</b></button>`).join('')}</div>`:'';
  const head=controls(d);
- const lower=(d.duty?'<p class="duty">'+safe(d.duty)+'</p>':'')+(d.queueKey?queueNotice(d):d.note?'<p class="notice">'+safe(d.note)+'</p>':'')+(phase===4?courseLine(d):nearLine(d));
+ const lower=(d.duty?'<p class="duty">'+safe(d.duty)+'</p>':'')+(d.note?'<p class="notice">'+safe(d.note)+'</p>':'')+(phase===4?courseLine(d):nearLine(d));
  const place=d.place;
- const signature=JSON.stringify([head,d.hint,d.status,d.label,d.day,d.value,d.sub,d.unit,place,d.confirmed,seasonPick,times,lower]);
+ const signature=JSON.stringify([head,d.hint,d.status,d.label,d.day,d.value,d.sub,d.unit,place,d.confirmed,seasonPick,times,lower,d.queueKey]);
  if(signature===boardSig)return;
+ if(queueKey!==(d.queueKey||'')){
+  queueKey=d.queueKey||'';queueStart=performance.now();
+  artist.classList.remove('speaking');
+ }
  const prior=tree.activeElement?.dataset.act;
  const wide=String(d.value).length>=4,word=typeof d.value==='string'&&!wide;
  const text=`<div class="keyStat"><span>${safe(d.hint)}</span><b class="${wide?'wideStat':word?'restDay':''}">${safe(d.value)}${d.unit?'<small>'+d.unit+'</small>':''}</b><span>${safe(d.sub)}</span></div>`;
@@ -2732,15 +2739,14 @@ function paintBoard(d){
  }
  root.dataset.light=d.now>=960?'dusk':d.now>=420?'day':d.now>=380?'sunny':'dawn';
  if(place==='sprint')lightCommute();
- artist.querySelector('b').innerHTML=d.confirmed?'근무가 잡혔어요!<br>'+safe(d.times[3])+' 티오프':d.spare?'배정 소식은<br>알림을 확인해요':speechMark+'디디에게 묻기';
+ const message=d.confirmed?'근무가 잡혔어요!<br>'+safe(d.times[3])+' 티오프':d.spare?spareMessage(d):speechMark+'디디에게 묻기';
+ artist.querySelector('b').innerHTML=message;
+ artist.setAttribute('aria-label',d.spare?message.replace('<br>',' ')+' 디디 채팅 열기':'디디 채팅 열기');
  hero.querySelector('.chooser').innerHTML=head;
  hero.querySelector('.dateBand').innerHTML='<div>'+safe(d.day)+(d.label?'<span>'+safe(d.label)+'</span>':'')+'</div>'+tag;
  hero.querySelector('.keyStat').outerHTML=text;
  hero.querySelector('.timeline').innerHTML=times;
- const under=hero.querySelector('.under');
- const announce=d.queueKey&&under.querySelector('.queueCall')?.dataset.queue!==d.queueKey;
- under.innerHTML=lower;
- if(announce)under.querySelector('.queueCall').classList.add('arriving');
+ hero.querySelector('.under').innerHTML=lower;
  boardSig=signature;
  if(prior&&!tree.activeElement)hero.querySelector('[data-act="'+prior+'"]')?.focus({preventScroll:true});
 }
@@ -2749,6 +2755,7 @@ function restore(){
  host.hidden=true;home.classList.remove('dayReady','dayDetail');stopSlideClock();
 }
 function reset(){
+ queueKey='';artist.classList.remove('speaking');
  restore();boardSig=toolSig=selectedPart=wasSpare=lastRefresh='';selectedGa=detail=false;alertUntil=0;
  slideView?.destroy();slideView=null;root.querySelector('.toolbox').replaceChildren();
  hero.querySelector('.under')?.replaceChildren();hero.querySelector('.timeline')?.replaceChildren();
