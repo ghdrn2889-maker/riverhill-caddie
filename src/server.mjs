@@ -2599,6 +2599,37 @@ async function applyDutyList(article, boardISO = '') {
 //  · 근태칸 휴무·휴가·병가는 따로 '[근태 카드]'가 만든다(본인 휴무). 동반·프리·당번 등 근무칸에 뭔가 적힌 사람은 다른 일로 근무 → 건드리지 않는다.
 //  · 근무표에 아예 없는 회원은 그날 이 배치표와 무관 → 건드리지 않는다.
 //  · 순번(대바 칸 포함)에 이름이 있으면 배치 휴무 카드를 걷는다 — 대바로 자리를 받은 경우.
+// ★단부제 날, 이 글이 '다른 부'로 남긴 판·카드를 걷는다(12/22 #31090 — 부 표만 올린 단부제 수정본이 띠 색 때문에
+//  1부로 읽혀 1부 판과 회원 1부 카드가 생겼다 · #31096 도 같음). 단부제 날엔 그 부 말고 다른 부 순번이 없으므로
+//  그날 다른 부의 판과 근무·대기 카드는 모두 잘못 든 것이다. ★단 배치 휴무 카드(소속 부 카드, applyDanbuBoardOff)는 그대로 둔다.
+//  3부 카드(today.json)는 clearTodayPart 대상이 아니라 건드리지 않는다.
+function dropWrongPartOfArticle(full, iso, dp) {
+  const aid = String(full?.id || '');
+  if (!/^\d+$/.test(aid)) return;
+  try {
+    const st = loadBoardPartsStore();
+    const gone = [];
+    for (const q of Object.keys(st?.parts || {})) {
+      const e = st.parts[q];
+      if (q !== String(dp) && String(e?._targetISO || '') === iso) { delete st.parts[q]; gone.push(q); }
+    }
+    if (gone.length) { saveBoardPartsStore(st); console.log(`·  [단부제] #${aid} 처리 중 ${iso}의 ${gone.join('·')}부 판 걷음(그날은 ${dp}부 하나뿐)`); }
+  } catch (e) { console.error('[단부제 잘못 든 부 판 정리 오류]', e.message); }
+  let n = 0;
+  for (const m of activeMembers()) {
+    for (const q of ['1', '2']) {
+      if (q === String(dp)) continue;
+      try {
+        const c = loadToday(m.id, q);
+        if (!c || worklog.labelToISO(c.date || '') !== iso) continue;
+        if (c.status === 'off' || c._boardOff || c._swappedOut) continue;   // 배치 휴무·대바로 비운 소속 부 카드
+        if (clearTodayPart(m.id, q)) n++;
+      } catch { /* 정리는 부가기능 */ }
+    }
+  }
+  if (n) console.log(`·  [단부제] #${aid} 처리 중 ${iso}의 다른 부 근무·대기 카드 ${n}장 걷음(그날은 ${dp}부 하나뿐)`);
+}
+
 async function applyDanbuBoardOff(full, danbu, opts = {}) {
   const p = String(danbu.part || '');
   const pd = (loadBoardPartsStore()?.parts || {})[p];
@@ -3563,6 +3594,8 @@ async function notifyForArticle(full, result = {}, opts = {}) {
       if (!_dISO) { try { _dISO = worklog.labelToISO(String((await claudeBoardDate(full)) || '')); } catch { _dISO = ''; } }
       if (!_dISO) _dISO = worklog.labelToISO((String(full.subject || '').match(/\d{4}년\s*\d{1,2}\s*월\s*\d{1,2}\s*일/) || [])[0] || '');
       if (_dISO) { if (_danbu) markDanbuDay(_dISO, _danbu.part); else if (_boardTables.length >= 2) clearDanbuDay(_dISO); }
+      const _dp = _dISO ? danbuPartOn(_dISO) : '';
+      if (_dp) dropWrongPartOfArticle(full, _dISO, _dp);
     }
   } catch (e) { console.error('[단부제 날 표시 오류]', e.message); }
   const previewMode = !!(_isBoardImg && _isFullBoard && boardISO && out.rawVerdict?.rosterReliable && !isPreviewSent(boardISO));
