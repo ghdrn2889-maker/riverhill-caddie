@@ -5943,36 +5943,19 @@ const MENU_PAGES = {
       <p class="mpg-note">이 내용은 제도의 큰 줄기입니다. 실제 신청은 사안마다 다르니
         근로복지공단(1588-0075)에 확인하세요.</p>`,
   },
-  rule: {
-    t: '근무 수칙',
-    html: `
-      <div class="mpg-lead">
-        <b>리버힐에서 지켜야 할 것</b>
-        <p>출근부터 반납까지, 알아둬야 할 규칙을 한곳에 모읍니다.
-           새로 온 캐디가 물어보지 않고도 알 수 있게요.</p>
-      </div>
-      <div class="mpg-h">채울 내용</div>
-      <div class="mpg-todo">
-        <h5>실제 수칙을 알려주세요</h5>
-        <p>근무 수칙은 골프장마다 다릅니다. 제가 그럴듯하게 지어내면
-          그걸 믿고 따르는 사람이 생기므로 비워 뒀습니다. 아래 뼈대에 실제 내용을 채우겠습니다.</p>
-        <ul>
-          <li>출근 · 복장 — 몇 분 전 도착, 복장 규정</li>
-          <li>카트 운행 — 속도, 진입 금지 구역, 주차</li>
-          <li>라운드 중 — 고객 응대, 진행 속도, 안전</li>
-          <li>반납 · 마감 — 카트·장비 점검, 분실물 처리</li>
-          <li>당번 · 벌당 — 기준과 순서</li>
-          <li>지각 · 결근 — 연락 방법과 절차</li>
-        </ul>
-      </div>
-      <p class="mpg-note">항목을 더하거나 빼도 됩니다. 순서도 편하신 대로 바꾸세요.</p>`,
-  },
+  rule: { t: '근무 수칙', html: '<div id="rulesHost"></div>' },
 };
-let mpgPushed = false;
+let mpgPushed = false, releaseRules = null;
 function openMenuPage(key) {
   const p = MENU_PAGES[key]; if (!p) return;
+  releaseRules?.(); releaseRules = null;
+  $('mpgOv').classList.toggle('rulesPage', key === 'rule');
   $('mpgTitle').textContent = p.t;
   $('mpgBody').innerHTML = p.html;
+  if (key === 'rule') {
+    if (window.WorkRules) releaseRules = window.WorkRules.mount($('rulesHost'));
+    else $('rulesHost').textContent = '수칙 화면을 불러오지 못했어요. 앱을 새로고침해 주세요.';
+  }
   $('mpgBody').scrollTop = 0;
   const el = $('mpgOv');
   el.hidden = false;
@@ -5981,6 +5964,7 @@ function openMenuPage(key) {
   if (!(history.state && history.state.mpg)) { history.pushState({ mpg: 1 }, ''); mpgPushed = true; }
 }
 function closeMenuPageUI() {
+  releaseRules?.(); releaseRules = null;
   const el = $('mpgOv');
   el.classList.remove('on');
   setTimeout(() => { if (!el.classList.contains('on')) el.hidden = true; }, 280);
