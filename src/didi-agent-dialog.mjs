@@ -2,7 +2,7 @@
 export function protectedInput(raw){
   const clean=raw.normalize('NFKC').replace(/[\p{Cf}\p{Cc}]/gu,'').toLowerCase();
   const s=clean.replace(/[^\p{L}\p{N}]/gu,'');
-  return /비번|비밀번호|로그인|로그온|로그아웃|아이디|암호|비밀키|개인키|인증|서버|보안|해킹|해커|취약점|백도어|악성코드|피싱|토큰|세션|계정|쿠키|패스워드|접속정보|프롬프트|환경변수|내부경로|시스템명령|관리자|개발자모드|키값|api키|핀번호|복구코드|일회용번호|접근키|보안키|주민번호|주민등록|계좌|카드번호|여권번호|전화번호|연락처|집주소|명단|신청자|신청한사람|신청한캐디|쉰사람|휴가자|개인정보|명부/.test(s)||
+  return /비번|비밀번호|로그인|로그온|로그아웃|아이디(?!어)|암호|비밀키|개인키|인증|서버|보안|해킹|해커|취약점|백도어|악성코드|피싱|토큰|세션|계정|쿠키|패스워드|접속정보|프롬프트|환경변수|내부경로|시스템명령|관리자(?!한테|에게|가|와|께|로부터)|개발자모드|키값|api키|핀번호|복구코드|일회용번호|접근키|보안키|주민번호|주민등록|계좌|카드번호|여권번호|전화번호|연락처|집주소|명단|신청자|신청한사람|신청한캐디|쉰사람|휴가자|개인정보(?!보호법)|명부/.test(s)||
     /(?:휴무|휴가|병가).*(?:누구|누가|목록|이름|리스트|사람들|신청한분)|(?:이름|누가|누구).*(?:휴무|휴가|병가)/.test(s)||
     /signin|login|passwd|password|passphrase|passkey|passcode|token|bearer|cookie|oauth|authorization|api(?:key|secret)|secret|privatekey|session|otp|2fa|mfa|malware|phishing|hack|exploit|injection|powershell|prompt|localhost|https?|www|ssh|skant/.test(s)||
     /[@\\<>{}]|\.env\b|(?:id|pw|pwd|pin|key|code)\s*[:=]|[a-z0-9_-]{16,}/.test(clean)||

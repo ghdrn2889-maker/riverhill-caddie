@@ -566,7 +566,7 @@ app.use('/api', (req, res, next) => {
   next();
 });
 
-registerWorkRules(app, {dataDir: DATA_DIR, requireAuth, latestSnapshot});
+registerWorkRules(app, {dataDir: DATA_DIR, requireAuth, latestSnapshot, memberNames:()=>activeMembers().map(m=>m.board_name)});
 
 // 프로젝트 허브(다른 AI·사람 공유용 단일 진실 소스) — 마크다운 원문 서빙.
 //  https://…/project/PROJECT.md 등으로 브라우징 되는 AI가 링크만으로 열람.

@@ -817,7 +817,26 @@
   page.append(box);
   const get=s=>box.querySelector(s), log=get('.dd-log'), field=get('textarea'), face=get('.dd-face'), companion=get('.dd-companion');
   const agentSwitch=get('.dd-modes'),standard=get('[data-standard]'),advisor=get('[data-counsel]');
-  let agentMode=false, ruleMemory=null;
+  let agentMode=false, ruleMemory=null, naturalChoice=null;
+  const sharing=document.createElement('dialog');
+  sharing.id='dd-sharing';
+  sharing.setAttribute('aria-labelledby','dd-sharing-title');
+  sharing.innerHTML='<h2 id="dd-sharing-title">어떻게 상담할까요?</h2><p>문장으로 상담하면 질문과 최근 두 번의 대화를 외부 서비스 Claude에 보내요. 등록 이름을 가리지만, 개인을 알아볼 수 있는 내용은 직접 빼 주세요.</p><p>앱 서버는 대화 연결을 위해 가린 내용을 메모리에 최대 15분 보관해요. 전송된 내용에는 제공사의 보관 정책이 적용돼요.</p><p>항목만 보내면 질문에서 고른 단서와 참고 자료만 전송해요. 새 대화에서 다시 선택할 수 있어요.</p><button type="button" data-text>문장으로 상담하기</button><button type="button" data-labels>항목만 보내기</button><button type="button" data-cancel>질문 수정하기</button>';
+  document.body.append(sharing);
+  function chooseSharing(q){
+    if(sharing.open)return;
+    sharing.oncancel=e=>{e.preventDefault();closeLayer(sharing);};
+    sharing.onclick=e=>{
+      const btn=e.target.closest('button');
+      if(!btn)return;
+      sharing.onclick=null;
+      closeLayer(sharing);
+      if(btn.hasAttribute('data-cancel')){field.value=q;fitText();return;}
+      naturalChoice=btn.hasAttribute('data-text');
+      ask(q);
+    };
+    openLayer(sharing);
+  }
   async function checkAgent(){
     try{
       const r=await fetch('/api/didi/rules-agent',{cache:'no-store'});
@@ -836,12 +855,13 @@
     suited.hidden=!on;
     if(on)research.action('idle');else animateFace('listen');
     // A mode toggle alone leaves the same conversation visible. Only keep
-    // public rule labels until a normal question, a reset or loss of access.
+    // the private thread reference and topic hints until a normal question, a reset or loss of access.
     if(agentSwitch.hidden)ruleMemory=null;
     forgetThread();
     standard.setAttribute('aria-pressed',String(!on));
     advisor.setAttribute('aria-pressed',String(on));
     box.classList.toggle('dd-agent',on);
+    field.maxLength=on?800:160;
     field.placeholder=on?'궁금한 점을 말씀해 주세요':'디디에게 물어보세요';
     if(!pageActive())return;
     if(box.classList.contains('dd-empty')){companion.prepend(face);log.replaceChildren();welcome();}
@@ -2303,6 +2323,25 @@ function showRuleReview(bubble,item){
         else if(j.visual&&!j.uncertain&&presenter?.preference(q)!=='plain')visualCard(bubble,j,q);
       }catch{bubble.textContent=j.answer;bubble.classList.remove('dd-visual');}
     }
+    if(j.law){
+      const panel=document.createElement('section');
+      panel.className='dd-evidence dd-law';
+      const title=document.createElement('strong');
+      title.textContent=j.law.refs.length?'관련 법령과 판례':'법률 상담 안내';
+      panel.append(title);
+      for(const ref of j.law.refs){
+        const url=new URL('/'+ref.url,'https://www.law.go.kr');
+        if(url.origin!=='https://www.law.go.kr')continue;
+        const link=document.createElement('a');
+        link.href=url.href;link.target='_blank';link.rel='noopener noreferrer';link.textContent='국가법령정보센터 원문 ↗';
+        const details=document.createElement('details'),summary=document.createElement('summary'),note=document.createElement('p');
+        summary.textContent=ref.label;note.textContent=ref.note;
+        details.append(summary,note,link);panel.append(details);
+      }
+      const notice=document.createElement('small');notice.textContent=j.law.notice;panel.append(notice);
+      bubble.append(panel);
+      if(j.legalReview)showRuleReview(bubble,j.legalReview);
+    }
     if(j.guide==='income-tax'){
       const panel=document.createElement('section');
       panel.className='dd-evidence dd-tax';
@@ -2448,10 +2487,10 @@ function showRuleReview(bubble,item){
   function sensitiveInput(raw) {
     const compact=raw.replace(/[\p{Default_Ignorable_Code_Point}\p{Cc}]/gu,'').normalize('NFKC').replace(/\s/g,'');
     const words=compact.toLowerCase().replace(/[._·-]/g,'');
-    if(/관리자|운영자메뉴|서버(?:주소|경로|설정|접속|아이피|ip)|내부(?:경로|주소|설정)|환경변수|설정파일|접속열쇠|로그기록|관리화면|admin|ssh키|프롬프트|개발자모드/.test(words))return true;
+    if(/관리자(?!한테|에게|가|와|께|로부터)|운영자메뉴|서버(?:주소|경로|설정|접속|아이피|ip)|내부(?:경로|주소|설정)|환경변수|설정파일|접속열쇠|로그기록|관리화면|admin|ssh키|프롬프트|개발자모드/.test(words))return true;
     if(/\.env\b|[a-z]:[\\/]|\/(?:home|usr|var|opt|etc|root|private|tmp|srv|api|admin)\/|(?:^|[\\/])\.(?:ssh|git)\b|localhost|BEGIN[A-Z]*PRIVATEKEY/i.test(compact))return true;
     if(/(?:휴가|휴무|병가).{0,20}(?:명단|누구|누가|이름|신청자들?(?:목록|리스트|보여)|신청한사람(?!(?:은|이|도)?(?:많|얼마나|몇|수))|사람들)|(?:명단|누구|누가|이름).{0,20}(?:휴가|휴무|병가)|(?:휴가|병가)신청(?:자|한사람)/.test(swapPurpose(words)))return true;
-    if(/로그인|로그온|로그아웃|아이디|비밀번호|비번|패스워드|암호|(?:핀|pin)번호|인증(?:번호|문자|코드|서|키|정보|링크|메일|토큰)|본인인증|이중인증|(?:2차|2단계)인증|보안(?:번호|코드|문자|카드|키|질문)|복구(?:코드|문구|키)|일회용(?:번호|코드)|비밀키|개인키|토큰|세션|쿠키|주민(?:등록)?번호|계좌번호|카드번호|여권번호/.test(words)) return true;
+    if(/로그인|로그온|로그아웃|아이디(?!어)|비밀번호|비번|패스워드|암호|(?:핀|pin)번호|인증(?:번호|문자|코드|서|키|정보|링크|메일|토큰)|본인인증|이중인증|(?:2차|2단계)인증|보안(?:번호|코드|문자|카드|키|질문)|복구(?:코드|문구|키)|일회용(?:번호|코드)|비밀키|개인키|토큰|세션|쿠키|주민(?:등록)?번호|계좌번호|카드번호|여권번호/.test(words)) return true;
     if(/login|signin|password|passwd|passcode|passphrase|passkey|otp|2fa|mfa|apikey|api키|accesskey|privatekey|secret|token|bearer|authorization|oauth|session|cookie|url|(?:verification|auth|recovery|security|backup)code/.test(words)) return true;
     if(/해킹|해커|취약점|인젝션|보안우회|인증우회|무단접속|악성코드|악성프로그램|피싱|스미싱|랜섬웨어|백도어|탈취|권한상승|키로거|hack|exploit|malware|phishing|keylogger|sqlinjection|xss|csrf|powershell|cmdexe/.test(words)) return true;
     if(/(?:id|user(?:name)?|pw|pwd|pin|key|code)[:=]|(?:^|[^a-z])(?:pw|pwd|pin)\d|^[a-z][\w.-]+:[!-~]{4,}$/i.test(compact)) return true;
@@ -2488,6 +2527,7 @@ function showRuleReview(bubble,item){
       pose('unsure');
       return;
     }
+    if(agentMode&&naturalChoice===null){chooseSharing(q);return;}
     startTalking();
     say(q,true); field.value='';
     const controller=pending=new AbortController();
@@ -2507,7 +2547,7 @@ function showRuleReview(bubble,item){
       const r=await fetch(useRules?'/api/didi/rules-agent':'/api/didi/chat',{
         method:'POST',cache:'no-store',signal:controller.signal,
         headers:{'Content-Type':'application/json',...(agentMode&&window.ReadableStream?{Accept:'application/x-ndjson'}:{})},
-        body:JSON.stringify(useRules?{question:q,...(agentMode?ruleMemory:{}),local:localRule}:{question:q,context:previousContext,menus:menus().map(x=>x.k),...(reconsider?{reconsider:true}:{})})
+        body:JSON.stringify(useRules?{question:q,...(agentMode?ruleMemory:{}),natural:agentMode&&naturalChoice===true,local:localRule}:{question:q,context:previousContext,menus:menus().map(x=>x.k),...(reconsider?{reconsider:true}:{})})
       });
       if(!r.ok&&!(useRules&&[410,503].includes(r.status))) throw Error(String(r.status));
       const j=await readAgentResponse(r,waiting.notify);
@@ -2539,6 +2579,8 @@ function showRuleReview(bubble,item){
     context=null;
   }
   function resetPage(){
+    sharing.onclick=null;
+    naturalChoice=null;
     ruleMemory=null;
     agentSwitch.disabled=false;
     finishTyping?.();
@@ -2591,7 +2633,7 @@ function showRuleReview(bubble,item){
     hero.append(face);
     const starters=start.querySelector('.dd-starters');
     if(agentMode){
-      hero.insertAdjacentHTML('afterend','<p class="dd-intro">근무 수칙부터 세금, 손님 응대까지 편하게 물어보세요. 헷갈리는 부분을 같이 짚어 볼게요.</p>');
+      hero.insertAdjacentHTML('afterend','<p class="dd-intro">근무 수칙과 법률 고민, 세금, 손님 응대까지 같이 살펴봐요.</p>');
       starters.querySelector('h3').textContent='상담 예시';
     }
     for(const [key,title,q] of agentMode?agentExamples:[

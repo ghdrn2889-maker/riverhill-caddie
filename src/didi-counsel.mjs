@@ -2,8 +2,10 @@ import {readFileSync, writeFileSync, renameSync, statSync} from 'node:fs';
 import {createHmac,randomBytes} from 'node:crypto';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
+import {blocked,scope,maskQuestion,scopeInstruction,recent,remember} from './didi-conversation.mjs';
+import {authorities,legalTopic,lawPrompt,legalResult} from './didi-legal.mjs';
 import {taxTopic,taxReply,taxChoices,taxContext} from './didi-tax-guide.mjs';
-import {concepts,dialoguePrompt,safeDialogue,protectedInput,recentFacts} from './didi-agent-dialog.mjs';
+import {concepts,dialoguePrompt,safeDialogue,recentFacts} from './didi-agent-dialog.mjs';
 import {forecastDate} from './didi-coach.mjs';
 import {reviewIntent,reviewInstruction,buildReview,scopeNote} from './didi-rule-review.mjs';
 import {ruleGraphic,redraw,plainRule} from './didi-rule-graphics.mjs';
@@ -38,8 +40,7 @@ export function reserve(dir,id,now=Date.now()){
   return key;
 }
 
-// Only these fixed labels, never regex captures, names, free text or client
-// history, can be sent to the model. Section IDs refer to the pinned index.
+// Retrieval hints are closed labels. The separately screened conversation is attached only in natural mode.
 const cues=[
  ['0.0','시행일',/시행일|언제부터적용|개정일/],
  ['1.0','복장',/장갑|모자|유니폼|복장|두건|신발|타월|타올|용모/],
@@ -150,14 +151,33 @@ const system=[
  '이의나 문의 문안 요청이면 근거에 맞춰 경기팀에 물을 정중한 문장도 제안해. 숫자와 단위는 자료 그대로. 마크다운 없이 3문장 이내.',
  'JSON 객체 하나로만 답해. answer는 설명 문자열, refs는 사용한 자료의 id 문자열 배열. 예시 {"answer":"…","refs":["1.1"]}'
 ].join('\n');
-export function requestBody({topics,facts,sections,review,kind,concepts,previous}){
-  if(kind==='tax'||kind==='dialogue'){
+export function requestBody(choice){
+  const {topics,facts,sections,review,kind,concepts,previous}=choice;
+  const conversation=choice[turn];
+  let prompt=review?system+'\n'+reviewInstruction:system;
+  let payload={topics,facts,sections,review};
+  if(kind==='legal'){
+    payload={sections,law:choice.law.map(({id,label,note})=>({id,label,note}))};
+    prompt=lawPrompt;
+  }else if(kind==='tax'||kind==='dialogue'){
     const tax=kind==='tax';
-    const task={topics,facts,concepts,previous,...(tax?{reference:taxChoices()}: {})};
     const instructions=tax?'종합소득세 질문이야. reference에서 관련 근거만 골라 자기 말로 쉽게 설명해. 구간은 총수입과 과세표준을 구별하고 초과분 원리를 설명해. 신고 시점과 귀속 연도를 혼동하지 마. 세액, 세율 수치, 예시 금액과 신고 날짜는 쓰지 마. 숫자를 쓰지 말고 한 해, 이듬해처럼 표현해. 수입 목표와 납세 기준은 구별해.':'';
-    return JSON.stringify({model,max_tokens:640,system:dialoguePrompt+instructions,messages:[{role:'user',content:JSON.stringify(task)}]});
+    prompt=dialoguePrompt+'\n'+instructions;
+    payload={topics,facts,...(conversation?{}:{concepts,previous}),...(tax?{reference:taxChoices()}:{})};
   }
-  return JSON.stringify({model,max_tokens:1250,system:review?system+'\n'+reviewInstruction:system,messages:[{role:'user',content:JSON.stringify({topics,facts,sections,review})}]});
+  if(conversation){
+    prompt+='\n'+scopeInstruction;
+    payload={...payload,...conversation};
+    if(!kind&&review==='준비 자료')prompt+='\n요청한 상황에 가장 중요한 증빙과 필요한 이유를 짚어 줘.';
+    if(!kind&&review==='문의 문안')prompt+='\n답변은 경기팀에 그대로 보낼 수 있는 정중한 문의 문안만 작성해. 실제로 일어났다고 확인되지 않은 내용은 가정으로 표현해.';
+    if(!kind)prompt+='\n수칙을 조회한 단서와 실제 질문이 다르면 실제 질문을 우선해. 수칙과 무관한 업무 상담이면 {"general":true,"answer":"답변"}으로만 답하고, 개인 기록이나 법률을 지어내지 마.';
+  }
+  const encode=()=>JSON.stringify({model,max_tokens:kind==='dialogue'||kind==='tax'?960:1250,system:prompt,messages:[{role:'user',content:JSON.stringify(payload)}]});
+  let body=encode();
+  while(Buffer.byteLength(body)>11500&&payload.history?.length){
+    payload.history=payload.history.slice(1);body=encode();
+  }
+  return body;
 }
 let running=0,blockedUntil=0;
 async function consult(choice,id,dir,notify,signal){
@@ -184,11 +204,33 @@ async function consult(choice,id,dir,notify,signal){
     if(reply.stop_reason!=='end_turn')return;
     const raw=reply.content.find(x=>x.type==='text')?.text||'';
     const result=JSON.parse(raw.trim().replace(/^```(?:json)?\s*|\s*```$/g,''));
+    if(choice[turn]&&[result?.answer,result?.draft].some(t=>typeof t==='string'&&(/\[이름\]/.test(t)||scope(t)||blocked(t))))return;
     return validate(result,choice);
   }finally{clearInterval(monitor);running--;}
 }
 export function validate(result,choice){
+  if(result?.outside===true&&choice[turn])return {outside:true};
   const {answer,refs}=result;
+  if(choice.kind==='legal'){
+    const allowed=choice.law.map(r=>r.id);
+    const safe=t=>safeDialogue(t)&&!/(?:제\s*\d+\s*조|\d{2,4}[가-힣]{1,3}\d{3,}|법적으로\s*확실|반드시\s*승소|합법입니다|\d+\s*(?:원|만원|일|개월|년|%))/.test(t);
+    if(!safe(answer)||!Array.isArray(result.lawRefs)||result.lawRefs.some(k=>!allowed.includes(k)))return;
+    const supported=t=>{
+      const flat=t.normalize('NFKC').replace(/[\s\p{Cf}\p{P}]/gu,'');
+      if(/형법|민사소송법|근로자퇴직급여보장법|산재보험법|산업안전보건법|산업재해보상보험법|공정거래법|헌법|제\d+조|무효(?:입니다|예요|이에요)|승소(?:합니다|해요)|합법(?:입니다|이에요|이야|해요)|적법(?:합니다|해요)/.test(flat))return false;
+      if(/근로기준법/.test(flat)&&!result.lawRefs.some(k=>['status','discipline','wage','penalty'].includes(k)))return false;
+      if(/민법/.test(flat)&&!result.lawRefs.includes('civil'))return false;
+      if(/판결|판례|대법원|노동조합법/.test(flat)&&!result.lawRefs.includes('status'))return false;
+      return true;
+    };
+    if(!supported(answer))return;
+    return {answer:answer.trim(),lawRefs:result.lawRefs,draft:safe(result.draft)&&supported(result.draft)?result.draft:undefined};
+  }
+  if(result.general===true&&choice[turn]&&!choice.kind){
+    const plain=validate({answer},{kind:'dialogue'});
+    if(plain)return {...plain,general:true};
+    return;
+  }
   if(choice.kind==='tax'||choice.kind==='dialogue'){
     if(!safeDialogue(answer))return;
     if(choice.kind==='tax'){
@@ -220,22 +262,76 @@ function remembered(previous){
   const known=(values,labels)=>Array.isArray(values)?[...new Set(values.filter(v=>labels.includes(v)))]:[];
   return {topics:known(previous?.topics,cues.map(c=>c[1])).slice(-6),facts:known(previous?.facts,conditions.map(c=>c[0])).slice(0,8)};
 }
-export async function advise({index,question,previous,id,dir=home,local=false,now=Date.now(),notify=()=>{},signal}){
-  const q=question.normalize('NFKC').replace(/\s/g,'');
-  if(protectedInput(question)){
-    return {answer:'개인정보나 보안 정보는 빼고, 궁금한 내용만 다시 말씀해 주세요.',context:{topics:[]}};
+const turn=Symbol('screened user message');
+const outside=()=>({answer:'골프장 일이나 생활에 도움이 되는 고민을 같이 풀어볼게요. 이 주제는 제가 도와드리기 어려워요.',context:{topics:[]}});
+export async function advise(options){
+  const {question,previous,id,local,natural=false,memberNames=[]}=options;
+  if(blocked(question))return {answer:'개인정보나 보안 정보는 빼고, 궁금한 내용만 다시 말씀해 주세요.',context:{topics:[]}};
+  const boundary=scope(question);
+  if(boundary==='abuse')return {answer:'속상한 일이 있었다면 욕설은 빼고 무슨 일이 있었는지 들려주세요.',context:{topics:[]}};
+  if(boundary==='outside')return outside();
+  if(!natural||local)return answerTurn(options);
+  const clean=maskQuestion(question,memberNames);
+  if(!clean)return {answer:'이름이나 식별 번호를 빼고 상황만 적어 주시면 같이 살펴볼게요.',context:{topics:[]}};
+  const history=recent(id,previous?.thread);
+  const conversation={question:clean,history};
+  const result=await answerTurn({...options,question:clean,conversation});
+  if(!options.signal?.aborted&&result.context?.topics?.length){
+    const answer=maskQuestion(result.answer,memberNames);
+    const thread=remember(id,previous?.thread,{question:clean,answer:answer?.slice(0,340)||''});
+    if(thread)result.context.thread=thread;
   }
+  return result;
+}
+
+function earlier(q,now){
+  const today=new Date(now+32400000).toISOString().slice(0,10);
+  const date=forecastDate(q,today);
+  return /202[0-6]년|202[0-6][.\/-]|26년/.test(q)||
+    (date?.length>=4&&date.slice(0,4)<EFFECTIVE.slice(0,4))||
+    (today<EFFECTIVE&&/오늘|어제|지난|지금|현재|올해/.test(q));
+}
+
+async function answerTurn({index,question,previous,id,dir=home,local=false,now=Date.now(),notify=()=>{},signal,conversation}){
+  const q=question.normalize('NFKC').replace(/\s/g,'');
   const s=compact(q);
   const basic=ruleGreeting(question);
   const tax=taxTopic(s,previous);
-  // A new subject must win over previous labels, including broad cues
-  // such as "어떻게" that would otherwise revive the previous rule.
   const terms=concepts(s);
   const independent=terms.some(t=>/^(?:손님|고객|연습|응대|저축|예산|면접|사과|정산|수익|매출|스윙|골프공|퍼팅|그린|에티켓|인사|위로|스트레스|갈등|긴장|응원|기름값|지출|보험료)$/.test(t));
-  const choice=tax?null:selectRules(index,question,independent?undefined:previous);
   const prior=remembered(previous);
+  const legal=!tax&&conversation?legalTopic(s,previous):undefined;
+  const refers=/^(?:그럼|그러면|근데|아까|그|이거|이런|이때|저|위|방금|만약|예외|왜|더|다시|한번|좀|두바퀴|한바퀴|[123]부|겨울|여름|법적|안되|내가말한)|^(?:신청|취소|위반|처벌|가능|얼마|어떻게|언제|몇|시간|증빙|예시|근거|날짜|반대로|문안|증거)/.test(s);
+  const fresh=independent||conversation&&!refers&&!reviewIntent(s)&&s.length>11;
+  let choice=tax?null:selectRules(index,question,fresh?undefined:previous);
+  const isLegal=conversation&&!tax&&(legal||choice?.review==='법적 쟁점');
+  if(isLegal&&choice&&earlier(q,now))choice=null;
+  if(isLegal){
+    const ids=legalTopic(s,previous,choice)||[];
+    const opening=reviewIntent(s);
+    const task={kind:'legal',topics:choice?.topics||['법률 상담'],facts:choice?.facts||[],
+      sections:choice?.sections||[],law:authorities(ids),[turn]:conversation};
+    let result;
+    try{result=await consult(task,id,dir,notify,signal);}catch{/* Local reference remains available. */}
+    if(result?.outside)return outside();
+    const advice=legalResult(ids,result,choice,opening);
+    const ctx={topics:task.topics,facts:['법적 쟁점',...ids,...task.facts].slice(0,8)};
+    const response={answer:advice.answer,context:ctx,law:advice.law};
+    if(!choice){
+      response.legalReview=advice.card;
+      return response;
+    }
+    const review=buildReview({...choice,review:'법적 쟁점'}).card;
+    response.counsel={engine:'수칙 조회',note:editionNote,labels:task.topics,
+      sources:choice.sections.map(r=>({...r,fingerprint:index.hashes[r.page-1].slice(0,12)})),
+      review:{...review,legal:'',open:opening,records:[...new Set([...advice.card.records,...review.records])].slice(0,9),
+        draft:result?.draft||review.draft}};
+    return response;
+  }
   if(!choice&&!tax&&basic){
-    const memory=previous?.topics?.[0]==='종합소득세'?{topics:['종합소득세'],facts:taxContext(previous)}:
+    const memory=conversation&&previous?.facts?.includes('법적 쟁점')?
+      {topics:prior.topics.length?prior.topics:['법률 상담'],facts:['법적 쟁점',...authorities(previous.facts).map(r=>r.id),...prior.facts].slice(0,8)}:
+      previous?.topics?.[0]==='종합소득세'?{topics:['종합소득세'],facts:taxContext(previous)}:
       previous?.topics?.[0]==='일반 상담'?{topics:['일반 상담'],facts:recentFacts(previous)}:prior;
     return {answer:basic,context:memory};
   }
@@ -244,42 +340,47 @@ export async function advise({index,question,previous,id,dir=home,local=false,no
     const intent=independent?undefined:reviewIntent(s);
     const follow=previous?.topics?.[0]==='일반 상담'&&/^(?:그|아까|방금|좀|다시|더|그러|예를|조금|짧|이번엔|다른|예시|정중하게|쉽게|부드럽게)/.test(s);
     const task=tax||{kind:'dialogue',topics:['일반 상담'],facts:terms.slice(0,8),sections:[]};
+    if(conversation)task[turn]=conversation;
     task.concepts=terms;
     task.previous=tax?taxContext(previous):follow?recentFacts(previous):[];
     const context={topics:task.topics,facts:[...new Set([...task.facts,...task.previous])].slice(0,8)};
     let reply;
-    if(!local&&(task.concepts.length||task.previous.length||tax)&&!task.keys?.includes('example')){
+    if(!local&&(conversation||task.concepts.length||task.previous.length||tax)&&!task.keys?.includes('example')){
       try{reply=await consult(task,id,dir,notify,signal);}catch{/* No sensitive logging. */}
     }
+    if(reply?.outside)return outside();
     if(tax)return taxReply(tax,reply);
     if(reply)return {answer:reply.answer,context};
     const answer=intent==='법적 쟁점'?(/캐디|노무제공|근로자성/.test(q)?scopeNote:'관련 법령을 직접 확인하지 못해서 지금은 단정하기 어려워요.')+'\n어떤 조치를 받으셨나요?':
       intent?'불이익이 걱정되시는군요. 어떤 일이 있었는지 한 가지만 말씀해 주시면 확인할 수칙과 대응 방법을 정리해 드릴게요.':
       /수익|수입|정산|사진|순번|날씨/.test(s)?'내 기록을 직접 보려면 위에서 일반 디디로 바꿔 주세요. 정산이나 배치표를 확인할 수 있어요.':
-      terms.length?'지금은 이 질문을 충분히 살펴보지 못했어요. 잠시 뒤에 다시 물어봐 주세요.':'제가 질문의 뜻을 놓쳤어요. 어떤 점이 가장 궁금하세요?';
+      (terms.length||conversation)?'지금은 이 질문을 충분히 살펴보지 못했어요. 잠시 뒤에 다시 물어봐 주세요.':'제가 질문의 뜻을 놓쳤어요. 어떤 점이 가장 궁금하세요?';
     return {answer,context};
   }
   const today=new Date(now+32400000).toISOString().slice(0,10);
-  const date=forecastDate(q,today);
-  const before=/202[0-6]년|202[0-6][.\/-]|26년/.test(q)||
-    (date?.length>=4&&date.slice(0,4)<EFFECTIVE.slice(0,4))||
-    (today<EFFECTIVE&&/오늘|어제|지난|지금|현재|올해/.test(q));
+  const before=earlier(q,now);
   if(before)return {answer:'그날은 제가 확인한 개정안의 시행일인 2027년 1월 1일 전이에요. 그때 적용된 공지와 근거 조항을 경기팀에 확인해 주세요.',context:{topics:[]}};
   notify('lookup');
   const {sections,topics,facts}=choice;
+  if(conversation)choice[turn]=conversation;
   if(/고정시간표|고정시간/.test(q)&&topics.every(t=>['출근 보고','백대기'].includes(t)))
     return {answer:'고정 시간표가 있는 날은 일반 근무 시간으로 계산하면 달라질 수 있어요. 그날 배치표에 적힌 출석 확인 시간을 먼저 확인해 주세요.',context:{topics:[]}};
   let result;
-  if(!local&&!redraw.test(compact(question))&&!['준비 자료','문의 문안'].includes(choice.review)){
+  if(!local&&!redraw.test(compact(question))&&(conversation||!['준비 자료','문의 문안'].includes(choice.review))){
     try{result=await consult(choice,id,dir,notify,signal);}catch{/* Never log questions, credentials or provider errors. */}
   }
+  if(result?.outside)return outside();
+  if(result?.general)return {answer:result.answer,context:{topics:['일반 상담'],facts:terms.slice(0,8)}};
   const review=choice.review?buildReview(choice,result?.answer):null;
   const visual=ruleGraphic(choice,index,q);
   const cited=review?sections:result?.sources||sections;
   const all=new Map([...cited,...(visual?.support||[])].map(s=>[s.id,s]));
   const sources=[...all.values()].map(s=>({...s,fingerprint:index.hashes[s.page-1].slice(0,12)}));
   const simpleView=plainRule.test(q);
-  const message=review?.answer||result?.answer||visual?.summary||ruleSummary(choice,question);
+  const customDraft=conversation&&choice.review==='문의 문안'&&result?.answer;
+  if(customDraft&&review)review.card.draft=customDraft;
+  const evidence=conversation&&choice.review==='준비 자료'&&result?.answer;
+  const message=customDraft?'경기팀에 보낼 수 있게 아래 문안에 정리했어요.':evidence||review?.answer||result?.answer||visual?.summary||ruleSummary(choice,question);
   const continuing=topics.some(t=>prior.topics.includes(t));
   const answer=today<EFFECTIVE&&!review&&!continuing?'2027년 개정안을 같이 볼게요.\n'+message:message;
   return {answer,context:{topics,facts:facts.slice(0,8)},counsel:{
