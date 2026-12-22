@@ -648,6 +648,9 @@ function mountDidi(host, initial) {
   </g>
   <g data-j="mitts"><ellipse cx="-30" cy="13" rx="13.5" ry="12" fill="#fffef7"/><ellipse cx="30" cy="13" rx="13.5" ry="12" fill="#fffef7"/></g>
  </g>
+ <g data-j="phoneWave" fill="#fffdf8" style="display:none">
+  <path transform="translate(240 0) scale(-1 1)"/><path stroke="none"/><path fill="none"/>
+ </g>
  <g data-j="ping" fill="#ffd155" stroke="#855c23"><path d="M-10 5Q-5 0-7-7Q0-22 7-7Q6 0 11 5Z"/><path d="M0 9v1M-16 0q-2-7 1-9M16 0q2-7-1-9" fill="none" stroke-width="3"/></g>
 </g>
 <g data-j="ticket" style="display:none" stroke-width="3.7">
@@ -1079,7 +1082,7 @@ function mountDidi(host, initial) {
         function extraPose(p,mode,time,still){
       const holding=['lounge','lunch','evening'].includes(mode);
       const fun=holding||['locker','holiday','clock','vernal','amber','snowday'].includes(mode);
-      show(j.newStuff,fun);if(!fun)return;
+      show(j.phoneWave,mode==='lounge');show(j.newStuff,fun);if(!fun)return;
       const t=still?1:time%6, wave=(a,b,c,d)=>ease((t-a)/(b-a))-ease((t-c)/(d-c)),beat=sin(PI*t),sway=sin(PI*t/1.5);
       Object.assign(p,{prop:mode,holding,smile:.6,leaf:6*sway,stretch:.015*beat,blink:wave(1.6,1.7,1.75,1.87)+wave(4.9,5,5.04,5.15),tilt:2*sway});
             const work=mode==='evening',spring=mode==='vernal',fall=mode==='amber',winter=mode==='snowday';
@@ -1121,7 +1124,7 @@ function mountDidi(host, initial) {
       show(j.shades,mode==='holiday');show(j.held,holding);show(j.snack,mode==='lunch');show(j.journal,mode==='evening');show(j.mobilePet,mode==='lounge');
       const ring=mode==='lounge'?wave(.38,.75,2.37,2.72):0;show(j.ping,ring>.01);
       if(ring)move(j.ping,`translate(210 ${70-9*ring}) rotate(${18*sin(18*t)}) scale(${1.26*ring})`);
-      show(j.forearms,holding);
+      show(j.forearms,holding&&mode!=='lounge');show(j.mitts,mode!=='lounge');
       if(holding){
         const book=mode==='evening',meal=mode==='lunch';
         const lift=meal?wave(.38,1.14,1.6,2.26)+wave(3.15,3.85,4.1,4.78):book?wave(.76,1.54,3.1,3.94):wave(.58,1.2,2.83,3.52);
@@ -1130,15 +1133,16 @@ function mountDidi(host, initial) {
         p.tilt=(book?5*sin(t*PI*2/3):3*sway)-5*lift+chew*2.6*sin(t*17);
         p.stretch+=chew*.035*cos(17*t);p.round=meal?lift*.95:0;
         p.gazeX=book?5*sin(PI*t):1.4*sway;p.gazeY=4+lift*1.5;
-        const width=book?43:meal?29:23;
-        Array.from(j.mitts.children).forEach((node,i)=>{attr(node,'opacity',1);attr(node,'cy',13);attr(node,'cx',i?width:-width)});
-        const base=(book?180:181)-(meal?22:book?8:13)*lift,spin=book?4*sway:meal?-4*lift:3*beat,dim=book?.98:meal?.96:.87;
-        move(j.held,`translate(${120+1.5*sway} ${base}) rotate(${spin}) scale(${dim})`);
-        for(const [i,arm] of Array.from(j.forearms.children).entries()){
-          const r=i?1:-1,x=120+1.5*sway+r*width*dim,y=base+13*dim+r*width*dim*sin(spin*PI/180);
-          attr(arm,'d',`M${120+r*71} 150 Q${120+r*83} 182 ${x} ${y+9} L${x} ${y-9} Q${120+r*53} ${y-9} ${120+r*52} 162`);
-        }
-              if(mode==='lounge'){
+        if(mode!=='lounge'){
+          const width=book?43:29;
+          Array.from(j.mitts.children).forEach((node,i)=>{attr(node,'opacity',1);attr(node,'cy',13);attr(node,'cx',i?width:-width)});
+          const base=(book?180:181)-(meal?22:8)*lift,spin=book?4*sway:-4*lift,dim=book?.98:.96;
+          move(j.held,`translate(${120+1.5*sway} ${base}) rotate(${spin}) scale(${dim})`);
+          for(const [i,arm] of Array.from(j.forearms.children).entries()){
+            const r=i?1:-1,x=120+1.5*sway+r*width*dim,y=base+13*dim+r*width*dim*sin(spin*PI/180);
+            attr(arm,'d',`M${120+r*71} 150 Q${120+r*83} 182 ${x} ${y+9} L${x} ${y-9} Q${120+r*53} ${y-9} ${120+r*52} 162`);
+          }
+        }else{
           const signal=host.closest('.P')?.dataset.watch||'on';
           const ready=signal==='confirmed',allow=signal!=='off';
           const vow=allow?(ready?wave(.03,.55,4.9,5.56):wave(.13,.78,2.7,3.48)+wave(4.6,5.04,5.25,5.9)):0;
@@ -1149,26 +1153,32 @@ function mountDidi(host, initial) {
           move(j.held,`translate(${px} ${py}) scale(.88)`);
           p.tilt=-4*sway-4*vow;p.happy=vow*wave(.67,1.05,1.58,2.03)+.8*wave(4.78,5.05,5.3,5.66);
           p.gazeX=-4+5*vow;p.gazeY=5-6*vow;p.smile=.49+.4*vow;p.stretch+=.024*vow*beat;
-          for(const [i,arm] of Array.from(j.forearms.children).entries()){
-            // Follow the ball surface first, then pivot a short, rounded flipper from the shoulder.
-            const x=px-20,y=py+10;
-            const hand=j.mitts.children[i];
-            attr(hand,'cx',(x-px)/.88);attr(hand,'cy',(y-py)/.88);
-            if(i){
-              const u=vow,osc=shake*.18+.07*sin(PI*4*t)*u;
-              const ang=2.39-3.14*u+osc;
-              const sx=178+5*u,sy=155-15*u,reach=51-29*ease(u/.36);
-              const dx=cos(ang),dy=sin(ang);
-              const tipX=sx+reach*dx,tipY=sy+reach*dy;
-              const pt=(l,r)=>[sx+dx*l-dy*r,sy+dy*l+dx*r].join(' ');
-              const r=10+6*ease(u/.52);
-              attr(arm,'d','M'+pt(-3,-15)+' Q'+pt(reach*.52,-18)+' '+pt(reach,-r)+' C'+pt(reach+1.34*r,-r)+' '+pt(reach+1.34*r,r)+' '+pt(reach,r)+' Q'+pt(reach*.5,19)+' '+pt(-3,15));
-              attr(hand,'cx',(tipX-px)/.88);attr(hand,'cy',(tipY-py)/.88);
-              attr(hand,'opacity',1-ease(u/.34));
-            }
-
-else attr(arm,'d',`M49 149Q38 181 ${x} ${y+8}L${x+3} ${y-9}Q65 177 66 164`)
-          }
+          const y=py+10;
+          // The same contour wraps the phone, turns palm-down, then follows the ball's rim.
+          const turn=ease(vow/.65),up=ease((vow-.23)/.77);
+          const roll=ease((vow-.48)/.52);
+          const waveArm=limb(1,23-19*roll+shake*3,0,105,0);
+          // Let the tip swing further than the shoulder. Keep the end round in every pose.
+          const a=.42-.98*roll+.44*shake,c=cos(a),s=sin(a);
+          const palm=(l,r)=>[193+l*c-r*s,142+l*s+r*c];
+          waveArm.points.splice(2,9,palm(13,-16),palm(23,-16),
+            palm(32,-16),palm(39,-9),palm(39,0),palm(39,9),palm(32,16),palm(23,16),palm(13,16));
+          const grasp=gripX=>[[191,149],[192,172],[gripX+23,y+8],[gripX+3,y+11],
+            [gripX-5,y+12],[gripX-12,y+7],[gripX-12,y],
+            [gripX-12,y-7],[gripX-7,y-11],[gripX+1,y-11],
+            [gripX+13,y-11],[174,177],[175,166]];
+          const held=grasp(px+20);
+          const down=[[192,141],[195,155],[199,168],[196,180],
+            [194,189],[188,193],[180,193],[172,193],[166,187],[165,179],
+            [164,172],[164,166],[162,162]];
+          const arm=waveArm.points.map((pt,i)=>pt.map((n,k)=>mix(mix(held[i][k],down[i][k],turn),n,up)));
+          const outline=pts=>'M'+pts[0]+' C'+pts.slice(1).join(' ');
+          const [left,fill,edge]=j.phoneWave.children;
+          attr(left,'d',outline(grasp(240-px+20)));
+          const path=outline(arm);
+          // Extend the fill under the shoulder to cover the original circle's stroke.
+          attr(fill,'d',path+' L'+mix(arm[12][0],174,up)+' '+mix(arm[12][1],142,up)+'Z');
+          attr(edge,'d',path);
         }
 
       }else if(mode==='locker'){
