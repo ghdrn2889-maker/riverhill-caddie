@@ -806,7 +806,6 @@
     <button type="button" data-new aria-label="새 대화" title="새 대화">${icon('compose')}새 대화</button>
     <button type="button" data-help aria-label="도움말" title="도움말">${icon('help')}도움말</button>
   </header>
-  <p class="dd-privacy" hidden>질문과 최근 두 문답이 Claude에 전송돼요. 개인정보는 빼 주세요.</p>
   <section class="dd-log" role="log" aria-label="디디와 대화" aria-live="polite" aria-relevant="additions"></section>
   <div class="dd-dock">
     <div class="dd-companion">
@@ -819,7 +818,6 @@
   const get=s=>box.querySelector(s), log=get('.dd-log'), field=get('textarea'), face=get('.dd-face'), companion=get('.dd-companion');
   const agentSwitch=get('.dd-modes'),standard=get('[data-standard]'),advisor=get('[data-counsel]');
   let agentMode=false, ruleMemory=null;
-  const privacy=get('.dd-privacy');
   async function checkAgent(){
     try{
       const r=await fetch('/api/didi/rules-agent',{cache:'no-store'});
@@ -833,7 +831,6 @@
     clearTimeout(settle);
     const pinned=pageActive()&&log.scrollHeight-log.clientHeight-log.scrollTop<48;
     agentMode=on;
-    privacy.hidden=!on||!!ruleMemory;
     research.cancel();
     plain.hidden=on;
     suited.hidden=!on;
@@ -2511,7 +2508,6 @@ function showRuleReview(bubble,item){
       pose('unsure');
       return;
     }
-    privacy.hidden=true;
     startTalking();
     say(q,true); field.value='';
     const controller=pending=new AbortController();
@@ -2563,7 +2559,6 @@ function showRuleReview(bubble,item){
     context=null;
   }
   function resetPage(){
-    privacy.hidden=!agentMode;
     ruleMemory=null;
     agentSwitch.disabled=false;
     finishTyping?.();

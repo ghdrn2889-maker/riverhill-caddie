@@ -571,8 +571,6 @@ body.on-didi.no-top main{display:flex;flex-direction:column;max-width:none;overf
 #didi-chat .dd-law details{border-bottom:1px solid #405570}
 #didi-chat .dd-law summary{font-size:.94rem;font-weight:600;line-height:1.5;padding:.75rem 0;cursor:pointer;overflow-wrap:anywhere}
 #didi-chat .dd-law details[open]{padding-bottom:.75rem}
-#didi-chat .dd-privacy{flex:none;margin:0;padding:.45rem var(--gutter);font-size:.8rem;line-height:1.45;text-align:center;color:#c9d7e9;background:var(--office);word-break:keep-all}
-#didi-chat .dd-privacy[hidden]{display:none}
 #didi-chat.dd-agent .dd-caret::before{background:#f8cd92}
 @media(min-width:680px){#didi-chat.dd-agent .dd-hero{max-width:35rem;margin:auto;border-radius:18px}}
 
