@@ -531,6 +531,12 @@ async function readPartsOnce(img, sorted, cuts, issues = [], attempt = 0, reusab
       console.log(`[증분] ${b.part}부 그림은 그대로지만 커트가 다름(기억 ${cached.cut || '-'} · 이번 ${cuts[b.part]}) → 다시 읽음`);
       cached = null;
     }
+    // ★기억한 판독이 티오프를 잃은 판이면 쓰지 않는다 — 12/22 #31090 판독이 단부제 표를 1부로 읽어 티오프 20칸을
+    //  '남의 부 시간'으로 버린 채 기억됐고, #31096 재판독이 그 '티 0' 기억을 그대로 써서 또 티오프가 없었다.
+    if (cached && Number(cached.cut) > 0 && (cached.tee || []).length < Math.ceil(Number(cached.cut) / 2)) {
+      console.log(`[증분] ${b.part}부 기억한 판독에 티오프가 거의 없음(커트 ${cached.cut} · 티 ${(cached.tee || []).length}) → 다시 읽음`);
+      cached = null;
+    }
     if (cached) {
       parts[b.part] = cached;
       console.log(`[증분] ${b.part}부 그대로 → 판독 건너뜀(명단 ${(cached.roster || []).filter(Boolean).length}명·티 ${(cached.tee || []).length})`);
@@ -1322,7 +1328,8 @@ async function _readBoardByClaude(imageOrUrl, { known = confirmedCaddies(), summ
   // ★단부제 이름 맞추기(12/21 사용자 "대바했는데 왜 반영이 안 돼") — 띠 색은 1부인데 판독은 티오프 시각으로 2부로 옮겨 기억한다.
   //  그래서 다음 판독(댓글 대바 때마다)은 '1부 기억'을 못 찾아 같은 그림을 3분 넘게 통째로 다시 읽었다(댓글→반영 5분).
   //  띠 하나뿐인 단부제 그림이고 기억에도 부가 하나뿐이면, 그 기억을 띠 이름으로 되돌려 붙인다(경계 검사는 아래 그대로).
-  if (plan && isDanbuLayout(px) && px.parts.length === 1) {
+  //  ★근무표 없이 부 표만 실린 그림(시각으로 부를 옮긴 판, partByTees)도 같다(12/22).
+  if (plan && px.parts.length === 1) {
     const from = String(px.parts[0].part), mem = Object.keys(plan.entry.parts || {});
     const to = mem.length === 1 ? mem[0] : '';
     if (to && to !== from && reusableParts[to] && !reusableParts[from]) {
@@ -1440,7 +1447,10 @@ async function _readBoardByClaude(imageOrUrl, { known = confirmedCaddies(), summ
     const from = String(px.parts[0].part);
     const pd0 = best[from];
     const to = pd0 ? partByTees(pd0.tee, from) : from;
-    if (to !== from && !best[to]) {
+    // ★그림에 띠가 하나뿐이니 다른 부 자리(best[to])는 이 그림 것이 아니다 — 증분 판독이 직전 판에서 다시 쓴 칸일 뿐이라
+    //  덮어쓴다(12/22 #31096: 그 칸 때문에 옮기지 못해 티오프 23칸을 또 버렸다).
+    if (to !== from) {
+      if (best[to]) console.log(`[boardreader] ${to}부 자리에 이 그림 것이 아닌 판(증분 재사용)이 있어 덮어씀`);
       delete best[from];
       best[to] = pd0;
       if (Array.isArray(bestBounds)) bestBounds = bestBounds.map((b) => (String(b.part) === from ? { ...b, part: Number(to) } : b));
