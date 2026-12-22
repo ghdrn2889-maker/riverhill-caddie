@@ -202,6 +202,48 @@ try{
   assert.deepEqual(sent.at(-1).focus,[]);
   assert(!uncertain.counsel);
   assert.match(uncertain.answer,/부상/);
+  // Challenge a decision after the last available model call. No second
+  // generation, no default to the first row of the duty-hours section.
+  const challenge='내가 잘못한 게 아니라 시설관리가 잘못된 건데도 내가 당번을 해야 하는 거야?';
+  index.chapters[8].sections[1]={page:11,title:'당번',lines:[
+    '순번 당번','순번 당번은 1일 7시간 근무한다 (입사 후 한 달간 당번 순번 제외)',
+    '당번 운영 시간','당번 근무','기타 안내','3부반 당번','3부반 근무','기타 안내',
+    '병가당번','병가당번은 찾근 발생 없이 8시간 근무한다','벌당번','벌당번은 별도로 근무한다']};
+  response={route:'rule',refs:['8.1'],answer:'순번 당번은 1일 7시간 근무해요. 입사 후 한 달간은 제외돼요.'};
+  const incorrect=await ask(challenge,follow.context,'injury');
+  assert.equal(incorrect.counsel.lead.page,10);
+  assert.match(incorrect.answer,/시설 상태/);
+  assert.doesNotMatch(incorrect.answer,/7시간/);
+  const beforeCap=sent.length;
+  const capped=(question,prev,notify)=>ask(question,prev?.context,'model-first',{notify});
+  let turn=await capped(accident);
+  assert(turn.counsel.review.draft);
+  const preview=[];
+  turn=await capped(challenge,turn,(activity,lead)=>{if(lead)preview.push(lead.page)});
+  assert.deepEqual(preview,[10]);
+  assert.match(turn.counsel.note,/한도/);
+  assert.match(turn.answer,/근무 중 사고.*제외.*본인 과실.*면담/);
+  assert.match(turn.answer,/시설 상태/);
+  assert.doesNotMatch(turn.answer,/7시간|순번 당번|무조건 면제/);
+  turn=await capped('그럼 경기팀에 뭐라고 말하면 돼?',turn);
+  assert.match(turn.counsel.review.draft,/시설 상태/);
+  for(const q of ['만약 서야 하면 몇 시간이야?','그럼 근무 수칙에는 어떻게 나와 있어?']){
+    turn=await capped(q,turn);
+    assert.equal(turn.counsel.lead.page,11);
+    assert.match(turn.answer,/병가당번.*8시간/);
+  }
+  turn=await capped('시설 문제인데도 당번이야?',turn);
+  assert.equal(turn.counsel.lead.page,10);
+  const changed=await capped('그럼 순번 당번은 몇 시간이야?',turn);
+  assert.match(changed.answer,/순번 당번.*7시간/);
+  const unclear=await capped(challenge);
+  assert(!unclear.counsel);
+  assert.match(unclear.answer,/병가당번.*벌당번/);
+  assert.match((await capped('병가당번이야',unclear)).answer,/시설 상태/);
+  const different=await capped(challenge,await capped(issue));
+  assert.equal(different.counsel.lead.page,5);
+  assert.match(different.answer,/양쪽.*최종 결정/);
+  assert.equal(sent.length,beforeCap);
   const count=sent.length;
   await ask('위약금 가능할까?',undefined,'mock',{signal:AbortSignal.abort()});
   assert.equal(sent.length,count);

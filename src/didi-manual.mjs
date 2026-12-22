@@ -45,7 +45,8 @@ export function accidentRule(sources,facts){
   const has=x=>facts.includes(x);
   const sick=sources.find(s=>s.id==='7.0');
   const early=sources.find(s=>s.id==='6.0');
-  if(sick&&!has('근무시간')&&(has('근무 중 사고')||has('출근길')||has('수술')||has('부상')||has('병가당번')&&has('예외'))){
+  const challenged=has('과실 판단')||has('시설 상태')||has('부과 여부');
+  if(sick&&!has('근무시간')&&(challenged||has('근무 중 사고')||has('출근길')||has('수술')||has('부상')||has('병가당번')&&has('예외'))){
     const title=sick.lines.find(x=>x==='병가당번 제외 사항');
     const fault=sick.lines.find(x=>x.includes('본인 과실이 인정')&&x.includes('면담 후 추가 병가당번'));
     const exceptions=sick.lines.filter(x=>/^[가나다]\)/.test(x));
@@ -58,6 +59,18 @@ export function accidentRule(sources,facts){
       cases.length===1?'병가당번 제외 여부는 이 조건에 달려 있어요. “'+label+'”':
       '병가당번은 사고 경위나 수술 필요 여부에 따라 제외될 수 있어요.')+
       '\n다만 본인 과실이 인정된 사고는 경기팀 면담 후 추가 병가당번을 진행한다고 적혀 있어요.';
+    if(challenged&&exceptions.some(x=>x.includes('근무 중 사고'))){
+      const workplace=cases.some(x=>x.includes('근무 중 사고'));
+      const basis=workplace?'근무 중 사고라면 병가당번 제외 대상이에요.':
+        '먼저 위의 병가당번 제외 조건에 해당하는지 확인해야 해요.';
+      const facility=has('시설 상태');
+      const question=facility?'시설 상태를 확인하셨는지, 어떤 근거로 제 과실을 판단하셨는지 알려주실 수 있을까요?':
+        '병가당번 제외 사유를 검토하셨는지, 제 과실로 보신 근거가 무엇인지 알려주실 수 있을까요?';
+      const reply=basis+' 추가 병가당번은 본인 과실이 인정된 사고에 대해 경기팀 면담 후 진행한다고 적혀 있어요.'+
+        (facility?' 시설 문제를 본인 과실로 간주한다는 문구는 이 조항에 없어요.':'')+
+        '\n경기팀에 “'+question+'”라고 물어보세요.';
+      return {section:sick,lines,answer:reply,draft:'안녕하세요. 이번 사고와 관련해 병가당번 부과 사유를 확인하고 싶습니다. '+question+' 사고 경위와 관련 자료를 함께 검토해 주시면 감사하겠습니다.'};
+    }
     return {section:sick,lines,answer};
   }
   if(early&&has('조퇴')){

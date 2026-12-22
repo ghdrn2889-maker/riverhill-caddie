@@ -6,8 +6,8 @@ import {blocked,scope,maskQuestion,recent,remember} from './didi-conversation.mj
 import {authorities,legalTopic,lawPrompt,legalResult} from './didi-legal.mjs';
 import {taxTopic,taxReply,taxChoices,taxContext} from './didi-tax-guide.mjs';
 import {concepts,dialoguePrompt,safeDialogue,recentFacts} from './didi-agent-dialog.mjs';
-import {procedure,responsive} from './didi-procedure.mjs';
-import {manualLimit,ruleLead,quantities} from './didi-manual.mjs';
+import {procedure,responsive,dutyIntent} from './didi-procedure.mjs';
+import {manualLimit,ruleLead,quantities,accidentRule} from './didi-manual.mjs';
 import {packet,decision} from './didi-first.mjs';
 import {forecastDate} from './didi-coach.mjs';
 import {reviewIntent,reviewInstruction,buildReview,scopeNote} from './didi-rule-review.mjs';
@@ -87,6 +87,8 @@ function asksForSource(q){
   return /^[이그저건거게도은는의에을를로상서좀뭐야지요가]*$/.test(subject);
 }
 const conditions=[
+ ['시설 상태',/시설|관리소홀|관리부실|안전관리|보수불량|시설하자|파손|고장|정비불량/],
+ ['과실 판단',/잘못|과실|귀책|내탓|책임|부주의/],
  ['동계',/겨울|동계/],['여름',/여름|하계/],['전화',/전화|유선/],['출근 후',/출근후|출근하고|출근했|출근해서/],
  ['출근길',/출근길|출근중/],['교통사고',/교통사고|차사고/],['증빙',/증빙|증명|진단서/],
  ['한 바퀴',/한바퀴|1바퀴|한탕|18홀/],['두 바퀴',/두바퀴|2바퀴|두탕|36홀/],
@@ -121,6 +123,19 @@ export function selectRules(index,question,previous){
   const facts=conditions.filter(c=>c[1].test(q)).map(c=>c[0]);
   const history=Array.isArray(previous?.topics)?previous.topics:[];
   const prior=history.map(t=>cues.find(c=>c[1]===t)).filter(Boolean);
+  const intent=dutyIntent(q);
+  const generic=found.every(c=>c[1]==='당번');
+  const sick=history.some(t=>['병가','병가당번'].includes(t));
+  const priorCause=sick||history.some(t=>['컴플레인','지각','조퇴','대기 넘김','소지품','경고','가중 처벌'].includes(t));
+  const resolving=history.length===1&&history[0]==='당번'&&found.some(c=>c[1]==='병가당번'||c[1]==='병가');
+  const carry=resolving||!!intent&&priorCause&&(generic||sick&&found.every(c=>['병가','병가당번','당번'].includes(c[1])));
+  if(intent==='decision'&&(sick&&carry||found.some(c=>c[1]==='병가')||found.some(c=>c[1]==='당번')))facts.unshift('부과 여부');
+  if(carry&&generic){
+    // The event controls eligibility. Working hours are in a different chapter.
+    if(sick&&(intent==='hours'||found.length)){
+      for(const label of ['병가','병가당번'])found.push(cues.find(c=>c[1]===label));
+    }else if(intent==='decision')found.length=0;
+  }
   const sameSubject=found.length&&found.every(c=>prior.some(p=>p[0]===c[0]));
   const refersBack=/^(근데|그래서|그러면|그럼)?(이거|이건|이게|이런|이렇게|그게|그거|그건|그렇게|저런|저게|저환경|아까|방금|그조항|그수칙|위에)/.test(q);
   const related=found.every(c=>prior.some(p=>p[0]===c[0])||['우천','벌당번','경고','당번','가중 처벌'].includes(c[1]));
@@ -128,16 +143,17 @@ export function selectRules(index,question,previous){
     /그럼|그러면|그때|예외|어떻게|근거|왜|더설명|얼마|어디|그건|몇|알려줘|이런경우|그렇게|그게|그수칙|이조항|그조항|저환경|그부분|무슨뜻|다시봐|좀더|정리해/.test(q));
   const variation=found.length&&found.every(c=>['우천','벌당번','경고','대기 바꿈','당번'].includes(c[1]))&&
     /^(그럼|그러면|이때|그때|그런데|이경우|비가?오|우천)/.test(q);
-  const follow=prior.length&&(implicit||variation||(review&&(sameSubject||refersBack&&related)));
+  const follow=prior.length&&(carry||implicit||variation||(review&&(sameSubject||refersBack&&related)));
   const topics=[...new Set([...(follow?prior:[]),...found].map(c=>c[1]))].slice(-6);
   if(!topics.length)return;
   if(follow&&Array.isArray(previous.facts)){
     // Only this turn can replace a group. Two values from an earlier comparison must survive together.
     const explicit=new Set(facts);
     for(const [v] of conditions){
-      if(['문의 문안 요청','허용 여부','횟수·한도'].includes(v))continue;
+      if(['문의 문안 요청','허용 여부','횟수·한도','근무시간'].includes(v))continue;
+      if(intent==='hours'&&v==='예외')continue;
       if(v==='비교'&&!explicit.has(v)&&['한 바퀴','두 바퀴','전화','출근 후','1부','2부','3부'].some(x=>explicit.has(x)))continue;
-      const group=[['동계','여름'],['전화','출근 후'],['한 바퀴','두 바퀴'],['1부','2부','3부'],['첫 회','2회','3회']].find(g=>g.includes(v));
+      const group=[['근무 중 사고','출근길'],['동계','여름'],['전화','출근 후'],['한 바퀴','두 바퀴'],['1부','2부','3부'],['첫 회','2회','3회']].find(g=>g.includes(v));
       if(previous.facts.includes(v)&&!(group||[v]).some(x=>explicit.has(x))&&facts.length<8)facts.push(v);
     }
   }
@@ -150,7 +166,11 @@ export function selectRules(index,question,previous){
     if(!has(labels,'지각'))ids.delete('5.0');
     if(!has(labels,'근무시간'))ids.delete('8.1');
   }else if(has(labels,'벌당번'))ids.add('8.0');
-  if(has(labels,'병가당번')&&has(labels,'근무시간')&&!has(labels,'예외')){ids.delete('7.0');ids.add('7.0');}
+  if(has(labels,'병가당번')||has(labels,'병가')&&intent==='decision'){
+    ids.add('7.0');
+    if(intent==='hours'&&!has(labels,'비교'))ids.delete('7.0');
+    else if(intent==='decision'&&!has(labels,'비교'))ids.delete('8.1');
+  }
   if(ids.has('2.0')&&ids.has('2.1'))ids.delete('2.0');
   const sections=[];
   for(const id of [...ids].slice(0,5)){
@@ -296,7 +316,7 @@ export async function advise(options){
   const sourceOnly=!explicit&&asksForSource(q);
   const quoted=sourceOnly?last?.lead:undefined;
   const unclearInjury=!explicit&&injury.test(q)&&!taxTopic(q);
-  const conversation={question:clean,history,sourceOnly,quoted,unclearInjury};
+  const conversation={question:clean,history,sourceOnly,quoted,unclearInjury,explicit};
   const result=await answerTurn({...options,previous:trusted,question:clean,conversation});
   if(result.counsel?.sources?.length){
     result.counsel.lead=quoted&&result.counsel.sources.some(s=>s.id===quoted.id)?quoted:
@@ -308,11 +328,11 @@ export async function advise(options){
     const draft=text&&maskQuestion(text,memberNames)?.slice(0,480);
     const refs=result.counsel?.sources?.map(s=>s.id);
     const context=result.context;
-    const continuation=last&&!explicit&&(sourceOnly||ruleGreeting(clean)||reviewIntent(q)||/^(그럼|그러면|이걸|좀더|더|조금|다시|문안|짧게|정중|공손)/.test(q))&&!taxTopic(q);
+    const continuation=last&&(!explicit||explicit.topics.every(t=>t==='당번'))&&(dutyIntent(q)==='decision'||sourceOnly||ruleGreeting(clean)||reviewIntent(q)||/^(그럼|그러면|이걸|좀더|더|조금|다시|문안|짧게|정중|공손)/.test(q))&&!taxTopic(q);
     const state={topics:context.topics,facts:context.facts||[],lead:result.counsel?.lead,
       injury:injury.test(q)||onDuty.test(q)||injury.test(draft||'')||!!(continuation&&last.injury),
       historical:earlier(clean,options.now??Date.now())||!!(continuation&&last.historical)};
-    if(!refs&&continuation){
+    if(!refs&&continuation&&context.topics[0]!=='당번'){
       state.topics=last.topics;state.facts=last.facts;state.lead=last.lead;
     }else if(!refs&&explicit&&context.topics[0]!=='종합소득세'){
       state.topics=explicit.topics;state.facts=[...new Set([...explicit.facts,...state.facts])].slice(0,8);
@@ -344,10 +364,23 @@ async function answerTurn({index,question,previous,id,dir=home,local=false,now=D
   const legal=!tax&&conversation?legalTopic(s,previous):undefined;
   const refers=/^(?:그럼|그러면|근데|아까|그|이거|이런|이때|저|위|방금|만약|예외|왜|더|다시|한번|좀|두바퀴|한바퀴|[123]부|겨울|여름|법적|안되|내가말한)|^(?:신청|취소|위반|처벌|가능|얼마|어떻게|언제|몇|시간|증빙|예시|근거|날짜|반대로|문안|증거)/.test(s);
   const sourceOnly=conversation?.sourceOnly;
-  const fresh=!sourceOnly&&(independent||conversation&&!refers&&!reviewIntent(s)&&s.length>11&&!/과실|내잘못|내탓|내말|내얘기|무조건|자동으로|면제|책임이/.test(s));
+  const intent=dutyIntent(s);
+  const followCase=!!intent&&!!prior.topics.length&&!/새질문|다른질문|화제전환|별개로/.test(s)&&
+    (!conversation||!independent||/당번|벌당|과실|잘못/.test(s))&&
+    !tax&&(!conversation?.explicit||conversation.explicit.topics.every(t=>t==='당번'||prior.topics.includes(t)));
+  const fresh=!followCase&&!sourceOnly&&(independent||conversation&&!refers&&!reviewIntent(s)&&s.length>11&&!/과실|내잘못|내탓|내말|내얘기|무조건|자동으로|면제|책임이/.test(s));
   let choice=tax&&!conversation?null:selectRules(index,question,fresh?undefined:previous);
-  if(sourceOnly)choice=selectRules(index,'그럼',previous);
-  const historical=!!conversation&&(earlier(q,now)||sourceOnly&&previous?.historical);
+  if(sourceOnly){
+    choice=selectRules(index,previous?.lead?.id==='8.1'&&prior.facts.includes('근무시간')?'몇 시간이야?':'그럼',previous);
+  }
+  const historical=!!conversation&&(earlier(q,now)||(sourceOnly||followCase)&&previous?.historical);
+  const unknownDuty=intent==='decision'&&choice?.topics.every(t=>t==='당번');
+  const accident=choice&&!historical&&accidentRule(choice.sections,[...choice.topics,...choice.facts]);
+  const clarifyDuty=()=>({answer:previous?.injury||injury.test(s)?
+      '다치신 일과 관련해 병가당번인지 벌당번인지에 따라 기준이 달라요. 어느 쪽으로 안내받으셨어요?':
+      '어떤 당번인지에 따라 적용할 수칙이 달라요. 병가당번인가요, 벌당번인가요?',
+      context:{topics:['당번'],facts:choice.facts.slice(0,8)}});
+  if(unknownDuty&&(historical||!conversation))return historical?priorEdition():clarifyDuty();
   const fixed=/고정시간표|고정시간/.test(q)&&choice?.topics.every(t=>['출근 보고','백대기'].includes(t));
   const law=conversation&&!tax&&!sourceOnly?(legalTopic(s,previous,choice)||legal):undefined;
   let first,process,limit=false;
@@ -356,10 +389,19 @@ async function answerTurn({index,question,previous,id,dir=home,local=false,now=D
     if(sourceOnly&&historical)return priorEdition();
     const related=previous?.thread&&conversation.history.length&&!fresh?selectRules(index,'그럼',previous):undefined;
     const input=packet({model,index,conversation,choice,prior:related,historical,fixed,tax,law});
+    if(unknownDuty)input.lead=undefined;
     if(input.manual&&!signal?.aborted)notify('lookup',input.lead);
     const request={...input,kind:'first',facts:[],taxKeys:tax?.keys};
     try{first=await consult(request,id,dir,notify,signal);}catch{/* Use the reviewed material below. */}
     limit=request.limit===true;
+    if(intent==='decision'&&first&&['rule','dialogue'].includes(first.route)){
+      const reply=compact(first.answer);
+      const hours=/순번당번|[0-9]+시간근무|첫팀.*막팀/.test(reply);
+      const decision=/과실|면담|제외|면제|판단|경위|책임|예외|부과|사유|확정|결정/.test(reply);
+      if(hours&&(!decision||unknownDuty)||accident?.draft&&first.route==='rule'&&
+        (!first.sections.some(x=>x.id==='7.0')||!decision))first=undefined;
+    }
+    if(unknownDuty&&!first)return clarifyDuty();
     if(sourceOnly){
       // A request for the source of the last explanation cannot silently
       // change the subject. Don't show a mismatched preview or final card.
@@ -374,7 +416,7 @@ async function answerTurn({index,question,previous,id,dir=home,local=false,now=D
     // Check default-vs-final decisions after generation, never as an intent gate.
     if(!historical){
       const decision=conversation.quoted?.lines.some(line=>/양쪽 말을 들.*최종 결정/.test(line));
-      process=procedure(choice,decision?'최종 결정':question);
+      process=accident?.draft?accident:procedure(choice,decision?'최종 결정':question);
     }
     if(first&&process?.hearing&&['rule','dialogue'].includes(first.route)&&!['문의 문안','준비 자료'].includes(first.review)&&
        (!first.sections.some(item=>item.id===process.section.id)||!responsive(first.answer,process)))first=undefined;
@@ -386,7 +428,7 @@ async function answerTurn({index,question,previous,id,dir=home,local=false,now=D
       if(item)choice={topics:[cues.find(c=>c[0]===item.id)?.[1]||item.title.slice(0,24)],facts:[],sections:[item]};
     }
     if(first?.sections.length){
-      const topics=first.sections.map(r=>cues.find(c=>c[0]===r.id&&choice?.topics.includes(c[1]))?.[1]||
+      const topics=first.sections.map(r=>cues.find(c=>c[0]===r.id&&c[1]!=='당번'&&choice?.topics.includes(c[1]))?.[1]||
         cues.find(c=>c[0]===r.id)?.[1]||r.title.slice(0,24)).slice(0,6);
       choice={topics,sections:first.sections,facts:choice?.facts||[],review:first.review};
       if(!choice.review&&first.draft)choice.review='문의 문안';
@@ -411,7 +453,7 @@ async function answerTurn({index,question,previous,id,dir=home,local=false,now=D
         draft:result?.draft||review.draft}};
     return response;
   }
-  if(!conversation&&!earlier(q,now))process=procedure(choice,question);
+  if(!conversation&&!earlier(q,now))process=accident?.draft?accident:procedure(choice,question);
   if(!first&&process&&choice){
     choice={...choice,sections:[process.section],topics:choice.topics.filter(t=>cues.some(c=>c[0]===process.section.id&&c[1]===t))};
     if(!choice.topics.length)choice.topics=[process.section.title.slice(0,24)];

@@ -3,6 +3,15 @@
 // an automatic penalty or a guaranteed exemption.
 const dispute=/무조건|자동|확정|잘못|과실|책임|소명|항변|억울|예외없|누구탓|경위|내말|내얘기|내이야기|일방적|반드시|꼭받|원칙|강제|가만히|무관하게|상관없|아닌데|아니어도|부당|면제|봐줘|피할|의견|벌당.*(?:받|해야|맞아|결정|정해|하나|인가|줘)|최종결정|누가결정|사정도|상관없이|설명할기회/;
 const normalize=q=>q.normalize('NFKC').replace(/[^가-힣0-9]/g,'');
+// A consequence (such as duty) is not a new incident. Keep the case in
+// focus when the user challenges its application, even without "그럼".
+export function dutyIntent(q){
+  if(/몇시간|몇시부터|몇시까지|근무시간|시작시간|종료시간|얼마나서/.test(q))return 'hours';
+  if(dispute.test(q)||/내탓|귀책|부주의|제외대상|면책|부과|서야|받아야|안서도|안해도|당번.*(?:생기|붙어|적용|해야|서니|나와)/.test(q))return 'decision';
+  // A bare reference to a duty is not evidence for the standard shift.
+  if(/당번/.test(q)&&!/병가당번|벌당번|순번당번|3부(?:반|제)?당번|시간|일정|언제|찾근|휴무|몇번|몇회|하루|무슨뜻|종류|누구/.test(q))return 'decision';
+}
+
 export function procedure(choice,question){
   if(!choice)return;
   const q=normalize(question);
