@@ -1122,8 +1122,7 @@ function mountDidi(host, initial) {
       }
 
       show(j.shades,mode==='holiday');show(j.held,holding);show(j.snack,mode==='lunch');show(j.journal,mode==='evening');show(j.mobilePet,mode==='lounge');
-      const ring=mode==='lounge'?wave(.38,.75,2.37,2.72):0;show(j.ping,ring>.01);
-      if(ring)move(j.ping,`translate(210 ${70-9*ring}) rotate(${18*sin(18*t)}) scale(${1.26*ring})`);
+      show(j.ping,mode==='lounge');
       show(j.forearms,holding&&mode!=='lounge');show(j.mitts,mode!=='lounge');
       if(holding){
         const book=mode==='evening',meal=mode==='lunch';
@@ -1143,16 +1142,19 @@ function mountDidi(host, initial) {
             attr(arm,'d',`M${120+r*71} 150 Q${120+r*83} 182 ${x} ${y+9} L${x} ${y-9} Q${120+r*53} ${y-9} ${120+r*52} 162`);
           }
         }else{
-          const signal=host.closest('.P')?.dataset.watch||'on';
-          const ready=signal==='confirmed',allow=signal!=='off';
-          const vow=allow?(ready?wave(.03,.55,4.9,5.56):wave(.13,.78,2.7,3.48)+wave(4.6,5.04,5.25,5.9)):0;
-          const chime=allow?(ready?.92+beat*.07:.84+.1*sway):0;
-          show(j.ping,allow);move(j.ping,`translate(214 ${61-5*beat}) rotate(${vow*18*sin(t*19)}) scale(${1.55*chime})`);
-          const shake=ready?sin(13*t)*vow:0;
-          const px=120-20*vow,py=181-6*lift;
+          // A new assignment gets one greeting. Use elapsed time, never the six-second idle loop.
+          const vow=cheer&&!still?ease((time-.2)/.5)-ease((time-1.48)/.6):0;
+          const shake=vow*sin(PI*4*(time-.66));
+          const reading=still?0:sin(time*1.16),breath=still?0:sin(time*1.72);
+          const lookUp=still?0:ease((time%17-8)/.8)-ease((time%17-10)/.95);
+          const focus=Math.max(vow,lookUp);
+          move(j.ping,`translate(214 ${61-3*vow}) rotate(${shake*14}) scale(${1.26+.16*vow})`);
+          const px=120-20*vow,py=181-2*reading+3*lookUp;
           move(j.held,`translate(${px} ${py}) scale(.88)`);
-          p.tilt=-4*sway-4*vow;p.happy=vow*wave(.67,1.05,1.58,2.03)+.8*wave(4.78,5.05,5.3,5.66);
-          p.gazeX=-4+5*vow;p.gazeY=5-6*vow;p.smile=.49+.4*vow;p.stretch+=.024*vow*beat;
+          p.tilt=-1.7*reading-4*vow+2*lookUp;
+          p.happy=vow*(ease((time-.52)/.36)-ease((time-1.29)/.36));
+          p.gazeX=(1-focus)*2*reading+focus;p.gazeY=5-6*focus;
+          p.smile=.45+.44*vow+.18*lookUp;p.stretch=.008*breath+.018*vow;
           const y=py+10;
           // The same contour wraps the phone, turns palm-down, then follows the ball's rim.
           const turn=ease(vow/.65),up=ease((vow-.23)/.77);
@@ -1616,7 +1618,7 @@ function mountDidi(host, initial) {
       attr(j.shadow,'opacity',(.15-air*.085)*(1-p.seat));
     }
     const reduce=matchMedia('(prefers-reduced-motion: reduce)');
-    let state=initial, start=performance.now(), visible=false, frame=0, last=-1;
+    let cheer=false, state=initial, start=performance.now(), visible=false, frame=0, last=-1;
     let previous=null, current=null, direction=1;
     let stopStarted=null,tail=null,tailCenter=150;
     function measureTail(){
@@ -1856,7 +1858,8 @@ function mountDidi(host, initial) {
     document.addEventListener('visibilitychange',refresh);
     reduce.addEventListener('change',refresh);
     paint(start);
-    return next=>{
+    return (next,justAssigned=false)=>{
+      cheer=justAssigned;
       if(next===state&&(state==='listen'||state==='attend'))return;
       previous=current;
       stopStarted=null;state=next;start=performance.now();if(initial==='P'&&state==='sprint')measureTail();
@@ -2610,7 +2613,7 @@ function activeBoard(){
   d.place=['resting','sprint','locker','hauling','ranging','resting'][phase];
   d.status=['근무 확정','출근 중','도착 후 준비','백대기','근무 중','티오프 지남'][phase];
   if(r?.chained&&phase<3){d.place='lunch';d.status='다음 부 준비';d.chained=true}
-  if(wasSpare===partId){alertUntil=Date.now()+30000;wasSpare='';d.confirmed=true}
+  if(wasSpare===partId){alertUntil=Date.now()+30000;wasSpare='';d.confirmed=true;d.justAssigned=true}
   if(Date.now()<alertUntil&&phase<2){d.place='lounge';d.confirmed=true}
   if(phase===1&&!d.confirmed&&Number(iso.slice(-2))%2)d.place='commute';
   if(phase===5){d.hint='티오프';d.value=times[3];d.note='오늘도 수고하셨어요.';return d}
@@ -2710,7 +2713,7 @@ function paintBoard(d){
   root.dataset.place=place;root.dataset.season=seasonPick;
   root.dataset.watch=d.confirmed?'confirmed':d.spare?'on':'';
   if(!rig)rig=mountDidi(artist.querySelector('i'),'P');
-  rig(place);scene=pose;
+  rig(place,d.justAssigned);scene=pose;
  }
  root.dataset.light=d.now>=960?'dusk':d.now>=420?'day':d.now>=380?'sunny':'dawn';
  if(place==='sprint')lightCommute();
