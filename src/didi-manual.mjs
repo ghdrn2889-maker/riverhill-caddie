@@ -39,10 +39,43 @@ export function manualIntent({question,history,choice,prior,historical,tax,law,s
   return !!(sections.length&&!tax&&(!prior?.sections.length||/(근무|캐디|라운드|코스|고객|휴식|처리|신청|허용|제한|금지|제재|조치|당번|예외|취소|가능한가|해야하)/.test(q)));
 }
 
+// Keep a heading, its exception and the limiting condition together in
+// both the streamed quotation and the offline explanation.
+export function accidentRule(sources,facts){
+  const has=x=>facts.includes(x);
+  const sick=sources.find(s=>s.id==='7.0');
+  const early=sources.find(s=>s.id==='6.0');
+  if(sick&&!has('근무시간')&&(has('근무 중 사고')||has('출근길')||has('수술')||has('부상')||has('병가당번')&&has('예외'))){
+    const title=sick.lines.find(x=>x==='병가당번 제외 사항');
+    const fault=sick.lines.find(x=>x.includes('본인 과실이 인정')&&x.includes('면담 후 추가 병가당번'));
+    const exceptions=sick.lines.filter(x=>/^[가나다]\)/.test(x));
+    const selected=exceptions.filter(x=>has('출근길')&&x.includes('출근길')||has('근무 중 사고')&&x.includes('근무 중 사고')||has('수술')&&x.includes('수술'));
+    if(!title||!fault||exceptions.length!==3)return;
+    const cases=selected.length?selected:exceptions;
+    const lines=[title,...cases,fault];
+    const label=cases.map(x=>x.slice(2).trim()).join(', ');
+    const answer=(cases.length===1&&label.includes('근무 중 사고')?'근무 중 사고라면 병가당번 제외 사유에 들어가요.':
+      cases.length===1?'병가당번 제외 여부는 이 조건에 달려 있어요. “'+label+'”':
+      '병가당번은 사고 경위나 수술 필요 여부에 따라 제외될 수 있어요.')+
+      '\n다만 본인 과실이 인정된 사고는 경기팀 면담 후 추가 병가당번을 진행한다고 적혀 있어요.';
+    return {section:sick,lines,answer};
+  }
+  if(early&&has('조퇴')){
+    const key=has('출근길')?'출근길 교통사고':has('응급')?'그 외 응급 상황':has('증빙')&&has('전화')?'전화 조퇴 후 당일 진단서':null;
+    const line=key&&early.lines.find(l=>l.startsWith(key));
+    if(line)return {section:early,lines:[line],answer:'조퇴 예외에 이렇게 적혀 있어요. “'+line+'”'};
+  }
+}
+
 // Pick a complete line from the document, preserving the original units,
 // conditions and table header. The user can always open the page itself.
 export function ruleLead(sources,question,facts=[]){
   if(!sources?.length)return;
+  const accident=accidentRule(sources,facts);
+  if(accident){
+    const {section:{id,page,title},lines}=accident;
+    return {id,page,title,lines};
+  }
   const q=question.replace(/\s/g,'');
   const words=[...new Set((question.match(/[가-힣0-9]{2,}/g)||[]).map(x=>x.replace(/(?:으로|에서|이라면|하면|에는|인데|이야|이랑|에|은|는|이|가|도|을|를)$/,'')).filter(w=>w.length>1))];
   const decision=/최종|무조건|자동|과실|잘못|벌당|책임|면제|억울|결정|소명|내말|일방|부당/.test(q);

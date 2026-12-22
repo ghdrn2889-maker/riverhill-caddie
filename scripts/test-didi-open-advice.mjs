@@ -150,6 +150,58 @@ try{
   assert.match(local.answer,/양쪽/);
   const continuation=await ask('내 말은 듣지도 않았으면?',local.context,'model-first');
   assert.match(continuation.answer,/아직 설명할 기회/);
+  // A model-written letter is part of what the user saw. A subsequent
+  // source request must stay on the same case, including in the local path.
+  const source='근무 수칙에는 어떻게 나와있어?';
+  const accident='근무 중 타구에 맞아 병가를 썼어. 병가당번에 대해 보낼 문안 써줘';
+  index.chapters[7].sections[0]={title:'병가',page:10,lines:[
+    '병가당번 제외 사항','가) 근무 중 사고 (카트 사고, 타구 사고 등)',
+    '나) 출근길 사고 (본인이 과속·난폭운전이 아님을 증명할 시)',
+    '다) 진단서(병명 기재)로 수술이 필요하다고 확인된 경우',
+    '본인 과실이 인정되는 사고는 경기팀 면담 후 추가 병가당번을 진행한다']};
+  index.chapters[4].sections[0]={title:'근무 지원',page:8,lines:['다음 주 근무 지원을 신청한다']};
+  index.chapters[7].sections[1]={title:'가족 돌봄',page:10,lines:['가족 진료확인서 등 서류를 제출한다']};
+  const draft='부상 경위와 진료 자료를 확인하신 뒤 처리를 다시 검토해 주시길 부탁드려요.';
+  response={route:'rule',refs:['7.0'],action:'draft',answer:'이렇게 요청해 보세요.',draft};
+  let prev=await ask(accident,undefined,'injury');
+  assert.equal(prev.counsel.review.draft,draft);
+  const leads=[];
+  response={route:'rule',refs:['4.0'],answer:'다음 주 근무 지원을 신청해요.'};
+  const follow=await ask(source,{...prev.context,topics:['근무 지원']},'injury',{notify:(_,lead)=>{if(lead)leads.push(lead)}});
+  assert.equal(sent.at(-1).history.at(-1).draft,draft);
+  assert.equal(sent.at(-1).history.at(-1).state,undefined);
+  assert.equal(sent.at(-1).focus[0],'7.0');
+  assert.equal(sent.at(-1).previousCitation.id,'7.0');
+  assert.deepEqual(leads,[follow.counsel.lead]);
+  assert.equal(leads[0].page,10);
+  assert.match(follow.answer,/근무 중 사고.*\n.*본인 과실/);
+  assert.doesNotMatch(follow.answer,/근무 지원/);
+  assert(!(await ask(source,follow.context,'other')).counsel);
+  assert(!(await ask(source,prev.context,'injury')).counsel);
+  const offlineAsk=(q,p)=>ask(q,p?.context,'offline-qa',{dir:join(dir,'disabled')});
+  let caseTurn=await offlineAsk(accident);
+  for(const q of ['고마워','알겠어','그럼 근거는 어디에 적혀 있어?','원문 보여줘','몇 페이지야?']){
+    caseTurn=await offlineAsk(q,caseTurn);
+    if(!/고마워|알겠어/.test(q))assert.equal(caseTurn.counsel?.lead?.page,10,q);
+  }
+  assert.equal((await offlineAsk('근무 지원 신청은 언제야?',caseTurn)).counsel.lead.page,8);
+  const hearing=await offlineAsk(source,await offlineAsk(issue));
+  assert.match(hearing.answer,/양쪽.*최종 결정/);
+  const commute=await offlineAsk('출근길 사고로 병가를 냈는데 당번을 서야 해?');
+  assert.match((await offlineAsk(source,commute)).answer,/과속·난폭운전/);
+  const vague=await offlineAsk('부상 경위와 진료 자료를 보내고 싶어');
+  assert(!vague.counsel);
+  assert.match((await offlineAsk(source,vague)).answer,/부상.*병가당번.*조퇴/);
+  assert(!(await offlineAsk(source)).counsel);
+  response={route:'legal',lawRefs:[],refs:[],answer:'먼저 서면으로 요청해 보세요.',action:'draft',draft};
+  const unlabelled=await ask('부상 경위와 진료 자료로 법적 이의제기 문안 써줘',undefined,'letter');
+  assert.equal(unlabelled.legalReview.draft,draft);
+  response={route:'rule',refs:['4.0'],answer:'근무 지원 신청은 다음 주예요.'};
+  const uncertain=await ask(source,unlabelled.context,'letter');
+  assert.equal(sent.at(-1).history.at(-1).draft,draft);
+  assert.deepEqual(sent.at(-1).focus,[]);
+  assert(!uncertain.counsel);
+  assert.match(uncertain.answer,/부상/);
   const count=sent.length;
   await ask('위약금 가능할까?',undefined,'mock',{signal:AbortSignal.abort()});
   assert.equal(sent.length,count);

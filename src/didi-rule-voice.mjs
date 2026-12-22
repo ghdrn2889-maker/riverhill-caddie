@@ -1,3 +1,4 @@
+import {accidentRule} from './didi-manual.mjs';
 import {socialKind,socialReply} from './didi-persona.mjs';
 
 // Greetings and acknowledgements are side turns. Never send them to a provider.
@@ -58,6 +59,8 @@ function speak(line){
 export function ruleSummary({topics,facts,sections},question){
   const has=x=>topics.includes(x)||facts.includes(x);
   const byId=id=>sections.find(s=>s.id===id);
+  const accident=accidentRule(sections,[...topics,...facts]);
+  if(accident)return accident.answer;
   const swap=byId('4.1')?.lines;
   if(swap&&has('찾근')&&!has('우천')&&!has('프리 대기')){
     const shift=shiftAnswer(swap,has);
