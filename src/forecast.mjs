@@ -289,6 +289,19 @@ export function buildForecast({ labelToISO = () => '', me = '', now = Date.now()
   // 내 자리
   let mine = null;
   if (me) for (const pt of parts) for (const r of pt.rows || []) if (r.occ === me && !mine) mine = { part: pt.part, ...r, cut: pt.cut, noProb: pt.noProb };
+  // ★줄에 내가 서는 칸이 없을 때 — 대바로 내 칸을 넘겼거나(칸 '나(상대)') 순번 밖(배치 휴무)이면 '이름 없음'이 아니라
+  //  순번 밖으로 셈한다: 근무 가능성 0%(12/22 사용자 "대바한 사람의 순번으로 다시 계산 — 순번 제외된 오동현하고 대바했으니 0").
+  //  상대가 줄 안 다른 칸에서 왔으면 그 칸이 '상대(나)'가 되어 위에서 이미 잡힌다. mine 은 그대로 두고 따로 싣는다(디디 등 mine 읽는 곳 영향 없게).
+  let mineOut = null;
+  if (me && !mine) {
+    for (const pt of parts) for (const r of pt.rows || []) if (r.holder === me && !mineOut) mineOut = { part: pt.part, gaveNo: r.no, gaveTo: r.occ };
+    if (!mineOut && boardISO) {
+      try {
+        const st = loadJSON('board-parts-store.json', {}) || {};
+        for (const [p, e] of Object.entries(st.parts || {})) if (String(e?._targetISO || '') === boardISO && (e.crewDuty || {})[me] === '순번밖') { mineOut = { part: p, gaveNo: 0, gaveTo: '' }; break; }
+      } catch { /* 못 읽으면 예전처럼 '이름 없음' */ }
+    }
+  }
 
   // 대바(자리 주인과 나오는 사람이 다른 칸)
   const daba = [];
@@ -339,7 +352,7 @@ export function buildForecast({ labelToISO = () => '', me = '', now = Date.now()
   const g = (p) => { const a = (grow[p] || []).map((x) => x.grow); return { n: a.length, max: a.length ? Math.max(...a) : 0, atLeast: [1, 2, 3, 4, 6].map((k) => ({ k, days: a.filter((x) => x >= k).length })) }; };
   return {
     ok: true, at: now, boardISO, me,
-    parts, mine, daba,
+    parts, mine, mineOut, daba,
     apps,
     days, ahead,
     growth: { 1: g('1'), 2: g('2') },
@@ -896,7 +909,7 @@ export function forecastFor(me, { labelToISO = () => '', now = Date.now(), wx = 
   }
   const mine = f.mine ? { part: f.mine.part, no: f.mine.no, work: !!f.mine.work, tee: f.mine.tee || '', tag: f.mine.tag || '', cut: f.mine.cut || 0 } : null;
   if (mine) { const g = gaPosFor(f.boardISO, me, mine.part); if (g) mine.ga = g; }   // 가배치 때 내 번호(본배치와 견주기)
-  return { ok: true, at: f.at, me, boardISO: f.boardISO, mine, why: a.why || '', part: myPart,
+  return { ok: true, at: f.at, me, boardISO: f.boardISO, mine, mineOut: f.mineOut || null, why: a.why || '', part: myPart,
     badges: st ? st.badges : [], board, days, feed: feedOf(H, days0, now),
     wxHist: (() => { try { return wxHistory(); } catch { return null; } })(),   // 날씨 영향 카드 — 지난 기록(참고)
     // 예상 배치표용 — 본배치 다음 날 아침의 조편성표 차례 줄(화면이 사람마다 정한 휴무·조출 값으로 날마다 이어 짓는다)

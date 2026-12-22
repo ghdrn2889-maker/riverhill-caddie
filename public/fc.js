@@ -78,6 +78,8 @@
         pill = m.work ? '<span class="fc-pill w">본배치 근무</span>' : '<span class="fc-pill s">스페어 ' + Math.max(1, m.no - m.cut) + '번</span>';
         var bp = J.board && J.board[m.part];
         said = m.work ? (m.tee ? m.tee + ' 티오프예요.' : '근무예요.') : (pre ? pre + '는 ' : '') + (bp ? bp.cut + '팀' : '') + '까지 근무라 스페어예요.'; }
+      else if (outOf(d)) { var O = outOf(d); num = 0; unit = '%'; pill = '<span class="fc-pill ' + band(0) + '">배치 휴무</span>';
+        said = outSay(O) + '. 이날 근무 가능성은 0%예요. 다시 대바로 들어갈 수 있어요.'; }
       else { num = '없음'; said = '본배치에 내 이름이 없어요.'; }
     } else if (m && m.off) { num = m.off; said = '가배치 근무표에 ' + m.off + '(으)로 올라 있어 줄에서 빠져요.'; }
     else if (m) { num = m.prob; unit = '%'; var bd = band(m.prob);
@@ -141,6 +143,9 @@
   function word(p) { return p >= 90 ? '근무 확실' : p >= 70 ? '근무 유력' : p >= 45 ? '유동적' : p >= 30 ? '미지수' : p >= 10 ? '불투명' : '희박'; }
   function digits(n) { return String(n).split('').map(function (c) { return '<span class="fc-fl">' + c + '</span>'; }).join(''); }
 
+  // 본배치 날 줄 밖 — 대바로 내 칸을 넘겼거나 순번 밖(배치 휴무). 근무 가능성 0%로 센다.
+  function outOf(d) { return J && d && d.isBoard && !J.mine && J.mineOut ? J.mineOut : null; }
+  function outSay(o) { return (o.gaveNo ? o.gaveNo + '번을 대바로 ' + (o.gaveTo ? o.gaveTo + '님에게 ' : '') + '넘겨 ' : '') + '순번 밖이에요'; }
   function myOf(d) {
     if (!J) return null;
     if (d.isBoard) return J.mine;
@@ -163,6 +168,7 @@
       var bp = m && J.board && J.board[m.part];
       if (m) { r.cut = bp ? bp.cut : m.cut; r.me = m.no; r.big = (K.k === 'two' ? m.part + '부 ' : '') + m.no + '번';
         r.small = m.work ? (m.tee ? m.tee + ' 근무' : '근무') : '스페어 ' + Math.max(1, m.no - m.cut) + '번'; r.cls = m.work ? 'w' : 's'; }
+      else if (outOf(d)) { r.big = '순번 밖'; r.small = '배치 휴무 · 0%'; r.cls = band(0); }
       else { r.big = '이름 없음'; }
       r.tag = '본배치';
     } else if (d.line) {
@@ -224,7 +230,7 @@
     var chips = J.days.map(function (d) {
       var r = rowInfo(d), K = r.K, wd = (d.label.match(/\((.)\)/) || [])[1] || '', md0 = d.label.replace(/\(.\)/, '');
       var m = myOf(d), val, wl;
-      if (d.isBoard) { val = r.cls === 'w' ? '근무' : r.cls === 's' ? '스페어' : '—'; wl = '본배치'; }
+      if (d.isBoard) { val = outOf(d) ? '0%' : r.cls === 'w' ? '근무' : r.cls === 's' ? '스페어' : '—'; wl = outOf(d) ? '배치 휴무' : '본배치'; }
       else if (m && m.off) { val = m.off; wl = '줄에서 빠짐'; }
       else if (m && m.prob != null) { val = m.prob + '%'; wl = word(m.prob); }
       else { val = '—'; wl = '못 셈'; }
@@ -277,6 +283,7 @@
     var m = myOf(d), me = '';
     var bAd = d.isBoard && m && J.board && J.board[m.part] && J.board[m.part].added ? J.board[m.part].added.n : 0;
     if (d.isBoard && m) me = '내 자리 <b>' + m.no + '번</b>' + (m.work ? (m.tee ? ' · ' + e(m.tee) + ' 근무' : ' · 근무') : ' · 스페어 ' + Math.max(1, m.no - m.cut) + '번' + (bAd && m.no - m.cut <= bAd ? ' · 늘어난 예약으로 <b>근무 유력</b>' : ''));
+    else if (d.isBoard && outOf(d)) me = e(outSay(outOf(d))) + ' · 근무 가능성 <b>0%</b> · 배치 휴무';
     else if (d.isBoard) me = '본배치에 내 이름이 없어요';
     else if (m && m.off) me = '가배치 근무표에 내가 <b>' + e(m.off) + '</b> — 줄에서 빠져요';
     else if (m) me = '내 차례 <b>' + m.pos + '번째</b> · 근무 가능성 <b>' + m.prob + '%</b> · ' + word(m.prob);
@@ -1103,6 +1110,7 @@
   function workSay(d, when) {
     var K = kindOf(d), m = myOf(d), kn = K.k === 'danbu' ? '단부제' : K.t;
     if (d.isBoard) {
+      if (!m && outOf(d)) return when + ' ' + B(dayName(d)) + '은 ' + kn + ' 날이고, ' + e(outSay(outOf(d))) + '. ' + B('배치 휴무') + '라 근무 가능성은 0%예요.';
       if (!m) return when + ' ' + B(dayName(d)) + ' 본배치에 홍구님 이름이 안 보여요. 배치표를 한 번 확인해 보세요.';
       if (m.work) return when + ' ' + B(dayName(d)) + '은 ' + kn + ' 날이고, ' + B((K.k === 'two' && m.part ? m.part + '부 ' : '') + m.no + '번 근무') + '예요.' + (m.tee ? ' 티오프는 ' + B(m.tee) + '이에요.' : '');
       var bp = J.board && J.board[m.part];
@@ -1419,6 +1427,7 @@
       when = BF_TITLE[P.ed].replace(' 브리핑', '');
       if (d) { var m = myOf(d), w = wxOf(d);
         if (d.isBoard && m) bits.push(m.work ? m.no + '번 근무' + (m.tee ? ' ' + String(m.tee).slice(0, 5) : '') : '스페어 ' + Math.max(1, m.no - m.cut) + '번');
+        else if (outOf(d)) bits.push('배치 휴무 · 근무 가능성 0%');
         else if (m && m.prob != null) bits.push((d.line && d.line.gaOrder ? '가배치 ' + m.pos + '번, ' : '') + '근무 가능성 ' + m.prob + '%');
         if (w) bits.push(WXW[wxKind(w.code)] + ' ' + w.lo + '°'); }
     }
