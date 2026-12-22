@@ -2478,8 +2478,8 @@ function drawTools(cards){
  function flag(){
  slides.forEach((el,i)=>{el.inert=i!==view.index;el.setAttribute('aria-hidden',i!==view.index);picks[i].setAttribute('aria-pressed',i===view.index)});
  }
- function align(){
- slides.forEach((el,i)=>{el.style.transform='translate3d('+((i-view.index+5)%4-1)*100+'%,0,0)'});
+ function align(offset=0){
+ slides.forEach((el,i)=>{el.style.transform='translate3d('+(((i-view.index+5)%4-1)*100+offset)+'%,0,0)'});
  }
  function turn(dir,offset=0,exact){
  cancelAnimationFrame(frame);stopSlideClock();
@@ -2488,14 +2488,14 @@ function drawTools(cards){
  const instant=prev===next&&offset===0||matchMedia('(prefers-reduced-motion:reduce)').matches;
  const other=dir===0?(prev+(offset>0?3:1))%4:next;
  const side=dir||Math.sign(-offset)||1;
- const active=slides[prev]===document.activeElement;
+ const active=slides[prev]===tree.activeElement&&slides[prev].matches(':focus-visible');
  if(active&&next!==prev)picks[next].focus({preventScroll:true});
  flag();
  if(instant){align();restartSlides();return}
  slides.forEach((el,i)=>{if(i!==prev&&i!==other)el.style.transform='translate3d(200%,0,0)'});
  const t=performance.now();
  function move(now){
-  const u=Math.min(1,Math.max(0,(now-t)/(offset?285:570))),k=u*u*(3-2*u),x=offset*(1-k)-dir*100*k;
+  const u=Math.min(1,Math.max(0,(now-t)/(offset?275:520))),k=offset?1-(1-u)**3:u*u*(3-2*u),x=offset*(1-k)-dir*100*k;
   slides[prev].style.transform='translate3d('+x+'%,0,0)';
   slides[other].style.transform='translate3d('+(x+100*side)+'%,0,0)';
   if(u<1)frame=requestAnimationFrame(move);else{frame=0;align()}
@@ -2505,29 +2505,58 @@ function drawTools(cards){
  picks.forEach((el,i)=>el.onclick=()=>turn(i>view.index?1:-1,0,i));
  toggle.onclick=()=>{pausedSlides=!pausedSlides;label();restartSlides()};
  win.addEventListener('pointerdown',e=>{
- if(!e.isPrimary||e.button!==0)return;
- if(frame){cancelAnimationFrame(frame);frame=0;align()}
+ if(!e.isPrimary||e.button!==0||view.down)return;
+ stopSlideClock();
+ const width=win.clientWidth;
+ let origin=0;
+ if(frame){
+  // Catch the moving card under the finger without jumping to the end of its animation.
+  cancelAnimationFrame(frame);frame=0;
+  const left=win.getBoundingClientRect().left;
+  const offsets=slides.map(el=>(el.getBoundingClientRect().left-left)*100/width);
+  view.index=offsets.reduce((best,x,i)=>Math.abs(x)<Math.abs(offsets[best])?i:best,view.index);
+  origin=offsets[view.index];flag();align(origin);
+ }
  blockClick=false;
- view.down={x:e.clientX,y:e.clientY,offset:0,id:e.pointerId};stopSlideClock()
+ // Touch already captures the pressed child. Transferring it mid-swipe fires a
+ // bubbling lostpointercapture and used to end the gesture on the second move.
+ const owner=e.target;
+ view.down={x:e.clientX,y:e.clientY,at:e.timeStamp,width,origin,offset:origin,id:e.pointerId,owner,axis:''};
+ if(!owner.hasPointerCapture(e.pointerId))owner.setPointerCapture(e.pointerId);
  });
- win.addEventListener('pointermove',e=>{
- const p=view.down;if(!p||p.id!==e.pointerId)return;
+ function drag(p,e){
  const dx=e.clientX-p.x,dy=e.clientY-p.y;
- if(!blockClick&&(Math.abs(dx)<7||Math.abs(dx)<=Math.abs(dy)))return;
- blockClick=true;if(!win.hasPointerCapture(p.id))win.setPointerCapture(p.id);
- p.offset=Math.max(-100,Math.min(100,dx/win.clientWidth*100));
- align();for(const el of slides)el.style.translate=p.offset+'% 0'
+ if(!p.axis){
+  if(Math.max(Math.abs(dx),Math.abs(dy))<8)return;
+  p.axis=Math.abs(dx)>Math.abs(dy)?'x':'y';
+  blockClick=true;
+ }
+ if(p.axis!=='x')return;
+ p.offset=Math.max(-100,Math.min(100,p.origin+dx/p.width*100));
+ align(p.offset);
+ }
+ win.addEventListener('pointermove',e=>{
+ const p=view.down;if(p&&p.id===e.pointerId)drag(p,e);
  });
+ // Cancel only the native horizontal fling, never vertical scrolling or zoom.
+ win.addEventListener('touchmove',e=>{
+  if(e.cancelable&&e.touches.length===1&&view.down?.axis==='x')e.preventDefault();
+ },{passive:false});
  function release(e){
  const p=view.down;if(!p||p.id!==e.pointerId)return;
+ if(e.type==='lostpointercapture'&&e.target!==p.owner)return;
+ const up=e.type==='pointerup';
+ if(up)drag(p,e);
  view.down=null;
- for(const el of slides)el.style.translate='';
- if(blockClick)turn(e.type==='pointerup'&&Math.abs(p.offset)>13?-Math.sign(p.offset):0,p.offset);
- else restartSlides()
+ const dx=e.clientX-p.x;
+ const flick=Math.abs(dx)>=20&&Math.abs(dx)/Math.max(1,e.timeStamp-p.at)>.42;
+ const advance=up&&p.axis==='x'&&Math.sign(dx)===Math.sign(p.offset)&&(Math.abs(p.offset)>=15||flick);
+ if(p.offset)turn(advance?-Math.sign(p.offset):0,p.offset);
+ else restartSlides();
  }
  for(const name of ['pointerup','pointercancel','lostpointercapture'])win.addEventListener(name,release);
  win.addEventListener('pointerleave',e=>{if(!blockClick&&e.pointerType==='mouse')release(e)});
- win.addEventListener('click',e=>{if(blockClick&&e.detail){e.stopPropagation();e.preventDefault();blockClick=false}},true);
+ win.addEventListener('click',e=>{if(blockClick&&(e.detail||e.pointerType)){e.stopPropagation();e.preventDefault();blockClick=false}},true);
  deck.addEventListener('keydown',e=>{
  if(!['ArrowLeft','ArrowRight'].includes(e.key))return;
  e.preventDefault();e.stopPropagation();turn(e.key==='ArrowRight'?1:-1);picks[view.index].focus({preventScroll:true})
@@ -2678,7 +2707,7 @@ function courseLine(d){
  return `<div class="listSheet inPlay"><div class="courseTop"><strong>${ic('flag',17)} ${safe(d.course?d.course+' 코스':'코스 미정')} 티오프</strong></div><div class="neighbors">${rows}</div>${bottomLine(d)}</div>`
 }
 function bottomLine(d){
- return `<div class="courseEnd"><span>${d.checked?koreanTime(d.checked)+' 기준':d.draft?'가배치':'본배치'}</span><button data-act="board">${d.draft?'가배치 보기':'전체 배치표'} ${ic('arrow',15)}</button></div>`
+ return `<div class="courseEnd"><span>${d.checked?koreanTime(d.checked)+' 기준':d.draft?'가배치':'본배치'}</span><button class="openSheet" data-act="board">${ic('board',18)}${d.draft?'가배치 보기':'전체 배치표 보기'}${ic('arrow',15)}</button></div>`
 }
 function sparePositions(d){
  // Keep the last assigned position visible even when the waiting list is long.
@@ -2772,7 +2801,7 @@ function refresh(){
   }
   if(Date.now()-lastForecast>300000){lastForecast=Date.now();window.refreshHomeForecast()}
   const cards=liveCards(d),hash=JSON.stringify(cards);
-  if(toolSig!==hash){drawTools(cards);toolSig=hash}
+  if(toolSig!==hash&&!slideView?.down){drawTools(cards);toolSig=hash}
   paintBoard(d);
   const brief=$('bfStrip')?.querySelector('b')?.firstChild?.textContent||'오늘 브리핑';
   const foot=root.querySelector('footer');

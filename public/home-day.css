@@ -312,7 +312,9 @@
 .dailyDeck{min-width:0;max-width:100%}
 .reelWindow{height:133px;position:relative;overflow:hidden;border-radius:18px;touch-action:pan-y pinch-zoom;user-select:none;-webkit-user-select:none;background:#f5f6e9}
 .toolbox .reelWindow .nextTask{display:flex;align-items:center;position:absolute;inset:0;width:100%;height:100%;border:none;border-radius:0;box-shadow:none;outline-offset:-4px;padding-inline:5cqw;will-change:transform}
-.reelWindow .nextTask>svg{pointer-events:none}
+.reelWindow .nextTask{touch-action:pan-y pinch-zoom;cursor:grab;-webkit-touch-callout:none}
+.reelWindow .nextTask:active{cursor:grabbing;filter:none}
+.reelWindow .nextTask>*{pointer-events:none}
 .reelWindow .nextTask>div{gap:4px}
 .reelWindow .nextTask span{font-size:clamp(15px,4.25cqw,18px);letter-spacing:-.5px;gap:4px}
 .reelWindow .nextTask strong{font-size:clamp(29px,8.9cqw,39px);line-height:1.22;letter-spacing:-1.4px;font-weight:810}
@@ -327,7 +329,7 @@
 .nextTask.slide-predict span{font-size:clamp(14px,4cqw,17px)}
 .nextTask.slide-predict>svg{width:47%}
 .reelNav{display:flex;justify-content:center;align-items:center;height:42px;position:relative}
-.reelNav button{width:32px;display:grid;place-items:center;height:100%;border-radius:10px;padding:0;color:#4a705d}
+.reelNav button{width:32px;display:grid;place-items:center;height:100%;border-radius:10px;padding:0;color:#4a705d;touch-action:manipulation}
 .reelNav i{height:7px;width:7px;border-radius:10px;background:#c3d1c7;transition:width .3s}
 .reelNav [aria-pressed=true] i{background:#087353;width:25px}
 .reelNav .autoSwitch{position:absolute;right:0;width:44px}
@@ -381,8 +383,12 @@ button:focus-visible{outline:3px solid #ed9b33;outline-offset:-3px}button:active
 .under .courseEnd{margin-top:5px;border-top:1px solid #e1e7df}
 .inPlay .courseEnd span{color:#d1eade}
 .inPlay .courseEnd{border-color:#ffffff36}
-.courseEnd button:last-child{color:#096347}
-.inPlay .courseEnd button:last-child{color:white}
+.day .under .courseEnd{padding-block:8px;gap:8px}
+.day .courseEnd button.openSheet{justify-content:center;gap:8px;padding:0 13px 0 16px;min-height:42px;border-radius:13px;background:#e6f5ed;color:#075d44;box-shadow:inset 0 0 0 1px #c8e6d7;font-size:15.5px;font-weight:750;white-space:nowrap;transition:background .15s,transform .15s}
+.day .courseEnd button.openSheet svg:last-child{margin-left:4px;stroke-width:2.3}
+.day .courseEnd button.openSheet:active{background:#cfeddf;transform:scale(.98)}
+.day .inPlay .courseEnd button.openSheet{background:#eef9e9;color:#0a503e;box-shadow:none}
+@container(max-width:350px){.day .courseEnd button.openSheet{padding-inline:11px;gap:6px;font-size:14.5px}}
 .day .P .phone,.day .P .hero{border-top-left-radius:0;border-top-right-radius:0}
 .notice{font-size:15px;background:var(--grass);color:white;padding:12px 5cqw;margin:0;word-break:keep-all}
 .day .P[data-watch=on] .field{background:#fff}
