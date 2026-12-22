@@ -1,4 +1,4 @@
-import {authorities,legalKeys} from './didi-legal.mjs';
+import {authorities,baseKeys} from './didi-legal.mjs';
 import {taxChoices} from './didi-tax-guide.mjs';
 import {completeHandbook,manualIntent,manualLimit,ruleLead} from './didi-manual.mjs';
 import {scopeInstruction} from './didi-conversation.mjs';
@@ -41,10 +41,10 @@ function retrieve(index,question,selected,prior){
   return [...sections.values()].slice(0,7);
 }
 
-export function packet({index,conversation,choice,prior,historical,fixed,tax,law,model}){
+export function packet({index,conversation,choice,prior,historical,fixed,tax,law,model,legalOnly}){
   const {question,history}=conversation;
-  const candidates=historical||tax&&!choice?[]:conversation.sourceOnly?(choice?.sections||[]):conversation.unclearInjury?[]:retrieve(index,question,choice?.sections||[],tax?[]:prior?.sections||[]);
-  const manual=!historical&&(conversation.sourceOnly||conversation.unclearInjury||manualIntent({question,history,choice,prior,historical,tax,law,sections:candidates}));
+  const candidates=legalOnly||historical||tax&&!choice?[]:conversation.sourceOnly?(choice?.sections||[]):conversation.unclearInjury?[]:retrieve(index,question,choice?.sections||[],tax?[]:prior?.sections||[]);
+  const manual=!legalOnly&&!historical&&(conversation.sourceOnly||conversation.unclearInjury||manualIntent({question,history,choice,prior,historical,tax,law,sections:candidates}));
   const handbook=manual?completeHandbook(index):[];
   const focus=manual?candidates.map(s=>s.id):[];
   const payload={...(manual?{edition:'2027년 1월 1일 시행으로 적힌 개정안 · 대조 중인 전사본',sections:handbook,focus}: {sections:[]}),
@@ -53,6 +53,7 @@ export function packet({index,conversation,choice,prior,historical,fixed,tax,law
   let system=instructions;
   if(manual)system='먼저 sections에 제공된 근무 수칙 매뉴얼 전체를 읽고 질문에 적용되는 본문과 예외, 결정 절차를 대조해. focus는 앱의 검색 후보일 뿐이야. 더 맞는 조항을 직접 선택해. 수칙과 관련된 답은 rule 또는 legal로, 실제 근거 id를 refs에 가장 중요한 순서로 넣어. 관련 근거가 없으면 수칙에서 확인할 수 없다고 말하고 추측하지 마. 사내 규정과 법률은 구분해. 페이지와 시행일은 앱이 표시하므로 반복하지 마. 잘못된 수치를 바로잡을 때는 수칙에 실제로 적힌 수치만 말해. 앱이 수칙 원문을 먼저 보여 주니 그 문구를 반복하지 말고 사용자 상황에서 의미하는 바와 다음 행동을 설명해.\n'+system;
   if(conversation.sourceOnly)system+='\n직전 상담의 근거를 묻는 후속 질문이야. history의 사용자 질문과 직전 답변, 문안을 이어서 같은 사안에 해당하는 수칙과 예외만 확인해. previousCitation은 직전에 보여 준 원문이야. 문안은 작성 예시이므로 그 내용을 새로운 사실로 확정하지 마. 문서 이름을 새 상담 주제로 해석하지 마. 쟁점이 모호하면 필요한 한 가지만 물어봐.';
+  if(law)system+='\n법률 쟁점은 legal로 답하고 질문에 직접 맞는 law 근거만 골라. 사건 시점과 적용 요건이 불분명하면 필요한 자료와 확인 질문을 줘. 자료가 없으면 법적 결론을 만들지 마. 근무 수칙과 법의 판단 기준을 분리해.';
   if(historical)system+='\n시행 전 사건이므로 개정안이나 대화 중의 조항을 적용하지 말고 당시 공지를 확인하도록 안내해.';
   if(fixed)system+='\n고정 시간표는 일반 보고 시간으로 계산하지 말고 그날의 출석 확인 시간을 안내해.';
   const encode=()=>JSON.stringify({model,max_tokens:1250,system,messages:[{role:'user',content:JSON.stringify(payload)}]});
@@ -72,12 +73,12 @@ export function packet({index,conversation,choice,prior,historical,fixed,tax,law
     }
     if(full())payload[field].pop();
   }
-  const laws=authorities([...new Set([...(law||[]),...legalKeys])]).map(({id,label,note})=>({id,label,note}));
+  const laws=authorities([...new Set([...(law||[]),...baseKeys])]).map(({id,label,note})=>({id,label,note}));
   const taxes=taxChoices();
   if(tax)for(const t of taxes)add('tax',t,true);
   if(law)for(const l of laws.filter(l=>law.includes(l.id)))add('law',l,true);
   if(!tax&&!manual&&!law)for(const t of taxes)add('tax',t);
-  if(!tax&&(law||!manual))for(const l of laws)if(!law?.includes(l.id))add('law',l);
+  if(!tax&&!law&&!manual)for(const l of laws)if(!law?.includes(l.id))add('law',l);
   const lead=manual?(conversation.quoted||ruleLead(candidates.slice(0,choice?.sections.length||1),question,[...(choice?.topics||[]),...(choice?.facts||[])])):undefined;
   return {body:encode(),manual,lead,...payload};
 }
