@@ -7,12 +7,12 @@ const host=document.createElement('section');
 host.id='dayHome';host.hidden=true;home.insertBefore(host,$('gaSw'));
 const tree=host.attachShadow({mode:'open'});
 const style=document.createElement('link');
-style.rel='stylesheet';style.href='/home-day.css';
+style.rel='stylesheet';style.href='/home-day.css'+new URL(document.currentScript.src).search;
 const frame=document.createElement('div');frame.className='day';
 frame.innerHTML='<article class="P Pview"><div class="phone"><section class="hero"></section><section aria-label="홈 바로가기" class="toolbox"></section><footer></footer></div></article>';
 const roots={P:frame.firstElementChild},root=roots.P,hero=root.querySelector('.hero');
 const reduced=matchMedia('(prefers-reduced-motion:reduce)');
-let loaded=false,seasonPick=0,rig,scene='',boardSig='',toolSig='',forecastDate='',selectedPart='',selectedGa=false,detail=false,wasSpare='',alertUntil=0,masked=false;
+let loaded=false,seasonPick=0,rig,scene='',boardSig='',toolSig='',forecastDate='',selectedPart='',selectedGa=false,detail=false,wasSpare='',alertUntil=0;
 const artist=document.createElement('button');
 artist.className='didi';artist.dataset.act='didi';artist.setAttribute('aria-label','디디 채팅 열기');
 artist.innerHTML='<i aria-hidden="true"></i><b></b>';
@@ -2598,7 +2598,7 @@ function activeBoard(){
  }else if(spare){
   wasSpare=partId;d.place='lounge';d.status='배정 대기';d.hint=rank===1?'스페어':'내 앞 대기';
   d.value=rank===1?'다음 차례':rank-1;d.unit=rank===1?'':'명';d.sub=me+'번 · 스페어 '+rank+'번째';
-  d.note=spare.cut+'번까지 배정 · '+(rank===1?'다음 차례예요':rank+'팀 더 들어오면 내 차례예요');
+  d.queueKey=partId+'-'+spare.cut+'-'+rank;
  }else if(isWork){
   if(!s.teeTime||points.some(n=>n===null)){
     d.hint='내 순번';d.value=me||'미정';d.unit=me?'번':'';d.status='근무 예정';d.sub=s.teeTime?s.teeTime+' 티오프':'티오프 미정';
@@ -2670,12 +2670,12 @@ function courseLine(d){
  const rows=['앞 팀','내 팀','뒤 팀'].map((label,i)=>{
   const v=idx<0?(i===1?{time:d.times[3],pos:d.me}:null):same[idx+i-1];
   const name=v?(i===1?boardOwnerName():occName(d.list[Number(v.pos)-1])):'';
-  return `<button data-act="board" ${i===1?'aria-current="true"':''}><span>${label}</span><strong>${safe(v?.time||'—')}</strong><span>${!v?idx<0?'미정':'없음':masked&&i!==1?'•••':safe(name||'확인 중')}</span></button>`
+  return `<button data-act="board" ${i===1?'aria-current="true"':''}><span>${label}</span><strong>${safe(v?.time||'—')}</strong><span>${!v?idx<0?'미정':'없음':safe(name||'확인 중')}</span></button>`
  }).join('');
- return `<div class="listSheet inPlay"><div class="courseTop"><strong>${ic('flag',17)} ${safe(d.course?d.course+' 코스':'코스 미정')} 티오프</strong><button data-act="mask">${masked?'이름 표시':'이름 숨김'}</button></div><div class="neighbors">${rows}</div>${bottomLine(d)}</div>`
+ return `<div class="listSheet inPlay"><div class="courseTop"><strong>${ic('flag',17)} ${safe(d.course?d.course+' 코스':'코스 미정')} 티오프</strong></div><div class="neighbors">${rows}</div>${bottomLine(d)}</div>`
 }
 function bottomLine(d){
- return `<div class="courseEnd"><span>${d.checked?koreanTime(d.checked)+' 기준':d.draft?'가배치':'본배치'}</span><button data-act="detail">배치 상세</button><button data-act="board">${d.draft?'가배치 보기':'전체 배치표'} ${ic('arrow',15)}</button></div>`
+ return `<div class="courseEnd"><span>${d.checked?koreanTime(d.checked)+' 기준':d.draft?'가배치':'본배치'}</span><button data-act="board">${d.draft?'가배치 보기':'전체 배치표'} ${ic('arrow',15)}</button></div>`
 }
 function nearLine(d){
  if(!d.me||!d.list.length)return bottomLine(d);
@@ -2683,9 +2683,24 @@ function nearLine(d){
  const rows=[...new Set(raw.filter(n=>n>0&&n<=d.list.length))].map(n=>{
   const tee=d.grid.find(v=>+v.pos===n)||(n===d.me?{time:d.times[3],course:d.course}:null);
   const person=n===d.me?boardOwnerName():d.spare?.nm(n)||occName(d.list[n-1]);
-  return `<button class="nearRow" data-act="board" ${n===d.me?'aria-current="true"':''}><span>${n}</span><span>${masked&&n!==d.me?'•••':safe(person||'—')}${n===d.me?'<em>나</em>':''}</span><span>${safe(tee?.time||'—')}</span><span>${d.spare&&n>d.spare.cut?'스페어 '+(n-d.spare.cut):safe(tee?.course?tee.course+' 코스':'—')}</span></button>`
+  return `<button class="nearRow" data-act="board" ${n===d.me?'aria-current="true"':''}><span>${n}</span><span>${safe(person||'—')}${n===d.me?'<em>나</em>':''}</span><span>${safe(tee?.time||'—')}</span><span>${d.spare&&n>d.spare.cut?'스페어 '+(n-d.spare.cut):safe(tee?.course?tee.course+' 코스':'—')}</span></button>`
  }).join('');
- return `<section class="near"><header><strong>${d.spare?'배정과 대기 순번':'앞뒤 순번'}</strong><button data-act="mask">${masked?'이름 표시':'이름 숨김'}</button></header><div class="nearRow headings"><span>순번</span><span>이름</span><span>티오프</span><span>코스·대기</span></div>${rows}${bottomLine(d)}</section>`
+ return `<section class="near"><header><strong>${d.spare?'배정과 대기 순번':'앞뒤 순번'}</strong></header><div class="nearRow headings"><span>순번</span><span>이름</span><span>티오프</span><span>코스·대기</span></div>${rows}${bottomLine(d)}</section>`
+}
+function queueNotice(d){
+ const message=d.rank===1?'<b>다음</b>은 내 차례예요':'<b>'+d.rank+'팀</b> 더 들어오면 내 차례예요';
+ return `<div class="queueCall" data-queue="${safe(d.queueKey)}" role="status" aria-atomic="true">
+  <svg class="queuePin" viewBox="0 0 60 54" aria-hidden="true">
+   <ellipse cx="30" cy="42" rx="28" ry="9" fill="#0b4335"/>
+   <path fill="#62bf80" d="M2 40c0-6 14-10 30-10s26 4 26 10-13 10-29 10S2 46 2 40"/>
+   <path fill="#a4dc83" d="M2 40c0-6 14-10 30-10 12 0 21 3 24 6-12-1-20 2-25 6-5 4-12 5-20 5-6-2-9-4-9-7"/>
+   <ellipse cx="33" cy="39" rx="6" ry="2.4" fill="#195e40"/>
+   <path d="M33 38V6" stroke="#fffae0" stroke-width="2.4" stroke-linecap="round"/>
+   <path class="queueFlag" d="M34 5q5-2 11 1t11 1v13q-5 2-11-1t-11-1Z" fill="#ffd567"/>
+   <g class="queueBall"><ellipse cx="19" cy="43" rx="6" ry="1.8" fill="#427e50" opacity=".6"/><circle cx="18" cy="38" r="5" fill="#fff"/><path d="M15 40q3 3 6-1" stroke="#c7dfd9" stroke-width="1.4" fill="none"/></g>
+  </svg>
+  <div><span>${d.spare.cut}번까지 배정</span><strong>${message}</strong></div>
+ </div>`
 }
 function controls(d){
  const tabs=d.provisional?`<nav><button data-act="main" aria-pressed="${!d.draft}">본배치</button><button data-act="ga" aria-pressed="${d.draft}">${d.provisional.date===isoDay(kDate(),1)?'내일 ':''}가배치</button></nav>`:'';
@@ -2696,9 +2711,9 @@ function paintBoard(d){
  const phase=d.phase;
  const times=phase<4?`<div class="progressLine">${d.times.map((tm,i)=>d.chained&&i<2?'':`<button data-act="detail" class="${i===phase?'currentTime':i<phase?'passed':''}"><span>${d.labels[i]}</span><i></i><b>${safe(tm)}</b></button>`).join('')}</div>`:'';
  const head=controls(d);
- const lower=(d.duty?'<p class="duty">'+safe(d.duty)+'</p>':'')+(d.note?'<p class="notice">'+safe(d.note)+'</p>':'')+(phase===4?courseLine(d):nearLine(d));
+ const lower=(d.duty?'<p class="duty">'+safe(d.duty)+'</p>':'')+(d.queueKey?queueNotice(d):d.note?'<p class="notice">'+safe(d.note)+'</p>':'')+(phase===4?courseLine(d):nearLine(d));
  const place=d.place;
- const signature=JSON.stringify([head,d.hint,d.status,d.label,d.day,d.value,d.sub,d.unit,place,d.confirmed,seasonPick,times,lower,masked]);
+ const signature=JSON.stringify([head,d.hint,d.status,d.label,d.day,d.value,d.sub,d.unit,place,d.confirmed,seasonPick,times,lower]);
  if(signature===boardSig)return;
  const prior=tree.activeElement?.dataset.act;
  const wide=String(d.value).length>=4,word=typeof d.value==='string'&&!wide;
@@ -2722,7 +2737,10 @@ function paintBoard(d){
  hero.querySelector('.dateBand').innerHTML='<div>'+safe(d.day)+(d.label?'<span>'+safe(d.label)+'</span>':'')+'</div>'+tag;
  hero.querySelector('.keyStat').outerHTML=text;
  hero.querySelector('.timeline').innerHTML=times;
- hero.querySelector('.under').innerHTML=lower;
+ const under=hero.querySelector('.under');
+ const announce=d.queueKey&&under.querySelector('.queueCall')?.dataset.queue!==d.queueKey;
+ under.innerHTML=lower;
+ if(announce)under.querySelector('.queueCall').classList.add('arriving');
  boardSig=signature;
  if(prior&&!tree.activeElement)hero.querySelector('[data-act="'+prior+'"]')?.focus({preventScroll:true});
 }
@@ -2773,7 +2791,6 @@ tree.addEventListener('click',event=>{
   const open=()=>{const stopped=!!brake;brake=0;if(home.hidden||host.hidden)return;$('didi-launch')?.click();if(stopped){dizzyWelcome();rig('sprint')}};
   if(root.dataset.place==='sprint'&&face.brakeAtTap&&!reduced.matches){face.brakeAtTap();brake=setTimeout(open,405)}else open();
   break}
- case 'mask':masked=!masked;refresh();break;
  case 'main':case 'ga':selectedGa=b.dataset.act==='ga';refresh();break;
  case 'part':selectedPart=id;refresh();break;
  case 'board':if(selectedGa&&gaCard)window.openGaFull();else showView('board');break;

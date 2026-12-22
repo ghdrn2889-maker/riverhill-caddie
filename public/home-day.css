@@ -367,14 +367,16 @@ button:focus-visible{outline:3px solid #ed9b33;outline-offset:-3px}button:active
 .nextTask small{font-weight:620}
 .near{padding:0 4cqw}
 .near header,.courseEnd,nav,footer{display:flex;align-items:center;justify-content:space-between}
+.near header{min-height:42px}
 .near header strong{font-size:17px;color:#11563c}
-.near header button,.courseEnd button,.courseEnd span{font-size:14px;font-weight:620;display:flex;align-items:center;min-height:44px;color:#4c695d}
+.courseEnd button,.courseEnd span{font-size:14px;font-weight:620;display:flex;align-items:center;min-height:44px;color:#4c695d}
 .nearRow{display:grid;grid-template-columns:16% 33% 24% 27%;width:100%;align-items:center;min-height:44px;font-size:16px;text-align:center;font-weight:650;border-radius:10px}
 .nearRow span:nth-child(2){text-align:left;padding-left:6px}
 .nearRow span:last-child{font-size:15px}
 .nearRow em{font-size:12px;font-style:normal;background:#ffda70;margin-left:4px;color:#1b4334;padding:2px 4px;border-radius:5px}
 .nearRow[aria-current]{background:#e3f5de;color:#0a593e}
-.headings,.headings span:last-child{font-size:14px;color:#627165;min-height:34px;font-weight:550}
+.nearRow.headings{font-size:14px;color:#627165;min-height:34px;font-weight:550}
+.nearRow.headings>span{font-size:inherit;line-height:1.35}
 .under>.courseEnd{margin:0;padding:0 4cqw}
 .under .courseEnd{margin-top:5px;border-top:1px solid #e1e7df}
 .inPlay .courseEnd span{color:#d1eade}
@@ -383,6 +385,22 @@ button:focus-visible{outline:3px solid #ed9b33;outline-offset:-3px}button:active
 .inPlay .courseEnd button:last-child{color:white}
 .day .P .phone,.day .P .hero{border-top-left-radius:0;border-top-right-radius:0}
 .notice{font-size:15px;background:var(--grass);color:white;padding:12px 5cqw;margin:0;word-break:keep-all}
+.queueCall{position:relative;isolation:isolate;display:flex;gap:3.6cqw;align-items:center;min-height:72px;overflow:hidden;padding:8px 4cqw 12px;color:white;background:linear-gradient(var(--grass),transparent 42%),linear-gradient(107deg,#075e47,#074d40 72%,#0a594a);font-variant-numeric:tabular-nums}
+.queueCall:after{content:"";position:absolute;z-index:-1;inset:0 0 0 64%;background:repeating-radial-gradient(ellipse 96px 65px at 112% 110%,transparent 0 10px,#bae8c315 10.5px 11.5px,transparent 12px 15px);mask-image:linear-gradient(to right,transparent,#000)}
+.queuePin{flex:none;width:clamp(42px,13.5cqw,56px);overflow:visible}
+.queueCall>div{display:grid;gap:1px;word-break:keep-all}
+.queueCall span{font-weight:610;color:#c1e9d9;font-size:14px}
+.queueCall strong{font-size:clamp(16px,4.9cqw,20px);line-height:1.35;font-weight:710;letter-spacing:-.035em}
+.queueCall b{font-size:1.14em;font-weight:810;color:#ffe086}
+@media(prefers-reduced-motion:no-preference){
+ .queueCall.arriving span{animation:queueRise .32s ease-out backwards}
+ .queueCall.arriving strong{animation:queueRise .44s .09s cubic-bezier(.2,.8,.2,1) backwards}
+ .queueCall.arriving .queueBall{animation:queueRoll .78s cubic-bezier(.16,.7,.32,1) backwards}
+ .queueCall.arriving .queueFlag{transform-origin:34px 12px;animation:queueWave .62s .35s ease-in-out}
+}
+@keyframes queueRise{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}
+@keyframes queueRoll{from{transform:translate(-46px,4px)}to{transform:none}}
+@keyframes queueWave{0%,100%{transform:none}38%{transform:skewY(-10deg) scaleX(.91)}72%{transform:skewY(4deg)}}
 .duty{margin:0;background:#fff1ce;padding:12px 5cqw;color:#71410c;font-size:16px;font-weight:700}
 nav{padding:6px 12px;gap:6px;background:var(--sky)}
 nav button{flex:1;min-height:41px;font-size:15px;border-radius:12px;font-weight:700}
