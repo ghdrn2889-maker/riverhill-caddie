@@ -220,10 +220,14 @@
       else if (m && m.prob != null) { val = m.prob + '%'; wl = word(m.prob); }
       else { val = '—'; wl = '못 셈'; }
       var w = wxOf(d);
-      var lab = d.label + ', ' + (d.isBoard ? '본배치 ' + val : '내 근무 가능성 ' + val + ' ' + wl) + (w ? ', 예보 ' + WXW[wxKind(w.code)] + ' 최저 ' + w.lo + '도 최고 ' + w.hi + '도' + (w.pop >= 30 ? ' 비나 눈 ' + w.pop + '%' : '') : '');
-      return '<button type="button" role="tab" class="fc-day fc-chip k-' + K.k + (d.iso === SEL ? ' on' : '') + '" data-iso="' + d.iso + '" aria-selected="' + (d.iso === SEL) + '" aria-label="' + e(lab) + '">'
+      // ★날씨로 내 근무 가능성이 내려가는 날 — 칸을 빨갛게, 떨어질 만큼(−N%)을 적는다(12/22 사용자). 값은 날씨 영향 카드와 같은 wxCalc.
+      var X = !d.isBoard && m && !m.off && m.prob != null ? wxCalc(d) : null;
+      var dn = X && X.p0 != null && X.p1 != null && X.p1 < X.p0 ? X.p0 - X.p1 : 0;
+      var lab = d.label + ', ' + (d.isBoard ? '본배치 ' + val : '내 근무 가능성 ' + val + ' ' + wl) + (dn ? ', ' + X.why + (X.A ? ' 예보로 ' + dn + '% 낮춰 셈' : (X.why === '눈' ? '이면 ' : '면 ') + X.p1 + '%로 ' + dn + '% 낮아질 수 있음') : '') + (w ? ', 예보 ' + WXW[wxKind(w.code)] + ' 최저 ' + w.lo + '도 최고 ' + w.hi + '도' + (w.pop >= 30 ? ' 비나 눈 ' + w.pop + '%' : '') : '');
+      return '<button type="button" role="tab" class="fc-day fc-chip k-' + K.k + (dn ? ' wxd' : '') + (d.iso === SEL ? ' on' : '') + '" data-iso=""' + d.iso + '" aria-selected="' + (d.iso === SEL) + '" aria-label="' + e(lab) + '">'
         + '<span class="c-d">' + e(md0) + ' <i>' + e(wd) + '</i></span>'
         + '<b class="c-v ' + r.cls + '">' + e(val) + '</b>'
+        + (dn ? '<span class="c-dn" aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M6 2v8M2.5 6.5L6 10l3.5-3.5"/></svg>' + dn + '%</span>' : '')
         + '<span class="c-x">' + (w ? '<span class="c-x1">' + wxIcon(wxKind(w.code)) + (w.pop >= 30 ? '<em>' + w.pop + '%</em>' : '') + '</span><span class="c-x2">' + w.lo + '° / ' + w.hi + '°</span>' : '<span class="c-x1"></span><span class="c-x2">예보 없음</span>') + '</span>'
         + '</button>';
     }).join('');
