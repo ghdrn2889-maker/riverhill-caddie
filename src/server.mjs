@@ -53,7 +53,7 @@ import { reqReady, listMine, addMine, cancelMine } from './dayoffreq.mjs';
 import { sendLost, dropLost, lostKey } from './lostreq.mjs';
 import { alertBoardNews } from './boardnews.mjs';
 import { onClaudeAuthLost, claudeBudgetLeft } from './claudereader.mjs';
-import { dabaOn, carryDatesOfArticle, carryArticlesAfter } from './daba.mjs';
+import { dabaOn, carryDatesOfArticle, carryArticlesAfter, carryMissing } from './daba.mjs';
 import { noteClosures } from './closure.mjs';
 import { attachUser, requireAuth, requireAdmin, beginNaverLogin, naverCallback, beginGoogleLogin, googleCallback, logout, soloMode, authConfigured, naverConfigured, googleConfigured, startLoginHandoff, pollLoginHandoffRoute, exchangeLoginHandoff, testerEnter } from './auth.mjs';
 import { setBoardPart, loadBoardPartsStore, saveBoardPartsStore, boardScope } from './boardparts.mjs';
@@ -3271,6 +3271,7 @@ async function handleStandalonePartBoard(full, part, opts = {}) {
       try {
         const _iso4 = String(saved?.parts?.[String(part)]?._targetISO || '');
         if (_iso4 && danbuPartOn(_iso4) === String(part)) dropWrongPartOfArticle(full, _iso4, String(part));
+        if (_iso4) checkCarryHeld(full, _iso4, String(part), saved?.parts?.[String(part)]?.roster || []);
       } catch (e) { console.error('[단부제 잘못 든 부 정리 오류]', e.message); }
       const kept = Object.keys(saved.parts || {}).filter((k) => k !== String(part));
       console.log(`·  [단독 ${part}부 배치표] 모니터 반영: ${(keepRoster || vp.part3Roster).length}명 (컷 ${vp.cutoffPosition || '-'})`
@@ -3957,6 +3958,7 @@ async function notifyForArticle(full, result = {}, opts = {}) {
         try {
           const _iso3 = worklog.labelToISO(vp.dateLabel || out.rawVerdict?.dateLabel || '');
           if (_iso3 && danbuPartOn(_iso3) === String(p)) dropWrongPartOfArticle(full, _iso3, String(p));
+          if (_iso3) checkCarryHeld(full, _iso3, String(p), (loadBoardPartsStore()?.parts || {})[String(p)]?.roster || []);
         } catch (e) { console.error('[단부제 잘못 든 부 정리 오류]', e.message); }
       }
       // ★member 1도 다른 회원과 '동일하게' 그 부 명단 기반으로 재해석 — 전체 배치표의 3부 섹션 본인을
@@ -4536,6 +4538,23 @@ startCrawler({
     });
   },
 });
+
+// ★대바 지킴 검사(12/22) — 새로 저장한 표에 앞 배치표의 대바가 살아 있나. 대바는 댓글이 지워지지 않는 한 유효하다.
+//  주인이 대바 없이 제 칸에 그대로 서 있으면 이어 얹기가 놓친 것이다 → 관리자에게 바로 알린다(같은 글·부는 한 번).
+const _heldTold = new Set();
+function checkCarryHeld(full, iso, part, roster) {
+  try {
+    const id = String(full?.id || ''); if (!/^\d+$/.test(id)) return;
+    const miss = carryMissing(iso, part, id, roster);
+    if (!miss.length) return;
+    const k = `${iso}|${part}|${id}`;
+    console.warn(`⚠ [대바 지킴] #${id} ${iso} ${part}부 — 앞 배치표 대바 ${miss.length}칸이 새 표에 없음`);
+    if (_heldTold.has(k)) return; _heldTold.add(k);
+    broadcastOps({ title: `${notifyPartLabel(part)} 대바 ${miss.length}칸이 새 배치표에서 빠졌습니다`,
+      body: `새 배치표(#${id})에 앞 배치표의 대바가 얹히지 않았습니다: ${miss.slice(0, 6).join(', ')}님. 댓글이 지워지지 않았다면 대바는 그대로 유효합니다. 확인해 주세요.`,
+      url: '/', level: 'check', bypassQuiet: true }).catch(() => {});
+  } catch (e) { console.error('[대바 지킴 검사 오류]', e.message); }
+}
 
 // 이 글이 지금 배치표(최신 글)와 같은 날의 앞 배치표인가 — 대바 잇기 장부에 적힌 글이고, 그 날짜가 오늘 이후일 때.
 function _earlierSameDayBoard(article) {

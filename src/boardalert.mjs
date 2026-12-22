@@ -45,6 +45,10 @@ function describe(it) {
       return { title: `${p} 표에 다른 부 시각 ${(it.times || []).length}칸`,
         body: `${(it.times || []).slice(0, 6).join(' · ')} — ${p}는 ${it.window || ''}라 있을 수 없는 시각입니다. `
           + '옆 부 열을 잘못 읽었습니다. 버렸으니 그 순번은 티오프가 비어 있습니다 — 검수에서 채워주세요.' };
+    case 'part_mismatch_tee':
+      return { title: `${p} 표의 티오프가 거의 다 ${p} 시간이 아닙니다`,
+        body: `${(it.times || []).slice(0, 6).join(' · ')} — ${p}는 ${it.window || ''}인데 시각 대부분이 밖입니다. `
+          + '그림의 부를 잘못 본 것 같아 시각을 버리지 않고 두었습니다. 몇 부 표인지 확인해 주세요.' };
     case 'offgrid_tee':
       return { title: `${p} 격자 밖 티오프 ${(it.times || []).join(' ')}`,
         body: `7분 간격에서 벗어난 칸이 ${(it.times || []).length}개 있습니다 — 팀이 끼워진 것 같아요. `

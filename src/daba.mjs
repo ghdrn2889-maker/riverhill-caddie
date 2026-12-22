@@ -117,6 +117,23 @@ export function carryArticlesAfter(articleId) {
   }
   return [...set].sort((a, b) => Number(a) - Number(b));
 }
+// ★대바 지킴 검사 — 새 표(roster)에 앞 글 장부의 대바가 살아 있나. 주인이 대바 없이 제 칸에 그대로 서 있으면 놓친 것이다.
+//  (새 표가 그 칸을 다른 사람으로 적어 온 건 경기과 반영이라 괜찮다.) 놓친 주인 이름 목록을 돌려준다.
+export function carryMissing(iso, part, articleId, roster) {
+  try {
+    const ent = (loadCarry()[iso] || {})[String(part)];
+    const prev = carryBefore(ent, articleId);
+    if (!prev || !prev.occ || !Object.keys(prev.occ).length) return [];
+    const plain = new Set(), seen = new Set();
+    for (const c of roster || []) { const s = splitCell(c); if (!s.holder) continue; seen.add(s.holder); if (s.holder === s.occ) plain.add(s.holder); }
+    const miss = [];
+    for (const [h, o] of Object.entries(prev.occ)) {
+      if (o === null) { if (plain.has(h)) miss.push(h); continue; }      // 자리를 비웠는데 제 칸에 그대로
+      if (plain.has(h) && o !== h) miss.push(h);                          // 넘긴 자리를 제가 그대로 들고 있음
+    }
+    return miss;
+  } catch { return []; }
+}
 export function isoOfDateLabel(label) {
   const m = String(label || '').match(/(\d{4})\s*년\s*(\d{1,2})\s*월\s*(\d{1,2})\s*일/);
   return m ? `${m[1]}-${String(m[2]).padStart(2, '0')}-${String(m[3]).padStart(2, '0')}` : '';

@@ -1148,8 +1148,15 @@ export function dropForeignPartTees(parts) {
       keep.push(t);                       // null(시각을 못 읽음)은 여기서 판단하지 않는다
     }
     if (!gone.length) continue;
-    pd.tee = keep;
     const w = partWindow(p);
+    // ★절반 넘게 '남의 부 시간'이면 번진 칸이 아니라 부를 잘못 본 것이다 — 버리지 않는다(12/22 #31090: 단부제 표를
+    //  1부로 봐 티오프 20칸을 전부 버렸다). 시각은 남기고 사람에게 알린다. 부는 partByTees 가 먼저 바로잡는다.
+    const timedN = keep.filter((t) => inPartWindow(t && t.time, p) === true).length + gone.length;
+    if (gone.length >= 3 && gone.length * 2 > timedN) {
+      out.push({ part: String(p), dropped: [], kept: gone, window: `${w.min}~${w.max}시`, mismatch: true });
+      continue;
+    }
+    pd.tee = keep;
     out.push({ part: String(p), dropped: gone, window: `${w.min}~${w.max}시` });
   }
   return out;
@@ -1159,6 +1166,11 @@ export function raiseAdoptedBoardIssues(parts, attemptIssues = []) {
   try {
     // ★먼저 남의 부 시간을 버린다 — 세기 전에 버려야 그 뒤 검사가 진짜 구멍을 본다.
     for (const f of dropForeignPartTees(parts)) {
+      if (f.mismatch) {
+        console.warn(`⚠️ [판독] ${f.part}부 티오프 ${f.kept.length}칸이 거의 다 ${f.part}부 시간(${f.window})이 아님 — 부를 잘못 본 것 같아 버리지 않고 둠: ${f.kept.slice(0, 6).join(' · ')}`);
+        raiseIssue({ kind: 'part_mismatch_tee', part: Number(f.part), times: f.kept, window: f.window });
+        continue;
+      }
       console.warn(`⚠️ [판독] ${f.part}부 티오프에 남의 부 시간 ${f.dropped.length}칸 — 버림(${f.part}부는 ${f.window}): ${f.dropped.join(' · ')}`);
       raiseIssue({ kind: 'foreign_part_tee', part: Number(f.part), times: f.dropped, window: f.window });
     }
