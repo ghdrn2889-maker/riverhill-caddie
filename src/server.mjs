@@ -53,7 +53,7 @@ import { reqReady, listMine, addMine, cancelMine } from './dayoffreq.mjs';
 import { sendLost, dropLost, lostKey } from './lostreq.mjs';
 import { alertBoardNews } from './boardnews.mjs';
 import { onClaudeAuthLost, claudeBudgetLeft } from './claudereader.mjs';
-import { dabaOn } from './daba.mjs';
+import { dabaOn, carryDatesOfArticle, carryArticlesAfter } from './daba.mjs';
 import { noteClosures } from './closure.mjs';
 import { attachUser, requireAuth, requireAdmin, beginNaverLogin, naverCallback, beginGoogleLogin, googleCallback, logout, soloMode, authConfigured, naverConfigured, googleConfigured, startLoginHandoff, pollLoginHandoffRoute, exchangeLoginHandoff, testerEnter } from './auth.mjs';
 import { setBoardPart, loadBoardPartsStore, saveBoardPartsStore, boardScope } from './boardparts.mjs';
@@ -4501,6 +4501,17 @@ startCrawler({
         // ★대바 — 그림은 그대로여도 댓글로 순번이 바뀐다. 같은 글을 다시 처리해 바꿈을 덮어씌운다.
         //  판독은 다시 안 한다(같은 그림은 기억에서). 같은 댓글은 저장된 풀이를 쓰고, 새 댓글만 Claude 가 푼다.
         await runDabaFor(article);
+      } else if (_earlierSameDayBoard(article)) {
+        // ★추가배치표가 나온 뒤 본배치표(앞 글) 댓글이 바뀌었다 — 대바는 그 댓글이 지워지지 않는 한 유효하다(사용자 12/22).
+        //  앞 글을 다시 처리해 그 글 장부 칸을 고치고(카드·판은 '같은 날 나중 글이 이긴다'로 안 바뀜),
+        //  최신 표를 다시 처리해 고친 장부를 이어 얹는다.
+        const latest = String(loadBoardPartsStore()?.articleId || '');
+        console.log(`💬 댓글 감지(#${article.id} · 그날 앞 배치표) → 대바 장부 고친 뒤 최신 표 #${latest || '-'} 에 다시 얹음`);
+        await runDabaFor(article);
+        //  ★사이에 낀 추가배치표들도 차례로 — 각 표는 바로 앞 글 장부를 이어받으므로 순서대로 다시 적어야 끝 표가 맞는다.
+        const chain = carryArticlesAfter(article.id).filter((k) => Number(k) < Number(latest || 0));
+        for (const k of chain) await runDabaFor({ id: k, writer: '' });
+        if (latest && latest !== String(article.id)) await runDabaFor({ id: latest, writer: '' });
       } else if (/배치/.test(String(article.subject || ''))) {
         // ★받아 놓고 아무 일도 안 하는 게 제일 나쁘다 — 오늘·내일 배치표 글 댓글인데 지켜보는 글이 아니면 관리자에게 한 번 알린다.
         const iso = worklog.labelToISO(String(article.subject || '')) || '';
@@ -4525,6 +4536,18 @@ startCrawler({
     });
   },
 });
+
+// 이 글이 지금 배치표(최신 글)와 같은 날의 앞 배치표인가 — 대바 잇기 장부에 적힌 글이고, 그 날짜가 오늘 이후일 때.
+function _earlierSameDayBoard(article) {
+  try {
+    const id = String(article?.id || ''); if (!/^\d+$/.test(id)) return false;
+    const bp = loadBoardPartsStore(); const latest = String(bp?.articleId || '');
+    if (!/^\d+$/.test(latest) || Number(latest) <= Number(id)) return false;
+    const today = todayISOKST();
+    const isos = carryDatesOfArticle(id).filter((d) => d >= today);
+    return isos.some((d) => Object.values(bp?.parts || {}).some((e) => String(e?._targetISO || '') === d));
+  } catch { return false; }
+}
 
 // ── 배치표 재확인 루프: 같은 글의 이미지 교체(=조용한 티오프 변경)를 잡는다 ──
 //  활성 시간대에 현재 배치표 글을 다시 읽어, 이미지가 바뀐 경우에만 재판독→강한 알림.

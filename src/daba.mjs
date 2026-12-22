@@ -71,6 +71,52 @@ function saveCarry(o) {
     const t = CARRY_FILE + '.tmp'; fs.writeFileSync(t, JSON.stringify(out)); fs.renameSync(t, CARRY_FILE);
   } catch (e) { console.error('[대바 잇기] 저장 실패:', e.message); }
 }
+// ★장부는 글마다 따로 적는다(byArticle: 글번호 → 그 글까지 쌓인 '주인 → 나오는 사람') — 12/22 사용자:
+//  "대바는 본배치표 댓글에서 지워지지 않는 한 계속 유효". 예전엔 부마다 '마지막 글' 하나만 남겨서, 추가배치표가 나온 뒤
+//  본배치표 댓글이 바뀌어도(새 대바·지운 대바) 장부를 고칠 수 없었다. 이제 새 표는 '바로 앞 글'의 결과를 이어받고,
+//  앞 글 댓글이 바뀌면 그 글 칸만 고쳐 적은 뒤 최신 표를 다시 얹으면 된다.
+function byArticleOf(e) {
+  const by = { ...((e && e.byArticle) || {}) };
+  if (e && e.articleId && e.occ && !(String(e.articleId) in by)) by[String(e.articleId)] = e.occ;
+  return by;
+}
+// 이 글(articleId)보다 앞선 글 중 가장 가까운 글의 장부 { articleId, occ } — 없으면 null
+export function carryBefore(e, articleId) {
+  const by = byArticleOf(e);
+  const ids = Object.keys(by).filter((k) => /^\d+$/.test(k) && Number(k) < Number(articleId)).sort((a, b) => Number(b) - Number(a));
+  return ids.length ? { articleId: ids[0], occ: by[ids[0]] || {} } : null;
+}
+export function writeCarry(iso, id, occByPart) {
+  if (!iso || !/^\d+$/.test(String(id || ''))) return;
+  try {
+    const all = loadCarry(); const ent = all[iso] || {};
+    for (const [p, occ] of Object.entries(occByPart)) {
+      const by = byArticleOf(ent[p]);
+      by[String(id)] = occ || {};
+      const ids = Object.keys(by).filter((k) => /^\d+$/.test(k)).sort((a, b) => Number(a) - Number(b));
+      while (ids.length > 8) delete by[ids.shift()];
+      const top = ids[ids.length - 1];
+      ent[p] = { articleId: top, at: Date.now(), occ: by[top] || {}, byArticle: by };
+    }
+    all[iso] = ent; saveCarry(all);
+  } catch (e) { console.error('[대바 잇기] 기록 오류:', e.message); }
+}
+// 이 글이 그날 잇기 장부에 적혀 있나 — 추가배치표 뒤에 본배치표 댓글이 바뀔 때 따라가려고(server onComment)
+export function carryDatesOfArticle(articleId) {
+  const id = String(articleId || ''); const out = [];
+  for (const [iso, ent] of Object.entries(loadCarry() || {})) for (const e of Object.values(ent || {})) if (String(id) in byArticleOf(e)) { out.push(iso); break; }
+  return out;
+}
+// 같은 날 장부에서 이 글 뒤에 적힌 글들(오름차순) — 앞 글 댓글이 바뀌면 이 글들을 차례로 다시 얹는다
+export function carryArticlesAfter(articleId) {
+  const id = String(articleId || ''); const set = new Set();
+  for (const ent of Object.values(loadCarry() || {})) {
+    const parts = Object.values(ent || {});
+    if (!parts.some((e) => id in byArticleOf(e))) continue;
+    for (const e of parts) for (const k of Object.keys(byArticleOf(e))) if (/^\d+$/.test(k) && Number(k) > Number(id)) set.add(k);
+  }
+  return [...set].sort((a, b) => Number(a) - Number(b));
+}
 export function isoOfDateLabel(label) {
   const m = String(label || '').match(/(\d{4})\s*년\s*(\d{1,2})\s*월\s*(\d{1,2})\s*일/);
   return m ? `${m[1]}-${String(m[2]).padStart(2, '0')}-${String(m[3]).padStart(2, '0')}` : '';
@@ -369,7 +415,7 @@ export async function withDaba(article, board) {
     const _dzp = danbuPartOn(iso);
     const _solo = Object.keys(raw).length === 1;
     for (const p of Object.keys(raw)) {
-      const e = ent[p] || (_dzp && _solo && p !== _dzp ? ent[_dzp] : null);
+      const e = carryBefore(ent[p], article.id) || (_dzp && _solo && p !== _dzp ? carryBefore(ent[_dzp], article.id) : null);
       if (!e || !e.occ || !Object.keys(e.occ).length) continue;
       if (String(e.articleId) === String(article.id) || !(Number(e.articleId) < Number(article.id))) continue;   // 앞 글 것만
       const r = carryOnto(raw[p], e.occ);
@@ -393,7 +439,12 @@ export async function withDaba(article, board) {
     }
     return { ...board, parts, _daba: { applied: 0, carried: Object.fromEntries(Object.entries(carried).map(([p, c]) => [p, c.from])), moves: [], problems: [] } };
   };
-  if (!comments.length) return Object.keys(carried).length ? carriedBoard() : board;
+  if (!comments.length) {
+    // ★댓글이 없거나 다 지워진 글도 장부에 적는다 — 안 적으면 지운 대바가 다음 추가배치표에 되살아난다(12/22).
+    //  이어받은 것만 있으면 그것을, 아무것도 없으면 빈 칸을 이 글 몫으로 적는다.
+    if (iso) writeCarry(iso, String(article.id), Object.fromEntries(Object.keys(raw).map((p) => [p, carried[p] ? occupancyOf(raw[p], carried[p].slots) : {}])));
+    return Object.keys(carried).length ? carriedBoard() : board;
+  }
   // 댓글은 '배치표 칸 그대로'(이어받은 대바 포함, 빈 칸 유지) 위에 얹는다 — 댓글 번호는 배치표 번호다
   const base = {};
   for (const p of Object.keys(raw)) base[p] = carried[p] ? carried[p].slots.slice() : raw[p];
@@ -483,18 +534,8 @@ export async function withDaba(article, board) {
     }
     // ★이 글의 대바 결과를 '그날 잇기 장부'에 적는다 — 같은 날 새 배치표가 오면 이걸 이어 얹는다.
     //  원본 판독(raw) 대비로 적어서, 이어받은 대바와 이 글 댓글이 함께 들어간다. 더 새 글이 이미 적었으면 덮지 않는다.
-    if (iso) {
-      try {
-        const all = loadCarry(); const ent = all[iso] || {};
-        for (const p of Object.keys(raw)) {
-          const prev = ent[p];
-          if (prev && Number(prev.articleId) > Number(id)) continue;
-          const occ = (cur[p] === work[p] && !carried[p]) ? {} : occupancyOf(raw[p], cur[p]);
-          ent[p] = { articleId: id, at: Date.now(), occ };
-        }
-        all[iso] = ent; saveCarry(all);
-      } catch (e) { console.error('[대바 잇기] 기록 오류:', e.message); }
-    }
+    //  ★글마다 따로 적는다(byArticleOf 설명) — 더 새 글 칸은 그대로 두고 이 글 칸만 고친다.
+    if (iso) writeCarry(iso, id, Object.fromEntries(Object.keys(raw).map((p) => [p, (cur[p] === work[p] && !carried[p]) ? {} : occupancyOf(raw[p], cur[p])])));
     store.log = log; store.at = Date.now(); store.subject = article.subject || '';
     saveSteps(id, store);
     const applied = log.filter((x) => x.status === 'applied').length;
