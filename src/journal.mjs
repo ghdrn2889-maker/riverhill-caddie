@@ -54,14 +54,14 @@ export function recordDayStatus(dateISO, info = {}, userId = 1) {
   //  실측: 카드는 세 부 모두 병가인데 일지만 '근무'였다. 2부 라운드가 옛 값 그대로 남아
   //  '어느 라운드든 work면 work'에 걸렸기 때문이다. 사람이 말한 것에는 옛 자국이 못 이긴다.
   if (info.dutyRest && kind === 'off') for (const k2 of Object.keys(rounds)) if (k2 !== part) delete rounds[k2];
-  // 넘기고 나니 남은 라운드가 없다 = 그날 내 근무가 통째로 사라진 것. 메모·기분만 남기고 기록은 지운다.
+  // 넘기고 나니 남은 라운드가 없다 = 그날 내 근무가 통째로 사라진 것 = 줄 밖으로 나왔다.
+  //  ★예전엔 기록을 지웠다 — 그래서 그날이 '기록 없음·확인 중'으로 남았다(12/22 사용자: 순번 제외 날은 휴무로, 단 본인 휴무와 따로).
+  //   이제 '배치 휴무'(offType board)로 남긴다. 다른 부 라운드가 들어오면(부 간 대바) 그 라운드가 이겨 근무로 바뀐다.
   if (swappedOut && !Object.keys(rounds).length) {
-    if (prev.memo != null || prev.mood != null) {
-      const keep = { date: dateISO, rounds: {}, twoRounds: false, updatedAt: Date.now() };
-      if (prev.memo != null) keep.memo = prev.memo;
-      if (prev.mood != null) keep.mood = prev.mood;
-      j[dateISO] = keep;
-    } else delete j[dateISO];
+    j[dateISO] = { date: dateISO, kind: 'off', offType: 'board', dabaOut: true, status: 'off', teeTime: '', course: '', myPosition: null,
+      rounds: {}, twoRounds: false, updatedAt: Date.now() };
+    if (prev.memo != null) j[dateISO].memo = prev.memo;
+    if (prev.mood != null) j[dateISO].mood = prev.mood;
     saveUserJSON(userId, FILE, j);
     return;
   }

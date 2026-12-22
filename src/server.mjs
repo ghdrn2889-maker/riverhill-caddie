@@ -21,6 +21,7 @@ import * as worklog from './worklog.mjs';
 import * as wd from './workday.mjs';
 import { recordRollCall, currentBoard as rollcallBoard } from './rollcall.mjs';
 import { danbuPartOn, markDanbuDay, clearDanbuDay } from './danbudays.mjs';
+import { dayKind as dayKindOf } from './daykind.mjs';
 import { getSwap, recordSwap, swapsFor, swapsOfDay, bareName } from './selfswap.mjs';
 import { compose as composeNotify, contextOf as notifyContextOf, partLabel as notifyPartLabel, trophyNotice, danbuMsg } from './notifytext.mjs';
 import * as cartcheck from './cartcheck.mjs';
@@ -2761,20 +2762,32 @@ async function applyDanbuBoardOff(full, danbu, opts = {}) {
 
 // ★2부제 배치 휴무(12/22 사용자 "2부제 날도 순번 제외 있어. 근무칸 빈칸이야") — 단부제와 같은 규칙을 1·2부 두 줄에 건다.
 //  근무표에 이름이 있고 근무칸이 빈 회원이 1부·2부 어느 줄(대바 칸 포함)에도 없으면 '배치 휴무'(본인 휴무 아님 — 대바 가능).
-//  ★좁게만: 그날 판이 1·2부 둘 다 있고 3부 판은 없을 때(3부제 날은 3부 표가 따로 와 '줄 밖'을 단정 못 한다).
+//  ★3부제 날도(12/22 사용자 "3부제 날도 순번 제외 있어") — 그날 1·2·3부 판이 다 들어왔을 때만. 판매 칸에 3부가 보인 날(daykind p3)에
+//   1·2부 판만 와 있으면 3부 표가 올 때까지 기다린다(3부 줄에 선 사람을 '줄 밖'으로 오인하지 않게).
 //  ★3부반 회원은 그날 1·2부 줄에 3부반 회원이 섞여 섰을 때(겨울 합쳐 세우기)만 — 평소 3부반은 1·2부 줄에 안 서니 '줄 밖'이 아니다.
 //  ★근무표를 덜 읽었거나(40명 미만) 줄이 그 부 팀 수보다 짧으면(명단을 덜 읽음) 아무것도 안 한다 — 헛 휴무 카드를 막는다.
 //  ★그날 이미 근무·스페어·휴무 카드가 있는 회원은 건드리지 않는다(그 카드가 더 확실한 근거다).
 async function applyTwoPartBoardOff(full, opts = {}) {
-  const crewAll = await claudeBoardCrewAll(full);
-  if (!crewAll || Object.keys(crewAll).length < 40) return;
   const dl = (await claudeBoardDate(full)) || '';
   const iso = worklog.labelToISO(dl);
   if (!iso || danbuPartOn(iso)) return;
   const st0 = loadBoardPartsStore();
   const ps = st0?.parts || {};
   const day = ['1', '2', '3'].filter((q) => String(ps[q]?._targetISO || '') === iso);
-  if (day.join(',') !== '1,2') return;
+  let dk = null; try { dk = dayKindOf(iso); } catch { dk = null; }
+  if (!(day.join(',') === '1,2,3' || (day.join(',') === '1,2' && !(dk && dk.p3)))) return;
+  // 근무표 — 이 글 그림에서 못 읽었으면(3부만 따로 온 그림 등) 그날 기억해 둔 근무표를 쓴다.
+  let crewAll = await claudeBoardCrewAll(full);
+  if (!crewAll || Object.keys(crewAll).length < 40) {
+    crewAll = null;
+    try {
+      const L = loadJSON('board-incremental.json', null);
+      for (const e of (Array.isArray(L) ? L : [L]).filter(Boolean)) {
+        if (e.crewAll && Object.keys(e.crewAll).length >= 40 && worklog.labelToISO(e.dateLabel || '') === iso) { crewAll = e.crewAll; break; }
+      }
+    } catch { crewAll = null; }
+  }
+  if (!crewAll) return;
   for (const q of day) {
     const r = (ps[q].roster || []).filter(Boolean);
     const tc = Number(ps[q].teamCount) || Number(ps[q].cutoffPosition) || 0;
@@ -2801,7 +2814,7 @@ async function applyTwoPartBoardOff(full, opts = {}) {
     const nm = nk(m.board_name);
     if (!nm) continue;
     const hp = String(m.part || '3');
-    if (hp === '3' && !merged) continue;
+    if (!day.includes(hp) && !(hp === '3' && merged)) continue;   // 그날 내 부가 없으면(3부 없는 날의 3부반) 합쳐 선 날만
     const cur = loadToday(m.id, hp);
     const curISO = cur ? worklog.labelToISO(cur.date || '') : '';
     if (inLine.has(nm)) {

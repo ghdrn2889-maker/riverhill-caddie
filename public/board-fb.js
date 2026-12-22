@@ -45,7 +45,7 @@
     else if (r.myPos) c3 = '<b class="fbx-led">' + r.myPos + '</b><small>번</small>';
     else {
       var d = lastToday && lastToday.duty;
-      var word = r.lost ? '확인 필요' : (d && d.kind) ? d.kind : r.status === 'off' && typeof boardOffLabel === 'function' ? boardOffLabel(r).badge : r.viewOnly ? '명단 밖' : '미배치';
+      var word = r.lost ? '확인 필요' : (d && d.kind) ? d.kind : r.status === 'off' && typeof boardOffLabel === 'function' ? boardOffLabel(r).badge : r.swappedOut ? '대바 넘김' : r.viewOnly ? '명단 밖' : '미배치';
       c3 = '<b class="fbx-word">' + e(word) + '</b>';
     }
     return '<div class="fbx-cells">'

@@ -1774,7 +1774,7 @@ function boardRounds() {
     return { part: b.part, status: b.status, roster, unsure, lost: !myPos && lostTo, teeMap, cut: Number(b.s.cutLine) || 0,
       interns: internsOfPart(b.part),
       myPos, tee: myTee && myTee.time ? myTee.time : '', course: myTee && myTee.course ? myTee.course : '',
-      offType: b.s.offType || '', offReason: b.s.offReason || '', boardOff: !!b.s._boardOff };   // 병가·휴가·순번제외·배치휴무 구분(홈 대시보드와 일치)
+      offType: b.s.offType || '', offReason: b.s.offReason || '', boardOff: !!b.s._boardOff, swappedOut: !!b.s._swappedOut };   // 병가·휴가·순번제외·배치휴무 구분(홈 대시보드와 일치)
   });
   // ★내가 안 뛰는 부를 덧붙인다(구경용). 내 부가 이미 있으면 절대 덮지 않는다 — 회원별 교정이 반영된 today가 정답.
   const have = new Set(mine.map((x) => x.part));
@@ -1835,6 +1835,7 @@ function boardHeroFor(r) {
   if (r.status === 'work') return { big: '근무', word: true, cond: '티오프가 매칭되면 알려드려요' };
   if (r.status === 'spare') return { big: '스페어', word: true, cond: r.myPos ? `내 순번 ${r.myPos}번 · 대기` : '대기 중' };
   if (r.status === 'off') { const o = boardOffLabel(r); return { big: o.badge, word: true, cond: o.line }; }
+  if (r.swappedOut) return { big: '대바 넘김', word: true, cond: '대바로 이 부 자리를 넘겼어요' };
   return { big: '미배치', word: true, cond: '배치되면 바로 알려드려요' };
 }
 // 스페어 지표 — 확정선(cut) 밖 대기 기준. { rank: 몇 번째 스페어, ahead: 내 앞 대기 인원 } 또는 null.
