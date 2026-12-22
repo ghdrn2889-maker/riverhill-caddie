@@ -6,6 +6,37 @@ import {runInNewContext} from 'node:vm';
 const source=readFileSync(new URL('../public/didi-chat.js', import.meta.url),'utf8');
 const cuts=runInNewContext(source.slice(source.indexOf('const segmenter='),source.indexOf('function revealReply('))+'typingSteps');
 const timing=runInNewContext(source.slice(source.indexOf('function typingTimes('),source.indexOf('function revealReply('))+'typingTimes');
+test('agent reacts to work, not an elapsed sequence; a finished draft cannot interrupt lookup',()=>{
+  const seen=[];let callback;
+  const activity=runInNewContext(source.slice(source.indexOf('function didiActivity('),source.indexOf('function agentWait('))+'didiActivity',{
+    performance:{now:()=>0},setTimeout(f){callback=f;return 1},clearTimeout(){callback=null}
+  })(s=>seen.push(s));
+  activity.draft('벌당');
+  activity.draft('길게 입력하는 상담 상황입니다. 조건을 비교해 주세요.');
+  activity.action('lookup');
+  assert.equal(callback,null);
+  activity.action('evaluate');activity.action('explain');activity.action('idle');
+  assert.deepEqual(seen,['attend','write','search','deep','talk','rest']);
+  seen.length=0;
+  activity.action('explain');activity.action('idle');
+  assert.deepEqual(seen,['talk','rest']);
+});
+test('agent handles fragmented Korean, legacy JSON, mid-stream stop and unavailable responses',async()=>{
+  const parse=runInNewContext(source.slice(source.indexOf('async function readAgentResponse('),source.indexOf('const research=didiActivity('))+'readAgentResponse',{TextDecoder});
+  const jobs=[],notify=k=>jobs.push(k);
+  const stream=packet=>new Response(new ReadableStream({start(c){
+    const text=[{activity:'lookup'},packet].map(JSON.stringify).join('\n')+'\n';
+    for(const b of new TextEncoder().encode(text))c.enqueue(Uint8Array.of(b));
+    c.close();
+  }}),{headers:{'Content-Type':'application/x-ndjson; charset=utf-8'}});
+  assert.equal((await parse(Response.json({answer:'기존'}),notify)).answer,'기존');
+  assert.equal((await parse(stream({status:200,result:{answer:'수칙'}}),notify)).answer,'수칙');
+  assert.deepEqual(jobs,['lookup']);
+  assert.equal((await parse(stream({status:410,result:{}}),notify)).stopped,true);
+  assert.match((await parse(stream({status:503,result:{}}),notify)).answer,/수칙/);
+  await assert.rejects(()=>parse(stream({activity:'reading'}),notify),/Incomplete/);
+});
+
 const parts=text=>{
   let start=0;
   return Array.from(cuts(text),end=>{
@@ -137,7 +168,7 @@ test('a brief reaction settles into listening without interrupting a new questio
   let timer;
   const face={dataset:{}};
   const pose=runInNewContext(source.slice(source.indexOf('let settle;'),source.indexOf('let finishTyping;'))+'pose',{
-    face,field:{value:''},animateFace(){},clearTimeout(){timer=null;},setTimeout(fn){timer=fn;return 1;}
+    face,agentMode:false,field:{value:''},animateFace(){},clearTimeout(){timer=null;},setTimeout(fn){timer=fn;return 1;}
   });
   for(const state of ['unsure','ready']){
     pose(state);
@@ -339,7 +370,7 @@ test('Didi warms up between replies and stops on the first Korean composition ev
   const tick=ms=>{now+=ms;frame(now);};
   const field=Object.assign(new EventTarget(),{value:''});
   runInNewContext(source.slice(source.indexOf('function followDraft('),source.indexOf("field.addEventListener('keydown'")),{
-    field,pending:null,finishTyping:null,fitText(){},pose
+    field,pending:null,finishTyping:null,fitText(){},pose,agentMode:false,clearTimeout(){},settle:null
   });
   visible(true);
   const seen=[];

@@ -33,14 +33,34 @@ export function registerWorkRules(app, {dataDir, requireAuth, latestSnapshot}) {
       (facts!==undefined&&(!Array.isArray(facts)||facts.length>8||facts.some(t=>typeof t!=='string'||t.length>24)))||
       (topics!==undefined&&(!Array.isArray(topics)||topics.length>6||topics.some(t=>typeof t!=='string'||t.length>24))))return res.sendStatus(400);
     if(!agentEnabled())return res.status(410).json({answer:'수칙 상담을 중지했어요. 일반 디디를 이용해 주세요.'});
+    // Preserve JSON for existing clients. Only announce work which actually started.
+    const stream=req.get('accept')==='application/x-ndjson';
+    const disconnected=new AbortController();
+    const abort=()=>disconnected.abort();
+    res.once('close',abort);
+    function notify(activity){
+      if(!stream||res.destroyed||res.writableEnded)return;
+      if(!['lookup','evaluate','reading'].includes(activity))return;
+      if(!res.headersSent)res.set({'Content-Type':'application/x-ndjson; charset=utf-8','X-Accel-Buffering':'no','Cache-Control':'private, no-store, no-transform'});
+      res.write(JSON.stringify({activity})+'\n');
+      res.flush?.();
+    }
+    function replyWith(status,result){
+      if(res.destroyed||res.writableEnded)return;
+      if(!stream||!res.headersSent)return res.status(status).json(result);
+      res.end(JSON.stringify({status,result})+'\n');
+    }
+
     try{
       const index=await readIndex();
-      if(latestSnapshot('31101')?.dir!==edition)return res.json({answer:'공지 보관본이 달라져 해석을 보류했어요. 근무 수칙에서 최신 공지를 확인해 주세요.',context:{topics:[]}});
-      const reply=await advise({index,question,previous:{topics,facts},id:req.user.id,local:local===true});
-      if(!agentEnabled())return res.status(410).json({answer:'수칙 상담을 중지했어요.'});
-      if(latestSnapshot('31101')?.dir!==edition)return res.json({answer:'답변 중 공지가 변경됐어요. 최신 공지를 확인해 주세요.'});
-      res.json(reply);
-    }catch{res.status(503).json({answer:'수칙 자료를 확인할 수 없어 답변을 보류했어요. 잠시 후 다시 시도해 주세요.'});}
+      if(latestSnapshot('31101')?.dir!==edition)return replyWith(200,{answer:'공지 보관본이 달라져 해석을 보류했어요. 근무 수칙에서 최신 공지를 확인해 주세요.',context:{topics:[]}});
+      const reply=await advise({index,question,previous:{topics,facts},id:req.user.id,local:local===true,notify,signal:disconnected.signal});
+      if(!agentEnabled())return replyWith(410,{answer:'수칙 상담을 중지했어요.'});
+      if(latestSnapshot('31101')?.dir!==edition)return replyWith(200,{answer:'답변 중 공지가 변경됐어요. 최신 공지를 확인해 주세요.'});
+      replyWith(200,reply);
+    }catch{
+      replyWith(503,{answer:'수칙 자료를 확인할 수 없어 답변을 보류했어요. 잠시 후 다시 시도해 주세요.'});
+    }finally{res.off('close',abort);}
   });
   app.get(base, requireAuth, members, async (req, res) => {
     try {

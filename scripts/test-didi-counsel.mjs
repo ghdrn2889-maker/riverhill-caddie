@@ -12,7 +12,9 @@ const index={hashes:Array(12).fill('abcdef123456'),chapters:Array.from({length:1
 const dir=mkdtempSync(join(tmpdir(),'didi-test-'));
 const ask=(question,previous)=>advise({index,question,previous,dir,local:true,now:Date.parse('2026-12-22T03:00Z')});
 try{
- const first=await ask('벌당 규정이 어떻게 되지?');
+ const activity=[];
+ const first=await advise({index,question:'벌당 규정이 어떻게 되지?',dir,local:true,notify:k=>activity.push(k),now:Date.parse('2026-12-22T03:00Z')});
+ assert.deepEqual(activity,['lookup']);
  assert.deepEqual(first.counsel.sources.map(x=>x.id),['8.1','8.0']);
  assert.equal(first.counsel.sources[0].lines.length,5);
  const winter=await ask('그럼 겨울에는?',first.context);

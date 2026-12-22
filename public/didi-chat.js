@@ -823,11 +823,18 @@
   }
   function setAgent(on){
     finishTyping?.();
+    clearTimeout(settle);
     agentMode=on;
+    research.cancel();
+    plain.hidden=on;
+    suited.hidden=!on;
+    if(on)research.action('idle');else animateFace('listen');
     ruleMemory=null;
     forgetThread();
     agentSwitch.setAttribute('aria-pressed',String(on));
-    agentSwitch.textContent=on?'✓ 에이전트':'에이전트';
+    agentSwitch.innerHTML=on?"<i class=\"dd-mode\">일반</i><i class=\"dd-mode dd-active\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"currentColor\" aria-hidden=\"true\"><path d=\"M10 3Q11 11 20 12Q11 13 10 22Q9 13 0 12Q9 11 10 3M19 0Q19 5 24 5Q19 5 19 10Q19 5 14 5Q19 5 19 0\"/></svg>에이전트</i>":'에이전트';
+    agentSwitch.setAttribute('aria-label',on?'일반 디디로 전환':'에이전트로 전환');
+    get('[data-new]').setAttribute('aria-label','새 대화');
     box.classList.toggle('dd-agent',on);
     field.placeholder=on?'근무 수칙이나 상황을 적어 주세요':'디디에게 물어보세요';
     if(!pageActive())return;
@@ -836,13 +843,250 @@
   }
   agentSwitch.onclick=()=>{if(!pending)setAgent(!agentMode);};
   mountDidi(launch.querySelector('.dd-face'),'wave');
-  const animateFace=mountDidi(face,'listen');
+  const plain=document.createElement('span'),suited=document.createElement('span');
+suited.hidden=true;face.append(plain,suited);
+const animateFace=mountDidi(plain,'listen');
+suited.innerHTML="<svg width=\"100%\" height=\"100%\" xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"-64 32 856 940\" role=\"img\" aria-label=\"에이전트 디디\">\n<defs>\n <linearGradient id=\"vestBAgent\" x2=\".15\" y2=\"1\"><stop stop-color=\"#337954\"/><stop offset=\".78\" stop-color=\"#175839\"/><stop offset=\"1\" stop-color=\"#10442f\"/></linearGradient>\n <linearGradient id=\"woolBAgent\" x2=\".28\" y2=\"1\"><stop stop-color=\"#ffda8d\"/><stop offset=\".66\" stop-color=\"#e6a55b\"/><stop offset=\"1\" stop-color=\"#c78648\"/></linearGradient>\n <linearGradient id=\"bookBAgent\" x2=\".1\" y2=\"1\"><stop stop-color=\"#a73a37\"/><stop offset=\".82\" stop-color=\"#7a2026\"/><stop offset=\"1\" stop-color=\"#641f26\"/></linearGradient>\n <path id=\"beretBAgent\" d=\"M102 594C44 566 65 434 169 356C257 287 418 249 490 324Q520 354 499 398C442 328 317 366 232 415Q125 479 102 594Z\"/>\n <clipPath id=\"hatClipBAgent\"><use href=\"#beretBAgent\"/></clipPath>\n</defs>\n<g stroke=\"#092d20\" stroke-width=\"10\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"#fffdf7\">\n <g class=\"jumpB\"><g fill=\"#ffda29\">\n <path d=\"M272 847Q224 850 213 887Q202 925 279 916Q342 914 321 875Z\"/>\n <path d=\"M419 850Q475 841 507 884Q524 917 457 918Q395 921 400 881Z\"/>\n <path d=\"M226 889Q231 876 244 873M473 875L485 882\" fill=\"none\" stroke=\"#ffffba\" stroke-width=\"8\"/>\n </g>\n <g class=\"torsoB\">\n <g class=\"roundB\">\n <path d=\"M128 594C128 460 219 357 364 354C506 352 607 461 607 596C607 741 498 811 358 811C225 811 126 730 128 594Z\" fill=\"#fffdf9\"/>\n <g fill=\"#e1dedb\" stroke=\"none\">\n <ellipse cx=\"495\" cy=\"441\" rx=\"15\" ry=\"11\" transform=\"rotate(40 495 441)\"/>\n <ellipse cx=\"521\" cy=\"480\" rx=\"16\" ry=\"11\" transform=\"rotate(51 521 480)\"/>\n <circle cx=\"483\" cy=\"473\" r=\"9\"/><ellipse cx=\"190\" cy=\"648\" rx=\"10\" ry=\"15\" transform=\"rotate(-34 190 648)\"/>\n <circle cx=\"220\" cy=\"645\" r=\"9\"/><ellipse cx=\"223\" cy=\"674\" rx=\"15\" ry=\"10\" transform=\"rotate(29 223 674)\"/>\n </g>\n <g class=\"hatB\">\n <g class=\"leafB\" fill=\"#bde32a\" stroke-width=\"9\">\n <path d=\"M318 307Q334 144 554 191Q406 196 367 310Z\"/>\n <path d=\"M344 302Q469 201 570 267Q476 246 393 319Z\"/>\n </g>\n <path d=\"M86 577Q104 611 128 593C167 463 358 350 493 398Q496 358 464 344C320 315 127 420 86 577Z\" fill=\"#864323\"/>\n <use href=\"#beretBAgent\" stroke=\"none\" fill=\"url(#woolBAgent)\"/>\n <g stroke=\"#a76535\" stroke-width=\"5.4\" opacity=\".7\" fill=\"none\" clip-path=\"url(#hatClipBAgent)\">\n <path d=\"M5 415L161 635M29 372L185 605M45 345L205 575M69 315L238 554M109 303L271 532M146 282L307 511M181 267L330 479M216 254L366 469M251 244L411 458M283 218L475 461M329 214L503 436M375 204L545 422M426 207L563 394\"/>\n <path d=\"M29 533Q160 310 435 258M28 592Q178 336 502 277M36 642Q213 355 536 317M25 685Q239 382 541 351M24 454Q169 274 378 242\"/>\n </g>\n <path d=\"M93 470Q101 443 125 417\" fill=\"none\" stroke=\"#ffe7a9\" stroke-width=\"8\"/>\n <use href=\"#beretBAgent\" fill=\"none\"/>\n <g stroke-width=\"8\" fill=\"#ffda34\"><path d=\"M201 331L269 335Q280 336 271 344L223 381Z\"/><path d=\"M190 340Q187 322 205 327L241 407Q249 418 226 418Z\"/></g>\n </g>\n <g class=\"featuresB\">\n <g fill=\"#ffb394\" stroke=\"none\"><ellipse cx=\"269\" cy=\"598\" rx=\"34\" ry=\"15\"/><ellipse cx=\"507\" cy=\"568\" rx=\"32\" ry=\"14\"/></g>\n <g class=\"blinkB\" fill=\"#082c20\" stroke=\"none\"><ellipse class=\"smallB\" cx=\"307\" cy=\"558\" rx=\"19\" ry=\"29\"/><ellipse class=\"bigB\" cx=\"461\" cy=\"539\" rx=\"19\" ry=\"29\"/></g>\n <path class=\"lidB\" fill=\"none\" stroke-width=\"14\"/><path class=\"mouthB\" fill=\"#ff9c80\" stroke-width=\"9\"/></g>\n </g>\n <g class=\"coatB\">\n <path d=\"M131 638C173 691 268 735 365 735C475 735 570 679 604 623C606 682 620 740 642 774Q653 797 621 815C508 882 252 906 116 817Q85 797 97 772Q123 717 131 638Z\" fill=\"url(#vestBAgent)\"/>\n <path d=\"M186 750Q194 813 234 853Q200 844 176 834Q164 800 186 750M555 741Q551 810 514 853Q548 845 570 837Q579 780 555 741\" stroke=\"none\" fill=\"#0c432e\" opacity=\".53\"/>\n <path d=\"M109 781C195 880 532 873 630 783\" stroke=\"#70ac7e\" stroke-width=\"7\" fill=\"none\"/>\n <path d=\"M370 784L370 867\" stroke-width=\"6\" stroke=\"#0c432d\"/>\n <path d=\"M132 639C186 706 275 729 365 729C463 729 559 689 603 624C576 704 547 755 462 786Q417 806 367 759Q330 811 266 787C203 760 150 723 132 639Z\" fill=\"#fff0c9\" stroke-width=\"8\"/>\n <path d=\"M218 728Q282 775 327 756M419 753Q487 760 538 698\" stroke=\"#e7bf78\" stroke-width=\"6\" fill=\"none\"/>\n <g stroke-width=\"8\">\n  <path d=\"M365 745C306 697 299 746 316 781Q326 801 366 768Q417 801 424 774C440 710 409 715 365 745Z\" fill=\"#992e3a\"/>\n  <path d=\"M342 750L358 756M382 753L400 744\" stroke=\"#e57861\" stroke-width=\"6\"/>\n  <rect x=\"353\" y=\"737\" width=\"32\" height=\"36\" rx=\"13\" fill=\"#c7443b\"/>\n  <circle cx=\"370\" cy=\"818\" r=\"12\" fill=\"#ffd378\" stroke-width=\"6\"/>\n </g>\n</g>\n<g class=\"pencilB\" stroke-width=\"8\">\n <path d=\"M0 0L-17-40V-246Q-17-258-5-258H6Q17-258 17-246V-40Z\" fill=\"#ffc733\"/>\n <path d=\"M-16-39H16L0-1Z\" fill=\"#ffe9ad\"/>\n <path d=\"M-17-217V-243Q-17-258-6-258H6Q17-258 17-243V-217Z\" fill=\"#ff967e\"/>\n <path d=\"M-16-216H16V-200H-16Z\" fill=\"#93c4ba\"/>\n <path d=\"M-5-189V-55\" stroke=\"#fff1ac\" stroke-width=\"7\"/>\n <path d=\"M-6-13H6L0 0Z\" fill=\"#172c37\" stroke-width=\"4\"/>\n</g>\n<g class=\"padB\" stroke-linejoin=\"round\">\n <path d=\"M238 702Q235 687 252 686L527 686Q544 686 540 706L500 833Q495 846 477 846H293Q275 846 271 831Z\" fill=\"#f3b762\" stroke-width=\"9\"/>\n <path d=\"M245 701H534L496 826Q493 835 481 835H292Q279 835 277 825Z\" fill=\"#fff4ce\" stroke-width=\"7\"/>\n <path d=\"M238 700Q235 690 251 690H528Q544 690 540 703L501 814Q497 826 481 826H293Q277 826 273 813Z\" fill=\"#21665a\" stroke-width=\"9\"/>\n <path d=\"M252 711L527 711L495 802Q492 813 479 813H300Q287 813 284 803Z\" fill=\"#318371\" stroke=\"none\"/>\n <path d=\"M270 698v-13q0-10 9-8M316 698v-13q0-10 9-8M362 698v-13q0-10 9-8M408 698v-13q0-10 9-8M454 698v-13q0-10 9-8M500 698v-13q0-10 9-8\" stroke-width=\"17\" fill=\"none\"/>\n <path d=\"M270 698v-13q0-10 9-8M316 698v-13q0-10 9-8M362 698v-13q0-10 9-8M408 698v-13q0-10 9-8M454 698v-13q0-10 9-8M500 698v-13q0-10 9-8\" stroke-width=\"7\" stroke=\"#ffce70\" fill=\"none\"/>\n <path fill=\"#ffdc85\" stroke=\"none\" d=\"M389 726Q392 755 421 759Q392 763 389 793Q385 763 355 759Q385 755 389 726M420 726v20m-10-10h20\"/>\n <path d=\"M422 727v17m-9-9h18\" stroke=\"#ffdc85\" stroke-width=\"6\"/>\n</g>\n<g class=\"glassB\">\n <path d=\"M-13-17V101Q0 116 13 101V-17Z\" fill=\"#ab6841\"/>\n <circle r=\"80\" cy=\"-94\" fill=\"none\" stroke-width=\"27\"/><circle r=\"80\" cy=\"-94\" fill=\"none\" stroke=\"#ffce3e\" stroke-width=\"13\"/>\n <circle r=\"66\" cy=\"-94\" fill=\"#c5f3fa\" fill-opacity=\".18\" stroke-width=\"7\"/>\n <path d=\"M-43-103Q-38-126-19-135\" fill=\"none\" stroke=\"white\" stroke-width=\"14\"/>\n <path d=\"M-10 12h20\" stroke=\"#f4cf75\" stroke-width=\"10\"/>\n</g>\n<g class=\"reportB\">\n <path fill=\"#f6c977\" d=\"M264 651h218l50 49v121q0 11-12 11H264Q250 832 250 817V666Q250 651 264 651Z\"/>\n <path fill=\"#fffdf3\" d=\"M266 642h214l49 48v114q0 10-13 10H266Q255 814 255 801V655Q255 642 266 642Z\"/>\n <path fill=\"#a6e4bd\" d=\"M479 646v45h47Z\" stroke-width=\"7\"/>\n <path class=\"checkB\" d=\"M329 722l42 42 86-87\" fill=\"none\" stroke=\"#11835a\" stroke-width=\"23\"/>\n</g>\n<g class=\"noteB\" fill=\"#f6ca7c\" stroke=\"none\"><circle cx=\"566\" cy=\"345\" r=\"13\"/><circle cx=\"620\" cy=\"322\" r=\"16\"/><circle cx=\"680\" cy=\"300\" r=\"19\"/></g>\n<g class=\"questionB\" fill=\"none\" stroke=\"#ffdd83\" stroke-width=\"23\">\n <path d=\"M-29-15C-32-60 37-62 35-22Q35-3 17 7Q-3 16-3 36\"/><circle cx=\"-4\" cy=\"73\" r=\"12\" fill=\"#ffdd83\" stroke=\"none\"/>\n</g>\n<g class=\"soundB\" fill=\"none\" stroke=\"#a2ecd3\" stroke-width=\"12\"><path d=\"M710 481q30 35 6 71\"/><path d=\"M742 452q56 67 12 125\"/></g>\n<g class=\"starsB\" fill=\"#ffe289\" stroke=\"none\">\n <path d=\"M63 413Q62 460 19 463Q63 467 63 513Q66 470 106 463Q67 459 63 413\"/>\n <path d=\"M694 531Q690 564 660 570Q691 575 694 606Q698 574 729 570Q698 566 694 531\"/>\n <path d=\"M122 267Q119 291 96 294Q120 298 122 321Q126 298 147 294Q124 291 122 267\"/>\n</g>\n\r\n<g class=\"bookB\">\n <path d=\"M310 697L320 655Q389 644 453 674Q528 612 585 613L587 667Z\" fill=\"#fffae4\" stroke-width=\"9\"/>\n <path d=\"M330 670Q397 661 456 686Q507 642 580 624\" stroke=\"#dbc196\" fill=\"none\" stroke-width=\"5\"/>\n <path class=\"pageB\" fill=\"#fff4cd\" stroke=\"#87623d\" stroke-width=\"4\" d=\"M455 687L455 687Z\"/>\n <path d=\"M311 677Q355 660 449 693Q462 694 468 690Q519 645 592 632L577 753Q538 757 460 798Q451 804 429 799L293 777Z\" fill=\"url(#bookBAgent)\"/>\n <path d=\"M327 694Q364 688 431 710L419 782L313 765ZM491 697Q525 670 576 655L561 738Q524 748 481 769Z\" fill=\"none\" stroke=\"#dfaa54\" stroke-width=\"4\"/>\n <path d=\"M446 697L432 795M471 695L458 797\" stroke=\"#4f1a20\" stroke-width=\"6\" fill=\"none\"/>\n <path d=\"M504 663L531 648L532 715L513 707L497 726Z\" fill=\"#ffda2d\" stroke-width=\"7\"/>\n </g>\n <path class=\"armLB\"/><path class=\"handB\"/></g></g><g class=\"ideaB\" opacity=\"0\" fill=\"#ffdb53\" stroke-width=\"8\">\n <path d=\"M555 308C509 259 597 207 616 266Q626 295 596 315L595 326H565Z\"/><path d=\"M569 339H591M578 351H585\" stroke=\"#fbe2a2\"/>\n <path d=\"M523 244L507 231M584 217L587 192M634 240L651 223\" fill=\"none\" stroke=\"#ffda74\" stroke-width=\"10\"/>\n </g>\n</g></svg>\n";
+function researchRig(node,initial='welcome',manual=false){
+ const els={}, $=key=>els[key]||(els[key]=node.querySelector('.'+key+'B'));
+ const curve=x=>x<=0?0:x>=1?1:x*x*(3-2*x), lerp=(a,b,p)=>a+(b-a)*p;
+ const tr=(k,v)=>$(k).setAttribute('transform',v);
+ const pivot=(x,y,a=0,w=1,h=w)=>'translate('+x+' '+y+') rotate('+a+') scale('+w+' '+h+') translate('+(-x)+' '+(-y)+')';
+ const xy=(x,y)=>'translate('+x+' '+y+') ';
+ const page=$('page');let bookArm;
+ const grip=[598,660,578,658,553,692,556,716,559,750,603,753,622,722,642,691,624,659,613,648,608,643,605,654,598,660];
+ const clear=[603,628,590,629,575,655,581,679,586,707,617,717,632,697,653,671,631,635,609,622,603,619,602,625,603,628];
+ const catchPage=[581,589,555,581,536,603,541,627,545,654,570,664,595,653,624,641,621,611,600,597,595,593,588,590,581,589];
+ const sweep=[567,591,538,589,496,605,499,631,501,660,542,671,576,659,605,649,617,630,601,606,595,596,581,592,567,591];
+ const push=[556,603,518,608,463,614,461,644,460,679,511,678,552,670,590,663,614,642,600,617,593,604,578,600,556,603];
+ const easeBack=[566,616,534,613,504,642,511,667,517,694,553,698,582,682,606,669,626,647,605,623,595,612,578,613,566,616];
+ const settle=[603,642,581,639,556,672,559,695,564,731,604,735,623,707,638,684,622,649,611,636,605,632,605,638,603,642];
+ const keys=[[0,grip],[.14,clear],[.31,catchPage],[.42,sweep],[.54,push],[.66,easeBack],[.83,settle],[.96,grip],[1,grip]];
+ function turnBook(u){
+  let b=1;
+  while(b<keys.length-1&&u>keys[b][0])b++;
+  const [aTime,a]=keys[b-1],[bTime,z]=keys[b];
+  const before=keys[Math.max(0,b-2)][1],after=keys[Math.min(keys.length-1,b+1)][1];
+  const f=(u-aTime)/(bTime-aTime);
+  const coords=a.map((v,i)=>{
+   const m=b===1?0:(z[i]-before[i])*.4, n=b>=keys.length-2?0:(after[i]-v)*.4;
+   return (v+(z[i]-v)*f*f*(3-2*f)+m*f*(1-f)*(1-f)-n*f*f*(1-f)).toFixed(1);
+  });
+  bookArm=coords.map(Number);
+  // The hand pushes to the spine. The last half of the page falls under its own weight.
+  const p=curve((u-.27)/.53);
+  if(p<=0||p>=1){page.setAttribute('d','M455 677Z');return}
+  const arc=Math.sin(p*Math.PI), edge=571-243*p, top=618+39*p-25*arc;
+  const bow=28*arc, mid=(455+edge)/2+bow;
+  page.setAttribute('d',`M455 678 Q${mid} ${top-8} ${edge} ${top}
+   Q${edge-5-9*arc} ${top+11} ${edge-10-14*arc} ${top+36}
+   Q${mid-7} ${top+11} 450 696Z`);
+ }
+
+ const checkLength=$('check').getTotalLength();
+ function trace(k,u){
+  const l=checkLength;$(k).setAttribute('stroke-dasharray',(l*u)+' '+(l+1));$(k).style.visibility=u>0?'visible':'hidden';
+
+ }
+ const mirror=a=>a.map((v,i)=>i%2?v:730-v);
+ const down=[165,654,182,681,182,713,162,741,140,773,91,758,84,729,77,702,88,670,109,648,115,640,124,631,131,625];
+ const reach=(x,y)=>[581,636,555,648,x+32,y-56,x-2,y-48,x-64,y-40,x-65,y+43,x-4,y+49,x+51,y+52,596,726,600,666,601,651,596,636,581,636];
+ const lift=(x,y)=>[596,588,609,583,x-49,y+28,x-47,y-2,x-44,y-62,x+42,y-65,x+50,y-7,x+60,y+48,638,668,610,677,599,682,589,684,577,681];
+ const bookLeft=[141,677,178,697,213,710,241,712,278,643,367,685,339,748,320,791,226,800,193,766,158,736,142,698,137,662];
+ const points=(k,a)=>$(k).setAttribute('d','M'+a.slice(0,2).join(' ')+'C'+a.slice(2).join(' '));
+ const phase={rest:1.45,attend:.93,write:2.04,think:1.62,welcome:3.5,search:.55,deep:4.4,idea:3.08,talk:2.7,done:.35};
+ const reduce=matchMedia('(prefers-reduced-motion: reduce)');
+ let state=initial,time=0,last=0,prev=null,current=null,rate=1,visible=true,frame=0,held=manual||reduce.matches;
+ node.dataset.state=state;
+ function paint(t){
+  const hold=state==='done'&&!!node.closest('main.office,#sheet')&&t>3;
+  t=t%5;
+  const w=t*2*Math.PI/5, sin=Math.sin, beat=sin(w*2+phase[state]), step=(a,d)=>curve((t-a)/d),gate=(a,b,d=.34)=>step(a,d)*(1-step(b,d));
+  let o={L:down,R:mirror(down),roll:beat*1.1,nod:beat*4,gaze:0,look:0,lip:13,smile:10,leaves:beat*3,jump:0,squash:0,joy:0,shut:0,peek:0,book:0,pad:0,penX:465,penY:786,angle:66,glass:0,bulb:0,stars:0,report:0,dots:0,question:0,sound:0};
+  switch(state){
+   case 'rest':{
+    o.gaze=5*sin(w);o.nod=3*beat;o.lip=2;o.roll=1.4*beat;break;
+   }
+   case 'attend':{
+    const nod=gate(.65,.89,.22)+.65*gate(1.16,1.36,.19)+gate(3.6,3.91,.24);
+    o.roll=4+3*gate(.27,2.05,.65)-3*gate(3.35,4.4,.53);o.nod+=nod*13;o.look=nod*6-4;o.gaze=10+4*beat;
+    o.R=lift(628+5*beat,540+9*nod);o.sound=1;o.lip=3;
+    tr('sound',xy(-24+6*beat,20+8*nod));
+    Array.from($('sound').children).forEach((e,i)=>e.setAttribute('opacity',.6+.4*sin(4*w-i*1.5)));
+    break;
+   }
+   case 'write':{
+    o.pad=1;
+    const a=step(.27,1.29),b=step(2.63,1.18),back=step(1.84,.74),reset=step(4.32,.63),peek=gate(1.42,2.19,.37)+gate(3.72,4.52,.41);
+    // The tip travels on the reverse, hidden by the cover. Didi's left to right is our right to left.
+    const strokes=lerp(a,b,back)*(1-reset);
+    const scratch=gate(.24,1.36,.14)+gate(2.6,3.58,.15);
+    const x=453-96*strokes+6*scratch*sin(22*w)+21*peek,y=729+12*back*(1-reset)+10*scratch*sin(19*w)-19*peek;
+    const r=45+12*strokes+4*scratch*sin(17*w)-5*peek;
+    o.penX=x;o.penY=y;o.angle=r;
+    o.R=reach(x+107*sin(r*Math.PI/180),y-107*Math.cos(r*Math.PI/180));
+    o.L=mirror(reach(463,759));o.nod=9-20*peek+beat*3;o.roll=3*beat-3+7*peek;o.gaze=(x-374)*.19*(1-peek);o.look=13-23*peek;
+    o.lip=peek*10;break;
+   }
+   case 'think':{
+    const side=gate(1.13,3.32,.76);
+    o.R=reach(421+10*beat,652+5*beat);o.roll=-5+10*side+beat;o.question=1;
+    o.gaze=-19+36*side;o.look=-14+beat*4;o.smile=-4;o.lip=1;
+    tr('question',xy(619+34*sin(w),324+19*beat)+'rotate('+(16*sin(w)+8)+')');break;
+   }
+   case 'welcome':{
+    const read=gate(.16,3.95,.56);
+    o.book=1;o.roll-=read*2;o.nod+=5*read;o.look=14*read;o.gaze=read*11*sin(3*w);o.lip=13*(1-read);
+    turnBook(Math.max(0,Math.min(1,(t-1.15)/1.68)));o.R=bookArm;o.L=bookLeft;break;
+   }
+   case 'search':{
+    const x=461+25*sin(w),y=537+15*beat,angle=-18+8*beat;
+    tr('glass',xy(x,y)+'rotate('+angle+') translate(0 94)');
+    o.glass=1;o.peek=1;o.nod=0;o.gaze=x-461;o.look=y-539;o.roll=5*sin(w+.42);o.lip=0;
+    o.R=reach(x-150*sin(angle*Math.PI/180),y+150*Math.cos(angle*Math.PI/180));break;
+   }
+   case 'deep':{
+    const focused=gate(.24,3.88,.59);
+    o.shut=focused;o.nod+=focused*18;o.roll=3.8*sin(w);o.gaze=-9*sin(w);o.look=4;o.dots=1;o.lip=0;o.smile=-6;
+    o.L=mirror(reach(494,642+o.nod));o.R=reach(530,622+o.nod);
+    Array.from($('note').children).forEach((e,i)=>{const f=.23+.9*gate(.17+i*.57,3.72+i*.22,.46);e.setAttribute('transform',pivot(e.cx.baseVal.value,e.cy.baseVal.value,0,f));e.setAttribute('opacity',f)});break;
+   }
+   case 'idea':{
+    const ready=gate(.01,.28,.2),up=gate(.22,3.89,.47),arc=Math.max(0,1-Math.pow((t-.67)/.34,2));
+    o.jump=88*arc;o.squash=.087*ready-.043*gate(.25,.62,.16)+.058*gate(.9,1.1,.15);
+    o.roll=-4*up+2*beat;o.leaves+=12*ready-11*arc+9*gate(.94,1.17,.15);o.lip=12+21*up;o.joy=gate(.36,1.47,.18)+gate(2.66,3.32,.24);
+    o.R=lift(653+beat*11,568-95*up+beat*8);o.L=mirror(lift(659+16*up,633-67*up+beat*8));
+    o.bulb=up+.17*gate(.48,.75,.18);o.stars=up;
+    tr('idea',xy(631,322+beat*11)+'rotate('+(beat*7)+') scale('+Math.max(.01,o.bulb*1.14)+') translate(-582 -282)');break;
+   }
+   case 'talk':{
+    const phrase=gate(.06,1.77,.25)+gate(2.35,4.53,.35);
+    o.lip=2+phrase*(14+12*sin(10*w));o.roll=beat*3;o.nod+=phrase*(5+7*sin(4*w));o.gaze=6*sin(w);o.R=lift(689-21*beat,575+18*beat-46*phrase);break;
+   }
+   case 'done':{
+    const proud=hold?0:gate(1.02,4.12,.36);o.report=1;o.joy=proud;o.stars=proud;o.lip=9+13*proud;o.roll=beat*3;o.look=9*(1-proud);
+    o.nod=beat*4+12*gate(.78,1.05,.24);o.L=mirror(reach(478,729));o.R=reach(531,724);
+    trace('check',hold?1:step(.23,.8)*(1-step(4.45,.47)));break;
+   }
+  }
+  if(prev){
+   const f=curve(time/.36);
+   for(const k in o)o[k]=Array.isArray(o[k])?o[k].map((v,i)=>lerp(prev[k][i],v,f)):lerp(prev[k],o[k],f);
+   if(f===1)prev=null;
+  }
+  current=o;
+  for(const [k,v] of Object.entries({pad:o.pad,pencil:o.pad,book:o.book,report:o.report,glass:o.glass,idea:o.bulb,note:o.dots,sound:o.sound,stars:o.stars,question:o.question})){
+   $(k).style.display=v<=.001?'none':'';
+   $(k).setAttribute('opacity',Math.min(1,1.3*v));
+  }
+  tr('pencil',xy(o.penX,o.penY)+'rotate('+o.angle+')');
+  for(const k of ['book','pad','report'])tr(k,xy(0,80*(1-o[k]))+pivot(375,770,8*(1-o[k]),.7+.3*o[k]));
+  tr('stars',pivot(360,490,beat*3,.99+beat*.058));
+  tr('jump',xy(0,-o.jump)+pivot(362,916,0,1+.7*o.squash,1-o.squash));
+  tr('torso','rotate('+o.roll+' 365 809)');tr('round',xy(0,o.nod));tr('coat',pivot(365,864,0,1,1-o.nod*.0032));
+  tr('features',xy(o.gaze,o.look));tr('leaf','rotate('+(o.leaves-o.roll*.7)+' 360 302)');
+  const second=4.7-phase[state]*.45;
+  const close=1-.96*(gate(.12+phase[state]*.45,.21+phase[state]*.45,.076)+gate(second,second+.09,.082));
+  tr('blink',pivot(385,550,0,1,close));tr('big',pivot(461,539,0,1+o.peek*.46));
+  $('small').style.display=o.peek>.5?'none':'';
+  $('blink').style.display=Math.max(o.shut,o.joy)>.5?'none':'';
+  $('lid').setAttribute('d',o.joy>.5?'M283 562Q307 520 331 559M438 543Q461 502 484 539':o.shut>.5?'M281 556Q307 577 332 553M436 538Q462 559 484 534':o.peek>.5?'M282 550L323 564 285 576':'M0 0');
+  const y=586+o.smile;
+  $('mouth').setAttribute('d','M369 589Q391 '+y+' 412 583Q395 '+(y+2*o.lip)+' 369 589Z');
+  points('armL',o.L);points('hand',o.R);
+ }
+ function tick(ts){
+  if(!visible||held||document.hidden)return;
+  if(last)time+=Math.min(.08,(ts-last)/1000)*rate;
+  last=ts;paint(time);frame=requestAnimationFrame(tick);
+ }
+ function sync(){cancelAnimationFrame(frame);last=0;paint(time);if(!held)frame=requestAnimationFrame(tick)}
+ function set(next){
+  if(!(next in phase))next='welcome';
+  if(next===state)return;
+  prev=reduce.matches?null:current;time=reduce.matches?1.43:0;state=next;node.dataset.state=state;sync();
+ }
+ set.seek=t=>{prev=null;time=t;paint(t)};
+ set.pause=v=>{held=v;sync()};set.speed=v=>rate=v;
+ new IntersectionObserver(e=>{visible=e.at(-1).isIntersecting;sync()}).observe(node);
+ document.addEventListener('visibilitychange',sync);
+ reduce.addEventListener('change',()=>{if(!manual)set.pause(reduce.matches)});
+ if(reduce.matches)time=1.43;sync();return set;
+}
+
+// Activity belongs to the current interaction. Never enqueue a list of poses.
+function didiActivity(show){
+ const stateFor={idle:'rest',reading:'welcome',input:'attend',notes:'write',lookup:'search',evaluate:'deep',unclear:'think',insight:'idea',explain:'talk',confirmed:'done'};
+ let current='',writing=false,start=0,last=0,stop,first=true;
+ const emit=k=>{if(k!==current){current=k;show(stateFor[k])}};
+ function clear(){clearTimeout(stop);writing=false;first=true}
+ function action(k){
+  clear();emit(k);
+ }
+ function draft(text,empty='idle',composing=false){
+  const length=Array.from(text.trim()).length;
+  if(!length&&!composing)return action(empty);
+  const now=performance.now();
+  if(first||now-last>1700){start=now;writing=false;first=false}
+  last=now;
+  // Only ongoing, substantive input warrants notes. Pausing returns to listening.
+  writing=length>=14||length>=6&&now-start>=1150;
+  emit(writing?'notes':'input');
+  clearTimeout(stop);
+  stop=setTimeout(()=>{writing=false;first=true;emit('input')},1550);
+ }
+ return {action,draft,cancel(){clear();current=''}};
+}
+
+function agentWait(controller){
+ const {row,label,skip}=statusLine();skip.hidden=true;
+ const labels={lookup:'수칙 찾는 중',evaluate:'조건을 비교하는 중',reading:'조항을 읽는 중',unclear:'확인하는 중'};
+ let disposed=false;
+ function notify(job){
+  if(disposed||pending!==controller||!Object.hasOwn(labels,job)||controller.signal.aborted)return;
+  label.textContent=labels[job];row.dataset.stage=job;research.action(job);
+ }
+ notify('unclear');
+ return {notify,slow(stop){if(!disposed)action(row,'그만 찾기',stop,'dd-cancel')},
+ ready(){return !instant()},close(){disposed=true;row.remove()}};
+}
+async function readAgentResponse(response,notify){
+ if(!notify||!response.headers.get('content-type')?.includes('application/x-ndjson'))return response.json();
+ const reader=response.body.getReader(),decoder=new TextDecoder();
+ let tail='',final=null;
+ try{
+  while(true){
+   const {done,value}=await reader.read();
+   tail+=decoder.decode(value,{stream:!done});
+   const lines=tail.split('\n');tail=lines.pop();
+   for(const line of lines){
+    if(!line.trim())continue;
+    const packet=JSON.parse(line);
+    if(final)throw Error('Unexpected agent result');
+    if('result' in packet)final=packet;
+    else if(packet.activity)notify(packet.activity)
+   }
+   if(done)break;
+  }
+  if(tail.trim()||!final||![200,410,503].includes(final.status))throw Error('Incomplete agent result');
+  if(final.status===410)return {stopped:true,answer:final.result?.answer||'수칙 상담을 중지했어요.'};
+  if(final.status===503)return {answer:final.result?.answer||'지금 수칙 자료를 확인할 수 없어요. 잠시 후 다시 시도해 주세요.'};
+  if(!final.result?.answer)throw Error('Empty agent result');
+  return final.result;
+ }finally{reader.releaseLock()}
+}
+
+const research=didiActivity(researchRig(suited));
   const motion=matchMedia('(prefers-reduced-motion: reduce)');
   const instant=()=>motion.matches||document.hidden;
   let settle;
   function pose(next){
     clearTimeout(settle);
     face.dataset.pose=next;
+    if(agentMode){
+      research.action(({unsure:'unclear',listen:'idle',welcome:'reading',talk:'explain',ready:'confirmed'})[next]||'idle');
+      return;
+    }
     animateFace(next);
     if(next==='ready'||next==='unsure'){
       settle=setTimeout(()=>pose(field.value.trim()?'attend':'listen'),next==='ready'?2240:1500);
@@ -864,6 +1108,8 @@
   function followDraft(composing=false){
     if(pending)return;
     finishTyping?.();
+    clearTimeout(settle);
+    if(agentMode)return research.draft(field.value,box.classList.contains('dd-empty')?'reading':'idle',composing);
     pose(composing||field.value.trim()?'attend':'listen');
   }
   field.addEventListener('compositionstart',()=>followDraft(true));
@@ -886,6 +1132,7 @@
     const bubble=document.createElement('article');
     bubble.textContent=text;
     bubble.className=mine?'dd-message dd-mine':'dd-message dd-reply';
+    if(agentMode&&!mine)bubble.classList.add('dd-advice');
     bubble.setAttribute('aria-label',mine?'내 질문':'디디 답변');
     if(writing)bubble.setAttribute('aria-busy','true');
     log.append(bubble);
@@ -1007,7 +1254,9 @@
   function revealReply(bubble,animate){
     function done(){
       bubble.removeAttribute('aria-busy');
-      pose('listen');
+      if(agentMode&&bubble.dataset.ddFinding==='yes'&&bubble.isConnected&&!field.value.trim()&&!instant()&&!pending){
+        research.action('confirmed');clearTimeout(settle);settle=setTimeout(()=>{if(agentMode&&!pending&&!field.value.trim())research.action('idle')},1900);
+      }else pose('listen');
     }
     if(!animate||instant())return done();
     const summary=bubble.querySelector('.dd-v-summary,.dd-v-lead');
@@ -1028,7 +1277,8 @@
     const {row,label,skip}=statusLine();
     row.dataset.stage='typing';
     label.textContent='답변하는 중';
-    pose('talk');
+    let found=agentMode&&bubble.dataset.ddFinding==='yes';
+    if(found)research.action('insight');else pose('talk');
     bubble.classList.add('dd-writing');
     skip.onclick=finish;
     const start=performance.now(),times=typingTimes(text,ends);
@@ -1049,6 +1299,7 @@
       while(i+1<times.length&&times[i+1]<=now-start)i++;
       if(i>=ends.length-1||!bubble.isConnected)return finish();
       if(i!==last){
+        if(found&&ends[i]>text.indexOf('\n')){found=false;pose('talk')}
         let end=ends[i];
         for(const {node,ink,tail} of parts){
           const split=Math.max(0,Math.min(node.length,end));
@@ -2007,6 +2258,7 @@
         more.append(title,stamp,text);
       }
       panel.append(more);
+      more.addEventListener('toggle',()=>{if(agentMode&&!pending&&!finishTyping&&!field.value.trim()&&panel.isConnected){clearTimeout(settle);research.action(more.open?'reading':'idle')}});
       for(const page of new Set(sources.map(s=>s.page))){
         const link=document.createElement('a');
         link.href='/api/work-rules/31101/page/'+page;
@@ -2086,6 +2338,7 @@
       const readFromTop=j.photos?.length||j.photoDates?.length||j.choices?.length||j.followups?.length||bubble.offsetHeight>log.clientHeight;
       log.scrollTop=readFromTop?log.scrollTop+bubble.getBoundingClientRect().top-log.getBoundingClientRect().top-8:log.scrollHeight;
     }
+    if(agentMode&&j.counsel?.sources?.length>1&&j.answer.includes('\n')&&!unsure&&j.counsel.engine!=='수칙 조회')bubble.dataset.ddFinding='yes';
     revealReply(bubble,animate&&follow);
   }
   // Run locally before echoing a question, starting a request or offering a
@@ -2153,7 +2406,8 @@
     busy(true);
     agentSwitch.disabled=true;
     const listening=previousContext?.objective==='timeoff'&&previousContext.awaiting==='reason';
-    const waiting=replyActivity(controller,listening);
+    clearTimeout(settle);
+    const waiting=agentMode?agentWait(controller):replyActivity(controller,listening);
     let aborted=false;
     const slow=setTimeout(()=>{
       if(pending===controller)waiting.slow(()=>{aborted=true;controller.abort();});
@@ -2163,16 +2417,16 @@
       const useRules=agentMode||localRule;
       const r=await fetch(useRules?'/api/didi/rules-agent':'/api/didi/chat',{
         method:'POST',cache:'no-store',signal:controller.signal,
-        headers:{'Content-Type':'application/json'},
+        headers:{'Content-Type':'application/json',...(agentMode&&window.ReadableStream?{Accept:'application/x-ndjson'}:{})},
         body:JSON.stringify(useRules?{question:q,...(agentMode?ruleMemory:{}),local:localRule}:{question:q,context:previousContext,menus:menus().map(x=>x.k),...(reconsider?{reconsider:true}:{})})
       });
       if(!r.ok&&!(useRules&&[410,503].includes(r.status))) throw Error(String(r.status));
-      const j=await r.json();
+      const j=await readAgentResponse(r,waiting.notify);
       if (pending!==controller) return;
       if(useRules){
         if(agentMode)ruleMemory=j.context||null;
         delete j.context;
-        if(r.status===410){agentSwitch.hidden=true;setAgent(false);}
+        if(r.status===410||j.stopped){agentSwitch.hidden=true;setAgent(false);}
       }
       if(!j.answer) throw Error();
       clearTimeout(slow);clearTimeout(timeout);
@@ -2199,7 +2453,7 @@
     ruleMemory=null;
     agentSwitch.disabled=false;
     finishTyping?.();
-    pending?.abort(); pending=null;
+    pending?.abort(); pending=null;research.cancel();
     while(layers.length)layers.pop().close();
     forgetThread();
     clearTimeout(settle);
@@ -2243,16 +2497,17 @@
       greeting.classList.add('dd-member');
       greeting.querySelector('h2').replaceChildren(name+' 캐디님,',document.createElement('br'),'안녕하세요!');
     }
-    start.querySelector('.dd-hero').append(face);
+    const hero=start.querySelector('.dd-hero');
+    if(agentMode)hero.innerHTML="<svg class=\"dd-course\" aria-hidden=\"true\" xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 400 270\" preserveAspectRatio=\"none\">\n<defs>\n<linearGradient id=\"ddStudy-twilight\" x2=\".1\" y2=\"1\"><stop stop-color=\"#172745\"/><stop offset=\".42\" stop-color=\"#344f7a\"/><stop offset=\".73\" stop-color=\"#967489\"/><stop offset=\"1\" stop-color=\"#eda37a\"/></linearGradient>\n<linearGradient id=\"ddStudy-shade\"><stop stop-color=\"#111e32\"/><stop offset=\".48\" stop-color=\"#132238\"/><stop offset=\".82\" stop-color=\"#0a152a\" stop-opacity=\"0\"/></linearGradient>\n<linearGradient id=\"ddStudy-trim\" x2=\"0\" y2=\"1\"><stop stop-color=\"#344761\"/><stop offset=\"1\" stop-color=\"#0c1b34\"/></linearGradient>\n<linearGradient id=\"ddStudy-bank\" x2=\"0\" y2=\"1\"><stop stop-color=\"#8be1c7\"/><stop offset=\".23\" stop-color=\"#118675\"/><stop offset=\".63\" stop-color=\"#02615b\"/><stop offset=\"1\" stop-color=\"#003e42\"/></linearGradient>\n<linearGradient id=\"ddStudy-wood\" x2=\".3\" y2=\"1\"><stop stop-color=\"#53372c\"/><stop offset=\".4\" stop-color=\"#9f6041\"/><stop offset=\"1\" stop-color=\"#392b2c\"/></linearGradient>\n<linearGradient id=\"ddStudy-brassLamp\"><stop stop-color=\"#8b5232\"/><stop offset=\".36\" stop-color=\"#ffde89\"/><stop offset=\"1\" stop-color=\"#ae6535\"/></linearGradient>\n<linearGradient id=\"paper\" x2=\".9\" y2=\".1\"><stop stop-color=\"#ffd597\"/><stop offset=\".44\" stop-color=\"#fff5d6\"/><stop offset=\".58\" stop-color=\"#e6c9a5\"/><stop offset=\"1\" stop-color=\"#ffebc3\"/></linearGradient>\n<radialGradient id=\"lamplight\"><stop stop-color=\"#ffbf53\" stop-opacity=\".66\"/><stop offset=\"1\" stop-color=\"#ffb549\" stop-opacity=\"0\"/></radialGradient>\n<pattern id=\"lit\" width=\"27\" height=\"23\" patternUnits=\"userSpaceOnUse\"><path fill=\"#ffcd88\" d=\"M2 2h4v3H2zm7 7h4v3H9zm8 7h5v3h-5z\"/><path fill=\"#9dadc7\" d=\"M17 2h5v3h-5zM2 16h4v3H2z\"/></pattern>\n</defs>\n<path fill=\"url(#ddStudy-twilight)\" d=\"M0 0H400V270H0Z\"/>\n<g fill=\"#fff8d0\"><circle cx=\"259\" cy=\"20\" r=\"1.1\"/><circle cx=\"343\" cy=\"49\" r=\"1.2\"/><circle cx=\"356\" cy=\"18\" r=\".8\"/><circle cx=\"360\" cy=\"83\" r=\"1\"/><circle cx=\"209\" cy=\"73\" r=\"1.1\"/><circle cx=\"382\" cy=\"76\" r=\".7\"/><circle cx=\"228\" cy=\"44\" r=\".8\"/>\n<path d=\"M385 9a10 10 0 1 0 7 15 12 12 0 0 1-7-15Z\" fill=\"#ffebc2\"/></g>\n<path d=\"M311 93l89-10v4zm-98-26 46-5v2zM201 94l104-16v5Z\" fill=\"#efbbb2\" opacity=\".16\"/>\n<path fill=\"#47557c\" d=\"M192 158v-28h17v-10h8V96h20v38h25v-17h11v-5h75v13h13v-17h16v-8h12v19h11v66H192Z\"/>\n<g id=\"ddStudy-cityline\"><path fill=\"#172b47\" d=\"M194 201V129h16v32h12v-49h16v44h63v-24h28v12h13v-32h16v33h10v-16h8v-19h5V99h8v11h5v31h6v60Z\"/>\n<path fill=\"url(#lit)\" opacity=\".8\" d=\"M194 201V129h16v32h12v-49h16v44h63v-24h28v12h13v-32h16v33h10v-16h8v-19h5V99h8v11h5v31h6v60Z\"/>\n<path d=\"M385 99V88\" stroke=\"#1e3546\" stroke-width=\"1.5\"/><circle cx=\"385\" cy=\"88\" r=\"1.2\" fill=\"#ff9875\"/></g>\n<path d=\"M207 0V197M330 0V205M180 75H400\" stroke=\"#0a1a30\" stroke-width=\"7\"/>\n<path d=\"M211 0V197M334 0V205M180 79H400\" stroke=\"#75839d\" opacity=\".45\" stroke-width=\"1.5\"/>\n<path fill=\"#0c192c\" d=\"M133 184H400V216H133Z\"/><path fill=\"#3b516e\" d=\"M175 184H400V187H175Z\"/>\n<path fill=\"url(#ddStudy-shade)\" d=\"M0 0H368V222H0Z\"/>\n<path fill=\"url(#ddStudy-wood)\" d=\"M0 209H400V270H0Z\"/>\n<path stroke=\"#dd9456\" d=\"M0 210H400M0 260H400\"/>\n<path fill=\"#1f1b21\" d=\"M0 262H400V270H0Z\"/>\n<path d=\"M0 239H67m-46 5h119m-83 6h37m107 6h102m49-34h48m-74 25h38m-1 5h32\" stroke=\"#5e3a2b\" opacity=\".5\" stroke-width=\"1.3\"/>\n<ellipse cx=\"50\" cy=\"218\" rx=\"154\" ry=\"36\" fill=\"url(#lamplight)\"/>\n<!-- Banker's lamp and pull chain -->\n<ellipse cx=\"52\" cy=\"193\" rx=\"93\" ry=\"84\" fill=\"url(#lamplight)\" opacity=\".7\"/>\n<path d=\"M18 170H92L136 233H-18Z\" fill=\"#ffc971\" opacity=\".12\"/>\n<ellipse cx=\"51\" cy=\"222\" rx=\"27\" ry=\"4\" fill=\"#3e2618\" opacity=\".75\"/>\n<g stroke-linejoin=\"round\" stroke=\"#4f3325\" stroke-width=\"1.2\" fill=\"url(#ddStudy-brassLamp)\">\n<rect x=\"47\" y=\"175\" width=\"7\" height=\"44\"/><path d=\"M30 218Q31 214 43 213L46 205H55L58 213Q73 214 73 218V222H30Z\"/>\n<path d=\"M14 162Q13 186 42 186H59Q89 186 89 162\" stroke=\"#b47c3d\" fill=\"none\" stroke-width=\"4\"/>\n<path d=\"M14 162Q13 186 42 186H59Q89 186 89 162\" stroke=\"#efb860\" fill=\"none\" stroke-width=\"1.5\"/>\n<path d=\"M15 171V161Q15 149 28 149H74Q88 149 88 161V171Z\" fill=\"url(#ddStudy-bank)\"/>\n<ellipse fill=\"#ffedac\" cx=\"51\" cy=\"171\" rx=\"36\" ry=\"3.6\" stroke=\"#df9f49\"/>\n<path d=\"M22 156Q23 153 29 153H66\" stroke=\"#9adcba\" fill=\"none\" stroke-width=\"1.6\"/>\n<circle cx=\"14\" cy=\"163\" r=\"3\"/><circle cx=\"89\" cy=\"163\" r=\"3\"/>\n<path d=\"M74 173V196\" stroke-dasharray=\"1 1\" stroke=\"#ffc876\"/><circle cx=\"74\" cy=\"198\" r=\"2\"/></g>\n<g transform=\"translate(80 205) scale(.94)\">\n<ellipse cx=\"58\" cy=\"30\" rx=\"61\" ry=\"4\" fill=\"#3a1c19\" opacity=\".54\"/>\n<path d=\"M8 16H109V30H8Q-1 23 8 16Z\" fill=\"#0d3135\" stroke=\"#172230\"/>\n<path d=\"M15 18H108V28H15Z\" fill=\"#d9b683\"/><path d=\"M19 20H106M19 24H106\" stroke=\"#aa8356\"/>\n<path d=\"M79 20V35L84 32 89 35V20\" fill=\"#ab4339\"/>\n<path d=\"M19 1L111-2Q121 6 111 14L19 16Z\" fill=\"#5c2d29\" stroke=\"#342026\"/><path d=\"M20 3L102 1V12L20 14Z\" fill=\"#ffdda1\"/>\n<path d=\"M29 6L100 4M28 10L99 8\" stroke=\"#d0a671\"/>\n<path d=\"M32-12H103V0H32Q25-5 32-12Z\" fill=\"#183250\" stroke=\"#151924\"/><path d=\"M36-11V-1M39-11V-1M94-11V-1M97-11V-1M50-6H81\" stroke=\"#d6a462\" stroke-width=\"1.3\"/>\n</g>\n<path d=\"M175 220H386L402 255H149Z\" fill=\"#1c383b\" stroke=\"#173033\" stroke-width=\"2\"/><path d=\"M176 222H383L396 252H155Z\" stroke=\"#b68b55\" fill=\"none\"/>\n<ellipse cx=\"286\" cy=\"240\" rx=\"82\" ry=\"10\" fill=\"#081923\" opacity=\".66\"/><path d=\"M0 264H400\" stroke=\"#b67c43\"/></svg><div class=\"dd-welcome\"><span><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" stroke=\"currentColor\" fill=\"none\" stroke-width=\"1.8\" aria-hidden=\"true\"><path d=\"M12 6C9 4 5 4 2 5v14c3-1 7-1 10 1 3-2 7-2 10-1V5c-3-1-7-1-10 1Zm0 0v14\"/></svg>수칙 연구원 디디</span><h2>어떤 일이<br>있으셨나요?</h2></div>";
+    hero.append(face);
     const starters=start.querySelector('.dd-starters');
     if(agentMode){
-      start.querySelector('h2').textContent='근무 수칙 상담';
-      start.querySelector('.dd-welcome span').textContent='근거까지 같이 볼게요.';
-      starters.querySelector('h3').textContent='이런 상황이 궁금하세요?';
+      hero.insertAdjacentHTML('afterend','<p class="dd-intro">상황을 말씀해 주세요. 수칙에서 근거를 찾고, 예외가 있는지 함께 검토해 드릴게요.</p>');
+      starters.querySelector('h3').textContent='상담 예시';
       const note=document.createElement('p');
       note.className='dd-privacy';
-      note.textContent='Claude에는 질문에서 고른 항목과 관련 수칙만 보내요. 이름은 빼고 적어 주세요. 위의 에이전트를 다시 누르면 일반 디디로 돌아가요.';
-      starters.append(note);
+      note.textContent='Claude에는 질문에서 고른 항목과 관련 수칙만 보내요. 이름은 빼고 적어 주세요. ';
+      start.append(note);
     }
     for(const [key,title,q] of agentMode?agentExamples:[
       ['calendar','내일 순번이랑 날씨 알려줘','내일 순번이랑 날씨 알려줘'],

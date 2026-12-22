@@ -138,7 +138,8 @@ export function requestBody({topics,facts,sections}){
   return JSON.stringify({model,max_tokens:1250,system,messages:[{role:'user',content:JSON.stringify({topics,facts,sections})}]});
 }
 let running=0,blockedUntil=0;
-async function consult(choice,id,dir){
+async function consult(choice,id,dir,notify,signal){
+  if(signal?.aborted)return;
   const body=requestBody(choice);
   if(running>=3||blockedUntil>Date.now()||Buffer.byteLength(body)>11500)return;
   const key=reserve(dir,id);
@@ -147,8 +148,9 @@ async function consult(choice,id,dir){
   const stop=new AbortController();
   const monitor=setInterval(()=>{if(!agentEnabled(dir))stop.abort();},500);
   try{
+    notify(choice.sections.length>1||choice.facts.length?'evaluate':'reading');
     const r=await fetch('https://api.anthropic.com/v1/messages',{
-      method:'POST',redirect:'error',signal:AbortSignal.any([stop.signal,AbortSignal.timeout(24000)]),body,
+      method:'POST',redirect:'error',signal:AbortSignal.any([stop.signal,AbortSignal.timeout(24000),signal].filter(Boolean)),body,
       headers:{'x-api-key':key,'anthropic-version':'2023-06-01','content-type':'application/json'}
     });
     if(!r.ok){
@@ -178,7 +180,7 @@ const editionNote='2027. 1. 1. 시행으로 적힌 개정안이에요. 이전 �
 function excerpt(s){
   return s.lines.filter(l=>l.length>6).slice(0,3).join('\n');
 }
-export async function advise({index,question,previous,id,dir=home,local=false,now=Date.now()}){
+export async function advise({index,question,previous,id,dir=home,local=false,now=Date.now(),notify=()=>{},signal}){
   const q=question.normalize('NFKC').replace(/\s/g,'');
   const today=new Date(now+32400000).toISOString().slice(0,10);
   const date=forecastDate(q,today);
@@ -187,12 +189,13 @@ export async function advise({index,question,previous,id,dir=home,local=false,no
     (today<EFFECTIVE&&/오늘|어제|지난|지금|현재|올해/.test(q));
   if(before)return {answer:'그날은 제가 확인한 개정안의 시행일인 2027년 1월 1일 전이에요. 그때 적용된 공지와 근거 조항을 경기팀에 확인해 주세요.',context:{topics:[]}};
   if(/배치휴무|순번밖|대바넘김|넘겨준날/.test(q))return {answer:'배치에서 빠진 날과 직접 신청한 휴무는 구분해야 해요. 이 개정안만으로는 그날의 처리 결과를 확인할 수 없어요. 본배치와 대바 기록을 함께 확인해 주세요.',context:{topics:[]}};
+  notify('lookup');
   const choice=selectRules(index,question,previous);
   if(!choice)return {answer:'어떤 근무 수칙이 궁금하세요? 이름이나 개인 정보는 빼고 상황만 적어 주세요. 순번·수익 조회는 일반 디디에서 할 수 있어요.',context:{topics:[]}};
   const {sections,topics,facts}=choice;
   let result;
   if(!local){
-    try{result=await consult(choice,id,dir);}catch{/* Never log questions, credentials or provider errors. */}
+    try{result=await consult(choice,id,dir,notify,signal);}catch{/* Never log questions, credentials or provider errors. */}
   }
   const sources=(result?.sources||sections).map(s=>({...s,fingerprint:index.hashes[s.page-1].slice(0,12)}));
   const prefix='2027년 개정안 기준으로 살펴봤어요.\n';
