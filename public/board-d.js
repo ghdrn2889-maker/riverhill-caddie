@@ -246,7 +246,10 @@ nav small{font-size:13.5px}
 .d .part[data-size="3"] button{width:38px}
 .d .part button:only-child{width:auto;padding-inline:10px}
 .d nav button,.d .part button{white-space:nowrap}
-.d .list{padding-bottom:0}
+.d .list{padding-bottom:env(safe-area-inset-bottom,0px)}
+.d .modes button{min-width:66px;min-height:36px;white-space:nowrap}
+.d .tally{white-space:nowrap}
+@media(max-width:365px){.d .modes button{min-width:57px}.d .tally{gap:4px}}
 .d .slot{height:auto;min-height:46px}
 .d .slot .name{padding-block:5px;min-height:45px;height:auto;align-self:stretch}
 .d .slot .stack{align-self:stretch;display:flex;flex-direction:column}
@@ -306,8 +309,8 @@ function short(s){
  return Number.isNaN(+d)?'':(d.getUTCMonth()+1)+'.'+d.getUTCDate()+' ('+'일월화수목금토'[d.getUTCDay()]+')';
 }
 let main=[],entries,edit,ga=null,draft=false,gaPart='',active=false,stamp='',uid;
-let full=false,time=true,search=false,filter='',baseId=0,target=null,start=null;
-let r,day,all=[],days=[],cut=0,tools=[],hasTimes=false;
+let time=true,search=false,filter='',baseId=0,target=null,start=null;
+let r,day,all=[],days=[],cut=0;
 const previous=()=>!!boardPrevOn;
 const parts=()=>draft?ga.parts:main;
 function sourceFor(x){
@@ -337,7 +340,7 @@ function prepare(){
  day=draft?1:previous()?-1:0;
  const list=parts();
  r=draft?(list.find(x=>x.part===gaPart)||list.find(x=>x.myPos)||list[0]):list[boardActiveIdx]||list[0];
- all=[];days=[];cut=0;hasTimes=false;
+ all=[];days=[];cut=0;
  if(!r)return;
  if(draft)gaPart=r.part;
  cut=Number(r.cut)||0;
@@ -345,7 +348,6 @@ function prepare(){
  // Additional time labels may come only from the matching date and part.
  const source=sourceFor(r);
  const ticks=(source?.teeTimes||[]).map(hm).filter(Boolean);
- hasTimes=ticks.some(t=>!raw.some(x=>hm(x.tee)===t));
  all=raw.map((x,i)=>{
   const n=Number(x.p)||0,tee=hm(x.tee),crs=course(x.crs);
   return {id:x.intern?'i'+i:'p'+n,n,tee,crs,name:String(x.nm||'—'),tag:x.uk?'확인 필요':String(x.tag||''),me:!!x.me,
@@ -388,7 +390,6 @@ function cell(g,k){
  const xs=g[k];
  if(xs.length)return xs.length===1?member(xs[0]):'<div class="stack">'+xs.map(member).join('')+'</div>';
  if(g.unknown.length)return '<div class="vacant">확인 필요</div>';
- if(!full)return '<div class="vacant" aria-label="미배정"></div>';
  return '<button class="openTee vacant" data-key="gap'+g.t+k+'" aria-label="'+g.t+' '+k+' 시간 차 계산" aria-pressed="'+(target?.t===g.t&&target?.course===k)+'"></button>';
 }
 function list(){
@@ -398,8 +399,7 @@ function list(){
  const shown=all.filter(x=>match(x)||byTime(x.tee));
  let body='';
  if(time){
-  const groups=days.filter(g=>!v||byTime(g.t)||[...g.IN,...g.OUT,...g.unknown].some(match))
-    .filter(g=>full||g.IN.length||g.OUT.length||g.unknown.length);
+  const groups=days.filter(g=>!v||byTime(g.t)||[...g.IN,...g.OUT,...g.unknown].some(match));
   if(groups.length)body='<section class="scheduled">'+header()+groups.map(g=>{
    const own=[...g.IN,...g.OUT].some(x=>x.me);
    return '<div data-t="'+g.t+'" class="slot'+(own?' on':'')+'">'+cell(g,'OUT')+'<strong><time>'+g.t+'</time></strong>'+cell(g,'IN')+'</div>'+
@@ -415,33 +415,29 @@ function list(){
  q('.list').innerHTML=body||'<div class="empty">일치하는 기록이 없어요.</div>';
  status();
 }
-function summary(){
- const x=me(),s=x?.sp;
- const name=x?('내 순번 '+x.n+'번 · '):'';
- const place=x?(s?'스페어 '+s+'번':x.tee||'시간 미정'):r.lost?'확인 필요':'명단 밖';
- const state=s?'대기':!x?'':draft?'근무 예상':previous()?'지난 근무':r.viewOnly?'배치표 기준':r.status==='work'?'근무 확정':'배치표 기준';
- const sub=x?(s?(s===1?'바로 다음':'앞에 '+(s-1)+'명'):x.crs?x.crs+' 코스':''):'';
- return '<footer><div><div class="status">'+(x?name+state:label(r))+'</div><div class="primary"><b>'+place+'</b>'+(sub?'<s></s>'+sub:'')+'</div></div>'+
-  (x?'<button class="return" data-key="me">'+ico('locate',18)+'내 줄로</button>':'')+'</footer>';
-}
 const minutes=t=>Number(t.slice(0,2))*60+Number(t.slice(-2));
 const duration=n=>(n>=60?Math.floor(n/60)+'시간':'')+(n%60?' '+n%60+'분':'');
 function calculator(){
- const a=anchor(),diff=a&&target?minutes(target.t)-minutes(a.tee):0;
+ const a=anchor(),diff=a?minutes(target.t)-minutes(a.tee):0;
  const label=a?a.tee+' '+a.crs:'기준 선택';
  const delta=diff===0?'같은 시각':duration(Math.abs(diff))+(diff<0?' 전':' 후');
  const options=choices().sort((a,b)=>a.tee.localeCompare(b.tee)).map(x=>'<option value="'+x.id+'" '+(a===x?'selected':'')+'>'+x.tee+' '+x.crs+' · '+html(x.name)+' '+(x.n?x.n+'번':'')+'</option>').join('');
  return '<footer class="calc"><div><div class="calcRow"><label>'+label+svg('<path d="m5 9 7 7 7-7"/>',14)+'<select aria-label="기준 티오프 선택">'+(!a?'<option value="">기준 선택</option>':'')+options+'</select></label>'+
-   (target?'<span>→</span><b>'+target.t+' '+target.course+'</b>':a?'<span>기준</span>':'')+'</div>'+
-   (target&&a?'<strong>'+delta+'</strong>':'<b class="hint">'+(a?'비어 있는 칸을 눌러 시간 차 확인':'기준 티오프를 골라 주세요')+'</b>')+'</div>'+
-   (target?'<button class="return" data-key="clearGap">초기화</button>':a||me()?'<button class="return" data-key="base">'+ico('locate',16)+(a&&!a.me?'기준으로':'내 줄로')+'</button>':'')+
+   '<span>→</span><b>'+target.t+' '+target.course+'</b></div>'+
+   (a?'<strong>'+delta+'</strong>':'<b class="hint">기준 티오프를 골라 주세요</b>')+'</div>'+
+   '<button class="return" data-key="clearGap">닫기</button>'+
    '<small>표시된 배치 기준이에요. 후반 진입은 현장에서 확인하세요.</small></footer>';
 }
 function status(){
- const f=q('footer.calc');if(!f)return;
- f.outerHTML=calculator();
- host.querySelectorAll('.openTee').forEach(el=>el.setAttribute('aria-pressed',el.dataset.key==='gap'+target?.t+target?.course));
+ q('footer.calc')?.remove();
+ const selected=target&&time&&q('[data-key="gap'+target.t+target.course+'"]');
+ if(!selected)clear();
+ host.querySelectorAll('.openTee').forEach(el=>el.setAttribute('aria-pressed',el===selected));
  host.querySelectorAll('.reference').forEach(el=>el.classList.remove('reference'));
+ if(!selected)return;
+ q('.list').insertAdjacentHTML('afterend',calculator());
+ const sc=q('.list'),overflow=selected.getBoundingClientRect().bottom-sc.getBoundingClientRect().bottom;
+ if(overflow>0)sc.scrollTop+=overflow;
  if(anchor())q('[data-id="'+anchor().id+'"]')?.classList.add('reference');
 }
 host.onchange=e=>{if(e.target.matches('.calc select')){baseId=e.target.value;status()}};
@@ -461,7 +457,7 @@ function render(force=false){
  prepare();
  const iso=draft?ga.date:mainDate();
  const key=JSON.stringify([day,iso,r?.part]);
- const content=JSON.stringify([key,parts().map(label),all,cut,hasTimes,days.map(x=>x.t),!!edit,ga?.date,mainDate(),r?.dateMismatch,r?.status,r?.lost,r?.teamCount,previous()&&!!boardPrev?.parts]);
+ const content=JSON.stringify([key,parts().map(label),all,cut,days.map(x=>x.t),!!edit,ga?.date,mainDate(),r?.dateMismatch,r?.status,r?.lost,r?.teamCount,previous()&&!!boardPrev?.parts]);
  if(!force&&stamp===content)return;
  const same=host.dataset.key===key;
  const scroll=same?q('.list')?.scrollTop:null;
@@ -478,16 +474,14 @@ function render(force=false){
  }
  const count=(r.viewOnly?r.teamCount||cut:cut)+all.filter(x=>x.intern).length;
  const tally='<div class="tally"><span>'+(count?'편성 <b>'+count+'팀':'명단 <b>'+all.length+'명')+'</b></span>'+(cut?'<i></i><span><b>'+cut+'번</b>까지 '+(draft?'예상':'확정')+'</span>':'')+'</div>';
- const modes='<div class="modes">'+button('compact','간략히 보기',!full)+button('full','전체 보기',full)+'</div>';
- const switcher='<div class="sort">'+button('seq',(!time?ico('check',16):'')+'순번순',!time)+button('time',(time?ico('check',16):'')+'시간순',time)+'</div>';
+ const modes='<div class="modes" role="group" aria-label="정렬 방식">'+button('seq','순번순',!time)+button('time','시간순',time)+'</div>';
  const note=r.dateMismatch?'<div class="warning">'+html(r.dateLabel)+' 배치표예요. 날짜를 확인하세요.</div>':'';
  host.innerHTML=top+note+`
   ${search?'<div class="lookup"><label>'+ico('search',18)+'<input type="search" aria-label="이름, 순번, 시간 검색" placeholder="이름, 순번 또는 시간 검색"></label><button data-key="cancel">취소</button></div>':''}
-  <div class="options">${modes}${switcher}</div>
-  <div class="toolrow">${tally}<span class="infoLabel">${!time?'순번별 명단':full?(hasTimes?'확인된 전체 시각':'확인된 시각만'):'배정 있는 시각만'}</span></div>
+  <div class="options">${modes}${tally}</div>
+  ${r.lost?'<div class="warning">대바로 내 순번을 다시 확인해야 해요.</div>':''}
   ${time?'':'<div class="cols"><span>순번</span><span>이름</span><span>코스</span><span>'+(draft?'예상 티오프':'티오프')+'</span></div>'}
-  <div class="list" tabindex="0" aria-label="배치 명단"></div>
-  ${full&&time&&days.length?'<footer class="calc"></footer>':search?'':summary()}`;
+  <div class="list" tabindex="0" aria-label="배치 명단"></div>`;
  list();
  if(search){
   const input=q('input');input.value=filter;
@@ -512,24 +506,13 @@ function action(key){
   else boardActiveIdx=idx;
   reset();render(true);return;
  }
- if(key==='search'||key==='cancel'){search=key==='search'&&!search;filter='';render(true);return}
- if(key==='me'||key==='base'){
-  if(search){search=false;filter='';render(true)}
-  jump(key==='me'?me():anchor()||me(),true);return;
- }
- if(key==='full'||key==='compact'){
-  const sc=q('.list');
-  const mark=[...host.querySelectorAll('[data-t]')].find(el=>el.getBoundingClientRect().top>=sc.getBoundingClientRect().top+32);
-  full=key==='full';time=true;render(true);
-  if(mark){
-   const next=[...host.querySelectorAll('[data-t]')].find(el=>el.dataset.t>=mark.dataset.t);
-   if(next)q('.list').scrollTop=next.offsetTop-q('.courseHd').offsetHeight;
-  }
-  return;
- }
+ if(key==='search'||key==='cancel'){clear();search=key==='search'&&!search;filter='';render(true);return}
  if(key.startsWith('gap')){target={t:key.slice(3,8),course:key.slice(8)};status();return}
  if(key==='clearGap'){clear();status();return}
- if(key==='time'||key==='seq'){time=key==='time';render(true)}
+ if(key==='time'||key==='seq'){
+  if(time===(key==='time'))return;
+  clear();time=key==='time';render(true)
+ }
 }
 host.onclick=e=>{
  const el=e.target.closest('[data-edit],[data-key]');if(!el)return;
@@ -556,7 +539,7 @@ window.teeSheet={
   if(view.hidden||!document.body.classList.contains('on-board'))return false;
   try{
    const owner=meState?.user?.id;
-   if(owner!==uid){close();uid=owner;ga=null;full=false;time=true}
+   if(owner!==uid){close();uid=owner;ga=null;time=true}
    main=rounds;entries=extract;edit=adminEdit;active=true;
    if(boardActiveIdx>=main.length)boardActiveIdx=0;
    document.body.classList.add('teeMode');render();return true;
