@@ -2,6 +2,8 @@ import {readFileSync, writeFileSync, renameSync, statSync} from 'node:fs';
 import {createHmac,randomBytes} from 'node:crypto';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
+import {taxTopic,taxReply,taxChoices,taxContext} from './didi-tax-guide.mjs';
+import {concepts,dialoguePrompt,safeDialogue,protectedInput,recentFacts} from './didi-agent-dialog.mjs';
 import {forecastDate} from './didi-coach.mjs';
 import {reviewIntent,reviewInstruction,buildReview,scopeNote} from './didi-rule-review.mjs';
 import {ruleGraphic,redraw,plainRule} from './didi-rule-graphics.mjs';
@@ -148,7 +150,13 @@ const system=[
  '이의나 문의 문안 요청이면 근거에 맞춰 경기팀에 물을 정중한 문장도 제안해. 숫자와 단위는 자료 그대로. 마크다운 없이 3문장 이내.',
  'JSON 객체 하나로만 답해. answer는 설명 문자열, refs는 사용한 자료의 id 문자열 배열. 예시 {"answer":"…","refs":["1.1"]}'
 ].join('\n');
-export function requestBody({topics,facts,sections,review}){
+export function requestBody({topics,facts,sections,review,kind,concepts,previous}){
+  if(kind==='tax'||kind==='dialogue'){
+    const tax=kind==='tax';
+    const task={topics,facts,concepts,previous,...(tax?{reference:taxChoices()}: {})};
+    const instructions=tax?'종합소득세 질문이야. reference에서 관련 근거만 골라 자기 말로 쉽게 설명해. 구간은 총수입과 과세표준을 구별하고 초과분 원리를 설명해. 신고 시점과 귀속 연도를 혼동하지 마. 개인별 세액, 특정 세율이나 예시 숫자, 신고 날짜를 답하지 마. 금액은 수입 목표로만 다뤄.':'';
+    return JSON.stringify({model,max_tokens:640,system:dialoguePrompt+instructions,messages:[{role:'user',content:JSON.stringify(task)}]});
+  }
   return JSON.stringify({model,max_tokens:1250,system:review?system+'\n'+reviewInstruction:system,messages:[{role:'user',content:JSON.stringify({topics,facts,sections,review})}]});
 }
 let running=0,blockedUntil=0;
@@ -181,6 +189,16 @@ async function consult(choice,id,dir,notify,signal){
 }
 export function validate(result,choice){
   const {answer,refs}=result;
+  if(choice.kind==='tax'||choice.kind==='dialogue'){
+    if(!safeDialogue(answer))return;
+    if(choice.kind==='tax'){
+      if(/\d|퍼센트|만원|[％%]|신고하지|공제받을 수 있|납부하실|면세|비과세/.test(answer))return;
+      if(choice.keys.includes('brackets')&&(!/과세표준/.test(answer)||!/초과|넘는|넘은|넘어간/.test(answer)))return;
+      if(choice.keys.includes('period')&&!/다음\s*해|전년|올해|귀속|이듬해|작년/.test(answer))return;
+      if(choice.keys.includes('example'))return;
+    }else if(/법률상|의학적|제\d+조|세율|과세표준|\d+(?:원|만원|%|일간|개월|mg)|수칙에\s*따르/.test(answer))return;
+    return {answer:answer.trim()};
+  }
   if(typeof answer!=='string'||!answer.trim()||answer.length>480||/https?:|<|>|무조건|위법|불법|확정입니다|확정이에요/.test(answer))return;
   const voice=answer.normalize('NFKC').replace(/[\s\p{P}\p{Cf}]/gu,'');
   if(/ai|claude|anthropic|sonnet|gemini|gpt|인공지능|언어모델|챗봇|클로드|제미나이|에이아이|로봇|api|토큰|모델명|저는모델|저는(?:사람|실제캐디)|제가직접근무/i.test(voice))return;
@@ -200,24 +218,50 @@ function remembered(previous){
 }
 export async function advise({index,question,previous,id,dir=home,local=false,now=Date.now(),notify=()=>{},signal}){
   const q=question.normalize('NFKC').replace(/\s/g,'');
+  if(protectedInput(question)){
+    return {answer:'개인정보나 보안 정보는 빼고, 궁금한 내용만 다시 말씀해 주세요.',context:{topics:[]}};
+  }
+  const s=compact(q);
+  const basic=ruleGreeting(question);
+  const tax=taxTopic(s,previous);
+  // A new subject must win over previous labels, including broad cues
+  // such as "어떻게" that would otherwise revive the previous rule.
+  const terms=concepts(s);
+  const independent=terms.some(t=>/^(?:손님|고객|연습|응대|저축|예산|면접|사과|정산|수익|매출|스윙|골프공|퍼팅|그린|에티켓|인사|위로|스트레스|갈등|긴장|응원|기름값|지출|보험료)$/.test(t));
+  const choice=tax?null:selectRules(index,question,independent?undefined:previous);
+  const prior=remembered(previous);
+  if(!choice&&!tax&&basic){
+    const memory=previous?.topics?.[0]==='종합소득세'?{topics:['종합소득세'],facts:taxContext(previous)}:
+      previous?.topics?.[0]==='일반 상담'?{topics:['일반 상담'],facts:recentFacts(previous)}:prior;
+    return {answer:basic,context:memory};
+  }
+  if(!tax&&/배치휴무|순번밖|대바넘김|넘겨준날/.test(q))return {answer:'배치에서 빠진 날과 직접 신청한 휴무는 구분해야 해요. 이 개정안만으로는 그날의 처리 결과를 확인할 수 없어요. 본배치와 대바 기록을 함께 확인해 주세요.',context:{topics:[]}};
+  if(!choice){
+    const intent=reviewIntent(s);
+    const follow=previous?.topics?.[0]==='일반 상담'&&/^(?:그|아까|방금|좀|다시|더|그러|예를|조금|짧|이번엔|다른|예시)/.test(s);
+    const task=tax||{kind:'dialogue',topics:['일반 상담'],facts:terms.slice(0,8),sections:[]};
+    task.concepts=terms;
+    task.previous=tax?taxContext(previous):follow?recentFacts(previous):[];
+    const context={topics:task.topics,facts:[...new Set([...task.facts,...task.previous])].slice(0,8)};
+    let reply;
+    if(!local&&(task.concepts.length||task.previous.length||tax)&&!task.keys?.includes('example')){
+      try{reply=await consult(task,id,dir,notify,signal);}catch{/* No sensitive logging. */}
+    }
+    if(tax)return taxReply(tax,reply);
+    if(reply)return {answer:reply.answer,context};
+    const answer=intent==='법적 쟁점'?(/캐디|노무제공|근로자성/.test(q)?scopeNote:'관련 법령을 직접 확인하지 못해서 지금은 단정하기 어려워요.')+'\n어떤 조치를 받으셨나요?':
+      intent?'불이익이 걱정되시는군요. 어떤 일이 있었는지 한 가지만 말씀해 주시면 확인할 수칙과 대응 방법을 정리해 드릴게요.':
+      /수익|수입|정산|사진|순번|날씨/.test(s)?'내 기록을 직접 보려면 위에서 일반 디디로 바꿔 주세요. 정산이나 배치표를 확인할 수 있어요.':
+      terms.length?'지금은 이 질문을 충분히 살펴보지 못했어요. 잠시 뒤에 다시 물어봐 주세요.':'제가 질문의 뜻을 놓쳤어요. 어떤 점이 가장 궁금하세요?';
+    return {answer,context};
+  }
   const today=new Date(now+32400000).toISOString().slice(0,10);
   const date=forecastDate(q,today);
   const before=/202[0-6]년|202[0-6][.\/-]|26년/.test(q)||
     (date?.length>=4&&date.slice(0,4)<EFFECTIVE.slice(0,4))||
     (today<EFFECTIVE&&/오늘|어제|지난|지금|현재|올해/.test(q));
   if(before)return {answer:'그날은 제가 확인한 개정안의 시행일인 2027년 1월 1일 전이에요. 그때 적용된 공지와 근거 조항을 경기팀에 확인해 주세요.',context:{topics:[]}};
-  if(/배치휴무|순번밖|대바넘김|넘겨준날/.test(q))return {answer:'배치에서 빠진 날과 직접 신청한 휴무는 구분해야 해요. 이 개정안만으로는 그날의 처리 결과를 확인할 수 없어요. 본배치와 대바 기록을 함께 확인해 주세요.',context:{topics:[]}};
   notify('lookup');
-  const choice=selectRules(index,question,previous);
-  if(!choice){
-    const greeting=ruleGreeting(question);
-    if(greeting)return {answer:greeting,context:remembered(previous)};
-    const intent=reviewIntent(compact(q));
-    const answer=intent==='법적 쟁점'?(/캐디|노무제공|근로자성/.test(q)?scopeNote:'현재 앱에서는 외부 법령 원문을 바로 조회할 수 없어요. 대신 근무 수칙에서 적용 근거와 예외를 찾아볼 수 있어요.')+'\n어떤 조치를 받으셨나요?':
-      intent?'불이익이 걱정되시는군요. 어떤 일이 있었는지 한 가지만 말씀해 주시면 확인할 수칙과 대응 방법을 정리해 드릴게요.':
-      '수칙 이름을 모르셔도 괜찮아요. 어떤 일이 있었는지 짧게 말씀해 주세요.';
-    return {answer,context:{topics:[]}};
-  }
   const {sections,topics,facts}=choice;
   if(/고정시간표|고정시간/.test(q)&&topics.every(t=>['출근 보고','백대기'].includes(t)))
     return {answer:'고정 시간표가 있는 날은 일반 근무 시간으로 계산하면 달라질 수 있어요. 그날 배치표에 적힌 출석 확인 시간을 먼저 확인해 주세요.',context:{topics:[]}};

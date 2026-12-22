@@ -561,7 +561,7 @@ body.on-didi.no-top main{display:flex;flex-direction:column;max-width:none;overf
 #didi-chat.dd-agent form button:disabled{background:#516680;color:#c8d5e4}
 #didi-chat.dd-agent .dd-mine{background:#2a405e;border:1px solid #405b7e;color:#f9fbff}
 #didi-chat.dd-agent .dd-reply:not(.dd-advice){padding:1rem;background:#fff;border-radius:18px;color:#142c24;--ink:#142c24;--accent:#006d51;--rule:#dbe6e1}
-#didi-chat .dd-advice::before{content:"디디  ·  수칙 연구원"}
+#didi-chat .dd-advice::before{content:"디디  ·  에이전트"}
 #didi-chat.dd-agent .dd-advice::before{color:#ffda96}
 #didi-chat.dd-agent .dd-evidence{border-color:#3f5674;background:#1b2e48}
 #didi-chat.dd-agent .dd-evidence strong,#didi-chat.dd-agent .dd-evidence summary,#didi-chat.dd-agent .dd-evidence a{color:#ffda99}
