@@ -1,0 +1,406 @@
+.P .field{padding:6px 21px 19px;background:radial-gradient(ellipse 61% 50% at 85% 42%,#1f6149,transparent),#093e35;color:white;overflow:hidden}
+.dateBand,.dateBand>div,.dateBand b{display:flex;align-items:center}
+.dateBand{justify-content:space-between;min-height:29px;font-weight:610;font-size:16px;letter-spacing:-.35px}
+.dateBand span{display:flex;align-items:center;color:#d3e4d8;font-weight:550}
+.dateBand span:before{content:"";height:13px;width:1px;margin:0 10px;background:#629181}
+.dateBand b{font-weight:610;gap:7px;color:#dbf4bc;font-size:15px}
+.dateBand b:before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+.dateBand b.pending{color:#ffdda1}
+.summaryView{position:relative;min-height:164px;display:flex;align-items:center}
+.courseArt{position:absolute;right:-18px;top:50%;transform:translateY(-50%);width:min(60%,211px)}
+.keyStat{position:relative;line-height:1.25}
+.keyStat>span{font-size:18px;font-weight:570;letter-spacing:-.4px}
+.keyStat>span:last-child{display:block;font-size:17px;font-weight:650;color:#fcfef7}
+.keyStat b{color:#dbf79a;font-weight:750;font-size:66px;letter-spacing:-3px;line-height:1.1;margin:2px 0 9px;display:block}
+.keyStat small{font-size:31px;letter-spacing:-1px;font-weight:620;padding:0 6px 0 4px}
+.keyStat .wideStat{font-size:39px;line-height:1.36;letter-spacing:-1.3px}
+.keyStat .wideStat small{font-size:20px;padding:0 3px}
+.progressLine{display:flex;margin:1px -8px 0;align-items:center}
+.progressLine button{flex:1;display:grid;justify-items:center;gap:8px;line-height:1.1;color:#d4e3da;font-weight:530;font-size:14px;padding:1px 0 0}
+.progressLine i{width:100%;display:grid;align-items:center;justify-items:center;height:9px;position:relative}
+.progressLine i:before{content:"";height:1px;width:100%;position:absolute;background:#6e9a8d}
+.progressLine button:first-child i:before{width:50%;right:0}.progressLine button:last-child i:before{width:50%;left:0}
+.progressLine i:after{content:"";position:relative;border-radius:50%;width:7px;height:7px;background:#a5c8b8;box-shadow:0 0 0 3px #093e35}
+.progressLine b{font-size:21px;color:white;font-weight:660;letter-spacing:-.3px}
+.progressLine .currentTime,.progressLine .currentTime b{font-weight:740;color:#dbf79a}
+.progressLine .currentTime i:after{background:#dbf79a;width:9px;height:9px;box-shadow:0 0 0 4px #39674b}
+.progressLine .passed,.progressLine .passed b{color:#accac0}
+.progressLine .passed i:after{width:8px;height:8px;background:#093e35;box-shadow:inset 0 0 0 1.5px #afd1bf}
+.courseTap,.meadow{position:absolute;right:-17px;top:50%;transform:translateY(-50%);width:min(60%,211px);aspect-ratio:240/194;display:block}
+.P .courseTap .courseArt{position:static;transform:none;display:block;width:100%!important}
+.courseTap .pausedCue{display:none}
+.courseTap:focus-visible,.meadow .didi:focus-visible{outline:2px solid #dffa99;outline-offset:-2px;border-radius:17px}
+.courseTap.stopped .pausedCue{display:block;position:absolute;bottom:6px;right:9px;font-size:12px;padding:4px 8px;background:#123a2c;color:#eeffce;border:1px solid #abc798;border-radius:6px}
+.courseTap.stopped .pausedCue:before{content:'▶ ';font-size:10px}
+.meadow{width:51%;right:-6px;height:100%;aspect-ratio:auto}
+.meadow>svg{width:100%;position:absolute;top:47%;left:0;transform:translateY(-50%);overflow:visible}
+.P .meadow .didi{display:flex;position:absolute;align-items:center;justify-content:center;inset:0;width:100%;height:100%;filter:none}
+.P .meadow .didi i{width:75%;height:auto;aspect-ratio:1;position:absolute;bottom:calc(53% - 18.3cqw);background:none;border-radius:0;filter:drop-shadow(0 2px 2px #14351c25);transition:scale .18s ease;transform-origin:center bottom}
+.P .meadow .didi b{display:flex;align-items:center;gap:6px;position:absolute;bottom:2px;padding:6px 13px;line-height:1.25;background:#effad6;color:#114338;font-size:14px;font-weight:730;letter-spacing:-.35px;box-shadow:0 3px 6px #042f2a15;white-space:nowrap}
+.meadow button:active{scale:.97}
+.P .footDock .brief{padding-inline:16px}
+.P .summaryView{isolation:isolate}
+.P .keyStat{pointer-events:none}
+.P .dateBand{position:relative;z-index:2}
+.P .field{position:relative}
+.P .summaryView .courseTap,.P .summaryView .courseTap:active{z-index:1;transform:translateY(-50%)}
+.P .meadow .didi i{bottom:calc(53% - 23%);width:min(80%,133px)}
+.P .meadow>svg{top:45%;max-height:92%}
+.P .meadow{width:min(51%,181px)}
+.P .meadow .didi b{bottom:11px}
+@media(hover:hover){.P .meadow .didi:hover i{scale:1.035}.P .meadow .didi:hover b{background:#dbfa96}.prompts button:hover{background:#eff9f0}}
+@container(max-width:359px){.courseTap{right:-12px;width:59%}.meadow{right:-4px}.P .meadow .didi i{width:79%}.P .meadow .didi b{font-size:13px;padding:5px 10px;bottom:9px}}
+:is(.Pview,.Jview){--ink:#103e2e;--moss:#087452;--grass:#075740;--paper:#f8f8ed;--sky:#d3f0e7;--sun:#ffda72}
+:is(.Pview,.Jview)[data-light=sunny]{--sky:#c6f0ee}
+:is(.Pview,.Jview)[data-light=day]{--sky:#bfe7f3}
+:is(.Pview,.Jview)[data-light=dusk]{--sky:#ffddbd}
+.P:is(.Pview,.Jview) .field{position:relative;isolation:isolate;background:var(--grass);color:var(--ink)}
+:is(.Pview,.Jview) .vista{position:absolute;inset:-2px 0 77px;background:linear-gradient(var(--sky),#fff7d5 87%);z-index:-1;overflow:hidden}:is(.Pview,.Jview) .vista:after{content:"";position:absolute;bottom:-1px;left:0;right:0;height:4px;background:#075740}:is(.Pview,.Jview) .bar{box-shadow:0 3px var(--sky)!important;position:relative;z-index:1}
+:is(.Pview,.Jview) .field:has(.quietNote) .vista{bottom:48px}
+:is(.Pview,.Jview) .field:not(:has(.quietNote,.progressLine,.numberTrack)) .vista{bottom:-1px}
+:is(.Pview,.Jview) .vista svg{width:100%;height:100%;display:block}
+:is(.Pview,.Jview) .dateBand{font-size:16px;letter-spacing:-.45px;font-weight:730}
+:is(.Pview,.Jview) .dateBand span{color:#2e5946;font-weight:660}
+:is(.Pview,.Jview) .dateBand span:before{background:#779e8b}
+:is(.Pview,.Jview) .dateBand b{color:#07533b;gap:5px;font-weight:720;font-size:15px}
+:is(.Pview,.Jview) .dateBand b:not(.pending):before{display:none}
+:is(.Pview,.Jview) .dateBand b.pending{color:#784215}
+:is(.Pview,.Jview) .dateBand b.pending:before{width:9px;height:9px;background:#fdbc3a;box-shadow:inset 0 0 0 1px #cb8a28}
+:is(.Pview,.Jview) .summaryView{position:relative}
+:is(.Pview,.Jview) .keyStat{align-self:center;transform:translate(3px,-10px)}
+:is(.Pview,.Jview) .keyStat>span{font-size:18px;color:#153f2d;font-weight:670;letter-spacing:-.6px}
+:is(.Pview,.Jview) .keyStat>b{position:relative;isolation:isolate;width:fit-content;font-size:68px;font-weight:820;letter-spacing:-3px;color:#075439;margin:0 0 7px;line-height:1.12}
+:is(.Pview,.Jview) .keyStat>b:before{content:"";position:absolute;bottom:5px;left:-2px;width:100%;height:13px;border-radius:51% 48% 47% 53%;background:#ffdb76;transform:rotate(-3deg);z-index:-1}
+:is(.Pview,.Jview) .keyStat small{font-size:34px;letter-spacing:-1.3px;font-weight:740}
+:is(.Pview,.Jview) .keyStat>b.wideStat{font-size:38px;letter-spacing:-1.6px;margin:10px 0}
+:is(.Pview,.Jview) .keyStat>b.wideStat small{font-size:21px;letter-spacing:-.7px;padding:0 2px}
+:is(.Pview,.Jview) .keyStat>b.restDay{font-size:50px;margin:6px 0 8px}
+:is(.Pview,.Jview) .keyStat>span:last-child{color:#193e2d;font-size:17px;letter-spacing:-.4px;font-weight:700}
+.P:is(.Pview,.Jview) .meadow{top:50%;height:100%;right:-5px;width:min(48%,169px)}
+.P:is(.Pview,.Jview) .meadow .didi i{top:auto;bottom:31.5%;width:82%;max-width:132px;aspect-ratio:1;filter:drop-shadow(0px 2px 0px #4775251a)}
+.P:is(.Pview,.Jview) .meadow .didi b{display:flex;align-items:center;justify-content:center;gap:6px;background:#fffdf3;bottom:5.8%;border:1.6px solid #0b593e;border-radius:25px;padding:7px 13px;font-size:14px;color:#064c35;font-weight:740;box-shadow:0 2px 0 #1b634338;isolation:isolate}
+.P:is(.Pview,.Jview) .meadow .didi b:after{position:absolute;content:"";width:9px;height:9px;background:inherit;border-left:1.6px solid #0b593e;border-top:1.6px solid #0b593e;top:-5.6px;left:46%;transform:rotate(45deg);border-top-left-radius:3px}
+.P:is(.Pview,.Jview) .meadow .didi:hover b{background:#fff7cc}
+.P:is(.Pview,.Jview) .meadow .didi:focus-visible{outline:2px solid #0f4e3b}
+:is(.Pview,.Jview) .progressLine button,:is(.Pview,.Jview) .progressLine .passed b{color:#d8ebda}
+:is(.Pview,.Jview) .progressLine .currentTime,:is(.Pview,.Jview) .progressLine .currentTime b{color:#ffe286}
+:is(.Pview,.Jview) .progressLine span{font-size:14px;font-weight:640}
+:is(.Pview,.Jview) .progressLine i:after{background:#8ebea4;box-shadow:0 0 0 3px var(--grass);height:6px;width:6px}
+:is(.Pview,.Jview) .progressLine i:before{background:#88b79f}
+:is(.Pview,.Jview) .progressLine .currentTime i:after{height:12px;width:12px;background:radial-gradient(circle at 31% 25%,#fff7c8,#ffda6b 48%,#fdb938 95%);box-shadow:0 0 0 3px #3a754a}
+.P .dateBand b{position:relative}
+.P .field .vista{background:var(--sky)}
+.P .field .keyStat{z-index:2}
+.P .meadow .didi b{box-shadow:0 2px 0 #07574018}
+@keyframes teawisp{0%,100%{transform:translate(0,2px);opacity:.55}50%{transform:translate(2px,-3px);opacity:1}}
+@keyframes ocean{to{transform:translate(-5px,2px)}}
+@keyframes yacht{to{transform:translate(-9px,1.1px) rotate(-3deg)}}
+@keyframes haze{to{transform:translate(8px,0)}}
+@media(prefers-reduced-motion:no-preference){.steam{animation:teawisp 3.5s ease-in-out infinite}.sail{transform-origin:350px 119px;animation:yacht 5s ease-in-out infinite alternate}.tide{animation:ocean 3s ease-in-out infinite alternate}.mist{animation:haze 11s ease-in-out infinite alternate}}
+.P[data-place=commute],.P[data-place=hauling]{--sky:#c8edee}
+.P[data-place=ranging]{--sky:#bee6fa}
+.P[data-place=resting] .meadow .didi i{width:83%;max-width:130px;bottom:29%}
+.P[data-place=commute] .meadow .didi i{width:99%;max-width:162px;bottom:25%;aspect-ratio:265/224}
+.P[data-place=hauling] .meadow .didi i{width:102%;max-width:168px;bottom:27%;aspect-ratio:330/278}
+.P[data-place=hauling] .meadow .didi svg{overflow:visible}
+.P[data-place=hauling] .meadow .didi b,.P[data-place=commute] .meadow .didi b{bottom:4.7%}
+.P[data-place=resting] .steam{opacity:.85}
+.P[data-place=commute] [data-j=track]{display:none}
+.P[data-place=commute] .vista svg,.P[data-place=hauling] .vista svg{overflow:hidden}
+@media(prefers-reduced-motion:no-preference){
+.pavers{animation:paving 2.24s linear infinite}.bays{animation:bays 14s linear infinite}.roadTrees{animation:trees 3.9s linear infinite}
+.roadPosts{animation:posts .5s linear infinite}
+.lane{animation:rush .63s linear infinite}
+.P[data-place=hauling] .meadow .didi i{animation:walkBy 4.08s ease-in-out infinite alternate}
+.P .vista{animation:dissolve .36s ease-out}
+}
+@keyframes paving{to{transform:translateX(-52px)}}@keyframes bays{to{transform:translateX(-195px)}}@keyframes trees{to{transform:translateX(-180px)}}
+@keyframes posts{to{transform:translateX(-32px)}}
+@keyframes rush{to{transform:translateX(-57px)}}
+@keyframes walkBy{0%{translate:-6px 0}100%{translate:6px 0}}
+@keyframes dissolve{from{filter:brightness(1.17) saturate(.85)}}
+.P[data-place=resting]{--sky:#fff3d7}
+.P[data-place=commute]{--sky:#e2f3ef}
+.P[data-place=hauling]{--sky:#d0eef3}
+.P[data-place=resting] .meadow .didi i{width:68.4%;max-width:112px;bottom:33.5%;left:16%;aspect-ratio:1}
+.P[data-place=commute] .meadow .didi i{width:57.34%;max-width:93px;bottom:34%;left:23%;aspect-ratio:1}
+.P:is([data-place=resting],[data-place=commute]) .meadow .didi svg{overflow:visible}
+.P[data-place=hauling] .meadow .didi i{width:99%;max-width:165px;bottom:27.6%}
+.P:not([data-place=ranging]) .field .vista{background:linear-gradient(var(--sky),#fffbed 25%)}
+@media(min-width:470px) and (max-width:840px){.P:not([data-place=ranging]) .field .vista svg{width:438px;margin-left:auto}.P:not([data-place=ranging]) .meadow{right:8px}}
+@media(prefers-reduced-motion:no-preference){
+.seconds{transform-origin:0 0;animation:tickHand 60s steps(60) infinite}
+.mote{animation:motes 3.32s infinite ease-in-out}.mote:nth-child(2n){animation-delay:-1.53s}
+.hamlet{animation:beyond 7.6s linear infinite}
+.grove{animation:nearby 2.5s linear infinite}
+.passing{animation:railPosts .52s linear infinite}
+.lineFlow{animation:slats 6s linear infinite}
+.pulley{animation:spool .96342s linear infinite}
+.P[data-place=hauling] .pavers{animation-duration:1.34s}
+}
+@keyframes tickHand{from{transform:rotate(120deg)}to{transform:rotate(480deg)}}
+@keyframes motes{0%,100%{opacity:.05}50%{opacity:.94;transform:translate(4px,-9px)}}
+@keyframes beyond{to{transform:translateX(-152px)}}
+@keyframes nearby{to{transform:translateX(-115px)}}
+@keyframes railPosts{to{transform:translateX(-42px)}}
+@keyframes slats{to{transform:translateX(-180px)}}
+@keyframes spool{to{transform:rotate(-360deg)}}
+
+@media(prefers-reduced-motion:no-preference){
+.hamlet{animation-duration:6s}.grove{animation-duration:2.4s}.passing{animation-duration:.52173913s}.drape{transform-origin:360px 12px;animation:sway 4s ease-in-out infinite}
+.P[data-place=hauling] .meadow .didi i{animation:none!important}
+}
+@keyframes sway{0%,100%{transform:rotate(0)}50%{transform:rotate(2deg)}}
+.P[data-place=hauling]{--sky:#d8e7e0}
+
+.P[data-place=hauling]{--sky:#f5ecda}
+.P[data-place=hauling] .bar{background:#f5ecda!important}
+.P[data-place=locker]{--sky:#e1eedb}
+.P[data-place=lunch]{--sky:#fff0cd}
+.P[data-place=lounge]{--sky:#deefe9}
+.P[data-place=clock]{--sky:#fff0d8}
+.P[data-place=holiday]{--sky:#cef0f1}
+.P[data-place=evening]{--sky:#f2e6dc}
+.P:is([data-place=locker],[data-place=lunch],[data-place=lounge],[data-place=clock],[data-place=holiday],[data-place=evening]) .meadow .didi i{width:76%;max-width:121px;bottom:32%}
+.P[data-place=clock] .meadow .didi i{left:19%}
+.P[data-place=holiday] .meadow .didi i{bottom:31%}
+.P[data-place=evening] .meadow .didi i{bottom:32%}
+.P .meadow .didi i svg{overflow:visible}
+.P .keyStat .restDay{font-size:49px}
+.P .field .dateBand .pending{color:#6c470f}
+@media(prefers-reduced-motion:no-preference){
+.thinHand{transform-origin:0 0;animation:tickHand 60s steps(60) infinite}
+.tide{animation:wavesMove 3s ease-in-out infinite}
+.twinkle{animation:flick 2s ease-in-out infinite}
+}
+@keyframes wavesMove{50%{transform:translate(15px,-4px)}}
+@keyframes flick{50%{opacity:.15}}
+.P[data-place=lunch]{--sky:#f2efdd}
+.P[data-place=evening]{--sky:#ffeacd}
+.P[data-place=vernal]{--sky:#fce2dd}
+.P[data-place=amber]{--sky:#ffe6bc}
+.P[data-place=snowday]{--sky:#d8ecfa}
+.P:is([data-place=vernal],[data-place=amber],[data-place=snowday]) .meadow .didi i{width:75%;max-width:120px;bottom:31.5%}
+.P[data-place=evening] .meadow .didi i{bottom:30%;left:20%;width:75%;max-width:123px}
+.P[data-place=lounge] .meadow .didi i{bottom:41%;width:68%;max-width:104px}
+.P[data-place=lounge] .meadow .didi b{width:104%;max-width:170px;bottom:5.7%;border-radius:16px;padding:6px 4px;line-height:1.31;text-align:center;letter-spacing:-.45px;gap:4px;font-size:14px;box-shadow:0 2px 3px #6d571124}
+.P[data-place=lounge] .meadow .didi b i{font-style:normal;font-size:19px}
+.P[data-watch=confirmed] .meadow .didi b{background:#ffefad}
+.P[data-watch=confirmed] .meadow .didi b:after{background:#ffefad}
+.P[data-place=lounge] .keyStat{transform:translate(2px,-16px)}
+.P[data-place=lounge] .keyStat>span:last-child{font-size:15px}
+.P[data-place=lounge] .field .keyStat .wideStat{font-size:29px}
+@container(max-width:359px){
+ .P[data-place=lounge] .meadow .didi b{font-size:13px;width:107%;padding:5px 1px}
+ .P[data-place=lounge] .keyStat>span:last-child{font-size:14px}
+}
+@media(prefers-reduced-motion:no-preference){
+.fallingPetal{animation:petalSail 4s linear infinite}
+.windLeaf{animation:windRide 4s ease-in-out infinite}
+.snowFlake{animation:powder 4s linear infinite}
+.chanceBars{transform-box:fill-box;transform-origin:center bottom;animation:bars 3s infinite ease-in-out}
+.calcPath{stroke-dasharray:68;animation:estimate 6s infinite ease-in-out}
+.forecastCloud{animation:cloudDrift 6s infinite ease-in-out}
+.P[data-watch=confirmed] .didi b{animation:arrive .6s ease-out}
+}
+@keyframes petalSail{0%{transform:translate(var(--h),35px);opacity:0}20%,83%{opacity:1}52%{transform:translate(calc(var(--h) - 23px),97px) rotate(130deg)}100%{transform:translate(calc(var(--h) + var(--drift)),166px) rotate(420deg);opacity:0}}
+@keyframes windRide{0%{transform:translate(22px,1px);opacity:0}21%,74%{opacity:1}53%{transform:translate(-21px,52px) rotate(120deg)}100%{transform:translate(-45px,115px) rotate(260deg);opacity:0}}
+@keyframes powder{0%{transform:translate(13px,0);opacity:0}24%,76%{opacity:1}100%{transform:translate(-20px,149px);opacity:0}}
+@keyframes bars{50%{transform:scaleY(.69)}}
+@keyframes estimate{0%,15%,100%{stroke-dashoffset:68}42%,87%{stroke-dashoffset:0}}
+@keyframes cloudDrift{50%{transform:translateX(5px)}}
+@keyframes arrive{0%{scale:.93}52%{scale:1.05}100%{scale:1}}
+
+.P[data-place=ranging][data-season="0"]{--sky:#cdeff0}
+.P[data-place=ranging][data-season="1"]{--sky:#93dafa}
+.P[data-place=ranging][data-season="2"]{--sky:#ffdfaf}
+.P[data-place=ranging][data-season="3"]{--sky:#cfe6f1}
+@media(prefers-reduced-motion:no-preference){
+ .pinFlag{animation:fieldWind 1.45s ease-in-out infinite;transform-origin:0 0}
+ .courseCloud{animation:cloudsOnCourse 12s ease-in-out infinite}
+ .courseFloat{animation:crossTheGreen 5.8s infinite linear}
+}
+@media(prefers-reduced-motion:reduce){.courseFloat{display:none}}
+@keyframes fieldWind{0%,100%{transform:scaleX(.88) skewY(-5deg)}50%{transform:scaleX(1) skewY(7deg)}}
+@keyframes cloudsOnCourse{50%{transform:translate(-20px,-3px)}}
+@keyframes crossTheGreen{
+ 0%{transform:translate(26px,-5px) rotate(7deg);opacity:0}
+ 12%,80%{opacity:1}
+ 31%{transform:translate(-3px,32px) rotate(123deg)}
+ 57%{transform:translate(5px,64px) rotate(208deg)}
+ 100%{transform:translate(-70px,122px) rotate(411deg);opacity:0}
+}
+.P[data-place=vacation]{--sky:#c9edfc}
+.P[data-place=recovery]{--sky:#fce4ce}
+.P:is([data-place=vacation],[data-place=recovery]) .card{min-height:0}
+.P:is([data-place=vacation],[data-place=recovery]) .listSheet.rest{min-height:68px;padding-block:10px}
+.P:is([data-place=vacation],[data-place=recovery]) .field{background:#fffbed}
+.P:is([data-place=vacation],[data-place=recovery]) .field .vista{background:linear-gradient(var(--sky) 0 12%,#fffbed 21%)}
+.P:is([data-place=vacation],[data-place=recovery]) .field .vista>svg{height:calc(100% + 7px)}
+@media(max-width:350px){.P:is([data-place=vacation],[data-place=recovery]) .rest b{font-size:15px}}
+.P[data-place=vacation] .meadow .didi i{width:74%;max-width:119px;left:18%;bottom:31.5%}
+.P[data-place=recovery] .meadow .didi i{width:85%;max-width:133px;left:10%;bottom:30.7%}
+.P:is([data-place=vacation],[data-place=recovery]) .meadow .didi i{animation:none!important}
+@media(max-width:840px){.ctrl #states{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(prefers-reduced-motion:no-preference){
+.takeoff{animation:leaveFlight 8s linear infinite}
+.airCloud{animation:terminalCloud 8s ease-in-out infinite}
+.steamA,.steamB{animation:herbal 2.6666667s ease-in-out infinite}
+.steamB{animation-delay:-1.33s}
+}
+@keyframes leaveFlight{0%{transform:translate(242px,4px)}25%{transform:translate(96px,0)}50%{transform:translate(0,0)}78%,100%{transform:translate(-156px,-12px)}}
+@keyframes terminalCloud{50%{transform:translateX(-12px)}}
+@keyframes herbal{0%{opacity:0;transform:translate(0,5px)}42%{opacity:.95;transform:translate(1px,-2px)}100%{opacity:0;transform:translate(-4px,-13px)}}
+.P[data-place=sprint]{--sky:#ffebc3}
+.P[data-place=sprint] .progressLine{margin-top:13px} .P[data-place=sprint] .field .vista.rushSky{bottom:89px;background:linear-gradient(to bottom,#ffebc3 0%,#fffbed 25%,#fffbed)}
+.P[data-place=sprint] .meadow .didi i{width:auto;max-width:none;height:calc(100% + 48px);aspect-ratio:720/546;bottom:-18px;right:-17px;clip-path:inset(0 0 14px 0);pointer-events:none;animation:none!important;filter:none;mask-image:linear-gradient(to right,transparent 11%,#000 38%);scale:1}
+.P[data-place=sprint] .meadow .didi i svg{overflow:hidden}
+.P[data-place=sprint] .meadow{right:-5px}
+.P[data-place=sprint] .dateBand{position:relative;z-index:3}
+.P[data-place=sprint] .keyStat{position:relative;z-index:2;pointer-events:none}
+.P[data-place=sprint] .meadow .didi b{z-index:3}
+@media(max-width:370px){.P[data-place=sprint] .meadow .didi i{right:-22px;mask-image:linear-gradient(to right,transparent 18%,#000 42%)}}
+@media(min-width:460px) and (max-width:840px){.P[data-place=sprint] .meadow{right:5%}.P[data-place=sprint] .meadow .didi i{right:-58px}}
+@media(prefers-reduced-motion:reduce){.P[data-place=sprint] .meadow .didi i{transition:none}}
+.P[data-place=sprint]{--sky:var(--lightBand)}
+.P[data-place=sprint] .field .vista.rushSky{background:linear-gradient(to bottom,var(--lightBand),#fffbed 25%)}
+.P[data-place=sprint] .bar{background:var(--lightBand)!important}
+.P[data-place=sprint] .meadow .didi b::after{left:calc(var(--tip-x,68%) - 5.5px)}
+.P[data-place=sprint] .meadow .didi b{bottom:4.2%;translate:12px 0}
+.P[data-place=sprint] .meadow .didi i{mask-image:linear-gradient(to right,transparent 15%,#000 41%)}
+.P[data-place=sprint] .dateBand b{background:#fffcf1e6;border-radius:17px;padding:2px 7px}
+.P[data-place=sprint] .dateBand>div{background:none}
+.P[data-place=sprint] .miniFriend{width:78px;height:78px}
+@media(max-width:370px){.P[data-place=sprint] .meadow .didi i{mask-image:linear-gradient(to right,transparent 24%,#000 48%)}}
+@media(min-width:460px) and (max-width:840px){.P[data-place=sprint] .meadow .didi i{right:-23px}}
+.day .P .phone{container-type:inline-size}
+.day .P .scroll :is(.tiles,.shortcuts,.extra){display:none}
+.day .P .hero,.day .P .hero .card{min-height:0!important}
+.day .P .hero .card .field{padding:0!important}
+.sceneTop{isolation:isolate;position:relative;padding:7px 5cqw 5px}
+.day .P .field .sceneTop .vista{inset:-2px 0 0!important}
+.day .P .field .sceneTop .summaryView{min-height:166px}
+.day .P .field .sceneTop .keyStat{transform:translate(0,-4px);white-space:nowrap}
+.day .P .field .keyStat>b.wideStat{font-size:clamp(27px,8.9cqw,38px)}
+.day .P .field .keyStat>b.wideStat small{font-size:clamp(16px,5cqw,21px)}
+.day .P .field .progressLine,.day .P .field .numberTrack,.day .P .field .quietNote{margin:0;position:relative;background:var(--grass);height:auto;width:100%;padding:13px 3cqw 15px}
+.day .P .field .numberTrack{min-height:74px;padding-inline:4cqw}
+.day .P .field .quietNote{padding-inline:5cqw;line-height:1.45;word-break:keep-all}
+.day .P .field .progressLine button{min-width:0;line-height:1.28;gap:7px;white-space:nowrap}
+.day .P .field .progressLine b{font-size:clamp(18px,5.5cqw,22px);font-variant-numeric:tabular-nums}
+.day .P .field .numberTrack i{width:min(7.3cqw,30px);height:min(7.3cqw,30px)}
+.day .P .field .numberTrack{font-size:clamp(13px,4cqw,16px)}
+.day .P .field .numberTrack i{font-size:min(4cqw,15px)}
+.day .P .hero .card .listSheet.inPlay{background:var(--grass);color:white;padding:0 4cqw;display:block;margin:0;width:100%}
+.inPlay :is(.courseTop,.courseEnd,.courseTop strong,button),.moreTools button,.nextTask span,.toolDetail{display:flex;align-items:center;gap:6px}
+.inPlay .courseTop,.inPlay .courseEnd{justify-content:space-between;padding:0 2px}
+.inPlay .courseTop{min-height:46px;font-size:16px}
+.courseTop strong svg{color:#ffe18a}
+.inPlay :is(.courseTop,.courseEnd) button{font-size:14px;min-height:44px;color:#deefe6;font-weight:620}
+.inPlay .neighbors{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}
+.inPlay .neighbors>*{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;line-height:1.26;font-weight:650;padding:9px 0 10px;border-radius:14px;color:white}
+.neighbors>*>span:first-child{font-size:14px;color:#cceade}
+.neighbors>*>span:last-child{font-size:18px}
+.neighbors strong{letter-spacing:-.7px;font-size:clamp(24px,7.4cqw,32px);font-weight:750;font-variant-numeric:tabular-nums}
+.inPlay .neighbors [aria-current=true]{background:#fff3bc;color:#11482f;box-shadow:inset 0 0 0 1px #ffde7e}
+.neighbors [aria-current=true] span:first-child{color:#715314}
+.courseEnd{border-top:1px solid #ffffff2e;margin-top:10px;font-size:13px;color:#cce9dc}
+.courseEnd button:last-child{font-weight:720;color:white}
+.toolbox{padding:14px 13px 2px;display:grid;gap:11px;color:#163e2e}
+.toolbox button,.layoutPick button,.allTools button{color:inherit;font-weight:670;white-space:nowrap;line-height:1.32;letter-spacing:-.4px}
+.day .P .toolbox{gap:0;padding-top:13px}
+.dailyDeck{min-width:0;max-width:100%}
+.reelWindow{height:133px;position:relative;overflow:hidden;border-radius:18px;touch-action:pan-y pinch-zoom;user-select:none;-webkit-user-select:none;background:#f5f6e9}
+.toolbox .reelWindow .nextTask{display:flex;align-items:center;position:absolute;inset:0;width:100%;height:100%;border:none;border-radius:0;box-shadow:none;outline-offset:-4px;padding-inline:5cqw;will-change:transform}
+.reelWindow .nextTask>svg{pointer-events:none}
+.reelWindow .nextTask>div{gap:4px}
+.reelWindow .nextTask span{font-size:clamp(15px,4.25cqw,18px);letter-spacing:-.5px;gap:4px}
+.reelWindow .nextTask strong{font-size:clamp(29px,8.9cqw,39px);line-height:1.22;letter-spacing:-1.4px;font-weight:810}
+.reelWindow .nextTask small{font-size:clamp(13px,3.75cqw,16px);color:#345741}
+.toolbox .nextTask.slide-pay{background:linear-gradient(112deg,#fff3dd,#fff1c8 55%,#ffe4b7);color:#623918}
+.nextTask.slide-pay strong{font-size:clamp(23px,7.35cqw,33px);letter-spacing:-1.25px}
+.nextTask.slide-pay small{color:#785328}
+.nextTask.slide-pay>svg{width:47%}
+.toolbox .nextTask.slide-count{background:linear-gradient(113deg,#eaf7f2,#e0f5f7 51%,#d0f1f6);color:#134b49}
+.toolbox .nextTask.slide-predict{background:linear-gradient(108deg,#ecf5ff,#e7f4ff 58%,#ccecff);color:#114269}
+.nextTask.slide-predict small{color:#325b72}
+.nextTask.slide-predict span{font-size:clamp(14px,4cqw,17px)}
+.nextTask.slide-predict>svg{width:47%}
+.reelNav{display:flex;justify-content:center;align-items:center;height:42px;position:relative}
+.reelNav button{width:32px;display:grid;place-items:center;height:100%;border-radius:10px;padding:0;color:#4a705d}
+.reelNav i{height:7px;width:7px;border-radius:10px;background:#c3d1c7;transition:width .3s}
+.reelNav [aria-pressed=true] i{background:#087353;width:25px}
+.reelNav .autoSwitch{position:absolute;right:0;width:44px}
+.autoSwitch svg{width:20px;height:20px;fill:currentColor}
+.toolbox .iconShelf{padding-block:5px}
+.toolbox .iconShelf button{gap:5px}
+.toolbox .iconShelf svg{width:33px;height:33px}
+.teamStep{display:flex;align-items:center;justify-content:space-between;background:#edf6ed;border-radius:14px;font-size:20px;padding:10px}
+.teamStep button{border-radius:10px;background:white;color:#126247;width:46px;height:46px;font-size:25px}
+.teamStep button:disabled{opacity:.4}
+@media(max-height:815px){.reelWindow{height:121px}.reelNav{height:37px}.toolbox .iconShelf button{min-height:63px}}
+@container(max-width:355px){.nextTask.slide-count>svg{width:44%}.reelWindow .nextTask>div{gap:6px}.reelWindow .nextTask span{gap:1px}.nextTask.slide-predict>svg{width:45%}}
+@media(prefers-reduced-motion:reduce){.reelNav i{transition:none}}
+:host{display:block;width:100%;font-family:inherit;text-align:left;letter-spacing:-.4px;line-height:1.4;color:#143d30}
+:host([hidden]){display:none}
+*,*:before,*:after{box-sizing:border-box}
+button{font:inherit;color:inherit;letter-spacing:inherit;cursor:pointer;border:none;background:transparent;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+button:focus-visible{outline:3px solid #ed9b33;outline-offset:-3px}button:active{filter:brightness(.95)}
+.day{container-type:inline-size;max-width:520px;margin:auto}
+.P .phone{background:#f8f8ed;color:#143f30;padding:0 0 12px;border-radius:20px;overflow:hidden}
+.P .hero{border-radius:18px;overflow:hidden;background:white;box-shadow:0 2px 6px #0b43240d}
+.day .P .field .sceneTop .vista{inset:-2px 0 0!important}
+.day .P .field{padding:0;background:var(--grass)}
+.day .P .field .meadow{right:-5px}
+.day .P .field .meadow .didi b{white-space:nowrap}
+.day .P .field .keyStat>span:last-child{max-width:44cqw;white-space:normal;word-break:keep-all}
+.day .P .field .keyStat>b.wideStat{font-size:clamp(25px,8.3cqw,36px)}
+.day .P .field .keyStat>b.restDay{font-size:clamp(32px,12cqw,50px)}
+.day .P .field .progressLine button{display:grid}
+.day .P .toolbox{padding:13px 12px 0;display:grid;color:#153e32}
+.iconShelf{display:grid;grid-template-columns:repeat(4,1fr);background:white;border-radius:17px;border:1px solid #e3e9dc}
+.iconShelf button{display:grid;place-items:center;align-content:center;min-height:68px;font-size:16px;font-weight:700}
+.toolbox .nextTask{background:linear-gradient(105deg,#e3f3e4,#f1f8de 70%,#ffefc6);overflow:hidden;text-align:left;white-space:nowrap}
+.nextTask>svg{position:absolute;bottom:0;right:0;width:min(52%,205px)}
+.nextTask>div{position:relative;z-index:1;display:grid;gap:4px}
+.nextTask span{font-weight:700}
+.nextTask small{font-weight:620}
+.near{padding:0 4cqw}
+.near header,.courseEnd,nav,footer{display:flex;align-items:center;justify-content:space-between}
+.near header strong{font-size:17px;color:#11563c}
+.near header button,.courseEnd button,.courseEnd span{font-size:14px;font-weight:620;display:flex;align-items:center;min-height:44px;color:#4c695d}
+.nearRow{display:grid;grid-template-columns:16% 33% 24% 27%;width:100%;align-items:center;min-height:44px;font-size:16px;text-align:center;font-weight:650;border-radius:10px}
+.nearRow span:nth-child(2){text-align:left;padding-left:6px}
+.nearRow span:last-child{font-size:15px}
+.nearRow em{font-size:12px;font-style:normal;background:#ffda70;margin-left:4px;color:#1b4334;padding:2px 4px;border-radius:5px}
+.nearRow[aria-current]{background:#e3f5de;color:#0a593e}
+.headings,.headings span:last-child{font-size:14px;color:#627165;min-height:34px;font-weight:550}
+.under>.courseEnd{margin:0;padding:0 4cqw}
+.under .courseEnd{margin-top:5px;border-top:1px solid #e1e7df}
+.inPlay .courseEnd span{color:#d1eade}
+.inPlay .courseEnd{border-color:#ffffff36}
+.courseEnd button:last-child{color:#096347}
+.inPlay .courseEnd button:last-child{color:white}
+.day .P .phone,.day .P .hero{border-top-left-radius:0;border-top-right-radius:0}
+.notice{font-size:15px;background:var(--grass);color:white;padding:12px 5cqw;margin:0;word-break:keep-all}
+.duty{margin:0;background:#fff1ce;padding:12px 5cqw;color:#71410c;font-size:16px;font-weight:700}
+nav{padding:6px 12px;gap:6px;background:var(--sky)}
+nav button{flex:1;min-height:41px;font-size:15px;border-radius:12px;font-weight:700}
+nav button[aria-pressed=true]{background:var(--grass);color:white}
+footer{margin:12px 12px 0;gap:10px}
+footer button{background:white;border-radius:15px;border:1px solid #e1e8d9;display:grid;justify-items:center;gap:3px;font-size:14px;min-height:62px;align-content:center;font-weight:700;min-width:74px}
+footer button:first-child{display:flex;align-items:center;gap:10px;font-size:17px;flex:1;padding:0 13px;background:#fff7dc;border-color:#f0e6bd}
+footer button:first-child svg:first-child{color:#b77718}
+footer button:first-child svg:last-child{margin-left:auto}
+@container(max-width:365px){
+.day .P .keyStat>b{font-size:16cqw}
+.day .P .keyStat small{font-size:8cqw}
+.day .P .keyStat>span,.day .P .field .keyStat>span:last-child,.nearRow span:last-child,.day .P .dateBand,.day .P .dateBand b{font-size:14px}
+.day .P .meadow .didi b{padding-inline:8px;font-size:13px}
+.day .P .field .keyStat>b.wideStat{font-size:7.5cqw}
+.day .P .meadow .didi i{max-width:126px}
+.day .P[data-place=sprint] .meadow .didi i{max-width:none}
+.nearRow{font-size:15px}.courseEnd button,.inPlay .courseEnd button,.courseEnd span{font-size:13px}
+.day .P .toolbox{padding-inline:9px}
+}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}

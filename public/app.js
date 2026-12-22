@@ -2802,9 +2802,11 @@ function renderHomeWidgets() {
 }
 
 async function loadHomeWidgets() {
+  const owner = meState?.user?.id;
   // 카트 번호 — 라운드 점검과 같은 소스(그날 기록 우선, 없으면 배치표 배정 카트).
   try {
     const r = await (await fetch('/api/cartcheck')).json();
+    if (owner !== meState?.user?.id || !meState?.authed) return;
     hwCartNo = (r.day && r.day.cartNo) || (r.work && r.work.cartNo) || '';
   } catch { /* 무해 — 직전 값 유지 */ }
   // 이번 달 수입 — 정산과 같은 소스(캐디피+팁 = revenueTotal). 지난달은 비교용이라 실패해도 그냥 생략.
@@ -2819,7 +2821,11 @@ async function loadHomeWidgets() {
       if (p > 0) mom = Math.round(((c - p) / p) * 100);   // 지난달 0원이면 증감률이 무의미 → 표시 안 함
       if (Number.isFinite(Number(prev.workedDays))) prevWorked = Number(prev.workedDays);
     } catch { /* 비교 생략 */ }
-    hwPay = { revenueTotal: Number(cur.revenueTotal) || 0, workedDays: Number(cur.workedDays) || 0,
+    if (owner !== meState?.user?.id || !meState?.authed) return;
+    hwPay = { owner, month: y + '-' + String(m).padStart(2, '0'),
+      rounds: cur.byPart ? ['1','2','3'].reduce((n,p) => n + (Number(cur.byPart[p]?.days) || 0), 0) : null,
+      valid: cur.revenueTotal != null && cur.workedDays != null,
+      revenueTotal: Number(cur.revenueTotal) || 0, workedDays: Number(cur.workedDays) || 0,
       pendingDays: Number(cur.pendingDays) || 0, prevWorked, mom };
   } catch { /* 무해 — 직전 값 유지 */ }
   // 오늘의 기록 — 기록 탭과 같은 소스. 이번 달만 받아 오늘 하루치만 꺼낸다(연 전체는 불필요).
@@ -4641,6 +4647,8 @@ async function startTesterDemo(token) {
 function hideLogin() { $('loginOv').hidden = true; }
 // 빠른 로그아웃 — 전체 리로드(스플래시·재부팅)로 몇 초씩 걸리던 것을, 세션만 지우고 즉시 로그인 화면으로 전환.
 async function doLogout() {
+  window.dispatchEvent(new Event('home:reset'));
+  hwCartNo = hwPay = gaCard = null;
   const btn = $('obLogout'); if (btn) btn.disabled = true;
   try { await postJSON('/api/logout', {}); } catch { /* 무해 */ }
   try { testerAsMember = null; localStorage.removeItem('testerAsMember'); } catch { /* 무해 */ }
@@ -5264,8 +5272,10 @@ async function main() {
   tickDate(); initNav(); initBoardSwipe(); initWorklogButtons(); initLedgerButtons(); initCartButtons(); initHomeWidgets(); initGa(); initAccount(); initFax();
   initInstallPrompt();
   // ★렌더를 서비스워커·푸시 준비보다 먼저 — 초기 화면(홈)이 최대한 빨리 뜨게(SW register/update 대기로 스플래시가 길어지던 문제).
-  loadMe();
-  loadToday(); loadWatchHealth(); loadHomeWidgets();
+  loadMe().then(() => {
+    if (meState?.authed && !meState.pending && meState.status !== 'disabled') loadHomeWidgets();
+  });
+  loadToday(); loadWatchHealth();
   setTimeout(hideSplash, 2000);   // 안전장치: 어떤 이유로든 2초 뒤엔 대기화면 해제(무한 대기 방지)
   if (!trophyLocked()) setTimeout(() => { gwBootCheck(); }, 2600);   // 업적 축하 — 첫 화면이 뜬 뒤에(부팅을 막지 않는다)
   // 서비스워커 등록·푸시 상태는 렌더를 막지 않게 백그라운드로.

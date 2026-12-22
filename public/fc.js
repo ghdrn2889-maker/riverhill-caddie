@@ -22,7 +22,7 @@
   MENU_ITEMS.splice(at2 + 1, 0, { k: 'bpcalc', t: '배치표 계산기', go: openBp });
 
   var J = null, SEL = '', PREV = {}, timer = 0, OPEN = {}, REST = false, MODE = 'fc';
-  function open() { MODE = 'fc'; openMenuPage('fc'); J = null; SEL = ''; PREV = {}; load(); clearInterval(timer); timer = setInterval(tick, 60000); }
+  function open(iso) { MODE = 'fc'; openMenuPage('fc'); J = null; SEL = typeof iso === 'string' ? iso : ''; PREV = {}; load(); clearInterval(timer); timer = setInterval(tick, 60000); }
   function openBp() { MODE = 'bp'; openMenuPage('bp'); J = null; SEL = ''; PREV = {}; load(); clearInterval(timer); timer = setInterval(tick, 60000); }
   function rootEl() { return $(MODE === 'bp' ? 'bpRoot' : 'fcRoot'); }
   function alive() { var r = rootEl(), ov = $('mpgOv'); return !!(r && ov && !ov.hidden); }
@@ -33,6 +33,15 @@
       .catch(function () { if (!J) render(false); });
   }
   window.fcOpen = open;
+  window.homeProvisionalDay = function (today) {
+    return J?.days?.find(d => d.iso > today && !d.isBoard && d.line?.gaOrder)?.iso;
+  };
+  window.homeForecast = function (iso) {
+    var day = J && Array.isArray(J.days) && J.days.find(function (d) { return d.iso === iso; });
+    if (!day || day.isBoard || !Array.isArray(day.line?.rows) || !J.me) return null;
+    var mine = myOf(day);
+    return mine && !mine.off && Number.isFinite(mine.prob) ? mine.prob : null;
+  };
   window.bpOpen = openBp;
 
   function hm(ms) { if (!ms) return ''; var d = new Date(ms + 9 * 3600e3); return ('0' + d.getUTCHours()).slice(-2) + ':' + ('0' + d.getUTCMinutes()).slice(-2); }
@@ -1410,11 +1419,19 @@
   }
   function briefStripLoad() {
     briefStrip();
-    fetch('/api/forecast/me', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) { if (!alive() && !briefSeq && j && Array.isArray(j.days)) J = j; briefStrip(); }).catch(function () { /* 띠는 요약 없이 그대로 */ });
+    var seq = briefSeq;
+    fetch('/api/forecast/me', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
+      if (!alive() && seq === briefSeq && j && Array.isArray(j.days)) {
+        J = j;
+        window.dispatchEvent(new Event('home:forecast'));
+      }
+      briefStrip();
+    }).catch(function () { /* 띠는 요약 없이 그대로 */ });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', briefStripLoad); else setTimeout(briefStripLoad, 0);
   document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible' && $('bfStrip')) briefStrip(); });
   window.briefOpen = briefOpen;
+  window.refreshHomeForecast = function () { if (!alive() && !$('bfOv')?.matches(':not([hidden])')) briefStripLoad(); };
   // 알림에서 열면 주소에 ?brief=1 — 홈보다 먼저 브리핑
   if (/[?&]brief=1/.test(location.search)) { setTimeout(briefOpen, 0); try { history.replaceState(history.state, '', location.pathname + location.search.replace(/[?&]brief=1/, '').replace(/^&/, '?') + location.hash); } catch (x) { /* 무해 */ } }   // 새로고침해도 또 뜨지 않게
 })();

@@ -441,6 +441,7 @@ window.__BU = function (p) { try { if (typeof lastToday !== 'undefined' && lastT
         + '<div class="r5lb"><span>대기 줄 · 앞으로 <b>' + R.ahead + '대</b></span><span><b>이륙선 = 확정선</b></span><span><em>' + R.cut + '번 이륙' + (t ? ' ' + t.time : '') + '</em></span></div>';
     },
   };
+  window.homeSpareRows = spRows;
   window.__VXFS = function (bd) {
     var R = spRows(bd); if (!R) return null;
     var sv = String(window.__SV || '1'); if (!LAY[sv]) sv = '1';
@@ -962,6 +963,8 @@ window.__BU = function (p) { try { if (typeof lastToday !== 'undefined' && lastT
     return { R: R, gaps: gaps, cur: cur, s: s, off: off };
   }
   // 판 안 '다음 부' 띠 — 지금 보는 부 다음에 무엇이 오는가
+  window.homeRoundModel = model;
+  window.homeRoundBoard = bdFor;
   function nextStrip() { return ''; }   // 판 밖 띠는 쓰지 않는다 — 판 화면 안 '다음' 줄(nextRow)로
   // 다음 근무까지 = 다음 부 '백대기 시작'까지(티오프가 아니라)
   function nextRow(M, v) {

@@ -3254,6 +3254,20 @@
   <link rel="stylesheet" href="/board-ga.css">
   <link rel="stylesheet" href="/fc.css">
   <link rel="stylesheet" href="/didi-chat.css">
+  <style>
+    #dayHome[hidden], #view-today.dayReady>:is(#didi-launch,#bfStrip,#homeWidgets,#round2Slot),
+    #view-today.dayReady:not(.dayDetail)>:is(#gaSw,#heroPager){display:none!important}
+    #view-today.dayReady #homeTiles,#view-today.dayReady:not(.dayDetail) #hwJournal{display:none!important}
+    #view-today.dayReady #dayHome{flex:none;height:auto;min-width:0}
+    #view-today.dayReady.dayDetail #heroPager{scroll-margin-top:12px}
+    .dayBrand{display:none}
+    main:has(#view-today.dayReady:not([hidden])) .dayBrand{display:flex;align-items:center;gap:6px;font-size:20px;font-weight:820;letter-spacing:-1px;position:absolute;left:50%;transform:translateX(-50%);color:#103e2e;pointer-events:none}
+    main:has(#view-today.dayReady:not([hidden])) .toprow{position:relative}
+    main:has(#view-today.dayReady:not([hidden])) .top{background:var(--home-sky,#edf5dc);color:#103e2e}
+    main:has(#view-today.dayReady:not([hidden])) .top .tbicon{color:#143f30}
+    #view-today.dayReady {padding-top:0}
+    #view-today.dayReady #dayHome{margin-inline:-14px;width:calc(100% + 28px)}
+  </style>
 </head>
 <body>
   <!-- 대기(스플래시) 화면 — 실행/새로고침 로딩 동안 노출, 준비되면 페이드아웃. JS가 .hide 부여 -->
@@ -3549,6 +3563,7 @@
         <button class="tbicon" id="menuBtn" type="button" aria-label="메뉴">
           <svg viewBox="0 0 24 24" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>
         </button>
+        <strong class="dayBrand"><svg width="32" height="32" viewBox="0 0 40 40" aria-hidden="true" fill="none"><path d="M19 26V4" stroke="#075844" stroke-width="2.7" stroke-linecap="round"/><path fill="#077258" d="M20 4Q29 3 35 10Q31 9 20 15Z"/><path fill="#0b7956" d="M3 27Q16 18 37 23Q23 23 13 33Q6 32 3 27"/><path fill="#0b5844" d="M16 35Q23 26 38 25C36 34 27 38 16 35"/><circle fill="#fda54b" cx="9" cy="16" r="4"/></svg>캐디 총무</strong>
         <button class="tbicon" id="notifBtn" type="button" aria-label="알림">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>
           <span class="tbdot" id="notifDot" hidden></span>
@@ -4530,6 +4545,7 @@
   <script src="/fc.js"></script>
   <script src="/didi-present.js"></script>
   <script src="/didi-chat.js"></script>
+  <script src="/home-day.js" defer></script>
 
 </body>
 </html>
