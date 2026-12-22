@@ -1930,17 +1930,62 @@ function moreScenes(mode){
  <path d="M-22-16H4L1 9H-19Z" fill="#338274"/><path d="M-14-11v14" stroke="#75bdaa" stroke-width="3"/></g>
  <g transform="translate(219 137) rotate(-4)"><rect x="-27" y="-9" width="52" height="13" rx="2" fill="#8d5339"/><path d="M-27-11H24V0H-26Z" fill="#fff2c9"/><path d="M-27-12H24" stroke="#f48a51" stroke-width="4"/><path d="M-21-6H18" stroke="#cfb183" stroke-width="2"/></g>`;
 
- const lounge=()=>`<rect width="380" height="215" fill="#c9e5dd"/>
- <path d="M108 46H378V92H108Z" fill="#e6f5eb"/>
- ${n(7,i=>`<path d="M${120+i*45} 45V98" stroke="#b8d4ce" stroke-width="5"/>`)}
- <rect x="183" y="44" width="60" height="44" fill="#8e6538" rx="3"/><rect x="187" y="48" width="52" height="36" fill="#faebbe"/><path d="M189 75L210 57L226 72L235 63V81H189Z" fill="#599b73"/><circle cx="225" cy="56" r="5" fill="#f4a14b"/>
- <rect x="166" y="98" width="221" height="114" fill="#bd9062"/>
- <path d="M207 158V107Q207 91 222 91H370Q383 91 383 109V180H211Z" fill="#cf8537"/>
- <rect x="210" y="88" width="162" height="48" rx="13" fill="#f7bf51"/>
- <path d="M223 95H350M297 93V135" stroke="#ffdf87" stroke-width="3"/>
- <rect x="181" y="133" width="201" height="51" rx="16" fill="#e9993f"/><rect x="202" y="131" width="170" height="23" rx="8" fill="#ffcf6b"/>
- <rect x="183" y="113" width="33" height="69" rx="12" fill="#fcc054"/><rect x="357" y="113" width="40" height="69" rx="12" fill="#e9983e"/>
- <path d="M183 182H380V209H183Z" fill="#b87447"/>${sprig(366,113,.78)}`;
+ const lounge=()=>`
+ <defs>
+  ${paint('roomGlass','#a9dce7','#fff4d2')}${paint('roomFloor','#ebc695','#ffdfae')}
+  ${paint('sofaBack','#ffcf68','#f2a642')}${paint('sofaArm','#ffd479','#ef9f3d')}
+ </defs>
+ <rect width="380" height="215" fill="#daebe2"/>
+ <path d="M120 94H300L279 151H120Z" fill="#eef4de"/>
+ <path d="M137 140H380V157H137Z" fill="#fff2d0"/>
+ <path d="M137 154H380V157H137Z" fill="#c49d78"/>
+ <path d="M120 157H380V215H120Z" fill="url(#roomFloor)"/>
+ <path d="M130 171H380M130 195H380M177 157L148 171M194 172L152 195M236 195L228 211M342 171L376 195" stroke="#cc9562" stroke-width="1.4" opacity=".54"/>
+ <path d="M140 158H227L177 188H115Z" fill="#fff2bf" opacity=".56"/>
+ <!-- Recessed window with an unobstructed view. -->
+ <path d="M143 30H309V98H143Z" fill="#92b9a9"/>
+ <path d="M154 30H302V89H154Z" fill="url(#roomGlass)"/>
+ <circle cx="198" cy="56" r="12" fill="#fff3b2"/>
+ <path d="M218 59q2-6 9-5 6-13 16-2 9-1 10 7M170 54q3-7 9-5 5-12 14 5" fill="#fffdf1" opacity=".85"/>
+ <path d="M154 75Q173 62 193 68T228 70Q251 53 277 66L302 65V90H154Z" fill="#92bfb0"/>
+ <path d="M154 82Q179 66 218 75T274 75T302 73V90H154Z" fill="#adc97a"/>
+ <path d="M167 89q1-10 9-9 3-11 12-6 4-6 12 4 10-1 11 11M250 89q0-9 11-7 7-14 16-4 8-3 10 11" fill="#77a76d"/>
+ <path d="M207 35L175 87H183L215 35M221 35L188 87H192L225 35M283 35L252 87H267L298 35" fill="#fff" opacity=".28"/>
+ <path d="M155 32V91H304V32M219 30V91" stroke="#fff9df" stroke-width="6"/>
+ <path d="M146 94H313V101H146Z" fill="#9eae88" opacity=".48"/>
+ <rect x="142" y="90" width="174" height="7" rx="2" fill="#fff3cf"/>
+ <!-- The pot and stems are behind the upholstery. -->
+ <g transform="translate(357 109)" stroke-linecap="round">
+  <path d="M2 32L-1-26M1 10Q6-17 17-36M1 2Q-2-9-14-22M1 14Q9-5 23-10" stroke="#58874d" stroke-width="2.6"/>
+  <path d="M-5-11Q-22-15-25-37Q-7-34-5-11M9-18Q3-44 24-51Q28-28 9-18" fill="#589c65"/>
+  <path d="M-1-19Q-17-38-3-55Q9-41-1-19M7 3Q10-22 35-23Q32-3 7 3" fill="#8fbf65"/>
+  <path d="M-5-11L-17-26M9-18L17-37M-1-19L-3-41M7 3L23-12" stroke="#427747" stroke-width="1.45" opacity=".7"/>
+  <path d="M-18-1H19L15 31H-14Z" fill="#c57449"/><rect x="-20" y="-4" width="41" height="7" rx="2" fill="#fff2ce"/>
+ </g>
+ <ellipse cx="277" cy="185" rx="113" ry="10" fill="#98552c" opacity=".19"/>
+ <ellipse cx="275" cy="183" rx="103" ry="6" fill="#77401c" opacity=".18"/>
+ <path d="M173 164H189L185 188H175ZM356 164H371L369 188H359Z" fill="#95552e"/>
+ <path d="M173 176H188L187 182H174ZM357 176H371L370 182H358Z" fill="#744225"/>
+ <rect x="189" y="93" width="176" height="70" rx="16" fill="#d88c34"/>
+ <rect x="191" y="90" width="167" height="55" rx="15" fill="url(#sofaBack)"/>
+ <path d="M198 99Q200 94 209 94H339" stroke="#ffe193" stroke-width="2.6" stroke-linecap="round"/>
+ <path d="M271 93V135" stroke="#e59a38" stroke-width="2.6"/>
+ <path d="M274 94V135" stroke="#ffdb84" stroke-width="2"/>
+ <path d="M173 136H368V166Q368 177 357 177H185Q173 177 173 165Z" fill="#db8334"/>
+ <rect x="186" y="131" width="173" height="23" rx="9" fill="#f4ae43"/>
+ <rect x="187" y="130" width="172" height="18" rx="8" fill="#ffda80"/>
+ <path d="M189 147H356" stroke="#ffeaa5" stroke-width="2"/>
+ <ellipse cx="215" cy="135" rx="22" ry="3.3" fill="#bc6b2d" opacity=".22"/>
+ <g transform="translate(216 121) rotate(-13)">
+  <path d="M-18-14Q0-10 17-14Q14 0 17 13Q0 10-18 13Q-14 0-18-14" fill="#548f76"/>
+  <path d="M-18-14Q-2-12 16-15Q10-4 13 9Q-4 7-18 13Q-14 0-18-14" fill="#84b99a"/>
+  <path d="M-10-12V10M-5-12V9" stroke="#fff3ce" stroke-width="2.5"/>
+ </g>
+ <path d="M170 119H197V172H174ZM345 122H372V172H345Z" fill="#d78632"/>
+ <rect x="164" y="114" width="31" height="63" rx="11" fill="url(#sofaArm)"/>
+ <rect x="348" y="114" width="31" height="63" rx="11" fill="url(#sofaArm)"/>
+ <path d="M168 127Q168 118 178 118H184M352 127Q352 118 362 118H368" stroke="#ffe499" stroke-linecap="round" stroke-width="3"/>
+ <path d="M169 175H374" stroke="#c9782f" stroke-width="3" stroke-linecap="round"/>`;
  const clock=()=>`<rect width="380" height="214" fill="#faeac4"/>
  ${n(14,i=>`<path d="M${130+i*20} 26V147" stroke="#f2dcb3" stroke-width="3"/>`)}
  <g transform="translate(216 85)"><circle cy="4" r="37" fill="#c99962"/><circle r="37" fill="#357d75"/><circle r="32" fill="#fffcec"/>
