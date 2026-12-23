@@ -1486,45 +1486,31 @@
     }
     @keyframes boxRise { from { opacity:0; transform:translateY(13px); } to { opacity:1; transform:none; } }
 
-/* First paint is self-contained. A pending page reuses just the runner. */
+/* First paint is self-contained. A pending page reuses just the mascot. */
 .ldg-screen { position:fixed; inset:0; z-index:1200; display:grid; place-items:center; background:linear-gradient(180deg,#e6f6f4,#fffdf3 58%,#f6faef); transition:opacity .24s ease-out,visibility .24s; }
 .ldg-screen.hide { opacity:0; visibility:hidden; pointer-events:none; }
 .ldg-intro { display:grid; justify-items:center; gap:21px; padding-bottom:6vh; }
-.ldg-course { width:min(77vw,324px,53vh); position:relative; }
-.ldg-runner svg,.ldg-field { width:100%; height:auto; display:block; overflow:visible; }
-.ldg-course .ldg-runner { position:absolute; width:46%; left:25%; bottom:5%; }
+.ldg-mascot { --period:780ms; flex:none; }
+.ldg-mascot svg { display:block; width:100%; height:auto; overflow:visible; }
+.ldg-intro .ldg-mascot { width:min(45vw,182px,43vh); }
 .ldg-name strong { display:flex; align-items:center; gap:8px; color:#0b493c; font:850 clamp(26px,7.3vw,33px)/1.15 GatePretendard,system-ui,sans-serif; letter-spacing:-.065em; }
 .ldg-name svg { width:1.23em; height:1.23em; }
-.ldg-beats { display:flex; align-items:center; gap:7px; height:14px; }
-.ldg-beats i { width:7px; height:7px; border-radius:50%; background:#148262; }
-.ldg-beats i:nth-child(2) { background:#55ab80; }
-.ldg-beats i:nth-child(3) { background:#ffb256; }
 .ldg-chip { position:fixed; bottom:calc(9vh + env(safe-area-inset-bottom,0px)); z-index:950; left:50%; transform:translateX(-50%); padding:6px 19px 6px 11px; border-radius:40px; background:#fffffb; color:#104e3b; box-shadow:0 7px 24px #143e2a23,0 0 0 1px #125d4221; pointer-events:none; max-width:94vw; }
 .ldg-chip,.ldg-in { display:flex; align-items:center; justify-content:center; gap:10px; font:650 16px/1.4 GatePretendard,system-ui,sans-serif; letter-spacing:-.03em; word-break:keep-all; }
 .ldg-chip { width:max-content; box-sizing:border-box; }
 #lgList .ldg-in { color:#16523f; min-height:210px; }
 .brief-wait { min-height:24vh; }
-.ldg-chip .ldg-runner { width:51px; flex:none; }
-.ldg-chip .ldg-beats,.ldg-in .ldg-beats { gap:4px; }
-.ldg-chip .ldg-beats i,.ldg-in .ldg-beats i { width:5px; height:5px; }
+.ldg-chip .ldg-mascot { width:42px; }
 .ldg-in { min-height:24vh; flex-direction:column; text-align:center; }
-.ldg-in .ldg-runner { width:92px; }
+.ldg-in .ldg-mascot { width:86px; }
 @media(prefers-reduced-motion:no-preference) {
-  .ldg-step { transform-origin:120px 205px; animation:ldg-stride .39s ease-in-out infinite; }
-  .ldg-shadow { transform-origin:122px 222px; animation:ldg-shade .39s ease-in-out infinite; }
-  .ldg-bootL,.ldg-bootR { transform-origin:92px 185px; animation:ldg-foot .78s infinite; }
-  .ldg-bootR { transform-origin:150px 185px; animation-delay:-.39s; }
-  .ldg-armL,.ldg-armR { transform-origin:58px 150px; animation:ldg-swing .78s ease-in-out infinite; }
-  .ldg-armR { transform-origin:179px 147px; }
-  .ldg-cap { transform-origin:120px 82px; animation:ldg-hat .39s -.06s ease-in-out infinite; }
-  .ldg-leaf { transform-origin:121px 54px; animation:ldg-leaf .39s ease-in-out infinite; }
-  .ldg-eyes { transform-origin:120px 128px; animation:ldg-blink 2.85s infinite; }
-  .ldg-dash { animation:ldg-dash .78s linear infinite; }
-  .ldg-late { animation-delay:-.39s; }
-  .ldg-flag { transform-origin:258px 96px; animation:ldg-flutter 1.4s ease-in-out infinite; }
-  .ldg-beats i { animation:ldg-tick 1.17s ease-in-out infinite; }
-  .ldg-beats i:nth-child(2) { animation-delay:.13s; }
-  .ldg-beats i:nth-child(3) { animation-delay:.26s; }
+  .ldg-jump { animation:ldg-flight var(--period) infinite; }
+  .ldg-ball { transform-origin:120px 221px; animation:ldg-squash var(--period) ease-in-out infinite; }
+  .ldg-shadow { transform-origin:120px 222px; animation:ldg-shade var(--period) ease-in-out infinite; }
+  .ldg-armL { transform-origin:49px 143px; animation:ldg-lift var(--period) ease-in-out infinite; }
+  .ldg-armR { transform-origin:191px 143px; animation:ldg-lift var(--period) ease-in-out infinite; --angle:-28deg; }
+  .ldg-leaf { transform-origin:120px 53px; animation:ldg-leaf var(--period) ease-in-out infinite; }
+  .ldg-eyes { transform-origin:120px 128px; animation:ldg-blink calc(3 * var(--period)) infinite; }
   .ldg-chip { animation:ldg-rise .17s ease-out; transition:opacity .14s,translate .14s; }
   .ldg-in { animation:ldg-reveal .2s ease-out; }
 }
@@ -1532,23 +1518,24 @@
 @media(prefers-reduced-motion:reduce) { .ldg-screen { transition:none; } }
 @keyframes ldg-rise { from { opacity:0; translate:0 8px; } }
 @keyframes ldg-reveal { from { opacity:0; } }
-@keyframes ldg-stride { 0%,100% {transform:translateY(2px) scale(1.03,.96)} 49% {transform:translateY(-13px) scale(.99,1.01)} }
-@keyframes ldg-shade { 50% {transform:scaleX(.76);opacity:.14} }
-@keyframes ldg-foot {
-  0%,100% {transform:translate(6px,1px) rotate(-8deg)}
-  24% {transform:translate(-11px,-1px) rotate(19deg)}
-  48% {transform:translate(-18px,-9px) rotate(38deg)}
-  72% {transform:translate(8px,-10px) rotate(-16deg)}
-  86% {transform:translate(16px,-2px) rotate(-23deg)}
+/* Separate the ballistic trajectory from deformation around the contact point. */
+@keyframes ldg-flight {
+  0%,8% { transform:translateY(0); animation-timing-function:cubic-bezier(.333,.667,.667,1); }
+  50% { transform:translateY(-78px); animation-timing-function:cubic-bezier(.333,0,.667,.333); }
+  92%,100% { transform:translateY(0); }
 }
-@keyframes ldg-swing { 0%,100% {transform:rotate(28deg)} 50% {transform:rotate(-35deg)} }
-@keyframes ldg-hat { 50% {transform:translateY(-3px) rotate(-2deg)} }
-@keyframes ldg-leaf { 0%,100% {transform:skewX(24deg)} 50% {transform:skewX(6deg)} }
-@keyframes ldg-blink { 0%,42%,48%,100% {transform:scaleY(1)} 45% {transform:scaleY(.08)} }
-@keyframes ldg-dash { 0%,65%,100% {transform:translateX(9px);opacity:0} 26% {opacity:.7} 56% {transform:translateX(-13px);opacity:0} }
-@keyframes ldg-flutter { 50% { transform:skewY(8deg) scaleX(.91); } }
-@keyframes ldg-tick { 0%,60%,100% {transform:translateY(0);opacity:.55} 30% {transform:translateY(-6px);opacity:1} }
-
+@keyframes ldg-squash {
+  0%,100% { transform:scale(1.105,.865); }
+  9%,91% { transform:scale(.965,1.045); }
+  35%,65% { transform:scale(1); }
+}
+@keyframes ldg-shade {
+  0%,100% { transform:scale(1.09,1); opacity:.25; }
+  50% { transform:scale(.62,.7); opacity:.10; }
+}
+@keyframes ldg-lift { 0%,100% { transform:rotate(0); } 55% { transform:rotate(var(--angle,28deg)); } }
+@keyframes ldg-leaf { 0%,100% { transform:rotate(7deg); } 15% { transform:rotate(-6deg); } 46% { transform:rotate(1deg); } 87% { transform:rotate(-5deg); } }
+@keyframes ldg-blink { 0%,64%,70%,100% { transform:scaleY(1); } 67% { transform:scaleY(.08); } }
 
     /* ===== 응원 한 줄 — 히어로 맨 아래 사인오프(다정한 말풍선 아이콘 + 존댓말 한마디) ===== */
     .hero-cheer { margin-top:14px; padding-top:12px; border-top:1px solid rgba(120,140,125,.20);
@@ -3127,45 +3114,14 @@
 <body>
 <div id="splash" class="ldg-screen" role="status" aria-label="캐디 총무를 열고 있어요">
   <div class="ldg-intro">
-    <div class="ldg-course" aria-hidden="true">
-      <svg class="ldg-field" viewBox="0 0 340 210" fill="none">
-        <defs>
-          <linearGradient id="ldg-mist" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#c2e8ee"/><stop offset="1" stop-color="#fff5cd"/></linearGradient>
-          <clipPath id="ldg-window"><path d="M16 172Q50 166 65 108C88 15 171 5 226 49C257 74 258 119 316 161L328 188H11Z"/></clipPath>
-          <g id="ldg-pines"><path d="M2 52L13 30H8L18 12L28 30H24L35 52Z" fill="#338269"/><path d="M23 54L35 27H30L42 2L54 27H49L62 54Z" fill="#62ab73"/></g>
-        </defs>
-        <g clip-path="url(#ldg-window)">
-          <path fill="url(#ldg-mist)" d="M0 0H340V185H0Z"/>
-          <circle cx="230" cy="92" r="28" fill="#fff6c1"/><circle cx="230" cy="92" r="21" fill="#fffdf2"/>
-          <path fill="#fffefa" d="M178 92h67q-6-4-18-4c-9-12-24-9-27 0q-12-1-22 4M56 89h73c-7-5-16-5-21-5-10-16-27-12-32 0-8-1-18 2-20 5"/>
-          <path fill="#b0d8bc" d="M12 134Q62 99 105 118T196 126Q268 83 338 136V190H10Z"/>
-          <path fill="#79bc98" d="M0 159Q37 112 108 137T222 138Q282 100 352 147V194H0Z"/>
-          <path fill="#bbe382" d="M0 142Q97 136 227 166L328 177V195H0Z"/>
-          <path fill="#8ccc72" d="M0 179Q242 133 340 149V193H0Z"/>
-          <path fill="#fff0bd" d="M272 151Q215 158 278 166L296 166Q226 158 272 151"/>
-        </g>
-        <path d="M73 66q6-2 10 3 1-6 8-8m-39 19q5-2 8 1 1-4 6-5" stroke="#43866f" stroke-width="2.2" stroke-linecap="round"/>
-        <use href="#ldg-pines" x="31" y="116"/><use href="#ldg-pines" transform="translate(300 129) scale(-.8 .75)"/>
-        <path d="M8 182Q35 159 123 168T233 170Q301 154 333 184Q274 201 162 200T8 182Z" fill="#aadf76"/>
-        <path d="M8 182Q56 180 148 187T333 184Q269 205 167 203T8 182" fill="#7ac764"/>
-        <path stroke="#36946b" d="M34 165l-5-6m10 5 1-8m263 20 5-6m-11 5-2-7" stroke-width="3" stroke-linecap="round"/>
-        <ellipse cx="257" cy="173" rx="11" ry="3" fill="#41875a"/>
-        <path d="M257 173V89" stroke="#165340" stroke-width="3" stroke-linecap="round"/>
-        <path class="ldg-flag" fill="#ff8051" d="M258 91C272 88 277 101 294 99Q286 110 258 110Z"/>
-        <g fill="#fff9cb"><circle cx="49" cy="176" r="3"/><circle cx="57" cy="174" r="2"/><circle cx="287" cy="183" r="3"/></g>
-      </svg>
-      <div class="ldg-runner">
-        <svg viewBox="-6 -6 252 246" fill="#fffdf8" stroke="#073624" stroke-linecap="round" stroke-linejoin="round" stroke-width="5" aria-hidden="true">
-          <ellipse class="ldg-shadow" cx="122" cy="222" rx="67" ry="8" fill="#126348" stroke="none" opacity=".27"/>
-          <g fill="none" stroke="#178557" stroke-width="4">
-            <path class="ldg-dash" d="M12 129h22m-12 11h8"/><path class="ldg-dash ldg-late" d="M9 185h25m-15 10h7"/>
-          </g>
+    <div class="ldg-mascot" aria-hidden="true">
+        <svg viewBox="-6 -84 252 324" fill="#fffdf8" stroke="#073624" stroke-linecap="round" stroke-linejoin="round" stroke-width="5" aria-hidden="true">
+        <ellipse class="ldg-shadow" cx="120" cy="222" rx="63" ry="8" fill="#126348" stroke="none" opacity=".22"/>
+        <g class="ldg-jump"><g class="ldg-ball">
           <g fill="#ffda43">
-            <path class="ldg-bootL" d="M86 187Q73 196 74 211Q75 223 99 218Q117 213 106 194Z"/>
-            <path class="ldg-bootR" d="M139 190Q128 209 139 215Q163 223 168 213Q171 199 155 188Z"/>
+            <path d="M88 187Q75 192 72 211Q71 221 96 218Q116 216 106 194Z"/>
+            <path d="M152 187Q165 192 168 211Q169 221 144 218Q124 216 134 194Z"/>
           </g>
-          <g class="ldg-step"><g transform="rotate(7 120 135)">
-            <path class="ldg-armR" d="M171 139Q189 150 201 134C218 116 234 139 216 157Q201 175 170 169Z"/>
             <circle cx="120" cy="133" r="73"/>
         <path d="M52 151Q97 233 180 163Q162 205 119 203Q67 202 52 151" stroke="none" fill="#f6eae1"/>
         <g fill="#cfcbcd" opacity=".74" stroke="none">
@@ -3187,7 +3143,7 @@
           <rect x="145.5" y="172" width="11" height="13" rx="4.5" fill="#087852" stroke-width="3.3"/>
           <circle cx="151" cy="179" r="2.1" stroke="none" fill="#ffecad"/>
         </g>
-        <g transform="translate(10 -3)">
+        <g transform="translate(0 -3)">
           <g fill="#ffb49c" stroke="none"><ellipse cx="79" cy="142" rx="10" ry="6"/><ellipse cx="161" cy="142" rx="10" ry="6"/></g>
           <g fill="#fff0d8" stroke="none"><circle cx="75" cy="141" r="1.9"/><circle cx="157" cy="141" r="1.9"/></g>
           <g class="ldg-eyes" fill="#092c20" stroke="none">
@@ -3195,7 +3151,8 @@
             <g fill="white"><circle cx="90.4" cy="124" r="1.7"/><circle cx="146.4" cy="124" r="1.7"/></g>
           </g>
           <path d="M111 142Q121 146 129 141Q128 151 121 151Q115 151 111 142Z" fill="#ff9479" stroke-width="3.8"/></g>
-            <path class="ldg-armL" d="M56 138C44 136 33 148 40 164C48 182 70 183 79 166Q83 157 75 153" />
+          <path class="ldg-armL" d="M49 128C22 132 17 169 36 170Q48 171 55 156"/>
+          <path class="ldg-armR" d="M191 128C218 132 223 169 204 170Q192 171 185 156"/>
             <g class="ldg-cap">
         <g class="ldg-leaf" fill="#bbed36" stroke-width="4">
           <path d="M111 60Q106 12 165 15Q132 24 121 58Z"/>
@@ -3206,12 +3163,10 @@
         <path d="M111 73V57L129 62L113 67" fill="white" stroke="white" stroke-width="2.5"/>
         <path d="M52 103Q100 66 174 78Q185 79 186 91Q183 98 172 94Q118 80 60 111Q47 115 52 103Z" fill="#0a9d62"/>
         </g>
-          </g></g>
-        </svg>
-      </div>
+        </g></g>
+      </svg>
     </div>
     <div class="ldg-name"><strong><svg width="32" height="32" viewBox="0 0 40 40" aria-hidden="true" fill="none"><path d="M19 26V4" stroke="#075844" stroke-width="2.7" stroke-linecap="round"/><path fill="#077258" d="M20 4Q29 3 35 10Q31 9 20 15Z"/><path fill="#0b7956" d="M3 27Q16 18 37 23Q23 23 13 33Q6 32 3 27"/><path fill="#0b5844" d="M16 35Q23 26 38 25C36 34 27 38 16 35"/><circle fill="#fda54b" cx="9" cy="16" r="4"/></svg>캐디 총무</strong></div>
-    <span class="ldg-beats" aria-hidden="true"><i></i><i></i><i></i></span>
   </div>
 </div>
 
@@ -4438,13 +4393,13 @@
 
   <script src="/html2pdf.bundle.min.js"></script>
   <link rel="stylesheet" href="/work-rules.css?v=reader4">
-  <script src="/work-rules.js?v=runner1"></script>
-  <script src="/app.js?v=runner1"></script>
+  <script src="/work-rules.js?v=bounce1"></script>
+  <script src="/app.js?v=bounce1"></script>
   <script src="/board-f.js?v=rules27-1"></script>
-  <script src="/board-d.js?v=runner1"></script>
+  <script src="/board-d.js?v=bounce1"></script>
   <script src="/board-fb.js"></script>
   <script src="/board-ga.js?v=rules27-1"></script>
-  <script src="/fc.js?v=runner1"></script>
+  <script src="/fc.js?v=bounce1"></script>
   <script src="/didi-present.js"></script>
   <script src="/didi-chat.js"></script>
   <script src="/home-day.js?v=home-pair-1" defer></script>

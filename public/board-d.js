@@ -5,7 +5,7 @@ const view=document.getElementById('view-board');
 if(!view||!Element.prototype.attachShadow)return;
 const box=document.createElement('div');
 box.id='teeBoard';
-// Keep the shared runner in the light DOM so it uses the same styles as other pages.
+// Keep the shared mascot in the light DOM so it uses the same styles as other pages.
 const waitSlot=document.createElement('div');
 waitSlot.id='teePending';
 waitSlot.slot='pending';

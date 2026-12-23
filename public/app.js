@@ -40,7 +40,7 @@ function tickDate() {
 }
 
 /* ── 뷰 전환(홈이 허브 · 하단 탭바 없음) ── */
-// Only foreground navigations own the runner. Polling and cached refreshes stay quiet.
+// Only foreground navigations own the mascot. Polling and cached refreshes stay quiet.
 const DidiWait = (() => {
   let stop = null;
   function cancel() {
@@ -52,14 +52,14 @@ const DidiWait = (() => {
     const timer = setTimeout(() => {
       if (document.hidden || (slot && (!slot.isConnected || slot.closest('[hidden]')))) return;
       if (!slot && document.querySelector('.ov:not([hidden]), #mpgOv:not([hidden]), #bfOv:not([hidden])')) return;
-      const runner = document.querySelector('#splash .ldg-runner');
-      if (!runner) return;
+      const mascot = document.querySelector('#splash .ldg-mascot');
+      if (!mascot) return;
       node = document.createElement('div');
       node.className = slot ? 'ldg-in' : 'ldg-chip';
       node.setAttribute('role', 'status');
       const text = document.createElement('span');
       text.textContent = label;
-      node.append(runner.cloneNode(true), text, document.querySelector('#splash .ldg-beats').cloneNode(true));
+      node.append(mascot.cloneNode(true), text);
       if (slot) slot.appendChild(node);
       else document.body.appendChild(node);
       // A stalled request must never trap the user or animate forever.
