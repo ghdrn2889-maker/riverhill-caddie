@@ -211,9 +211,6 @@ nav small{font-size:13.5px}
 .d .toolrow{height:36px;padding-inline:16px;border-top:1px solid #eff2ef}
 .d .tally{font-size:13.5px}
 .infoLabel{color:#67756e;font-size:13px;font-weight:560}
-.modes{display:flex;background:#f1f4f2;padding:3px;border-radius:10px}
-.modes button{height:32px;min-height:32px;font-size:14px;font-weight:640;border-radius:8px;color:#5d6964;padding:0 10px}
-.modes [aria-pressed=true]{background:var(--ink);color:#fff}
 .d .slot{height:46px}
 .phone.d{--idle:#f0f2f4;--idle-rule:#dfe3e6;--idle-text:#606971}
 .vacant{height:100%;width:100%;min-height:0;background:var(--idle);box-shadow:0 1px var(--idle-rule)}
@@ -235,7 +232,7 @@ nav small{font-size:13.5px}
 .calc .hint{display:block;margin-top:7px;font-size:15px;line-height:1.45}
 .calc>small{grid-column:1/-1;color:#52675f;font-size:12.3px;font-weight:520;line-height:1.4;word-break:keep-all}
 .calc .return{font-size:14px;padding-inline:11px}
-@media(max-width:365px){.d .options{padding-inline:11px}.d .options .sort button{font-size:13px}.modes button{font-size:13px;padding-inline:8px}.calcRow{font-size:13.5px}.calc .hint{font-size:13.5px}.calc .return{padding:0 8px;font-size:13px}.d footer.calc{padding-inline:11px}.calc>small{font-size:11.5px}.infoLabel{font-size:12px}.d .tally{font-size:12px}}
+@media(max-width:365px){.d .options{padding-inline:11px}.d .options .sort button{font-size:13px}.calcRow{font-size:13.5px}.calc .hint{font-size:13.5px}.calc .return{padding:0 8px;font-size:13px}.d footer.calc{padding-inline:11px}.calc>small{font-size:11.5px}.infoLabel{font-size:12px}.d .tally{font-size:12px}}
 @media(max-height:700px){.d .top{height:45px}.d .options{height:46px}.d .slot{height:43px}.d .toolrow{height:30px}.d footer.calc{padding-block:7px;gap:4px}.calc strong{font-size:20px}.d .courseHd{height:34px}}
 
 
@@ -260,13 +257,13 @@ nav small{font-size:13.5px}
 .d nav button,.d .part button{white-space:nowrap}
 .d .list{padding-bottom:env(safe-area-inset-bottom,0px)}
 .d .list:has(.reserve.me){padding-bottom:calc(46px + env(safe-area-inset-bottom,0px))}
-.d .modes button{min-width:0;padding:0 9px;min-height:36px;white-space:nowrap}
-.d .modes button:first-child{min-width:47px}
+
+
 .d .options{gap:6px}
-.d .options .part,.d .options .modes{flex:none}
+.d .options .part{flex:none}
 .d .slot.bothEmpty>strong{color:var(--quiet);font-weight:620}
 .d .tally{white-space:nowrap}
-@media(max-width:385px){.d .modes button{padding-inline:7px}.d .tally{gap:4px}}
+@media(max-width:385px){.d .tally{gap:4px}}
 .d .slot{height:auto;min-height:46px}
 .d .slot .name{padding-block:5px;min-height:45px;height:auto;align-self:stretch}
 .d .slot .stack{align-self:stretch;display:flex;flex-direction:column}
@@ -331,25 +328,88 @@ nav small{font-size:13.5px}
 @media(max-width:360px){
  .d .options{padding-inline:8px;gap:4px}
  .d .options .part button{width:36px;font-size:13px}
- .d .modes button{font-size:13px;padding-inline:6px}
- .d .modes button:first-child{min-width:39px}
+
+
 }
 @media(max-height:410px){.d .toolrow{display:none}.d footer{padding-block:5px}.d .dayline{display:none}.d .status{display:none}}
 
 
-.d .hub{flex:none;background:linear-gradient(112deg,#084936,#086550);margin:0 var(--side) 10px;padding:11px 10px 10px;border-radius:17px;position:relative;color:white;overflow:hidden}
-.hub .fair{position:absolute;right:0;top:-6px;pointer-events:none}
-.hub .mineLine{display:flex;align-items:center;gap:8px;margin:0 4px 10px;position:relative;line-height:25px;color:#dcf3e7;font-size:15px;font-weight:600}
-.mineLine strong{font-size:22px;font-weight:770;color:white}
-.mineLine i{font-size:13px;line-height:22px;padding:0 8px;color:#ffe39a;font-style:normal;font-weight:720;border-radius:7px;background:#ffffff18}
-.hub .actions{display:grid;grid-template-columns:1.15fr 1fr;gap:7px}
-.hub .actions button{display:flex;align-items:center;justify-content:center;position:relative;background:white;border-radius:10px;min-height:44px;color:#164b3d;font-size:15px;gap:5px;font-weight:720;white-space:nowrap}
-.hub .actions b{color:#04664d;font-size:15px}.hub .actions b:empty{display:none}
-.hub button svg:last-child{opacity:.68}.hub button:active{filter:brightness(.93)}
-@media(max-width:380px){.hub .actions button{font-size:14px;gap:3px}.hub .actions b{font-size:14px}.hub .actions button svg:last-child{width:11px}}
-@media(max-width:350px){.d .hub{margin-inline:8px;padding-inline:7px}.hub .actions button,.hub .actions b{font-size:13px}.hub .actions button svg:first-child{width:15px}.hub .actions{gap:5px}}
-@media(max-height:680px){.hub .mineLine{margin:0 4px 4px;font-size:13px;line-height:20px}.hub .mineLine strong{font-size:16px}.hub .fair{display:none}.d .hub{padding:5px;margin-bottom:5px;border-radius:13px}.hub .actions button{min-height:38px}}
-@media(max-height:430px){.d:has(footer.calc) .hub{display:none}.d .hub .actions button{min-height:32px}}
+/* 배치표 상단과 보기 필터 */
+.phone.d{--green:#075d49;--gutter:16px;color:#172b27}
+.phone.d .top{height:50px;padding:0 9px 0 6px;align-items:center}
+.phone.d .top h1{margin:0 9px 0 3px;font-size:20px;letter-spacing:-.045em;font-weight:760}
+.phone.d .tally{font-size:13px}
+.phone.d .top .tally b{color:#63736d;font-weight:610}
+.d .top .summaryBtn{display:none}
+.phone.d .hub{height:56px;border-radius:0;background:transparent;padding:1px var(--gutter) 5px;order:1;position:relative;overflow:visible;margin:0;flex:none;transition:height .2s ease}
+.phone.d .actions{grid-template-columns:1.09fr 1fr;gap:10px;height:100%}
+.phone.d .actions button{background:linear-gradient(112deg,#e0f6eb,#e9f8f2);color:#075942;font-size:16px;gap:6px;letter-spacing:-.035em;min-height:0;border-radius:14px;box-shadow:inset 0 0 0 1px #c9ebdc;font-weight:730}
+.phone.d .actions b{font-size:16px;color:#007a57;font-weight:780;letter-spacing:-.03em}
+.phone.d .actions button:last-child{background:linear-gradient(110deg,#e6f0fe,#eef4ff);color:#294f72;box-shadow:inset 0 0 0 1px #d5e4f8}
+.phone.d .actions button svg:first-child{width:29px;height:29px;margin-right:2px;flex:none}
+.phone.d .actions button svg:last-child{width:14px;height:14px;margin-left:1px;opacity:.7}
+.d .dayline{order:2;flex:none;padding:0 var(--gutter);overflow:hidden;height:46px;transition:height .2s ease}
+.d .dayline nav{height:46px;border-radius:0;background:none;padding:0;gap:0;box-shadow:inset 0 -1px #e3ebe7}
+.d .dayline nav button{height:46px;font-size:16px;font-weight:620;color:#677570;letter-spacing:-.025em}
+.d .dayline nav button[aria-pressed=true]{background:none;box-shadow:none;font-weight:770;color:var(--green)}
+.d .dayline nav button[aria-pressed=true]:after{display:block;position:absolute;bottom:0;right:0;left:0;height:3px;content:"";background:var(--green);border-radius:3px}
+.d .dayline nav small{font-size:14px;font-weight:600}
+.phone.d .options{order:3;height:54px;gap:8px;padding:0 var(--gutter);position:relative}
+.phone.d .options .part{border-radius:12px;background:#f0f4f2}
+.phone.d .options .part button:not(:only-child){border-radius:9px;min-height:34px;width:clamp(40px,12vw,47px);font-size:15px}
+.phone.d .options .part button[aria-pressed=true]{color:var(--green);font-weight:760}
+.phone.d .mineLine{margin:0;display:flex;align-items:baseline;gap:5px;font-size:14px;font-weight:570;line-height:1.25;color:#52685e;white-space:nowrap;letter-spacing:-.025em}
+.phone.d .mineLine strong{font-size:17px;font-weight:765;color:#075643;letter-spacing:-.04em}
+.phone.d .mineLine i{display:flex;align-items:center;padding:0;font-size:14px;font-weight:630;color:#475e56;line-height:1.25}
+.phone.d .mineLine i:before{content:"";height:3px;width:3px;border-radius:50%;background:#8fa69e;margin:0 7px 0 2px}
+.d .cols,.d .list,.d footer,.d .empty,.d .warning{order:5}
+.d .cols,.d .warning{order:4}
+.phone.d .filterButton{width:42px;height:40px;border-radius:12px;position:relative;color:#29443b;background:#fff;box-shadow:inset 0 0 0 1px #cedbd6;flex:none}
+.phone.d .filterButton.on,.phone.d .filterButton[aria-expanded=true]{color:#fff;background:var(--green);box-shadow:none}
+.phone.d .filterButton.on:before{position:absolute;content:"";background:#ffda75;border-radius:50%;height:6px;width:6px;right:4px;top:4px}
+.d .filterMenu{position:fixed;margin:0;border:0;background:white;inset:auto var(--gutter) auto auto;color:inherit;overscroll-behavior:contain;width:min(calc(100% - 30px),282px);padding:8px;border-radius:20px;box-shadow:0 12px 45px #092e252b,0 2px 6px #092e2510,0 0 0 1px #08291e0a;overflow:auto;animation:showMenu .17s ease-out;transform-origin:95% 0}
+@keyframes showMenu{from{opacity:0;transform:translateY(-5px) scale(.98)}}
+.d .filterMenu::backdrop{background:linear-gradient(180deg,#051d1706,#05271d1a)}
+.d .filterMenu h2 span{float:right;font-size:13px;font-weight:530;color:#52675d}
+.d .filterMenu h2{margin:9px 12px 10px;font-size:14px;font-weight:610;color:#53675f;letter-spacing:-.02em}
+.d .filterMenu button{width:100%;display:flex;align-items:center;gap:12px;text-align:left;justify-content:flex-start;color:#253b33;border-radius:13px;padding:11px 12px;letter-spacing:-.025em;font-size:16px;line-height:1.3;font-weight:720}
+.d .filterMenu small{display:block;margin-top:3px;font-size:13px;color:#5c7068;font-weight:500}
+.d .filterMenu button[aria-pressed=true]{background:#e4f5ec;color:#005c44}
+.d .filterMenu button[aria-pressed=true] small{color:#356652}
+.d .filterMenu button svg:nth-child(3){margin-left:auto;color:#007458}
+.d .filterMenu button:active{background:#edf3f0}
+.d.focused .dayline{height:0;pointer-events:none;visibility:hidden}
+.phone.d.focused .hub{height:44px;padding-block:0}
+.phone.d.focused .top h1,.phone.d.focused .top .tally{display:none}
+.phone.d.focused .top .summaryBtn{display:flex;gap:6px;color:var(--green);width:auto;padding:0 5px;font-size:17px;font-weight:740;letter-spacing:-.03em}
+@media(max-width:377px){
+.phone.d{--gutter:12px}
+.phone.d .actions{gap:8px}
+.phone.d .actions button,.phone.d .actions b{font-size:15px;gap:4px}
+.phone.d .actions button svg:first-child{width:25px;height:25px}
+.phone.d .actions button svg:last-child{width:12px}
+.phone.d .options .part button:not(:only-child){width:41px}
+}
+@media(max-width:347px){
+.phone.d{--gutter:10px}
+.phone.d .actions button svg:last-child{display:none}
+.phone.d .options .part button:not(:only-child){width:37px}
+.phone.d .mineLine,.phone.d .mineLine i{font-size:13px}
+.phone.d .mineLine strong{font-size:15px}
+.phone.d .dayline nav button{font-size:15px}
+.phone.d .dayline nav small{font-size:13px;margin-left:4px}
+}
+@media(prefers-reduced-motion:reduce){.phone.d .dayline,.phone.d .hub{transition:none}.phone.d .filterMenu{animation:none}}
+.d .hub .actions{display:grid}.d .actions button{white-space:nowrap}.d .actions b:empty{display:none}
+.d .mineLine i{font-style:normal}.d .mineLine{min-width:0;flex-wrap:wrap;justify-content:center}
+.phone.d .options .part[data-size="1"]{background:none}.phone.d .options .part button:only-child{width:auto;min-height:38px}
+@media(max-width:428px){
+ .phone.d .options:has([data-size="3"]) .mineLine{gap:0 4px;font-size:13px}
+ .phone.d .options:has([data-size="3"]) .mineLine i:before{display:none}
+ .phone.d .options:has([data-size="3"]) .mineLine i{font-size:13px;flex-basis:100%;justify-content:center}
+}
+@media(max-width:360px){.phone.d .options{gap:4px}.phone.d .mineLine{gap:3px}.phone.d .mineLine i:before{margin-inline:1px 5px}}
+@media(max-height:430px){.phone.d:has(footer.calc) .hub{display:none}.phone.d .hub{height:44px}.phone.d .options{height:46px}.phone.d .top{height:42px}}
 `;
 tree.append(sheet,host);
 view.prepend(box);
@@ -369,7 +429,7 @@ locate:'<circle cx="12" cy="12" r="7.4"/><circle cx="12" cy="12" r="2.6" fill="c
 check:'<path stroke-width="2.4" d="m4 12 5 5L20 6"/>',
 };
 const ico=(key,size=22)=>'<svg aria-hidden="true" width="'+size+'" height="'+size+'" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round">'+icons[key]+'</svg>';
-const svg=(g,w=18)=>'<svg width="'+w+'" height="'+w+'" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.8">'+g+'</svg>';
+const svg=(g,w=18)=>'<svg width="'+w+'" height="'+w+'" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8">'+g+'</svg>';
 icons.present='<path d="M20.7 10A9 9 0 1 0 19 17M21 4v6h-6M12 7v5l3 2"/>';
 const q=s=>host.querySelector(s);
 const html=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -580,12 +640,62 @@ function jump(x=me(),smooth=false){
 }
 // 내 순번은 화면에 있는 대바 반영본에서만 읽는다. 예측 자료는 날짜·부·순번이 맞을 때만 보충한다.
 let hubData=null,request=null,refreshed=0;
-const chartIcon=svg('<path d="M4 19v-4m5 4V9m5 10v-6m5 6V5" stroke-width="3.4"/>');
-const calcIcon=svg('<path d="m6 6 3 4m9-4-3 4M6 18l3-4m9 4-3-4"/><rect x="7" y="9" width="10" height="6" rx="3"/><circle cx="5" cy="4.5" r="2.5"/><circle cx="19" cy="4.5" r="2.5"/><circle cx="5" cy="19.5" r="2.5"/><circle cx="19" cy="19.5" r="2.5"/>');
+const chartIcon=svg('<g stroke="#0b5744" stroke-width="1.35"><rect x="2" y="14" width="4.5" height="7" rx="1.45" fill="#fff"/><rect x="9.7" y="10.5" width="4.5" height="10.5" rx="1.45" fill="#7fdabc"/><rect x="17.5" y="6.5" width="4.5" height="14.5" rx="1.45" fill="#ffc861"/><path d="m3 9 6-5 4 1 4-3"/></g>');
+const calcIcon=svg('<g stroke="#284d74" stroke-width="1.4"><path d="M12 7v10M5 17v-3q0-2 2-2h10q2 0 2 2v3"/><rect x="7.4" y="2" width="9.2" height="6" rx="2" fill="#9fcdff"/><rect x="1.5" y="16" width="6.5" height="5.5" rx="2" fill="#fff"/><rect x="16" y="16" width="6.5" height="5.5" rx="2" fill="#ffcf79"/><circle cx="12" cy="18.8" r="2" fill="#96e1c5"/></g>');
+const sheetViews=[
+ ['all','전체','예약 없는 시간까지 모두 표시',svg('<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18M3 14.5h18M10 9v11"/>')],
+ ['time','시간순','예약이 있는 시간만 티오프 순으로',svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.2 1.8"/>')],
+ ['seq','순번순','코스 구분 없이 순번대로 표시',svg('<path d="M10 6h11M10 12h11M10 18h11M3 4l1.5-1v5M3 15q0-2 1.8-2c2 0 2.4 2 1 3.5L3 20h4" stroke-width="1.65"/>')]
+];
+
 const arrow=svg('<path d="m9 5 7 7-7 7"/>',14);
-const hubFlag='<svg width="136" height="68" class="fair" viewBox="0 0 139 71" aria-hidden="true">'+
- Array.from({length:10},(_,i)=>'<path d="M'+(6+i*7)+' 76Q'+(31+i*5)+' '+(48-i*3)+' '+(76+i*4)+' '+(51-i*4)+'T155 '+(20-i*5)+'" fill="none" stroke="#c2f3c7" opacity=".14"/>').join('')+
- '<ellipse cx="95" cy="43" rx="26" ry="5" fill="#8ad1a9" opacity=".47"/><ellipse cx="95" cy="43" rx="5" ry="1.7" fill="#063c30"/><path d="M95 43V14" stroke="#fffbed" stroke-width="2"/><path d="M96 14L114 19L96 26Z" fill="#ffdb82"/></svg>';
+function viewPicker(){
+ const label=sheetViews.find(v=>v[0]===mode)[1];
+ const sliders=svg('<path d="M3 7h4m5 0h9M3 17h9m5 0h4"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/>',22);
+ return '<button class="filterButton'+(mode==='all'?'':' on')+'" data-key="views" aria-label="보기 필터, 현재 '+label+'" aria-haspopup="dialog" aria-expanded="false">'+sliders+'</button>';
+}
+function showViews(){
+ const trigger=q('.filterButton');
+ if(!trigger||q('dialog'))return;
+ const menu=document.createElement('dialog');
+ menu.className='filterMenu';menu.setAttribute('aria-label','배치표 보기 방식');
+ const info=cut?'<span>'+cut+'번까지 '+(draft?'예상':'확정')+'</span>':'';
+ menu.innerHTML='<h2>보기 방식'+info+'</h2>'+sheetViews.map(([key,title,desc,pic])=>
+  button(key,pic+'<span>'+title+'<small>'+desc+'</small></span>'+(key===mode?ico('check',19):''),key===mode)).join('');
+ menu.querySelector('[aria-pressed=true]').autofocus=true;
+ trigger.setAttribute('aria-expanded','true');
+ host.append(menu);
+ menu.onclose=()=>{trigger.setAttribute('aria-expanded','false');menu.remove()};
+ menu.onclick=e=>{
+  if(e.target!==menu)return;
+  const b=menu.getBoundingClientRect();
+  if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)menu.close()
+ };
+ menu.showModal();
+ const bounds=trigger.getBoundingClientRect();
+ menu.style.right=Math.max(8,innerWidth-bounds.right)+'px';
+ menu.style.maxHeight=Math.max(80,innerHeight-20)+'px';
+ menu.style.top=Math.max(8,Math.min(bounds.bottom+7,innerHeight-menu.offsetHeight-10))+'px';
+}
+// 내 순번으로 자동 이동한 뒤부터 사용자가 움직인 거리만 센다.
+function watchScroll(sc){
+ let last=sc.scrollTop;
+ const tabs=q('.dayline');
+ function fold(on){
+  host.classList.toggle('focused',on);
+  tabs.inert=on;
+  last=sc.scrollTop;
+ }
+ q('.summaryBtn').onclick=()=>fold(false);
+ sc.addEventListener('scroll',()=>{
+  const y=Math.max(0,sc.scrollTop);
+  if(host.classList.contains('focused')){
+   if(y<=1||(y<last-45&&y<sc.scrollHeight-sc.clientHeight-1))fold(false);
+   else last=Math.max(last,y);
+  }else if(y>last+45&&!tabs.contains(tree.activeElement))fold(true);
+  else last=Math.min(last,y);
+ },{passive:true});
+}
 function hubProbability(n){
  if(!n||!hubData)return null;
  const p=String(r.part);
@@ -600,13 +710,18 @@ function hubProbability(n){
  }
  return Number.isFinite(pct)&&pct>=0&&pct<=100?pct:null;
 }
-function hubCard(){
+function rankLabel(){
  if(previous()||search||r.dateMismatch)return '';
- const x=r.lost?null:me(),n=x?.n,pct=hubProbability(n);
+ const x=r.lost?null:me(),n=x?.n;
  const status=!n?'':cut&&n>cut?'스페어 '+(n-cut):x.tee?x.tee+' 티오프':cut?(draft?'예상 근무':'배정'):'';
  const unresolved=r.lost||(!draft&&(!norm(boardOwnerName())||r.unsure?.includes(r.myPos)));
  const title=n?'내 순번 <strong>'+n+'번</strong>':'<strong>'+(unresolved?'순번 확인 필요':'순번 제외')+'</strong>';
- return '<div class="hub">'+hubFlag+'<div class="mineLine">'+title+(status?'<i>'+status+'</i>':'')+'</div>'+
+ return '<div class="mineLine">'+title+(status?'<i>'+status+'</i>':'')+'</div>';
+}
+function hubCard(){
+ if(previous()||search||r.dateMismatch)return '';
+ const pct=hubProbability(r.lost?0:me()?.n);
+ return '<div class="hub">'+
  '<div class="actions"><button data-key="forecast">'+chartIcon+'근무 예측<b>'+(pct==null?'':pct+'%')+'</b>'+arrow+'</button>'+
  '<button data-key="simulate">'+calcIcon+'배치 계산기'+arrow+'</button></div></div>';
 }
@@ -638,19 +753,21 @@ function render(force=false,keepQuery=false){
  const same=host.dataset.key===key;
  const scroll=same?q('.list')?.scrollTop:null;
  if(!same){clear();if(!keepQuery||!r){filter='';search=false}}
+ const compact=same&&!force&&!search&&host.classList.contains('focused');
+ host.classList.toggle('focused',!!(r&&compact));
  stamp=content;host.dataset.key=key;host.dataset.day=day;
  const partBar='<div class="part" role="group" aria-label="근무 부 선택" data-size="'+parts().length+'">'+parts().map((x,i)=>button('part'+i,label(x),x===r)).join('')+'</div>';
  const tabs=previous()?[1,2].map(n=>tab('past'+n,n===1?'하루 전':'이틀 전',isoAddDays(boardPrev.baseISO,-n),boardPrev.offset===n)).join(''):
   tab('main','본배치',mainDate(),!draft)+(ga?.parts?.length?tab('ga','가배치',ga.date,draft):'');
  const historyButton=previous()?icon('history','present',returnView?.draft?'가배치로 돌아가기':'현재 배치표로 돌아가기',22):icon('history','history','지난 이틀 배치표 보기',22);
  const count=r? (r.viewOnly?r.teamCount||cut:cut)+all.filter(x=>x.intern).length:0;
- const tally=r?'<div class="tally"><span>'+(count?'<b>'+count+'팀</b>':'명단 <b>'+all.length+'명</b>')+'</span>'+(cut?'<i></i><span>'+cut+'번까지 '+(draft?'예상':'확정')+'</span>':'')+'</div>':'';
+ const tally=r?'<div class="tally"><span>'+(count?'<b>'+count+'팀</b>':'명단 <b>'+all.length+'명</b>')+'</span>'+'</div>':'';
  const top= (search?
   `<header class="lookup" role="search">
     <div class="field">${ico('search',19)}<input type="search" aria-label="이름, 순번 또는 시간 검색" placeholder="이름, 순번 또는 시간 검색" autocomplete="off" enterkeyhint="search">
     <button data-key="erase" aria-label="검색어 지우기" hidden>${svg('<circle cx="12" cy="12" r="10" fill="currentColor" stroke="none"/><path d="m9 9 6 6m0-6-6 6" stroke="white"/>',19)}</button></div>
     <button data-key="cancel">취소</button></header>`:
-  `<header class="top">${icon('back','back','홈으로',24)}<h1>전체 배치표</h1>${tally}<div>${historyButton+(r?icon('search','search','배치표 검색'):'<button disabled aria-label="검색">'+ico('search',21)+'</button>')}</div></header>`)+
+  `<header class="top">${icon('back','back','홈으로',24)}<button class="summaryBtn" aria-label="날짜 선택 펼치기"></button><h1>전체 배치표</h1>${tally}<div>${historyButton+(r?icon('search','search','배치표 검색'):'<button disabled aria-label="검색">'+ico('search',21)+'</button>')}</div></header>`)+
   `<div class="dayline"><nav aria-label="배치표 전환">${tabs}</nav></div>`;
  if(!r){
   let msg='현재 표시할 본배치가 없어요.';
@@ -660,11 +777,10 @@ function render(force=false,keepQuery=false){
   }
   host.innerHTML=top+'<div class="empty" role="status">'+msg+'</div>';return;
  }
- const modes='<div class="modes" role="group" aria-label="배치표 보기">'+button('all','전체',mode==='all')+button('time','시간순',mode==='time')+button('seq','순번순',mode==='seq')+'</div>';
  const note=r.dateMismatch?'<div class="warning">'+html(r.dateLabel)+' 배치표예요. 날짜를 확인하세요.</div>':'';
  host.innerHTML=top+note+`
-  <div class="options">${partBar}${modes}</div>
   ${hubCard()}
+  <div class="options">${partBar}${rankLabel()}${viewPicker()}</div>
   ${r.lost?'<div class="warning">대바로 내 순번을 다시 확인해야 해요.</div>':''}
   ${mode!=='seq'?'':'<div class="cols"><span>순번</span><span>이름</span><span>코스</span><span>'+(draft?'예상 티오프':'티오프')+'</span></div>'}
   <div class="list" tabindex="0" aria-label="배치 명단"></div>`;
@@ -677,6 +793,15 @@ function render(force=false,keepQuery=false){
  }
  if(same&&!force&&scroll!=null)q('.list').scrollTop=scroll;
  else if(!search)jump();
+ if(!search){
+  const label=q('nav [aria-pressed=true]').textContent.replace(/(배치|하루 전|이틀 전)/,'$1 ').trim();
+  const summary=q('.summaryBtn');
+  summary.textContent=label;
+  summary.setAttribute('aria-label',label+' 날짜 선택 펼치기');
+  summary.insertAdjacentHTML('beforeend',svg('<path d="m6 9 6 6 6-6"/>'));
+  q('.dayline').inert=compact;
+  watchScroll(q('.list'));
+ }
 }
 function swap(to){
  if(to&&!ga?.parts?.length)return;
@@ -722,9 +847,12 @@ function action(key){
  if(key==='search'||key==='cancel'){clear();search=key==='search'&&!search;filter='';render(true);return}
  if(key.startsWith('gap')){target={t:key.slice(3,8),course:key.slice(8)};status();return}
  if(key==='clearGap'){clear();status();return}
+ if(key==='views'){showViews();return}
  if(key==='all'||key==='time'||key==='seq'){
+  q('dialog')?.close();
   if(mode===key)return;
-  clear();mode=key;render(true)
+  clear();mode=key;render(true);
+  if(!search)q('.filterButton').focus({preventScroll:true});
  }
 }
 host.onclick=e=>{
@@ -734,11 +862,11 @@ host.onclick=e=>{
  }else action(el.dataset.key);
 };
 host.onkeydown=e=>{
- if(e.key==='Escape')action('back');
+ if(e.key==='Escape'&&!q('dialog'))action('back');
  if(e.target.dataset.edit&&['Enter',' '].includes(e.key)){e.preventDefault();e.target.click()}
 };
 box.addEventListener('pointerdown',e=>e.stopPropagation());
-host.addEventListener('touchstart',e=>{start=e.touches.length===1&&!search&&!previous()?e.touches[0]:null},{passive:true});
+host.addEventListener('touchstart',e=>{start=e.touches.length===1&&!q('dialog')&&!search&&!previous()?e.touches[0]:null},{passive:true});
 host.addEventListener('touchend',e=>{
  if(!start)return;
  const dx=e.changedTouches[0].clientX-start.clientX,dy=e.changedTouches[0].clientY-start.clientY;start=null;
