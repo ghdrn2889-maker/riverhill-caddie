@@ -51,6 +51,7 @@ import { tick as kakaoGolfTick, kakaoOn, bookingDashOnly, bookingSource } from '
 import { crossTick as teeCrossTick } from './teescross.mjs';
 import { fetchOpen as teeFetchOpen, teescannerOn } from './teescanner.mjs';
 import { buildBoardsView, boardsOfDay } from './boardsview.mjs';
+import { withBoardTimes } from './boardtimes.mjs';
 import { sampleBoards } from './kakaobench.mjs';
 import { recordDay as recordKakaoScore } from './kakaoscore.mjs';
 import { reqReady, listMine, addMine, cancelMine } from './dayoffreq.mjs';
@@ -1233,7 +1234,8 @@ app.post('/api/forecast/quota', requireAdmin, (req, res) => {
 app.get('/api/provisional/board', (req, res) => {
   try {
     const prof = getProfile(req.user.id) || {};
-    res.json({ ok: true, board: provisionalBoardFor(prof.board_name || '') });
+    const board = provisionalBoardFor(prof.board_name || '');
+    res.json({ ok: true, board: board && { ...board, parts: withBoardTimes(board.parts, board.date) } });
   } catch (e) { console.error('[가배치] 전체 오류:', e.message); res.json({ ok: true, board: null }); }
 });
 
@@ -1551,10 +1553,10 @@ app.get('/api/boards', requireAuth, (req, res) => {
   const qd = String(req.query.date || '');
   if (/^\d{4}-\d{2}-\d{2}$/.test(qd)) {
     if (qd > todayISOKST()) return res.json({ ok: true, date: qd, parts: [] });
-    return res.json({ ok: true, date: qd, past: true, parts: boardsOfDay(qd)
+    return res.json({ ok: true, date: qd, past: true, parts: withBoardTimes(boardsOfDay(qd), qd)
       .map((b) => ({ ...b, danbu: !!danbuPartOn(b.targetISO), swaps: swapsFor(b.targetISO, b.part) })) });
   }
-  res.json({ ok: true, today: todayISOKST(), parts: buildBoardsView({ labelToISO: worklog.labelToISO })
+  res.json({ ok: true, today: todayISOKST(), parts: withBoardTimes(buildBoardsView({ labelToISO: worklog.labelToISO }))
     .map((b) => ({ ...b, danbu: !!danbuPartOn(b.targetISO), swaps: swapsFor(b.targetISO, b.part) })) });   // 회원이 적은 대바(12/14)   // ★단부제 날 = 화면에 '단부제'
 });
 

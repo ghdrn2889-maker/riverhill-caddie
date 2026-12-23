@@ -1,0 +1,32 @@
+// No network, profile or server store. Run with node tools/boardtimestest.mjs.
+import assert from 'node:assert/strict';
+import { timetable, withBoardTimes } from '../src/boardtimes.mjs';
+
+const slot = (part, time, course = 'OUT') => ({ part, time, course, mins: Number(time.slice(0,2))*60+Number(time.slice(-2)) });
+const fixed = ['10:06','10:13','10:20','10:27'].flatMap(t => [slot('2',t),slot('2',t,'IN')]);
+const base = { fixed, flex: [], hold: [], snapshot: null, frame: {}, cfg: {cadence:7} };
+const regular = timetable(base);
+assert.deepEqual(Object.keys(regular[2]), ['10:06','10:13','10:20','10:27']);
+assert.deepEqual(regular[2]['10:13'].sort(), ['IN','OUT']);
+const special = timetable({...base, frame:{2:{first:'10:13',last:'10:20',oneway:'IN',extra:['10:24|IN']}}});
+assert.deepEqual(special[2],{'10:13':['IN'],'10:20':['IN'],'10:24':['IN']});
+const flex = [slot('2','09:59')], hold = fixed.slice(0,2);
+assert.deepEqual(Object.keys(timetable({...base,hold,flex})[2]),['10:13','10:20','10:27']);
+const added=timetable({...base,hold,flex,snapshot:{frameExtra:['09:59|OUT','10:06|IN']}});
+assert.deepEqual(added[2]['09:59'],['OUT']);
+assert.deepEqual(added[2]['10:06'],['IN']);
+const moved=timetable({...base,snapshot:{everOpenKeys:['10:07|IN','10:14|IN','10:28|OUT']}});
+assert.deepEqual(Object.keys(moved[2]),['10:07','10:14','10:21','10:28']);
+const iso='2026-12-24';
+const panel={part:'2',targetISO:iso,cut:1,teeGrid:[{pos:1,time:'10:06',course:'OUT'}],teeTimes:['10:06']};
+const saved=structuredClone(panel);
+const read=day=>day===iso?regular:special;
+const [main, other, past] = withBoardTimes([panel,{...panel,part:'1'},{...panel,targetISO:'2026-12-23'}],'',read);
+assert.deepEqual(main.teeSlots,regular[2]);
+assert.equal(other.teeSlots,undefined);
+assert.deepEqual(past.teeSlots,special[2]);
+assert.deepEqual(panel,saved);
+assert.deepEqual(withBoardTimes([{part:'2'}],iso,read)[0].teeSlots,regular[2]);
+assert.equal(withBoardTimes([panel],'2026-12-23',read)[0].teeSlots,undefined);
+assert.equal(withBoardTimes([panel],iso,()=>{throw Error('missing timetable')})[0],panel);
+console.log('OK: full schedule, single course, exceptions, holds, shift, day and part isolation, fallback');

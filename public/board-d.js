@@ -260,9 +260,13 @@ nav small{font-size:13.5px}
 .d nav button,.d .part button{white-space:nowrap}
 .d .list{padding-bottom:env(safe-area-inset-bottom,0px)}
 .d .list:has(.reserve.me){padding-bottom:calc(46px + env(safe-area-inset-bottom,0px))}
-.d .modes button{min-width:66px;min-height:36px;white-space:nowrap}
+.d .modes button{min-width:0;padding:0 9px;min-height:36px;white-space:nowrap}
+.d .modes button:first-child{min-width:47px}
+.d .options{gap:6px}
+.d .options .part,.d .options .modes{flex:none}
+.d .slot.bothEmpty>strong{color:var(--quiet);font-weight:620}
 .d .tally{white-space:nowrap}
-@media(max-width:365px){.d .modes button{min-width:57px}.d .tally{gap:4px}}
+@media(max-width:385px){.d .modes button{padding-inline:7px}.d .tally{gap:4px}}
 .d .slot{height:auto;min-height:46px}
 .d .slot .name{padding-block:5px;min-height:45px;height:auto;align-self:stretch}
 .d .slot .stack{align-self:stretch;display:flex;flex-direction:column}
@@ -324,6 +328,12 @@ nav small{font-size:13.5px}
 @media(max-width:375px){.d .top h1{font-size:17px;margin-right:6px}.d .top button{width:35px}}
 @media(max-width:345px){.d .top{padding:0 4px}.d .top h1{font-size:16px;white-space:nowrap}.d .top button{width:32px}.d .scheduled .name b{font-size:14.5px}.scheduled{--rank:26px;--rail:4px}}
 @media(max-height:600px){.d .top{height:40px}.d .dayline nav button{height:33px;min-height:32px}.d .toolrow{height:28px}.d .options{height:42px}.d .slot,.d .slot .name{min-height:42px}.d .list{min-height:84px}.d footer.calc{padding-block:5px}.d .hint{margin-top:2px}.d .calc>small{display:none}}
+@media(max-width:360px){
+ .d .options{padding-inline:8px;gap:4px}
+ .d .options .part button{width:36px;font-size:13px}
+ .d .modes button{font-size:13px;padding-inline:6px}
+ .d .modes button:first-child{min-width:39px}
+}
 @media(max-height:410px){.d .toolrow{display:none}.d footer{padding-block:5px}.d .dayline{display:none}.d .status{display:none}}
 
 
@@ -389,7 +399,7 @@ function short(s){
  return Number.isNaN(+d)?'':(d.getUTCMonth()+1)+'.'+d.getUTCDate()+' ('+'일월화수목금토'[d.getUTCDay()]+')';
 }
 let main=[],entries,edit,ga=null,draft=false,gaPart='',active=false,stamp='',uid;
-let time=true,search=false,filter='',baseId=0,target=null,start=null;
+let mode='all',search=false,filter='',baseId=0,target=null,start=null;
 let r,day,all=[],days=[],cut=0;
 let returnView=null;
 const previous=()=>!!boardPrevOn;
@@ -414,7 +424,7 @@ function close(){
  request?.abort();request=null;refreshed=0;hubData=null;
  tool='';returnList=null;scenario=null;
  document.body.classList.remove('teeMode');host.replaceChildren();active=false;
- draft=false;gaPart='';main=[];all=[];days=[];r=null;edit=null;returnView=null;reset();
+ draft=false;gaPart='';main=[];all=[];days=[];r=null;edit=null;returnView=null;mode='all';reset();
 }
 function mainDate(){
  return previous()?boardPrev?.iso:dateKey(lastToday?.date)||main[boardActiveIdx]?.targetISO||main[0]?.targetISO;
@@ -447,6 +457,7 @@ function prepare(){
  // Additional time labels may come only from the matching date and part.
  const source=sourceFor(r);
  const ticks=(source?.teeTimes||[]).map(hm).filter(Boolean);
+ const slots=source?.teeSlots||{};
  all=raw.map((x,i)=>{
   const n=Number(x.p)||0,tee=hm(x.tee),crs=course(x.crs);
   return {id:x.intern?'i'+i:'p'+n,n,tee,crs,...displayCell(x),me:!!x.me,
@@ -459,6 +470,9 @@ function prepare(){
   return groups.get(t);
  }
  ticks.forEach(group);
+ for(const [t,sides] of Object.entries(slots)){
+  if(hm(t)&&Array.isArray(sides))group(hm(t)).sides=sides;
+ }
  all.forEach(x=>{if(x.tee)group(x.tee)[x.crs||'unknown'].push(x)});
  days=Array.from(groups.values()).sort((a,b)=>a.t.localeCompare(b.t));
  if(baseId&&!anchor())clear();
@@ -497,6 +511,7 @@ function cell(g,k){
  const xs=g[k];
  if(xs.length)return xs.length===1?member(xs[0]):'<div class="stack">'+xs.map(member).join('')+'</div>';
  if(g.unknown.length)return '<div class="vacant">확인 필요</div>';
+ if(g.sides&&!g.sides.includes(k))return '<div class="vacant" aria-label="운영하지 않는 코스"></div>';
  return '<button class="openTee vacant" data-key="gap'+g.t+k+'" aria-label="'+g.t+' '+k+' 시간 차 계산" aria-pressed="'+(target?.t===g.t&&target?.course===k)+'"></button>';
 }
 function list(){
@@ -505,11 +520,15 @@ function list(){
  const byTime=t=>v.includes(':')?t.includes(v):/^\d{3,4}$/.test(v)&&t.replace(':','').includes(v);
  const shown=all.filter(x=>match(x)||byTime(x.tee));
  let body='';
- if(time){
-  const groups=days.filter(g=>!v||byTime(g.t)||[...g.IN,...g.OUT,...g.unknown].some(match));
+ if(mode!=='seq'){
+  const groups=days.filter(g=>{
+   const assigned=[...g.IN,...g.OUT,...g.unknown];
+   return (mode==='all'||assigned.length>0)&&(!v||byTime(g.t)||assigned.some(match));
+  });
   if(groups.length)body='<section class="scheduled">'+header()+groups.map(g=>{
    const own=[...g.IN,...g.OUT].some(x=>x.me);
-   return '<div data-t="'+g.t+'" class="slot'+(own?' on':'')+'">'+cell(g,'OUT')+'<strong><time>'+g.t+'</time></strong>'+cell(g,'IN')+'</div>'+
+   const empty=!g.IN.length&&!g.OUT.length&&!g.unknown.length;
+   return '<div data-t="'+g.t+'" class="slot'+(own?' on':'')+(empty?' bothEmpty':'')+'">'+cell(g,'OUT')+'<strong><time>'+g.t+'</time></strong>'+cell(g,'IN')+'</div>'+
     g.unknown.map(x=>row({...x,tag:(x.tag?x.tag+' · ':'')+'코스 미정'})).join('');
   }).join('')+'</section>';
   const pending=shown.filter(x=>!x.tee&&!x.sp),wait=shown.filter(x=>x.sp);
@@ -537,7 +556,7 @@ function calculator(){
 }
 function status(){
  q('footer.calc')?.remove();
- const selected=target&&time&&q('[data-key="gap'+target.t+target.course+'"]');
+ const selected=target&&mode!=='seq'&&q('[data-key="gap'+target.t+target.course+'"]');
  if(!selected)clear();
  host.querySelectorAll('.openTee').forEach(el=>el.setAttribute('aria-pressed',el===selected));
  host.querySelectorAll('.reference').forEach(el=>el.classList.remove('reference'));
@@ -676,7 +695,7 @@ function render(force=false,keepQuery=false){
  if(tool&&(!r||previous()||r.dateMismatch)){tool='';scenario=null;returnList=null}
  if(r&&!previous()&&!r.dateMismatch)loadHub();
  const key=JSON.stringify([day,iso,r?.part]);
- const content=JSON.stringify([key,parts().map(label),all,cut,days.map(x=>x.t),!!edit,ga?.date,mainDate(),r?.dateMismatch,r?.status,r?.lost,r?.teamCount,previous()&&!!boardPrev?.parts,previous()&&boardPrev?.failed]);
+ const content=JSON.stringify([key,parts().map(label),all,cut,days.map(x=>[x.t,x.sides]),!!edit,ga?.date,mainDate(),r?.dateMismatch,r?.status,r?.lost,r?.teamCount,previous()&&!!boardPrev?.parts,previous()&&boardPrev?.failed]);
  if(!force&&stamp===content)return;
  const same=host.dataset.key===key;
  const scroll=same?q('.list')?.scrollTop:null;
@@ -704,7 +723,7 @@ function render(force=false,keepQuery=false){
   }
   host.innerHTML=top+'<div class="empty" role="status">'+msg+'</div>';return;
  }
- const modes='<div class="modes" role="group" aria-label="정렬 방식">'+button('seq','순번순',!time)+button('time','시간순',time)+'</div>';
+ const modes='<div class="modes" role="group" aria-label="배치표 보기">'+button('all','전체',mode==='all')+button('time','시간순',mode==='time')+button('seq','순번순',mode==='seq')+'</div>';
  const note=r.dateMismatch?'<div class="warning">'+html(r.dateLabel)+' 배치표예요. 날짜를 확인하세요.</div>':'';
  if(tool){
   if(!same)scenario=null;
@@ -717,7 +736,7 @@ function render(force=false,keepQuery=false){
   <div class="options">${partBar}${modes}</div>
   ${hubCard()}
   ${r.lost?'<div class="warning">대바로 내 순번을 다시 확인해야 해요.</div>':''}
-  ${time?'':'<div class="cols"><span>순번</span><span>이름</span><span>코스</span><span>'+(draft?'예상 티오프':'티오프')+'</span></div>'}
+  ${mode!=='seq'?'':'<div class="cols"><span>순번</span><span>이름</span><span>코스</span><span>'+(draft?'예상 티오프':'티오프')+'</span></div>'}
   <div class="list" tabindex="0" aria-label="배치 명단"></div>`;
  list();
  if(search){
@@ -765,11 +784,11 @@ function action(key){
  if(key==='history'){
   reset();
   if(!previous()){
-   returnView={draft,time,scroll:q('.list')?.scrollTop};
+   returnView={draft,mode,scroll:q('.list')?.scrollTop};
    draft=false;toggleBoardPrev();
   }else{
    const saved=returnView;returnView=null;
-   draft=!!saved?.draft;time=saved?.time??time;
+   draft=!!saved?.draft;mode=saved?.mode??mode;
    toggleBoardPrev();
    if(saved?.scroll!=null&&q('.list'))q('.list').scrollTop=saved.scroll;
   }
@@ -794,9 +813,9 @@ function action(key){
  if(key==='search'||key==='cancel'){clear();search=key==='search'&&!search;filter='';render(true);return}
  if(key.startsWith('gap')){target={t:key.slice(3,8),course:key.slice(8)};status();return}
  if(key==='clearGap'){clear();status();return}
- if(key==='time'||key==='seq'){
-  if(time===(key==='time'))return;
-  clear();time=key==='time';render(true)
+ if(key==='all'||key==='time'||key==='seq'){
+  if(mode===key)return;
+  clear();mode=key;render(true)
  }
 }
 host.onclick=e=>{
@@ -824,7 +843,7 @@ window.teeSheet={
   if(view.hidden||!document.body.classList.contains('on-board'))return false;
   try{
    const owner=meState?.user?.id;
-   if(owner!==uid){close();uid=owner;ga=null;time=true}
+   if(owner!==uid){close();uid=owner;ga=null}
    main=rounds;entries=extract;edit=adminEdit;active=true;
    if(boardActiveIdx>=main.length)boardActiveIdx=0;
    document.body.classList.add('teeMode');render();return true;
