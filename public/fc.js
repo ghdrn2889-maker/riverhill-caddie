@@ -218,7 +218,7 @@
   // 본배치 날 당일 변동 귀띔(12/20 사용자) — 지난 기록: 배치표 뒤 보통 1~2팀 더 붙고, 비 5mm 넘는 날은 대개 줄었다. 귀띔일 뿐, 본배치 판정은 그대로
   function dayHint(d) {
     if (outOf(d)) return '';
-    if (!d.isBoard) return d.wxAdj ? '<p class="fc-dh wet">' + e(d.wxAdj.why) + ' 예보 반영 · 더 붙을 팀을 줄여 셌어요</p>' : '';
+    if (!d.isBoard) return '';
     var w = wxOf(d), k = w ? wxKind(w.code) : '', wet = w && w.pop >= 60 && (k === 'rain' || k === 'storm' || k === 'snow');
     return wet ? '<p class="fc-dh wet">' + (k === 'snow' ? '눈' : '비') + ' 예보 · 당일 취소로 팀이 줄 수 있어요</p>'
       : '<p class="fc-dh">본배치 뒤에도 추가 팀·취소로 바뀔 수 있어요 · 보통 <b>1~2팀</b> 더 붙어요</p>';
