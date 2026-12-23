@@ -2553,17 +2553,22 @@
     #mnuCancel{width:50px;flex:none;min-height:44px;font-size:16px;font-weight:700;color:#08604b}
     #mnuEmpty{margin:40px auto;text-align:center;color:#466159;line-height:1.7;font-size:16px}
     .mnu-sc{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding-bottom:calc(24px + env(safe-area-inset-bottom,0px));container-type:inline-size}
-    .mnu-me{display:flex;isolation:isolate;position:relative;align-items:center;min-height:clamp(130px,37cqw,162px);padding:4px 6% 34px;
-      background:linear-gradient(#fff,#d7f1fb 37%,#fff8d9 74%,#ceecba)}
-    .mnu-green{position:absolute;inset:0 0 0 auto;width:min(100%,445px);height:100%;z-index:-2;mask-image:linear-gradient(90deg,transparent,#000 30%)}
-    .mnu-me:before{content:'';position:absolute;inset:0;background:linear-gradient(105deg,#f1faf6 1%,#f1faf6e8 30%,transparent 58%);z-index:-1}
-    .mnu-who{display:flex;flex-direction:column;align-items:flex-start;gap:8px;width:48%;text-align:left;font-size:19px;font-weight:650;color:#0c4537;overflow-wrap:anywhere}
+.mnu:not(.finding) .mnu-hd{background:#111e32;color:#fffaf0}
+    .mnu:not(.finding) #mnuFind{color:#ffda9b}
+    .mnu:not(.finding) .mnu-b:active{background:#263a54}
+    .mnu:not(.finding) :is(.mnu-b,.mnu-who,#mnuBuddy):focus-visible{outline-color:#ffda9b}
+    .mnu-me{--scene:min(100cqw,460px);position:relative;isolation:isolate;display:flex;align-items:center;
+      min-height:max(138px,calc(var(--scene)*.42));padding:4px 6% 40px;color:#fffaf0;
+      background:linear-gradient(#111e32 0%,#192940 69%,#493731 70%,#805138 77%,#563731 89%,#2b2025)}
+    .mnu-study{position:absolute;right:0;bottom:0;width:var(--scene);height:100%;pointer-events:none;z-index:-2;mask-image:linear-gradient(90deg,transparent,#000 26%)}
+    .mnu-me:before{content:'';position:absolute;inset:0;background:linear-gradient(90deg,#111e32 0%,#111e32e3 20%,transparent 50%);z-index:-1}
+    .mnu-who{display:flex;flex-direction:column;align-items:flex-start;gap:8px;width:43%;text-align:left;font-size:19px;font-weight:650;overflow-wrap:anywhere}
     .mnu-who b{font-size:clamp(23px,6.5cqw,28px);letter-spacing:-.055em;font-weight:850}
-    .mnu-edit{display:flex;align-items:center;gap:3px;color:#366559;font-size:14px;font-weight:650}
+    .mnu-edit{display:flex;align-items:center;gap:3px;color:#ffda9b;font-size:14px;font-weight:650}
     .mnu-edit svg{width:14px;height:14px;stroke-width:1.75}
-    #mnuBuddy{position:absolute;right:min(10%,45px);bottom:23%;width:min(28%,122px);aspect-ratio:1;border-radius:50%}
-    #mnuDidi,#mnuDidi svg{display:block;width:100%;height:100%}
-    .mnu-who:active,#mnuBuddy:active{opacity:.72}
+    #mnuBuddy{position:absolute;right:calc(var(--scene)*.061);bottom:17.5%;width:calc(var(--scene)*.314);aspect-ratio:856/940;border-radius:38%}
+    #mnuDidi,#mnuDidi svg{display:block;width:100%;height:100%;pointer-events:none}
+    .mnu-who:active,#mnuBuddy:active{opacity:.78}
     .mnu-g{padding:0 4.5%}
     .mnu-section{padding:17px 0 13px}
     .mnu-section+.mnu-section{border-top:1px solid #e5ede9}
@@ -3316,21 +3321,60 @@
     </header>
     <div class="mnu-sc">
       <div class="mnu-me">
-        <svg class="mnu-green" aria-hidden="true" viewBox="0 0 390 145" preserveAspectRatio="xMaxYMax slice" fill="none">
-          <circle cx="222" cy="56" r="21" fill="#ffdc87"/>
-          <path d="M181 62q2-10 13-8q8-16 22 1q14-3 16 7M300 24q2-6 9-5q10-15 22 1q9-2 12 4" fill="#fff" opacity=".95"/>
-          <path d="M245 27q6 0 8 4q3-6 8-6m10-10q4 0 5 3q1-4 6-4" stroke="#65a49b" stroke-width="1.8" stroke-linecap="round"/>
-          <path d="M0 103Q46 85 103 93C176 102 173 49 249 68S330 46 390 44V145H0" fill="#afded2"/>
-          <path d="M61 116Q125 73 202 91T336 85Q368 57 390 61V145H61Z" fill="#7ec6ad"/>
-          <path d="M163 93l12-34 12 34m-8 0 10-23 8 23M346 84l14-47 16 47m-11 0 14-36 10 36m-9 1 13-59 13 58" fill="#40987c"/>
-          <path d="M0 99Q80 77 160 91T320 80Q370 71 390 81V145H0Z" fill="#a4d990"/>
-          <path d="M0 113C145 132 229 85 390 98V145H0Z" fill="#73c486"/>
-          <path d="M13 130C90 96 209 124 261 100S352 82 390 84" stroke="#f8f2be" stroke-width="6"/>
-          <ellipse cx="293" cy="105" rx="98" ry="12" fill="#bee89e" transform="rotate(-3 293 105)"/>
-          <ellipse cx="214" cy="106" rx="6" ry="1.8" fill="#338864"/>
-          <path d="M214 106V69" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>
-          <path d="M215 68l19 6-19 7" fill="#f88051"/>
-          <path d="M366 110v-7m0 6 5-4m-5 3-4-4m-177 6-3-4m4 5 3-5" stroke="#297758" stroke-width="1.8" stroke-linecap="round"/>
+<svg class="mnu-study" aria-hidden="true" viewBox="0 0 400 168" preserveAspectRatio="none" fill="none">
+          <defs>
+            <linearGradient id="menuSky" x2=".1" y2="1"><stop stop-color="#152542"/><stop offset=".7" stop-color="#3d5986"/><stop offset="1" stop-color="#d49287"/></linearGradient>
+            <linearGradient id="menuFog"><stop stop-color="#111e32"/><stop offset=".51" stop-color="#111e32"/><stop offset=".79" stop-color="#111e32" stop-opacity=".15"/><stop offset=".95" stop-color="#111e32" stop-opacity="0"/></linearGradient>
+            <linearGradient id="menuOak" x2=".18" y2="1"><stop stop-color="#6b4734"/><stop offset=".45" stop-color="#9c6847"/><stop offset="1" stop-color="#362327"/></linearGradient>
+            <radialGradient id="menuGlow"><stop stop-color="#ffd889" stop-opacity=".8"/><stop offset="1" stop-color="#ffae42" stop-opacity="0"/></radialGradient>
+            <pattern id="menuLit" width="18" height="16" patternUnits="userSpaceOnUse"><path fill="#ffd38e" d="M0 0h3v2H0zm6 6h3v2H6zm6-6h3v2h-3z"/><path fill="#8db0d0" d="M0 6h3v2H0zm12 6h3v2h-3z"/></pattern>
+            <linearGradient id="menu-bank" x2="0" y2="1"><stop stop-color="#8be1c7"/><stop offset=".23" stop-color="#118675"/><stop offset=".63" stop-color="#02615b"/><stop offset="1" stop-color="#003e42"/></linearGradient>
+            <linearGradient id="menu-brassLamp"><stop stop-color="#8b5232"/><stop offset=".36" stop-color="#ffde89"/><stop offset="1" stop-color="#ae6535"/></linearGradient>
+            <linearGradient id="menuPaper" x2=".9" y2=".1"><stop stop-color="#ffd597"/><stop offset=".44" stop-color="#fff5d6"/><stop offset=".58" stop-color="#e6c9a5"/><stop offset="1" stop-color="#ffebc3"/></linearGradient>
+          </defs>
+          <path fill="#111e32" d="M0 0h400v168H0z"/>
+          <path fill="url(#menuSky)" d="M145 0h255v114H145z"/>
+          <g fill="#fff5d4"><circle cx="236" cy="17" r=".9"/><circle cx="353" cy="33" r="1.1"/><circle cx="197" cy="34" r="1.1"/><circle cx="283" cy="26" r=".9"/><circle cx="336" cy="11" r=".85"/><path d="M382 10a10 10 0 1 0 7 15 12 12 0 0 1-7-15Z"/></g>
+          <path d="M308 67l92-11v5zm-111-27 52-7v3zM207 67l104-15v4Z" fill="#fcb9ab" opacity=".16"/>
+          <path fill="#45597d" d="M186 114V89h15V73h21V58h18v26h23V73h36v15h28V69h16V55h16v22h12v-4h14v9h15v32Z"/>
+          <g id="menuCity"><path d="M170 113V86h19v11h13V68h17v24h16V82h17v20h80V81h14v12h13V71h18V62h12v20h11v31Z" fill="#172941"/></g>
+          <path d="M170 113V86h19v11h13V68h17v24h16V82h17v20h80V81h14v12h13V71h18V62h12v20h11v31Z" fill="url(#menuLit)" opacity=".85"/>
+          <path d="M382 62V49" stroke="#1b3047" stroke-width="1.5"/><circle cx="382" cy="49" r="1.2" fill="#f69768"/>
+          <path d="M253 0V108M356 0V108M176 42H400" stroke="#0a1a30" stroke-width="5"/>
+          <path d="M256 0V108M359 0V108M176 45H400" stroke="#798da7" opacity=".5"/>
+          <path fill="#0c192c" d="M133 104H400V118H133Z"/><path fill="#3b516e" d="M164 104H400V106H164Z"/>
+          <path fill="url(#menuFog)" d="M0 0H300V118H0Z"/>
+          <path fill="url(#menuOak)" d="M0 117H400V168H0Z"/>
+          <path stroke="#dfa161" d="M0 117H400M0 143H400"/>
+          <path d="M0 125H72m-36 7h104m-83 5h37m82 2h69m123-15h48m-55 10h38" stroke="#52332a" opacity=".56"/>
+          <path d="M251 121H369L381 141H235Z" fill="#1a393a" stroke="#1e2929" stroke-width="2"/><path d="M252 123H368L377 139H240Z" stroke="#bc965d"/>
+          <ellipse cx="314" cy="131" rx="45" ry="4.7" fill="#071721" opacity=".65"/>
+          <ellipse cx="200" cy="122" rx="105" ry="16" fill="url(#menuGlow)"/>
+          <g transform="translate(174 -7) scale(.59)">
+            <ellipse cx="52" cy="193" rx="93" ry="84" fill="url(#menuGlow)" opacity=".7"/>
+            <path d="M18 170H92L136 233H-18Z" fill="#ffc971" opacity=".12"/>
+            <ellipse cx="51" cy="222" rx="27" ry="4" fill="#3e2618" opacity=".75"/>
+            <g stroke-linejoin="round" stroke="#4f3325" stroke-width="1.2" fill="url(#menu-brassLamp)">
+            <rect x="47" y="175" width="7" height="44"/><path d="M30 218Q31 214 43 213L46 205H55L58 213Q73 214 73 218V222H30Z"/>
+            <path d="M14 162Q13 186 42 186H59Q89 186 89 162" stroke="#b47c3d" fill="none" stroke-width="4"/>
+            <path d="M14 162Q13 186 42 186H59Q89 186 89 162" stroke="#efb860" fill="none" stroke-width="1.5"/>
+            <path d="M15 171V161Q15 149 28 149H74Q88 149 88 161V171Z" fill="url(#menu-bank)"/>
+            <ellipse fill="#ffedac" cx="51" cy="171" rx="36" ry="3.6" stroke="#df9f49"/>
+            <path d="M22 156Q23 153 29 153H66" stroke="#9adcba" fill="none" stroke-width="1.6"/>
+            <circle cx="14" cy="163" r="3"/><circle cx="89" cy="163" r="3"/>
+            <path d="M74 173V196" stroke-dasharray="1 1" stroke="#ffc876"/><circle cx="74" cy="198" r="2"/></g>
+          </g>
+          <g transform="translate(66 6) scale(.54)">
+            <g transform="translate(80 205) scale(.94)">
+            <ellipse cx="58" cy="30" rx="61" ry="4" fill="#3a1c19" opacity=".54"/>
+            <path d="M8 16H109V30H8Q-1 23 8 16Z" fill="#0d3135" stroke="#172230"/>
+            <path d="M15 18H108V28H15Z" fill="#d9b683"/><path d="M19 20H106M19 24H106" stroke="#aa8356"/>
+            <path d="M79 20V35L84 32 89 35V20" fill="#ab4339"/>
+            <path d="M19 1L111-2Q121 6 111 14L19 16Z" fill="#5c2d29" stroke="#342026"/><path d="M20 3L102 1V12L20 14Z" fill="#ffdda1"/>
+            <path d="M29 6L100 4M28 10L99 8" stroke="#d0a671"/>
+            <path d="M32-12H103V0H32Q25-5 32-12Z" fill="#183250" stroke="#151924"/><path d="M36-11V-1M39-11V-1M94-11V-1M97-11V-1M50-6H81" stroke="#d6a462" stroke-width="1.3"/>
+            </g>
+          </g>
         </svg>
         <button class="mnu-who" id="mnuWho" type="button">
           <span><b id="mnuName">회원</b> 님</span>
@@ -4522,7 +4566,7 @@
   <script src="/board-ga.js?v=rules27-1"></script>
   <script src="/fc.js?v=directory1"></script>
   <script src="/didi-present.js"></script>
-  <script src="/didi-chat.js?v=directory1"></script>
+  <script src="/didi-chat.js?v=directory-study1"></script>
   <script src="/home-day.js?v=brief-glow-1" defer></script>
 
 </body>
