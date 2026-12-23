@@ -2534,35 +2534,70 @@
       padding:9px 15px; font-weight:850; font-size:13px; white-space:nowrap; cursor:pointer; }
     #installBar .ib-x { flex-shrink:0; background:transparent; border:0; color:#bcd9ca; font-size:15px; padding:4px 6px; cursor:pointer; }
 
-    /* ══ 햄버거 메뉴(전체화면) — 맨 위 이름줄=프로필 수정, 그 아래 바로가기 그리드 ══
-       ★C안(타일 없는 글리프): 타일을 걷어냈으므로 '눌리는 자리'를 다른 것으로 보여줘야 한다.
-        → 누르는 순간 글리프 뒤에 민트 원이 깔리고 살짝 줄어든다. 평소엔 여백만 남아 가볍다. */
-    .mnu{position:fixed;inset:0;z-index:150;background:#f3f4f8;display:flex;flex-direction:column;
-         opacity:0;transform:translateY(12px);transition:opacity .2s ease,transform .28s cubic-bezier(.32,.72,0,1);}
-    .mnu.on{opacity:1;transform:none;}
-    .mnu[hidden]{display:none;}
-    .mnu-hd{display:flex;align-items:center;flex:0 0 auto;
-            padding:calc(14px + env(safe-area-inset-top,0)) 12px 0;max-width:600px;width:100%;margin:0 auto;}
-    .mnu-who{display:flex;align-items:center;gap:2px;border:0;background:transparent;padding:6px 6px 6px 6px;
-             font-family:inherit;cursor:pointer;color:#17231d;-webkit-tap-highlight-color:transparent;}
-    .mnu-who:active{opacity:.55;}
-    .mnu-who b{font-size:22px;font-weight:880;letter-spacing:-.045em;}
-    .mnu-who i{font-size:14.5px;font-weight:750;color:#5c6b64;font-style:normal;margin-left:2px;}
-    .mnu-who svg{width:17px;height:17px;stroke:#6e7973;stroke-width:2.4;fill:none;stroke-linecap:round;
-                 stroke-linejoin:round;margin-left:2px;}
-    .mnu-sp{flex:1 1 auto;}
-    .mnu-b{width:40px;height:40px;border:0;background:transparent;display:flex;align-items:center;
-           justify-content:center;padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent;}
-    .mnu-b:active{opacity:.5;}
-    .mnu-b svg{width:22px;height:22px;stroke:#3d4a44;stroke-width:1.9;fill:none;stroke-linecap:round;stroke-linejoin:round;}
-    /* ★그림만 있는 버튼은 아는 사람만 안다 — 로그아웃처럼 되돌리기 어려운 동작일수록 글자로 말해야 한다.
-       (닫기 ✕는 만국 공통이라 그대로 둔다.) */
-    .mnu-b.lbl{width:auto;height:auto;flex-direction:column;gap:2px;padding:2px 6px 0;}
-    .mnu-b.lbl svg{width:21px;height:21px;}
-    .mnu-b .cap{font-size:9.5px;font-weight:800;color:#6e7973;letter-spacing:-.02em;}
-    /* 좌측 정렬선은 이름줄(12+6)·바로가기(14+4)와 똑같이 18px — 2px만 어긋나도 눈에 걸린다. */
-    .mnu-tag{font-size:12px;font-weight:800;color:#56776a;padding:0 18px 8px;flex:0 0 auto;
-             max-width:600px;width:100%;margin:0 auto;}
+/* 전체 메뉴 */
+    .mnu{position:fixed;inset:0;z-index:150;background:white;color:#162f2a;display:flex;flex-direction:column;
+      opacity:0;transform:translateY(10px);transition:opacity .18s ease,transform .23s ease}
+    .mnu.on{opacity:1;transform:none}
+    .mnu[hidden],.mnu [hidden],.mnu.finding :is(.mnu-me,.mnu-swap,.mnu-hd h2,#mnuFind){display:none!important}
+    .mnu button{font-family:inherit;background:none;border:0;padding:0;color:inherit;cursor:pointer;letter-spacing:-.035em;-webkit-tap-highlight-color:transparent}
+    .mnu button:focus-visible{outline:2px solid #12855c;outline-offset:-2px}
+    .mnu-hd,.mnu-sc{width:100%;max-width:600px;margin:0 auto}
+    .mnu-hd{flex:none;padding:calc(5px + env(safe-area-inset-top,0px)) 10px 5px;display:flex;align-items:center;gap:3px}
+    .mnu-hd h2{margin:0;flex:1;font-size:20px;letter-spacing:-.045em;font-weight:820}
+    .mnu-b{width:44px;height:44px;display:grid;place-items:center;border-radius:50%;flex:none}
+    .mnu-b svg,.mnu-edit svg{width:24px;height:24px;stroke:currentColor;stroke-width:2;fill:none;stroke-linejoin:round;stroke-linecap:round}
+    .mnu-b:active,.mnu-q:active,#mnuCancel:active{background:#edf6f1}
+    #mnuSearch{display:flex;min-width:0;flex:1;gap:5px;align-items:center}
+    #mnuQuery{font:inherit;flex:1;width:100%;min-width:0;height:42px;border:1px solid #b6d6c9;background:#f1f7f4;border-radius:14px;padding:0 13px;outline:none;color:#112d24}
+    #mnuQuery:focus{box-shadow:0 0 0 1px #148465}
+    #mnuCancel{width:50px;flex:none;min-height:44px;font-size:16px;font-weight:700;color:#08604b}
+    #mnuEmpty{margin:40px auto;text-align:center;color:#466159;line-height:1.7;font-size:16px}
+    .mnu-sc{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding-bottom:calc(24px + env(safe-area-inset-bottom,0px));container-type:inline-size}
+    .mnu-me{display:flex;isolation:isolate;position:relative;align-items:center;min-height:clamp(130px,37cqw,162px);padding:4px 6% 34px;
+      background:linear-gradient(#fff,#d7f1fb 37%,#fff8d9 74%,#ceecba)}
+    .mnu-green{position:absolute;inset:0 0 0 auto;width:min(100%,445px);height:100%;z-index:-2;mask-image:linear-gradient(90deg,transparent,#000 30%)}
+    .mnu-me:before{content:'';position:absolute;inset:0;background:linear-gradient(105deg,#f1faf6 1%,#f1faf6e8 30%,transparent 58%);z-index:-1}
+    .mnu-who{display:flex;flex-direction:column;align-items:flex-start;gap:8px;width:48%;text-align:left;font-size:19px;font-weight:650;color:#0c4537;overflow-wrap:anywhere}
+    .mnu-who b{font-size:clamp(23px,6.5cqw,28px);letter-spacing:-.055em;font-weight:850}
+    .mnu-edit{display:flex;align-items:center;gap:3px;color:#366559;font-size:14px;font-weight:650}
+    .mnu-edit svg{width:14px;height:14px;stroke-width:1.75}
+    #mnuBuddy{position:absolute;right:min(10%,45px);bottom:23%;width:min(28%,122px);aspect-ratio:1;border-radius:50%}
+    #mnuDidi,#mnuDidi svg{display:block;width:100%;height:100%}
+    .mnu-who:active,#mnuBuddy:active{opacity:.72}
+    .mnu-g{padding:0 4.5%}
+    .mnu-section{padding:17px 0 13px}
+    .mnu-section+.mnu-section{border-top:1px solid #e5ede9}
+    .mnu-section h3{margin:0;padding:0 5px;letter-spacing:-.04em;font-size:18px;font-weight:810}
+    .mnu-line{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;min-height:28px}
+    .mnu-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px 6px}
+    .mnu-q{display:flex;align-items:center;gap:11px;min-height:50px;border-radius:13px;font-size:16px;font-weight:620;text-align:left;word-break:keep-all}
+    .mnu-options .mnu-q{padding:5px}
+    .mnu-q .g{flex:none;display:grid;place-items:center;position:relative;width:28px;height:28px;transition:transform .16s}
+    .mnu-q:active .g{transform:scale(.9)}
+    .mnu-q .g svg{width:100%;height:100%;fill:none;stroke:#234d41;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round}
+    .mnu-q.off{opacity:.5}
+    .mnu-q .bg{position:absolute;right:-8px;top:-6px;color:#075442;background:#fff;border-radius:9px;padding:2px;font-size:11px}
+    .mnu-line .mnu-q{font-size:14px;color:#176750;font-weight:730;min-height:44px;margin:-8px 0;gap:3px;padding:0 6px}
+    .mnu-line .mnu-q svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+    .mnu-top{position:relative;border-radius:21px;box-shadow:0 4px 16px #19493710,0 1px 3px #1949370a;background:#fff;border:1px solid #e2ede8;margin:-25px -1% 5px;padding:12px 3px}
+    .mnu-top+.mnu-section{border:0}
+    .mnu-top .mnu-options{grid-template-columns:repeat(4,minmax(0,1fr));gap:0}
+    .mnu-top .mnu-q{flex-direction:column;justify-content:flex-start;gap:9px;font-size:clamp(13px,3.85cqw,16px);font-weight:750;padding:5px 0;text-align:center}
+    .mnu-top .g{width:40px;height:40px}
+    .mnu-top .g svg{stroke-width:1.85}
+    .mnu.finding .mnu-top,.mnu-sc:has(.mnu-swap:not([hidden])) .mnu-top{margin-top:10px}
+    .mnu-sc .mnu-swap{position:relative;margin-top:-20px}
+    .mnu-results{font-size:14px;font-weight:700;padding:15px calc(4.5% + 5px) 8px;color:#487568}
+    .mnu-g.matches :is(.mnu-section,.mnu-line,.mnu-options){display:contents}
+    .matches h3,.matches .mnu-line .mnu-q>svg{display:none}
+    .matches .mnu-section .mnu-q{flex-direction:row;justify-content:flex-start;width:100%;margin:0;padding:10px 5px;gap:13px;min-height:60px;font-size:16px;font-weight:690;text-align:left;color:inherit;border-radius:0;border-bottom:1px solid #edf1ee}
+    .matches .mnu-q .g{width:29px;height:29px}
+    .matches .mnu-q:after{content:'';width:8px;height:8px;transform:rotate(45deg);border:solid #78928a;border-width:1.7px 1.7px 0 0;margin:0 8px 0 auto}
+    .mnu-q[data-key=settle] .g{display:none}
+    .matches .mnu-q[data-key=settle] .g{display:grid}
+    @container(max-width:355px){.mnu-q{gap:7px;font-size:15px}.mnu-g{padding-inline:3.5%}.mnu-top .g{width:35px;height:35px}.mnu-me{padding-inline:5%}.mnu-who{width:45%}}
+    @container(max-width:309px){.mnu-options,.mnu-top .mnu-options{grid-template-columns:repeat(2,minmax(0,1fr))}.mnu-q{font-size:14px}.mnu-q .g{width:22px}}
+    @media(prefers-reduced-motion:reduce){.mnu,.mnu-q .g{transition:none}}
     /* ★테스터 전용 — '배치표로 보는 회원' 전환 카드.
        실제 회원 화면엔 어떤 경우에도 뜨면 안 된다. 그래서 잠금을 세 겹으로 둔다:
         ① 마크업이 hidden으로 태어나고 ② renderMenu가 열 때마다 role을 다시 보고
@@ -2570,7 +2605,7 @@
        [hidden]을 여기서 다시 못박는 건 display:flex 가 UA의 display:none 을 이기기 때문이다 —
        이 한 줄이 없으면 '숨김'이 숨김이 아니게 된다. */
     .mnu-swap[hidden]{display:none !important;}
-    .mnu-swap{margin:10px auto 4px;background:#fff;border:1px solid #e2e7e4;border-radius:13px;
+    .mnu .mnu-swap{margin:10px auto 4px;background:#fff;border:1px solid #e2e7e4;border-radius:13px;
               padding:11px 13px;display:flex;align-items:center;gap:11px;width:calc(100% - 24px);
               max-width:576px;font-family:inherit;text-align:left;cursor:pointer;
               box-shadow:0 1px 2px rgba(20,30,26,.04);-webkit-tap-highlight-color:transparent;}
@@ -2587,29 +2622,6 @@
                     letter-spacing:-.01em;font-style:normal;}
     .mnu-swap .go{font-size:11.5px;font-weight:850;color:#0f3d2e;background:#d7f0e6;
                   border-radius:99px;padding:5px 11px;flex:0 0 auto;}
-    .mnu-sc{flex:1 1 auto;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior-y:contain;
-            padding:8px 14px calc(24px + env(safe-area-inset-bottom,0));max-width:600px;width:100%;margin:0 auto;}
-    .mnu-sech{display:flex;align-items:baseline;padding:0 4px 14px;}
-    .mnu-sech h4{font-size:16.5px;font-weight:880;letter-spacing:-.035em;margin:0;}
-    .mnu-g{display:grid;grid-template-columns:repeat(4,1fr);gap:20px 6px;}
-    .mnu-q{border:0;background:transparent;padding:6px 2px;font-family:inherit;cursor:pointer;
-           display:flex;flex-direction:column;align-items:center;gap:9px;-webkit-tap-highlight-color:transparent;}
-    .mnu-q .g{position:relative;width:52px;height:52px;border-radius:50%;display:flex;align-items:center;
-              justify-content:center;background:transparent;transition:background .13s ease,transform .09s ease;}
-    .mnu-q:active .g{background:#dcefe7;transform:scale(.9);}
-    .mnu-q .g svg{width:29px;height:29px;stroke:#0f3d2e;stroke-width:1.7;fill:none;
-                  stroke-linecap:round;stroke-linejoin:round;}
-    /* ★word-break:keep-all — 좁은 폰(가로 360px)에서 4열이면 한 칸이 ≈83px이라 긴 이름이 넘친다.
-       그냥 두면 '전체 배치'/'표'처럼 낱말 한가운데서 잘린다. 낱말 단위로만 줄을 바꾼다. */
-    .mnu-q .lb{font-size:12.5px;font-weight:780;letter-spacing:-.025em;color:#4b5a52;text-align:center;
-               line-height:1.25;word-break:keep-all;}
-    .mnu-q .bg{position:absolute;top:-1px;right:-3px;min-width:19px;height:19px;border-radius:99px;
-               background:#12bf94;color:#fff;font-size:10px;font-weight:900;display:flex;align-items:center;
-               justify-content:center;padding:0 6px;border:2px solid #f3f4f8;font-variant-numeric:tabular-nums;}
-    .mnu-q .bg.warn{background:#e2574c;}
-    .mnu-q.off{opacity:.42;}
-    .mnu-q.off .bg{background:#fff;color:#a8b3ae;border-color:#e2e7e4;font-weight:850;font-size:9px;}
-    @media (prefers-reduced-motion:reduce){ .mnu{transition:none;} .mnu-q .g{transition:none;} }
 
     /* ══ 메뉴 하위 페이지(캐디 보험 · 근무 수칙) — 읽는 화면 ══ */
     .mpg{position:fixed;inset:0;z-index:151;background:#f3f4f8;display:flex;flex-direction:column;
@@ -3288,19 +3300,44 @@
     </div>
   </div>
 
-  <!-- 햄버거 메뉴(전체화면) — 이름줄이나 바로가기의 '설정'을 누르면 설정, 그 아래는 바로가기 그리드(JS가 그림) -->
-  <div class="mnu" id="menuOv" hidden>
-    <div class="mnu-hd">
-      <button class="mnu-who" id="mnuWho" type="button">
-        <b id="mnuName">회원</b><i>님</i>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="9 6 15 12 9 18"/></svg>
+<section class="mnu" id="menuOv" aria-label="전체 메뉴" hidden>
+    <header class="mnu-hd">
+      <button class="mnu-b" id="mnuClose" type="button" aria-label="메뉴 닫기">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
       </button>
-      <span class="mnu-sp"></span>
-      <button class="mnu-b" id="mnuClose" type="button" aria-label="닫기">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
+      <h2>전체 메뉴</h2>
+      <button class="mnu-b" id="mnuFind" type="button" aria-label="메뉴 검색" aria-expanded="false" aria-controls="mnuSearch">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7.25"/><path d="m16 16 5 5"/></svg>
       </button>
-    </div>
-    <div class="mnu-tag" id="mnuTag"></div>
+      <div id="mnuSearch" hidden>
+        <input type="search" id="mnuQuery" placeholder="메뉴 검색" aria-label="메뉴 검색" enterkeyhint="search" autocomplete="off">
+        <button id="mnuCancel" type="button">취소</button>
+      </div>
+    </header>
+    <div class="mnu-sc">
+      <div class="mnu-me">
+        <svg class="mnu-green" aria-hidden="true" viewBox="0 0 390 145" preserveAspectRatio="xMaxYMax slice" fill="none">
+          <circle cx="222" cy="56" r="21" fill="#ffdc87"/>
+          <path d="M181 62q2-10 13-8q8-16 22 1q14-3 16 7M300 24q2-6 9-5q10-15 22 1q9-2 12 4" fill="#fff" opacity=".95"/>
+          <path d="M245 27q6 0 8 4q3-6 8-6m10-10q4 0 5 3q1-4 6-4" stroke="#65a49b" stroke-width="1.8" stroke-linecap="round"/>
+          <path d="M0 103Q46 85 103 93C176 102 173 49 249 68S330 46 390 44V145H0" fill="#afded2"/>
+          <path d="M61 116Q125 73 202 91T336 85Q368 57 390 61V145H61Z" fill="#7ec6ad"/>
+          <path d="M163 93l12-34 12 34m-8 0 10-23 8 23M346 84l14-47 16 47m-11 0 14-36 10 36m-9 1 13-59 13 58" fill="#40987c"/>
+          <path d="M0 99Q80 77 160 91T320 80Q370 71 390 81V145H0Z" fill="#a4d990"/>
+          <path d="M0 113C145 132 229 85 390 98V145H0Z" fill="#73c486"/>
+          <path d="M13 130C90 96 209 124 261 100S352 82 390 84" stroke="#f8f2be" stroke-width="6"/>
+          <ellipse cx="293" cy="105" rx="98" ry="12" fill="#bee89e" transform="rotate(-3 293 105)"/>
+          <ellipse cx="214" cy="106" rx="6" ry="1.8" fill="#338864"/>
+          <path d="M214 106V69" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>
+          <path d="M215 68l19 6-19 7" fill="#f88051"/>
+          <path d="M366 110v-7m0 6 5-4m-5 3-4-4m-177 6-3-4m4 5 3-5" stroke="#297758" stroke-width="1.8" stroke-linecap="round"/>
+        </svg>
+        <button class="mnu-who" id="mnuWho" type="button">
+          <span><b id="mnuName">회원</b> 님</span>
+          <span class="mnu-edit"><span id="mnuTag"></span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5"/></svg></span>
+        </button>
+        <button id="mnuBuddy" type="button" aria-label="디디와 대화하기"><span aria-hidden="true" id="mnuDidi"></span></button>
+      </div>
     <!-- ★테스터 전용 — 로그인한 사람(위 이름줄)과 '배치표로 보는 회원'을 나눠 보여준다.
          hidden으로 태어난다 — JS가 role='tester'를 확인해야만 열린다(실제 회원 화면엔 안 뜬다). -->
     <button class="mnu-swap" id="mnuSwap" type="button" hidden>
@@ -3308,11 +3345,11 @@
       <span class="tx"><span class="k">배치표로 보는 회원</span><span class="v" id="mnuSwapWho">—</span></span>
       <span class="go">바꾸기</span>
     </button>
-    <div class="mnu-sc">
-      <div class="mnu-sech"><h4>바로가기</h4></div>
+      <div class="mnu-results" id="mnuResults" role="status" hidden></div>
       <div class="mnu-g" id="mnuGrid"></div>
+      <p id="mnuEmpty" role="status" hidden>일치하는 메뉴가 없어요.<br>다른 단어로 찾아보세요.</p>
     </div>
-  </div>
+  </section>
 
   <!-- 메뉴 하위 페이지(캐디 보험 · 근무 수칙) — 본문은 JS가 채운다 -->
   <div class="mpg" id="mpgOv" hidden>
@@ -3346,7 +3383,7 @@
         </div>
         <div class="set-err" id="setErr" role="alert"></div>
       </section>
-      <div class="set-h">알림</div>
+      <div class="set-h" id="setNotifyTitle">알림</div>
       <div class="set-c">
         <div class="set-r"><span class="set-l"><span class="k">근무 알림</span><span class="d" id="setNotiMsg"></span></span><span class="set-pill" id="setNotiPill">확인 중</span><button class="set-on" id="setNotiBtn" type="button" hidden>켜기</button></div>
         <div class="set-r stk"><span class="set-l"><span class="k">출발 미리 알림</span></span>
@@ -4478,14 +4515,14 @@
   <script src="/html2pdf.bundle.min.js"></script>
   <link rel="stylesheet" href="/work-rules.css?v=reader4">
   <script src="/work-rules.js?v=bounce1"></script>
-  <script src="/app.js?v=bounce1"></script>
+  <script src="/app.js?v=directory1"></script>
   <script src="/board-f.js?v=rules27-1"></script>
   <script src="/board-d.js?v=bounce1"></script>
   <script src="/board-fb.js"></script>
   <script src="/board-ga.js?v=rules27-1"></script>
-  <script src="/fc.js?v=brief-glow-1"></script>
+  <script src="/fc.js?v=directory1"></script>
   <script src="/didi-present.js"></script>
-  <script src="/didi-chat.js"></script>
+  <script src="/didi-chat.js?v=directory1"></script>
   <script src="/home-day.js?v=brief-glow-1" defer></script>
 
 </body>

@@ -8,15 +8,13 @@
   function $(id) { return document.getElementById(id); }
   function e(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 
-  // 계산기 — 몸통·숫자 창·단추 넷
-  MENU_ICONS.calc = '<rect x="5" y="2.8" width="14" height="18.4" rx="2.4"/><rect x="8" y="6" width="8" height="3.6" rx=".8"/>'
-    + '<circle cx="9.2" cy="13.4" r="1" fill="currentColor" stroke="none"/><circle cx="14.8" cy="13.4" r="1" fill="currentColor" stroke="none"/>'
-    + '<circle cx="9.2" cy="17.4" r="1" fill="currentColor" stroke="none"/><circle cx="14.8" cy="17.4" r="1" fill="currentColor" stroke="none"/>';
+  // 전체 메뉴에서도 홈과 같은 예측 그래프와 계산기 아이콘을 사용한다.
+  MENU_ICONS.calc = '<rect x="3" y="3" width="26" height="26" rx="6" fill="#e0f3ff"/><g stroke="none"><rect x="7.5" y="17" width="4" height="7" rx="1.6" fill="#56b6d7"/><rect x="14" y="12.5" width="4" height="11.5" rx="1.6" fill="#308eb5"/><rect x="20.5" y="8" width="4" height="16" rx="1.6" fill="#17668f"/></g>';
   MENU_PAGES.fc = { t: '근무 예측', html: '<div class="fc" id="fcRoot" data-theme="fc"><div class="fc-load"></div></div>' };
   var at = MENU_ITEMS.findIndex(function (x) { return x.k === 'ask'; });
   MENU_ITEMS.splice(at >= 0 ? at + 1 : MENU_ITEMS.length - 1, 0, { k: 'calc', t: '근무 예측', go: open });
   // 배치표 계산기(12/21 사용자 "순번 계산기 안의 배치표 계산을 따로") — 메뉴 한 칸 더, 순번 계산기 바로 밑. 같은 자료(J)를 같이 쓴다.
-  MENU_ICONS.bpcalc = '<rect x="3.5" y="4" width="17" height="16" rx="2.2"/><path d="M3.5 9h17M9.5 9v11M3.5 14.5h17"/>';
+  MENU_ICONS.bpcalc = '<path d="M6 6v3q0 7 10 7T26 6M6 26v-3q0-7 10-7t10 10"/><rect x="2" y="3" width="8" height="6" rx="2.5" fill="#a7e6c7"/><rect x="22" y="3" width="8" height="6" rx="2.5" fill="#ffce87"/><rect x="2" y="23" width="8" height="6" rx="2.5" fill="#ffce87"/><rect x="22" y="23" width="8" height="6" rx="2.5" fill="#afdfff"/><rect x="10" y="11.5" width="12" height="9" rx="3.5" fill="#ffb655"/>';
   MENU_PAGES.bp = { t: '배치표 계산기', html: '<div class="fc" id="bpRoot" data-theme="fc"><div class="fc-load"></div></div>' };
   var at2 = MENU_ITEMS.findIndex(function (x) { return x.k === 'calc'; });
   MENU_ITEMS.splice(at2 + 1, 0, { k: 'bpcalc', t: '배치표 계산기', go: openBp });

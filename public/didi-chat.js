@@ -2,7 +2,7 @@
   const home = document.getElementById('view-today');
   if (!home || document.getElementById('didi-launch')) return;
   // Didi uses one silhouette with two flexible shoulders. All dimensions are SVG units.
-  function mountDidi(host, initial) {
+  function mountDidi(host, initial, pose=initial) {
     host.innerHTML = `<svg viewBox="-12 -32 264 264" width="100%" height="100%" fill="#fffdf8" stroke="#073624" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <ellipse data-j="shadow" cx="120" cy="221" rx="62" ry="7" fill="#145631" opacity=".14" stroke="none"/>
       <g data-j="dust" fill="none" stroke="#70b746" stroke-width="3.5">
@@ -696,7 +696,7 @@
       attr(j.shadow,'opacity',(.15-air*.085)*(1-p.seat));
     }
     const reduce=matchMedia('(prefers-reduced-motion: reduce)');
-    let state=initial, start=performance.now(), visible=false, frame=0, last=-1;
+    let state=pose, start=performance.now(), visible=false, frame=0, last=-1;
     let previous=null, current=null, direction=1;
     let nextExercise=Infinity,exerciseStart=0,exerciseIndex=Math.random()<.5?0:1,active='';
     function resetExercise(now){
@@ -777,10 +777,11 @@
     for (const entry of entries) {
       if (!entry.isIntersecting) continue;
       gateObserver.unobserve(entry.target);
-      mountDidi(entry.target, entry.target.closest('#loginOv') ? 'wave' : 'listen');
+      if(entry.target.id==='mnuDidi')mountDidi(entry.target,'menu','wave');
+      else mountDidi(entry.target, entry.target.closest('#loginOv') ? 'wave' : 'listen');
     }
   });
-  document.querySelectorAll('.gate-didi').forEach(el => gateObserver.observe(el));
+  document.querySelectorAll('.gate-didi,#mnuDidi').forEach(el => gateObserver.observe(el));
   const launch=document.createElement('button');
   launch.id='didi-launch'; launch.type='button';
   launch.setAttribute('aria-label','AI 비서 디디에게 물어보기');

@@ -5643,20 +5643,27 @@ async function rqCancel(id) {
 }
 
 const MENU_ICONS = {
-  gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
-  shield: '<path d="M12 2.6 20 6v5.6c0 4.9-3.3 8.5-8 9.8-4.7-1.3-8-4.9-8-9.8V6z"/><polyline points="9 12 11.2 14.2 15.4 10"/>',
-  rules: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 3h6v3H9z"/><line x1="9" y1="11" x2="15" y2="11"/><line x1="9" y1="15" x2="13" y2="15"/>',
+  settle: '<rect x="2" y="5" width="20" height="15" rx="4" fill="#ffe0a4"/><path d="M22 10h-5a2.5 2.5 0 0 0 0 5h5Z" fill="white"/>',
+board: '<rect x="3" y="5.5" width="26" height="23" rx="5" fill="#fff"/><path d="M3 13V10q0-4.5 5-4.5h16q5 0 5 5V13z" fill="#77d8ad"/><path d="M10 3v5m12-5v5M9 18h2m4 0h2m4 0h2M9 23h2m4 0h2"/><path d="m21 23 1 1 3-3" stroke="#009360"/>',
+  brief: '<rect x="2.5" y="4.5" width="27" height="23" rx="7" fill="#4659a8" stroke="#21386a"/><path d="M3 20q4-3 12 1t14-4v3q0 7-7 7H10q-7 0-7-7" stroke="none" fill="#72bbea"/><path d="M3 23q6-4 14 0t12-3" stroke="#b2f8e8" stroke-width="1.3"/><path d="M14 7q1 6 7 7-6 1-7 7-1-6-7-7 6-1 7-7M22 6q0 3 4 4-4 1-4 4-1-4-4-4 4-1 4-4" fill="#fff" stroke="none"/>',
+  cart: '<rect x="4" y="4" width="16" height="18" rx="3" fill="#b1e9cd"/><rect x="8" y="2" width="8" height="4" rx="1.5" fill="white"/><path d="m8 13 3 3 5-6"/>',
+  journal: '<rect x="4" y="3" width="16" height="18" rx="3" fill="#b7dff7"/><path d="M8 3v18M12 8h5m-5 4h3"/>',
+  notify: '<path d="M4 17h16l-2-3V9a6 6 0 0 0-12 0v5ZM12 2v1" fill="#ffdc88"/><path d="M10 20q2 3 4 0"/>',
+  buddy: '<path d="M3 10a7 7 0 0 1 7-7h4a7 7 0 0 1 7 7v2a7 7 0 0 1-7 7h-3l-6 3 .6-5A7 7 0 0 1 3 12Z" fill="#94e0bf"/><path d="M8 10v1m8-1v1m-6 2q2 2 4 0"/>',
+  gear: '<circle fill="#d1dfe5" cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
+  shield: '<path fill="#add6ff" d="M12 2.6 20 6v5.6c0 4.9-3.3 8.5-8 9.8-4.7-1.3-8-4.9-8-9.8V6z"/><polyline points="9 12 11.2 14.2 15.4 10"/>',
+  rules: '<rect fill="#ffe6aa" x="5" y="3" width="14" height="18" rx="2"/><path d="M9 3h6v3H9z"/><line x1="9" y1="11" x2="15" y2="11"/><line x1="9" y1="15" x2="13" y2="15"/>',
   // 과녁 — 이 달 얼마를 겨누고 있나
-  goal: '<circle cx="12" cy="12" r="8.4"/><circle cx="12" cy="12" r="4.6"/><circle cx="12" cy="12" r="1.1" fill="currentColor" stroke="none"/>',
+  goal: '<circle fill="#ffb6a4" cx="12" cy="12" r="8.4"/><circle cx="12" cy="12" r="4.6"/><circle cx="12" cy="12" r="1.1" fill="currentColor" stroke="none"/>',
   // 막대 — 부별·지출·세무를 갈라 보는 곳
-  chart: '<line x1="4" y1="20" x2="20" y2="20"/><rect x="6" y="12" width="3.4" height="6"/><rect x="11.3" y="8" width="3.4" height="10"/><rect x="16.6" y="14.5" width="3.4" height="3.5"/>',
+  chart: '<line x1="4" y1="20" x2="20" y2="20"/><rect fill="#95d7c0" x="6" y="12" width="3.4" height="6"/><rect fill="#95d7c0" x="11.3" y="8" width="3.4" height="10"/><rect fill="#95d7c0" x="16.6" y="14.5" width="3.4" height="3.5"/>',
   // 접힌 귀가 있는 문서 — 출력해서 내는 종이
-  doc: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><polyline points="14 3 14 8 19 8"/><line x1="9" y1="13" x2="15" y2="13"/><line x1="9" y1="17" x2="13" y2="17"/>',
+  doc: '<path fill="#e0d5ff" d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><polyline points="14 3 14 8 19 8"/><line x1="9" y1="13" x2="15" y2="13"/><line x1="9" y1="17" x2="13" y2="17"/>',
   // 아래가 톱니인 영수증
-  receipt: '<path d="M6 3h12v18l-2-1.4-2 1.4-2-1.4-2 1.4-2-1.4L6 21z"/><line x1="9.5" y1="8.5" x2="14.5" y2="8.5"/><line x1="9.5" y1="12.5" x2="14.5" y2="12.5"/>',
+  receipt: '<path fill="#ffdb9b" d="M6 3h12v18l-2-1.4-2 1.4-2-1.4-2 1.4-2-1.4L6 21z"/><line x1="9.5" y1="8.5" x2="14.5" y2="8.5"/><line x1="9.5" y1="12.5" x2="14.5" y2="12.5"/>',
   // 종이와 연필 — 적어서 내는 곳
-  ask: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h6"/><path d="M8.5 8h4.5"/><path d="M8.5 12h3"/><path d="M19.6 12.4 14.5 17.5l-2.7.7.7-2.7 5.1-5.1a1.45 1.45 0 0 1 2 2z"/>',
-  trophy: '<path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 5.5H5.5V7a3 3 0 0 0 3 3"/><path d="M16 5.5h2.5V7a3 3 0 0 1-3 3"/><line x1="12" y1="13" x2="12" y2="17"/><path d="M8.5 20h7"/><path d="M10 17h4v3h-4z"/>',
+  ask: '<path fill="#c7d5ff" d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h6"/><path d="M8.5 8h4.5"/><path d="M8.5 12h3"/><path d="M19.6 12.4 14.5 17.5l-2.7.7.7-2.7 5.1-5.1a1.45 1.45 0 0 1 2 2z"/>',
+  trophy: '<path fill="#ffda7c" d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 5.5H5.5V7a3 3 0 0 0 3 3"/><path d="M16 5.5h2.5V7a3 3 0 0 1-3 3"/><line x1="12" y1="13" x2="12" y2="17"/><path d="M8.5 20h7"/><path d="M10 17h4v3h-4z"/>',
 };
 
 // ★정산 탭 안쪽으로 데려가는 바로가기들 — 탭을 켜는 것만으로는 안 된다. 그 안에서 시트를 열거나
@@ -5730,18 +5737,22 @@ const scrollToCard = (id, gap = 10) => {
 //  판정이 아직 여러 군데서 틀려서 잠갔다. 잠긴 동안엔 홈 타일·바로가기·축하 팝업이 전부 나오지 않는다.
 function trophyLocked() { return !(meState && meState.trophyOn); }
 
-// ★바로가기는 '다른 데선 닿기 어려운 것'만 둔다. 알림·카트·배치표·정산은 홈 위젯에서 이미 한두 번에
-//  닿으므로 여기 두면 메뉴가 탭의 복사본이 된다(사용자 정리).
-//  ★목표·정산서·지출은 이 목록의 원래 취지 그대로다 — 셋 다 정산 탭에 들어가 스크롤해야 나온다.
-//  ★업적(성장 공간)은 이제 열린다 — 홈 타일과 여기 둘 다에서 닿는다.
+// The menu registry is also used by Didi. Keep its keys stable.
 const MENU_ITEMS = [
+  { k: 'board', t: '전체 배치표', go: () => menuGoView('board') },
+  { k: 'brief', t: '브리핑', go: () => menuThen(() => window.briefOpen()) },
+  { k: 'journal', t: '근무 일지', go: () => menuGoView('worklog') },
+  { k: 'cart', t: '라운드 점검', go: () => menuGoView('cart') },
+  { k: 'settle', t: '회계 보기', go: () => menuGoView('settle') },
+  { k: 'buddy', t: '디디와 대화', go: () => menuGoView('didi') },
+  { k: 'notify', t: '알림 설정', go: () => { openSettings(); $('setNotifyTitle').scrollIntoView({block:'start'}); } },
   { k: 'shield', t: '캐디 보험', page: 'ins' },
   { k: 'rules', t: '근무 수칙', page: 'rule' },
-  { k: 'goal', t: '이 달 목표', go: () => goSettle(() => lgwOpen()) },
+  { k: 'goal', t: '이번 달 목표', go: () => goSettle(() => lgwOpen()) },
   { k: 'chart', t: '수익 분석', go: () => goSettle(() => { const r = $('lgAnalysisRow'); if (r) r.click(); }) },
   { k: 'doc', t: '정산서', go: () => goSettle(() => scrollToCard('lgDocSeg')) },
   { k: 'receipt', t: '지출 등록', go: () => goSettle(() => lgOpenExpenseToday()) },
-  { k: 'ask', t: '신청', go: () => menuGoView('request') },
+  { k: 'ask', t: '근무 신청', go: () => menuGoView('request') },
   { k: 'trophy', t: '업적', go: () => gwOpen() },
   // ★설정은 바로가기 맨 끝 — 따로 오른쪽 위에 두면 아이콘이 두 갈래로 흩어진다(12/15 사용자 지시)
   { k: 'gear', t: '설정', go: () => openSettings() },
@@ -5790,7 +5801,6 @@ async function renderTesterSwap() {
   const el = $('mnuSwap'); if (!el) return;
   if (!isTesterRole()) { el.hidden = true; return; }   // 실제 회원·관리자에겐 여기서 끝
   el.hidden = false;
-  $('mnuTag').textContent = '체험 계정 · 리버힐';
   const who = $('mnuSwapWho'); if (!who) return;
   if (!testerAsMember) {
     who.innerHTML = '내 계정<em>고르면 그 회원 배치표로 보여요</em>';
@@ -5810,17 +5820,80 @@ async function renderTesterSwap() {
   }
   who.innerHTML = esc(name) + (sub ? '<em>' + esc(sub) + '</em>' : '');
 }
+const menuGroups = [
+  ['바로가기', ['board','brief','calc','bpcalc']],
+  ['근무 관리', ['ask','journal','cart','rules']],
+  ['수익과 지출', ['chart','receipt','goal','doc'], 'settle'],
+  ['도움과 설정', ['buddy','shield','notify','gear','trophy']],
+];
+const menuWords = {
+  board:'가배치 본배치 순번 티오프 시간순 스페어', brief:'오늘 내일 날씨 출발 백대기 브리핑',
+  calc:'내일 확률 가능성 예측', bpcalc:'배치표 계산기 시뮬레이션',
+  ask:'휴무 휴가 병가 조출 후출 찾근 프리 지원', journal:'기록 달력 메모 근무일지',
+  rules:'규정 규칙 벌당 당번 대바 매뉴얼', cart:'카트 클럽 사진 전후 비교 체크리스트',
+  settle:'정산 장부 수입 캐디피 팁', chart:'통계 그래프 수입', goal:'수익 수입 목표',
+  doc:'PDF 다운로드 출력 내보내기', receipt:'비용 경비 영수증', buddy:'비서 AI 채팅 상담 에이전트',
+  shield:'산재 보상', notify:'푸시 출발 티오프', gear:'내 정보 관리 계정 이름 출퇴근 로그아웃',
+};
+const menuText = s => s.toLowerCase().replace(/\s+/g,'');
 function renderMenu() {
-  const p = (meState && meState.profile) || {};
+  const p = meState?.profile || {};
   $('mnuName').textContent = p.boardName || '회원';
-  $('mnuTag').textContent = '리버힐 캐디';
-  renderTesterSwap();                 // ★테스터일 때만 전환 카드가 뜬다(아니면 그 안에서 숨긴다)
-  $('mnuGrid').innerHTML = MENU_ITEMS.map((x, i) => (x.k === 'trophy' && trophyLocked()) ? '' :
-    `<button class="mnu-q${x.off ? ' off' : ''}" type="button" data-i="${i}"`
-    + `${x.off ? ` aria-disabled="true" aria-label="${esc(x.t)} — ${esc(x.off)} 중"` : ''}>`
-    + `<span class="g"><svg viewBox="0 0 24 24" aria-hidden="true">${MENU_ICONS[x.k]}</svg>`
-    + `${x.off ? `<span class="bg">${esc(x.off)}</span>` : ''}</span>`
-    + `<span class="lb">${esc(x.t)}</span></button>`).join('');
+  $('mnuTag').textContent = isTesterRole() ? '체험 계정 전환' : '내 정보 관리';
+  renderTesterSwap();
+  // Preserve the registry indices used by Didi and the forecast module.
+  const items = new Map(MENU_ITEMS.map((x,i)=>[x.k,{...x,i}]));
+  if(trophyLocked()) items.delete('trophy');
+  const button = (key,quick=false) => {
+    const x=items.get(key);
+    if(!x)return '';
+    items.delete(key);
+    const name=key==='bpcalc'?'계산기':x.t;
+    const disabled=x.off?' aria-disabled="true" aria-label="'+esc(x.t+' — '+x.off+' 중')+'"':'';
+    const arrow=key==='settle'?'<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5"/></svg>':'';
+    const art='<span class="g"><svg viewBox="0 0 '+(quick?'32 32':'24 24')+'" aria-hidden="true">'+(MENU_ICONS[key]||'')+'</svg>'+
+      (x.off?'<span class="bg">'+esc(x.off)+'</span>':'')+'</span>';
+    const label='<span class="lb">'+esc(name)+'</span>';
+    return '<button type="button" class="mnu-q'+(x.off?' off':'')+'" data-i="'+x.i+'" data-key="'+esc(key)+'"'+disabled+'>'+
+      art+label+arrow+'</button>';
+  };
+  const group = (title,keys,more,quick) => {
+    const buttons=keys.map(key=>button(key,quick)).join('');
+    const heading=quick?'':'<div class="mnu-line"><h3>'+title+'</h3>'+(more?button(more):'')+'</div>';
+    return '<section class="mnu-section'+(quick?' mnu-top':'')+'" aria-label="'+title+'">'+heading+
+      '<div class="mnu-options">'+buttons+'</div></section>';
+  };
+  let html=menuGroups.map(([title,keys,more],i)=>group(title,keys,more,i===0)).join('');
+  if(items.size) html+=group('기타',[...items.keys()]);
+  $('mnuGrid').innerHTML=html;
+  filterMenu();
+}
+function filterMenu(){
+  const q=menuText($('mnuQuery').value);
+  let count=0;
+  for(const group of $('mnuGrid').children){
+    let hits=0;
+    for(const b of group.querySelectorAll('.mnu-q')){
+      const x=MENU_ITEMS[Number(b.dataset.i)];
+      b.hidden=!!q&&!menuText(x.t+' '+(menuWords[x.k]||'')).includes(q);
+      if(!b.hidden)hits++;
+    }
+    group.hidden=!hits;
+    count+=hits;
+  }
+  $('mnuGrid').classList.toggle('matches',!!q);
+  $('mnuResults').hidden=!q||!count;
+  $('mnuResults').textContent='검색 결과 '+count+'개';
+  $('mnuEmpty').hidden=!!count;
+}
+function menuSearch(on){
+  $('menuOv').classList.toggle('finding',on);
+  $('mnuFind').setAttribute('aria-expanded',String(on));
+  $('mnuSearch').hidden=!on;
+  $('mnuQuery').value='';
+  filterMenu();
+  $('menuOv').querySelector('.mnu-sc').scrollTop=0;
+  (on?$('mnuQuery'):$('mnuFind')).focus({preventScroll:true});
 }
 
 /* ── 하위 페이지 본문 ──
@@ -5925,6 +5998,7 @@ function menuOpen() {
   el.hidden = false;
   void el.offsetWidth;                            // 리플로우 → 페이드인 재생 보장
   el.classList.add('on');
+  menuSearch(false);
   if (!(history.state && history.state.mnu)) { history.pushState({ mnu: 1 }, ''); menuPushed = true; }
 }
 function menuCloseUI() {                          // 화면만 닫기(히스토리 조작 없음) — popstate에서 호출
@@ -5956,7 +6030,22 @@ function menuThen(fn) {
 }
 function initMenu() {
   const mb = $('menuBtn'); if (mb) mb.onclick = menuOpen;
-  $('mnuClose').onclick = menuClose;
+  $('mnuClose').onclick = () => $('mnuSearch').hidden ? menuClose() : menuSearch(false);
+  $('mnuFind').onclick = () => menuSearch(true);
+  $('mnuCancel').onclick = () => menuSearch(false);
+  $('mnuQuery').oninput = () => {
+    filterMenu();
+    $('menuOv').querySelector('.mnu-sc').scrollTop=0;
+  };
+  $('mnuQuery').onkeydown = e => {
+    if (e.isComposing) return;
+    if (e.key === 'Escape') { e.preventDefault(); menuSearch(false); }
+    if (e.key === 'Enter') {
+      const hits = $('mnuGrid').querySelectorAll('.mnu-q:not([hidden]):not(.off)');
+      if (hits.length === 1) hits[0].click(); else e.target.blur();
+    }
+  };
+  $('mnuBuddy').onclick = () => menuGoView('didi');
   // ★이름줄·바로가기의 '설정' 둘 다 설정으로 간다. 설정은 메뉴 위로 밀려 들어오고, 뒤로가기면 메뉴로 돌아온다.
   //  테스터는 예전처럼 이름줄이 '보는 회원 고르기'를 연다(테스터의 내 정보는 고칠 일이 없다).
   $('mnuWho').onclick = () => { if (isTesterRole()) menuThen(openAccount); else openSettings(); };
