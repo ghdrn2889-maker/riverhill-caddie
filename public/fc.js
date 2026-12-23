@@ -34,11 +34,11 @@
   function alive() { var r = rootEl(), ov = $('mpgOv'); return !!(r && ov && !ov.hidden); }
   function tick() { if (!alive()) { clearInterval(timer); return; } if (document.visibilityState === 'visible') load(); }
   function load() {
-    var root = rootEl();
+    var root = rootEl(), account = briefAccount;
     var slot = root && root.querySelector('.fc-load');
     var done = slot ? DidiWait.begin(MODE === 'bp' ? '배치표를 계산해요' : '근무 가능성을 살펴봐요', slot) : null;
     fetch('/api/forecast/me', { cache: 'no-store' }).then(function (r) { return r.json(); })
-      .then(function (j) { if (root !== rootEl() || !alive()) return; var first = !J; J = j; render(!first); })
+      .then(function (j) { if (account !== briefAccount || root !== rootEl() || !alive()) return; var first = !J; publishForecast(j); render(!first); })
       .catch(function () { if (root === rootEl() && alive() && !J) render(false); })
       .finally(function () { if (done) done(); });
   }
@@ -1371,10 +1371,46 @@
     return h;
   }
   var BF_TITLE = { dawn: '오늘 브리핑', merge: '오늘 브리핑', main0: '오늘 브리핑', standby: '내일 브리핑', ga: '가배치 브리핑', main: '본배치 브리핑' };
+  // Keep the preview on the same edition as the full briefing, even if the
+  // user is looking at a different roster. checked is the fetch time.
+  var briefAccount = 0, previewRequest = 0, checked = 0, checking = false, failed = false;
+  function notifyHome() { window.dispatchEvent(new Event('home:forecast')); }
+  function publishForecast(j) {
+    if (!j || j.ok === false || !Array.isArray(j.days)) throw Error('forecast unavailable');
+    J = j;
+    checked = Date.now();
+    failed = false;
+    notifyHome();
+  }
+  window.addEventListener('home:reset', function () {
+    briefAccount++; briefSeq++; previewRequest++;
+    J = null; checked = 0; checking = failed = false;
+    if ($('bfStrip')) briefStrip();
+  });
   window.homeBriefInfo = function () {
-    if (!J || !Array.isArray(J.days)) return null;
-    var p = briefEd();
-    return p.target ? { title: BF_TITLE[p.ed], iso: p.target.iso } : null;
+    var facts = [], info = { facts: facts, checked: checked, checking: checking, failed: failed };
+    if (!J || !Array.isArray(J.days)) return info;
+    var p = briefEd(), d = p.target;
+    if (!d) return info;
+    info.title = BF_TITLE[p.ed]; info.iso = d.iso;
+    var m = myOf(d), w = wxOf(d);
+    if (d.isBoard && d.iso === J.boardISO && m) {
+      if (m.work) {
+        var t = timesOf(m.tee, d.iso);
+        if (t && t.lv && (p.tomorrow || toMin(t.lv) >= toMin(kstNow().toISOString().slice(11, 16)))) facts.push(t.lv + ' 출발');
+        if (t && t.tee && !t.fixed) facts.push('티오프 ' + t.tee);
+        if (m.no) facts.push('근무 순번 ' + m.no + '번');
+      } else if (m.no > m.cut) facts.push('스페어 ' + (m.no - m.cut) + '번째');
+    } else if (outOf(d) || (m && m.off)) facts.push('순번 제외');
+    else if (m && m.prob != null) {
+      facts.push('근무 가능성 ' + m.prob + '%');
+      if (d.line.gaOrder && m.pos) facts.push('가배치 ' + m.pos + '번');
+    }
+    if (w && Number.isFinite(w.code)) {
+      var temps = Number.isFinite(w.lo) && Number.isFinite(w.hi) ? ' ' + Math.round(w.lo) + '° / ' + Math.round(w.hi) + '°' : '';
+      facts.push(WXW[wxKind(w.code)] + temps);
+    }
+    return info;
   };
   function briefHTML() {
     var P = briefEd(), ed = P.ed, now = kstNow(), nm = String(J.me || '').slice(1) || '캐디';
@@ -1417,7 +1453,7 @@
     fetch('/api/forecast/me', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (seq !== briefSeq) return;
       if (!j || j.ok === false || !Array.isArray(j.days)) throw Error('forecast unavailable');
-      J = j; ov._bvQ = null; ov.innerHTML = briefHTML();
+      publishForecast(j); ov._bvQ = null; ov.innerHTML = briefHTML();
       reveal(ov);
       // 닫기(12/20 사용자 2차 "뿌애지다가 서서히 선명하게 홈화면이") — 브리핑은 옅어지고, 그 밑의 홈은 흐린 채로 비쳐 나와 천천히 또렷해진다
       var shut = function (noBack) {
@@ -1481,19 +1517,28 @@
   }
   function briefStripLoad() {
     briefStrip();
-    var seq = briefSeq;
-    fetch('/api/forecast/me', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
-      if (!alive() && seq === briefSeq && j && Array.isArray(j.days)) {
-        J = j;
-        window.dispatchEvent(new Event('home:forecast'));
-      }
-      briefStrip();
-    }).catch(function () { /* 띠는 요약 없이 그대로 */ });
+    var seq = briefSeq, id = ++previewRequest;
+    checking = true; notifyHome();
+    fetch('/api/forecast/me', { cache: 'no-store' }).then(function (r) {
+      if (!r.ok) throw Error('forecast unavailable');
+      return r.json();
+    }).then(function (j) {
+      if (id === previewRequest && !alive() && seq === briefSeq) publishForecast(j);
+    }).catch(function () {
+      if (id === previewRequest && !alive() && seq === briefSeq) failed = true;
+    }).finally(function () {
+      if (id !== previewRequest) return;
+      checking = false; briefStrip(); notifyHome();
+    });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', briefStripLoad); else setTimeout(briefStripLoad, 0);
   document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible' && $('bfStrip')) briefStrip(); });
   window.briefOpen = briefOpen;
-  window.refreshHomeForecast = function () { if (!alive() && !$('bfOv')?.matches(':not([hidden])')) briefStripLoad(); };
+  window.refreshHomeForecast = function () {
+    if (alive() || $('bfOv')?.matches(':not([hidden])')) return false;
+    briefStripLoad();
+    return true;
+  };
   // 알림에서 열면 주소에 ?brief=1 — 홈보다 먼저 브리핑
   if (/[?&]brief=1/.test(location.search)) { setTimeout(briefOpen, 0); try { history.replaceState(history.state, '', location.pathname + location.search.replace(/[?&]brief=1/, '').replace(/^&/, '?') + location.hash); } catch (x) { /* 무해 */ } }   // 새로고침해도 또 뜨지 않게
 })();

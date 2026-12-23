@@ -2503,7 +2503,7 @@ function drawTools(cards){
  move(t);restartSlides()
  }
  picks.forEach((el,i)=>el.onclick=()=>turn(i>view.index?1:-1,0,i));
- toggle.onclick=()=>{pausedSlides=!pausedSlides;label();restartSlides()};
+ toggle.onclick=()=>{pausedSlides=!pausedSlides;label();restartSlides();queueRefresh()};
  win.addEventListener('pointerdown',e=>{
  if(!e.isPrimary||e.button!==0||view.down)return;
  stopSlideClock();
@@ -2738,7 +2738,28 @@ const shortcuts=`<div class="homeLinks" role="group" aria-label="배치표와 �
 <path d="M47 31q5-1 7 3 1-5 7-5m4-9q3 0 4 2 1-3 4-3" stroke="#83cfb2" stroke-width="1.6" stroke-linecap="round"/></svg>
  </button>
  <button type="button" class="briefLink" data-act="brief"><b></b>${ic('arrow',16)}<small></small>
- <svg class="linkArt" aria-hidden="true" viewBox="0 0 120 58" fill="none"><circle cx="79" cy="38" r="26" fill="#ffdb73" opacity=".55"/><circle cx="79" cy="38" r="18" fill="#ffb636"/><path d="M6 58Q28 37 67 40T120 20V58" fill="#f6cb72"/><path d="M13 58Q39 47 71 48T120 33V58" fill="#edab54"/><path d="M48 58Q55 52 90 50T120 44V58" fill="#db9040"/><path d="M33 28q4 0 6 3 2-5 7-5m0-8q3-1 5 2 1-3 4-3" stroke="#b17425" stroke-width="1.7" stroke-linecap="round"/><path d="M84 34h26m-7-5h13M50 37h16" stroke="#fff8de" stroke-width="2.5" stroke-linecap="round"/></svg>
+<span class="briefPulse" aria-hidden="true">
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+   <path d="M10 3C11.3 10 12 11 19 13C12 14.6 11.4 16 10 23C8.5 16 7 14.6 1 13C7 11.2 8.6 10 10 3Z"/>
+   <path d="M19 0Q19.6 4 24 5Q20 5.7 19 10Q18 5.7 14 5Q18 4 19 0Z" fill="#fff"/>
+  </svg><span></span>
+ </span>
+ <svg class="briefSky" aria-hidden="true" viewBox="0 0 210 54" preserveAspectRatio="none" fill="none">
+  <defs>
+   <linearGradient id="briefIce" x2="1" y2=".2"><stop stop-color="#8375ff"/><stop offset=".5" stop-color="#50caff"/><stop offset="1" stop-color="#66ffd9"/></linearGradient>
+   <linearGradient id="briefLilac"><stop stop-color="#6bfff0"/><stop offset=".5" stop-color="#7faaff"/><stop offset="1" stop-color="#ecafff"/></linearGradient>
+   <linearGradient id="briefMist" x2="0" y2="1"><stop stop-color="#7efce9" stop-opacity=".75"/><stop offset=".5" stop-color="#55beff" stop-opacity=".36"/><stop offset="1" stop-color="#515bff" stop-opacity=".1"/></linearGradient>
+  </defs>
+  <g class="briefFlow">
+   <path d="M-30 22C43 24 76 76 157 29S229 17 253 6V80H-30Z" fill="url(#briefMist)"/>
+   <path d="M-30 22C43 24 76 76 157 29S229 17 253 6" stroke="url(#briefIce)" stroke-width="1.5"/>
+  </g>
+  <g class="briefFlow">
+   <path d="M-28 48Q28 25 94 44C165 64 188 6 244 24V80H-28Z" fill="url(#briefLilac)" opacity=".38"/>
+   <path d="M-28 48Q28 25 94 44C165 64 188 6 244 24" stroke="url(#briefLilac)" stroke-width="1.2"/>
+   <path d="M-28 57Q37 21 101 47T245 11" stroke="#dcfbff" opacity=".64"/>
+  </g>
+ </svg>
  </button>
 </div>`;
 function syncLinks(d){
@@ -2749,9 +2770,33 @@ function syncLinks(d){
  set('.mainLink b',d.draft?'가배치 보기':'전체 배치표 보기');
  set('.mainLink small',d.checked?koreanTime(d.checked)+' 기준':d.day);
  // The briefing may cover a different date from the selected board.
- const info=window.homeBriefInfo?.();
- set('.briefLink b',info?.title||'근무 브리핑');
- set('.briefLink small',info?.iso?weekday(info.iso):'근무와 날씨');
+const info=window.homeBriefInfo?.()||{};
+ const link=hero.querySelector('.briefLink');
+ const title=info.title||'근무 브리핑', date=info.iso?weekday(info.iso):'근무와 날씨';
+ const old=info.failed||(info.checked&&Date.now()-info.checked>360000);
+ const facts=old?[]:[...(info.facts||[])];
+ if(info.checking)facts.splice(0,facts.length,'확인 중…');
+ else if(old)facts.push('다시 확인하기');
+ else if(info.checked&&info.iso)facts.push(koreanTime(info.checked)+' 확인');
+ if(!facts.length)facts.push('브리핑 열기');
+ const live=!old&&!!info.iso&&!!info.checked;
+ link.classList.toggle('isLive',live);
+ link.classList.toggle('isChecking',!!info.checking);
+ set('.briefLink b',title);
+ set('.briefLink small',date);
+ const label=[title+' 열기',date,...facts].join(', ');
+ if(link.getAttribute('aria-label')!==label){
+  link.setAttribute('aria-label',label);
+  link.dataset.start=String(Date.now());
+ }
+ const index=reduced.matches||pausedSlides||link.matches(':focus-visible')?0:
+  Math.max(0,Math.floor((Date.now()-Number(link.dataset.start))/5000))%facts.length;
+ const line=link.querySelector('.briefPulse span');
+ if(line.textContent!==facts[index]){
+  line.textContent=facts[index];
+  if(!reduced.matches&&!pausedSlides)line.animate?.([{opacity:0,transform:'translateY(4px)'},{opacity:1,transform:'translateY(0)'}],{duration:400,easing:'ease-out'});
+ }
+ link.classList.toggle('isStill',pausedSlides||reduced.matches);
 }
 function sparePositions(d){
  // Keep the last assigned position visible even when the waiting list is long.
@@ -2823,11 +2868,12 @@ function paintBoard(d){
  boardSig=signature;
  if(prior&&!tree.activeElement)hero.querySelector('[data-act="'+prior+'"]')?.focus({preventScroll:true});
 }
-let lastRefresh='',lastForecast=0,scheduled=false,brake=0;
+let lastRefresh='',lastForecast=0,forecastBoard='',scheduled=false,brake=0;
 function restore(){
  host.hidden=true;home.classList.remove('dayReady','dayDetail');stopSlideClock();
 }
 function reset(){
+ forecastBoard='';
  queueKey='';artist.classList.remove('speaking');
  restore();boardSig=toolSig=selectedPart=wasSpare=lastRefresh='';selectedGa=detail=false;alertUntil=0;
  slideView?.destroy();slideView=null;root.querySelector('.toolbox').replaceChildren();
@@ -2839,11 +2885,20 @@ function refresh(){
  try{
   const d=activeBoard();
   if(d.original){restore();return}
-  if(lastRefresh!==kDate()){
-   if(lastRefresh){hwCartNo=null;hwPay=null;loadHomeWidgets();loadToday();window.refreshHomeForecast()}
-   lastRefresh=kDate();lastForecast=Date.now()
+  // Refresh on a new publication, not on switching parts or selecting a tab.
+  const publication=[lastToday.date,lastToday.state?.rosterAt,gaCard?.date,gaCard?.at].join('|');
+  const now=Date.now(),today=kDate();
+  if(lastRefresh!==today){
+   if(lastRefresh){hwCartNo=null;hwPay=null;loadHomeWidgets();loadToday()}
+   const info=window.homeBriefInfo?.();
+   lastForecast=!lastRefresh&&(info?.checked||info?.checking)?now:0;
+   lastRefresh=today;forecastBoard=publication;
   }
-  if(Date.now()-lastForecast>300000){lastForecast=Date.now();window.refreshHomeForecast()}
+  if(now-lastForecast>=300000||(publication!==forecastBoard&&now-lastForecast>=15000)){
+   if(window.refreshHomeForecast()){
+    forecastBoard=publication;lastForecast=now;
+   }
+  }
   const cards=liveCards(d),hash=JSON.stringify(cards);
   if(toolSig!==hash&&!slideView?.down){drawTools(cards);toolSig=hash}
   paintBoard(d);

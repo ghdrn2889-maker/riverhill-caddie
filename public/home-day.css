@@ -429,10 +429,23 @@ nav button[aria-pressed=true]{background:var(--grass);color:white}
 .homeLinks .mainLink{color:white;background:linear-gradient(125deg,#07523f,#09745a)}
 .homeLinks .mainLink small{color:#dcf6e7}
 .homeLinks .mainLink svg:first-of-type{color:#a3ead1}
-.homeLinks .briefLink{color:#523719;background:linear-gradient(124deg,#fff4d6,#ffe4a8);box-shadow:inset 0 0 0 1px #f4e2b8}
-.homeLinks .briefLink .linkArt{width:69%}
-.homeLinks .briefLink small{color:#785220}
-.homeLinks .briefLink svg:first-of-type{color:#8c5b22}
+.homeLinks .briefLink{
+ color:#fff;padding-bottom:15px;row-gap:3px;
+ background:radial-gradient(95% 94% at 105% 104%,#5658da,transparent 80%),radial-gradient(90% 68% at 0 110%,#087ea8,transparent),linear-gradient(117deg,#112850,#283785 98%);
+}
+.homeLinks .briefLink small{color:#d0e1ff}
+.homeLinks .briefLink>svg:first-of-type{color:#c9eaff}
+.briefPulse{grid-column:1/-1;display:flex;align-items:center;gap:6px;margin-top:3px;color:#f5ffff;font-size:clamp(12.5px,3.6cqw,15px);font-weight:680;letter-spacing:-.03em;line-height:1.3;font-variant-numeric:tabular-nums}
+.briefPulse svg{color:#8cf8ee;flex:none}
+.briefSky{position:absolute;bottom:0;left:0;height:40%;width:100%;pointer-events:none;z-index:-1}
+.briefPulse span{text-shadow:0 1px 4px #152d68}
+.briefLink:is(.isLive,.isChecking):not(.isStill) .briefFlow{animation:briefTide 5.3s ease-in-out infinite alternate}
+.briefLink:is(.isLive,.isChecking):not(.isStill) .briefFlow+.briefFlow{animation-duration:3.7s;animation-direction:alternate-reverse}
+.briefLink:is(.isLive,.isChecking):not(.isStill) .briefPulse svg{animation:briefSpark 3.4s ease-in-out infinite}
+.briefLink.isChecking .briefPulse svg{animation-duration:1.1s}
+.briefLink:not(.isLive,.isChecking) .briefSky{opacity:.38}
+@keyframes briefTide{from{transform:translate(-19px,3px)}to{transform:translate(17px,-1px)}}
+@keyframes briefSpark{0%,100%{transform:scale(.93)}50%{transform:scale(1.08);filter:drop-shadow(0 0 4px #73fcff)}}
 @container(max-width:355px){
  .homeLinks{padding-inline:10px;gap:7px}
  .homeLinks button{padding:13px 9px 35px;min-height:93px}
