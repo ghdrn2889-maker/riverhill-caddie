@@ -80,7 +80,10 @@
     if (FOCUS && d.isBoard && J.board?.[FOCUS]) {
       var selected = J.board[FOCUS];
       var own = selected.rows.find(row => row.name === J.me && !row.unsure);
-      if (!own) return '<p class="fc-empty">' + e(partName(d, FOCUS)) + '에서 내 순번을 확인하지 못했어요.</p>' + kindTiles(d, K);
+      if (!own) {
+        var unclear = !J.me || selected.rows.some(row => row.unsure && (row.name === J.me || row.holder === J.me));
+        return '<p class="fc-empty">' + e(partName(d, FOCUS)) + ' · ' + (unclear ? '순번 확인 필요' : '순번 제외') + '</p>' + kindTiles(d, K);
+      }
       m = { part:FOCUS, no:own.no, work:own.work, tee:own.tee, cut:selected.cut };
     }
     var tot = d.isBoard ? sumTeams(d, 'board') : (d.line && d.line.all ? d.line.all.pred : sumTeams(d, 'pred'));

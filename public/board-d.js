@@ -345,27 +345,10 @@ nav small{font-size:13.5px}
 .hub .actions{display:grid;grid-template-columns:1.15fr 1fr;gap:7px}
 .hub .actions button{display:flex;align-items:center;justify-content:center;position:relative;background:white;border-radius:10px;min-height:44px;color:#164b3d;font-size:15px;gap:5px;font-weight:720;white-space:nowrap}
 .hub .actions b{color:#04664d;font-size:15px}.hub .actions b:empty{display:none}
-.hub button svg:last-child{opacity:.68}.hub button:active,.analysis button:active{filter:brightness(.93)}
-.hubBack{color:var(--ink);font-weight:700;font-size:15px;min-height:40px;padding:0 3px;gap:5px}
-.analysis{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;border-top:1px solid #e4ebe7;padding:18px 17px calc(28px + env(safe-area-inset-bottom,0px));color:#162f28;line-height:1.5;word-break:keep-all}
-.analysis h2,.analysis h3,.analysis p{margin:0}.analysis h2{font-size:20px;letter-spacing:-.04em}.analysis h3{font-size:17px;margin:18px 0 10px}
-.analysis p{color:#4e665c;font-size:15px}.analysis .sub{margin-top:15px;font-size:14px}
-.analysis .summary{border-radius:17px;background:var(--light);padding:17px;margin:14px 0}
-.analysis .summary small{font-weight:650;color:var(--ink);font-size:14px}.analysis .summary strong{display:block;font-size:25px;color:var(--ink);letter-spacing:-.045em}
-.analysis .score{display:flex;gap:16px;align-items:center;margin-bottom:10px}
-.analysis .ring{display:grid;place-items:center;width:87px;flex:none;aspect-ratio:1;border-radius:50%;background:conic-gradient(var(--ink) var(--pct),#dae6df 0)}
-.analysis .ring b{display:grid;place-items:center;width:71px;aspect-ratio:1;background:#fff;border-radius:50%;font-size:22px;color:var(--ink)}
-.analysis .bars{display:grid;grid-template-columns:78px 1fr 52px;align-items:center;gap:13px 7px;font-size:15px}
-.bars div{height:12px;background:#edf2ef;border-radius:8px;overflow:hidden}.bars i{display:block;height:100%;background:#0b8064;border-radius:8px}.bars b{text-align:right}
-.analysis .step{display:flex;gap:7px;align-items:center;padding:15px 0;border-bottom:1px solid #e7ebe8}
-.step b{margin-right:auto}.step button{height:44px;width:44px;font-size:23px;background:#eef4f0;border-radius:12px;color:#155b49}.step output{min-width:50px;text-align:center;font-weight:730}
-.analysis .basis{display:flex;gap:4px;background:#f0f4f1;border-radius:12px;padding:3px;margin-top:13px}
-.basis button{flex:1;min-height:40px;font-size:14px;font-weight:670}.basis button[aria-pressed=true]{background:white;border-radius:10px;color:var(--ink);box-shadow:0 1px 4px #162e2321}
-.analysis .next,.analysis .moreTool{width:100%;min-height:47px;font-weight:700;border-radius:13px;gap:6px}
-.analysis .next{margin-top:18px;background:var(--ink);color:white}.analysis .moreTool{color:var(--ink);font-size:15px;margin-top:5px}
+.hub button svg:last-child{opacity:.68}.hub button:active{filter:brightness(.93)}
 @media(max-width:380px){.hub .actions button{font-size:14px;gap:3px}.hub .actions b{font-size:14px}.hub .actions button svg:last-child{width:11px}}
-@media(max-width:350px){.d .hub{margin-inline:8px;padding-inline:7px}.hub .actions button,.hub .actions b{font-size:13px}.hub .actions button svg:first-child{width:15px}.hub .actions{gap:5px}.analysis{padding:14px}.analysis .summary strong{font-size:22px}}
-@media(max-height:680px){.hub .mineLine,.hub .fair{display:none}.d .hub{padding:5px;margin-bottom:5px;border-radius:13px}.hub .actions button{min-height:38px}}
+@media(max-width:350px){.d .hub{margin-inline:8px;padding-inline:7px}.hub .actions button,.hub .actions b{font-size:13px}.hub .actions button svg:first-child{width:15px}.hub .actions{gap:5px}}
+@media(max-height:680px){.hub .mineLine{margin:0 4px 4px;font-size:13px;line-height:20px}.hub .mineLine strong{font-size:16px}.hub .fair{display:none}.d .hub{padding:5px;margin-bottom:5px;border-radius:13px}.hub .actions button{min-height:38px}}
 @media(max-height:430px){.d:has(footer.calc) .hub{display:none}.d .hub .actions button{min-height:32px}}
 `;
 tree.append(sheet,host);
@@ -422,7 +405,6 @@ function reset(){
 }
 function close(){
  request?.abort();request=null;refreshed=0;hubData=null;
- tool='';returnList=null;scenario=null;
  document.body.classList.remove('teeMode');host.replaceChildren();active=false;
  draft=false;gaPart='';main=[];all=[];days=[];r=null;edit=null;returnView=null;mode='all';reset();
 }
@@ -458,9 +440,13 @@ function prepare(){
  const source=sourceFor(r);
  const ticks=(source?.teeTimes||[]).map(hm).filter(Boolean);
  const slots=source?.teeSlots||{};
+ // 본배치에서 비슷한 이름이나 이전 순번만으로 다른 사람에게 '나'를 붙이지 않는다.
+ const owner=draft?'':norm(boardOwnerName());
  all=raw.map((x,i)=>{
   const n=Number(x.p)||0,tee=hm(x.tee),crs=course(x.crs);
-  return {id:x.intern?'i'+i:'p'+n,n,tee,crs,...displayCell(x),me:!!x.me,
+  const cell=displayCell(x);
+  const mine=!!x.me&&!x.uk&&(!owner||norm(occName(cell.name.replace(/（/g,'(').replace(/）/g,')')))===owner);
+  return {id:x.intern?'i'+i:'p'+n,n,tee,crs,...cell,me:mine,
    intern:!!x.intern,sp:(!tee&&cut&&n>cut)?n-cut:0};
  });
  // Do not offer a time as empty when the time is known but course is missing.
@@ -593,81 +579,42 @@ function jump(x=me(),smooth=false){
  sc.scrollTo({top,behavior:smooth&&!matchMedia('(prefers-reduced-motion:reduce)').matches?'smooth':'instant'});
 }
 // 내 순번은 화면에 있는 대바 반영본에서만 읽는다. 예측 자료는 날짜·부·순번이 맞을 때만 보충한다.
-let tool='',hubData=null,request=null,refreshed=0,returnList=null,scenario=null;
+let hubData=null,request=null,refreshed=0;
 const chartIcon=svg('<path d="M4 19v-4m5 4V9m5 10v-6m5 6V5" stroke-width="3.4"/>');
 const calcIcon=svg('<path d="m6 6 3 4m9-4-3 4M6 18l3-4m9 4-3-4"/><rect x="7" y="9" width="10" height="6" rx="3"/><circle cx="5" cy="4.5" r="2.5"/><circle cx="19" cy="4.5" r="2.5"/><circle cx="5" cy="19.5" r="2.5"/><circle cx="19" cy="19.5" r="2.5"/>');
 const arrow=svg('<path d="m9 5 7 7-7 7"/>',14);
 const hubFlag='<svg width="136" height="68" class="fair" viewBox="0 0 139 71" aria-hidden="true">'+
  Array.from({length:10},(_,i)=>'<path d="M'+(6+i*7)+' 76Q'+(31+i*5)+' '+(48-i*3)+' '+(76+i*4)+' '+(51-i*4)+'T155 '+(20-i*5)+'" fill="none" stroke="#c2f3c7" opacity=".14"/>').join('')+
  '<ellipse cx="95" cy="43" rx="26" ry="5" fill="#8ad1a9" opacity=".47"/><ellipse cx="95" cy="43" rx="5" ry="1.7" fill="#063c30"/><path d="M95 43V14" stroke="#fffbed" stroke-width="2"/><path d="M96 14L114 19L96 26Z" fill="#ffdb82"/></svg>';
-function toolStats(){
- const iso=draft?ga.date:mainDate(),p=String(r.part),x=!r.lost&&me(),n=x?.n||0;
- const d=hubData?.days?.find(v=>v.iso===iso);
- let pct=null,historyDays=0,booked=null,pred=null,extra=0;
- if(!draft&&hubData?.boardISO===iso){
+function hubProbability(n){
+ if(!n||!hubData)return null;
+ const p=String(r.part);
+ let pct=null;
+ if(draft){
+  const d=hubData.days?.find(v=>v.iso===ga.date&&!v.isBoard);
+  const row=d?.line?.gaOrder&&d.line.rows?.find(v=>v.name===hubData.me&&!v.gaOff);
+  if(row&&row.gaAt?.some(([part,pos])=>String(part)===(r.danbu?'d':p)&&+pos===n))pct=row.prob;
+ }else if(hubData.boardISO===mainDate()){
   const b=hubData.board?.[p],h=b?.spareHistory;
-  if(b&&b.cut===cut){
-   if(h&&n>cut&&h.no===n&&h.days>0){pct=h.pct;historyDays=h.days}
-   if(Number.isInteger(b.added?.n)&&b.added.n>0)extra=b.added.n;
-  }
- }else if(draft&&d&&!d.isBoard){
-  const single=!!r.danbu;
-  const sum=k=>{
-   const values=(single?['1','2']:[p]).map(id=>d.teams?.[id]?.[k]).filter(v=>Number.isFinite(v)&&v>=0);
-   return values.length?Math.round(values.reduce((sum,v)=>sum+v,0)):null;
-  };
-  booked=sum('booked');pred=sum('pred');
-  const row=d.line?.gaOrder&&d.line.rows?.find(v=>v.name===hubData.me&&!v.gaOff);
-  if(n&&row&&row.gaAt?.some(([part,pos])=>String(part)===(single?'d':p)&&+pos===n))pct=row.prob;
+  if(b?.cut===cut&&n>cut&&h?.no===n&&h.days>0)pct=h.pct;
  }
- if(!Number.isFinite(pct)||pct<0||pct>100)pct=null;
- return {iso,p,n,pct,historyDays,pred,booked,extra,tee:x?.tee,base:cut>0?cut:null};
+ return Number.isFinite(pct)&&pct>=0&&pct<=100?pct:null;
 }
 function hubCard(){
  if(previous()||search||r.dateMismatch)return '';
- const {n,pct,tee}=toolStats();
- const status=!n?'':cut&&n>cut?'스페어 '+(n-cut):tee?tee+' 티오프':cut?(draft?'예상 근무':'배정'):'';
- return '<div class="hub">'+hubFlag+'<div class="mineLine">내 순번 <strong>'+(n?n+'번':'확인 필요')+'</strong>'+(status?'<i>'+status+'</i>':'')+'</div>'+
+ const x=r.lost?null:me(),n=x?.n,pct=hubProbability(n);
+ const status=!n?'':cut&&n>cut?'스페어 '+(n-cut):x.tee?x.tee+' 티오프':cut?(draft?'예상 근무':'배정'):'';
+ const unresolved=r.lost||(!draft&&(!norm(boardOwnerName())||r.unsure?.includes(r.myPos)));
+ const title=n?'내 순번 <strong>'+n+'번</strong>':'<strong>'+(unresolved?'순번 확인 필요':'순번 제외')+'</strong>';
+ return '<div class="hub">'+hubFlag+'<div class="mineLine">'+title+(status?'<i>'+status+'</i>':'')+'</div>'+
  '<div class="actions"><button data-key="forecast">'+chartIcon+'근무 예측<b>'+(pct==null?'':pct+'%')+'</b>'+arrow+'</button>'+
  '<button data-key="simulate">'+calcIcon+'배치 계산기'+arrow+'</button></div></div>';
 }
-function bases({base,pred,booked}){
- return [['배치표',base],['예상 팀 수',pred],['지금 예약',booked]].filter(([,v])=>v!=null);
-}
-function toolBody(){
- const {n,pct,historyDays,pred,booked,extra,base,tee}=toolStats(),calc=tool==='simulate';
- const choices=bases({base,pred,booked});
- const start=pred??base??booked;
- const total=calc?(scenario?.value??start):start;
- const left=n&&total!=null?n-total:null;
- const result=!n?'순번 확인 필요':left==null?'팀 수 미정':left>0?'스페어 '+left:calc||draft?'근무권 진입':tee?tee+' 티오프':'배정';
- const status=!n?'이 부에서 내 순번을 확인하지 못했어요.':left==null?'기준 팀 수가 아직 없어요.':left>0?'지금 순번대로라면 '+left+'팀이 더 필요해요.':calc||draft?'이 팀 수라면 내 순번까지 배정돼요.':'본배치에 내 순번이 들어 있어요.';
- const caption=!calc&&pct!=null?(draft?'하루 근무 가능성':'과거 예약 증가 비율'):calc?'계산 결과':'배치 현황';
- const ring=!calc&&pct!=null?'<div class="ring" style="--pct:'+pct+'%"><b>'+pct+'%</b></div>':'';
- const summary='<div class="summary" aria-live="polite"><div class="score">'+ring+'<div><small>'+(n?n+'번 · ':'')+caption+'</small><strong>'+result+'</strong></div></div><p>'+status+'</p></div>';
- const rows=[...choices];if(calc&&total!=null)rows.push(['가정 팀 수',total]);if(n)rows.push(['내 순번',n]);
- const max=Math.max(1,...rows.map(x=>x[1]));
- const bars=rows.map(([k,v])=>'<span>'+k+'</span><div><i style="width:'+100*v/max+'%;background:'+(k==='내 순번'?'#dba438':k==='배치표'?'#7bbda5':'#148369')+'"></i></div><b>'+v+(k==='내 순번'?'번':'팀')+'</b>').join('');
- const basis=calc&&choices.length>1?'<div class="basis">'+choices.map(([k,v],i)=>button('basis'+i,k,(scenario?scenario.basis:(pred!=null?'예상 팀 수':choices[0][0]))===k)).join('')+'</div>':'';
- const controls=calc?basis+'<div class="step"><b>팀 수 조정</b><button aria-label="한 팀 줄이기" data-key="minus" '+(!total?'disabled':'')+'>−</button><output>'+(total==null?'미정':total+'팀')+'</output><button aria-label="한 팀 늘리기" data-key="plus" '+(total>=180?'disabled':'')+'>+</button></div>':'';
- const hint=calc?'순번은 그대로 두고 팀 수만 바꿔 봐요. 실제 배치는 바뀌지 않아요.':draft?'가배치는 예상 순번이에요. 실제 배정은 본배치에서 확인하세요.':
-  (historyDays?'과거 '+historyDays+'일 중 본배치 이후 예약이 '+(n-cut)+'팀 이상 늘어난 날의 비율이에요. 실제 배정은 달라질 수 있어요.':n>cut?'추가 예약과 당일 변경에 따라 달라질 수 있어요.':'변동이 있으면 새 본배치에서 확인하세요.');
- return '<h2>'+(calc?'배치표 계산기':'내 근무 예측')+'</h2>'+controls+summary+
-  (!calc&&extra?'<p>본배치 이후 예약이 '+extra+'팀 늘었어요. 실제 배정은 공지를 확인하세요.</p>':'')+
-  (bars?'<h3>팀 수와 내 순번</h3><div class="bars">'+bars+'</div>':'')+'<p class="sub">'+hint+'</p>'+
-  '<button class="next" data-key="'+(calc?'sheet':'simulate')+'">'+(calc?'배치표로 돌아가기':'계산기로 팀 수 바꿔 보기 '+arrow)+'</button>'+
-  '<button class="moreTool" data-key="detail">'+(calc?'상세 배치표 계산기':'전체 근무 예측')+' 열기 '+arrow+'</button>';
-}
-function updateTool(){
- if(!active||!r||previous())return;
- if(tool&&q('.analysis')){
-  const key=tree.activeElement?.dataset.key,sc=q('.analysis'),y=sc.scrollTop;
-  sc.innerHTML=toolBody();sc.scrollTop=y;
-  if(key)sc.querySelector('[data-key="'+key+'"]')?.focus({preventScroll:true});
- }else if(q('.hub')){
-  const pct=toolStats().pct;
-  q('.hub .actions b').textContent=pct==null?'':pct+'%';
- }
+function updateHub(){
+ const badge=q('.hub .actions b');
+ if(!active||!r||previous()||!badge)return;
+ const pct=hubProbability(r.lost?0:me()?.n);
+ badge.textContent=pct==null?'':pct+'%';
 }
 function loadHub(){
  if(request||Date.now()-refreshed<60000)return;
@@ -675,25 +622,16 @@ function loadHub(){
  const timeout=setTimeout(()=>controller.abort(),12000);
  fetch('/api/forecast/me',{cache:'no-store',signal:controller.signal}).then(res=>res.ok?res.json():null).then(data=>{
   if(request!==controller||!active||owner!==meState?.user?.id)return;
-  hubData=data?.ok?data:null;refreshed=Date.now();updateTool();
- }).catch(()=>{if(request===controller){hubData=null;refreshed=Date.now();updateTool()}})
+  hubData=data?.ok?data:null;refreshed=Date.now();updateHub();
+ }).catch(()=>{if(request===controller){hubData=null;refreshed=Date.now();updateHub()}})
  .finally(()=>{clearTimeout(timeout);if(request===controller)request=null});
 }
-function endTool(){
- tool='';scenario=null;render(true);
- if(returnList?.key===host.dataset.key&&q('.list'))q('.list').scrollTop=returnList.y;
- returnList=null;
-}
-window.addEventListener('popstate',()=>{
- if(active&&tool&&!history.state?.teeTool&&!history.state?.mpg)endTool();
-});
 function render(force=false,keepQuery=false){
  if(!active)return;
  if(!ga?.parts?.length||previous())draft=false;
  prepare();
  const iso=draft?ga.date:mainDate();
- if(tool&&(!r||previous()||r.dateMismatch)){tool='';scenario=null;returnList=null}
- if(r&&!previous()&&!r.dateMismatch)loadHub();
+ if(r&&!previous()&&!r.dateMismatch&&!r.lost&&me())loadHub();
  const key=JSON.stringify([day,iso,r?.part]);
  const content=JSON.stringify([key,parts().map(label),all,cut,days.map(x=>[x.t,x.sides]),!!edit,ga?.date,mainDate(),r?.dateMismatch,r?.status,r?.lost,r?.teamCount,previous()&&!!boardPrev?.parts,previous()&&boardPrev?.failed]);
  if(!force&&stamp===content)return;
@@ -705,7 +643,6 @@ function render(force=false,keepQuery=false){
  const tabs=previous()?[1,2].map(n=>tab('past'+n,n===1?'하루 전':'이틀 전',isoAddDays(boardPrev.baseISO,-n),boardPrev.offset===n)).join(''):
   tab('main','본배치',mainDate(),!draft)+(ga?.parts?.length?tab('ga','가배치',ga.date,draft):'');
  const historyButton=previous()?icon('history','present',returnView?.draft?'가배치로 돌아가기':'현재 배치표로 돌아가기',22):icon('history','history','지난 이틀 배치표 보기',22);
- const toolBack='<button class="hubBack" data-key="sheet">'+ico('back',17)+'배치표로 돌아가기</button>';
  const count=r? (r.viewOnly?r.teamCount||cut:cut)+all.filter(x=>x.intern).length:0;
  const tally=r?'<div class="tally"><span>'+(count?'<b>'+count+'팀</b>':'명단 <b>'+all.length+'명</b>')+'</span>'+(cut?'<i></i><span>'+cut+'번까지 '+(draft?'예상':'확정')+'</span>':'')+'</div>':'';
  const top= (search?
@@ -713,7 +650,7 @@ function render(force=false,keepQuery=false){
     <div class="field">${ico('search',19)}<input type="search" aria-label="이름, 순번 또는 시간 검색" placeholder="이름, 순번 또는 시간 검색" autocomplete="off" enterkeyhint="search">
     <button data-key="erase" aria-label="검색어 지우기" hidden>${svg('<circle cx="12" cy="12" r="10" fill="currentColor" stroke="none"/><path d="m9 9 6 6m0-6-6 6" stroke="white"/>',19)}</button></div>
     <button data-key="cancel">취소</button></header>`:
-  `<header class="top">${icon('back','back',tool?'배치표로 돌아가기':'홈으로',24)}<h1>전체 배치표</h1>${tally}<div>${tool?'':historyButton+(r?icon('search','search','배치표 검색'):'<button disabled aria-label="검색">'+ico('search',21)+'</button>')}</div></header>`)+
+  `<header class="top">${icon('back','back','홈으로',24)}<h1>전체 배치표</h1>${tally}<div>${historyButton+(r?icon('search','search','배치표 검색'):'<button disabled aria-label="검색">'+ico('search',21)+'</button>')}</div></header>`)+
   `<div class="dayline"><nav aria-label="배치표 전환">${tabs}</nav></div>`;
  if(!r){
   let msg='현재 표시할 본배치가 없어요.';
@@ -725,13 +662,6 @@ function render(force=false,keepQuery=false){
  }
  const modes='<div class="modes" role="group" aria-label="배치표 보기">'+button('all','전체',mode==='all')+button('time','시간순',mode==='time')+button('seq','순번순',mode==='seq')+'</div>';
  const note=r.dateMismatch?'<div class="warning">'+html(r.dateLabel)+' 배치표예요. 날짜를 확인하세요.</div>':'';
- if(tool){
-  if(!same)scenario=null;
-  const y=q('.analysis')?.scrollTop;
-  host.innerHTML=top+'<div class="options">'+partBar+toolBack+'</div><div class="analysis">'+toolBody()+'</div>';
-  if(!force&&same&&y)q('.analysis').scrollTop=y;
-  return;
- }
  host.innerHTML=top+note+`
   <div class="options">${partBar}${modes}</div>
   ${hubCard()}
@@ -753,32 +683,11 @@ function swap(to){
  draft=to;reset();render(true);
 }
 function action(key){
- if(tool&&(key==='sheet'||key==='back')){
-  if(history.state?.teeTool)history.back();else endTool();
+ // 기존 상세 화면이 뒤로가기 한 단계를 관리한다. 아래의 배치표와 스크롤은 그대로 둔다.
+ if((key==='forecast'||key==='simulate')&&r&&!previous()&&!r.dateMismatch){
+  const open=key==='forecast'?window.fcOpen:window.bpOpen;
+  open(draft?ga.date:mainDate(),String(r.part));
   return;
- }
- if((key==='forecast'||key==='simulate')&&r&&!previous()){
-  if(!tool){
-   returnList={key:host.dataset.key,y:q('.list').scrollTop};
-   history.pushState({...history.state,teeTool:true},'');
-  }
-  clear();tool=key;scenario=null;render(true);return;
- }
- if(tool&&key==='detail'){
-  const {iso,p}=toolStats();
-  const open=tool==='forecast'?window.fcOpen:window.bpOpen;
-  if(open)open(iso,p);
-  return;
- }
- if(tool==='simulate'&&(key==='minus'||key==='plus'||key.startsWith('basis'))){
-  const stats=toolStats(),values=bases(stats);
-  if(key.startsWith('basis')){
-   const [basis,value]=values[Number(key.slice(5))];scenario={basis,value};
-  }else{
-   const n=scenario?.value??stats.pred??stats.base??stats.booked??0;
-   scenario={value:Math.min(180,Math.max(0,n+(key==='plus'?1:-1)))};
-  }
-  updateTool();return;
  }
  if(key==='back'){if(search){search=false;filter='';render(true)}else back();return}
  if(key==='history'){
