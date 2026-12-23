@@ -12,12 +12,12 @@
   MENU_ICONS.calc = '<rect x="5" y="2.8" width="14" height="18.4" rx="2.4"/><rect x="8" y="6" width="8" height="3.6" rx=".8"/>'
     + '<circle cx="9.2" cy="13.4" r="1" fill="currentColor" stroke="none"/><circle cx="14.8" cy="13.4" r="1" fill="currentColor" stroke="none"/>'
     + '<circle cx="9.2" cy="17.4" r="1" fill="currentColor" stroke="none"/><circle cx="14.8" cy="17.4" r="1" fill="currentColor" stroke="none"/>';
-  MENU_PAGES.fc = { t: '근무 예측', html: '<div class="fc" id="fcRoot" data-theme="fc"><div class="fc-load">줄을 세는 중…</div></div>' };
+  MENU_PAGES.fc = { t: '근무 예측', html: '<div class="fc" id="fcRoot" data-theme="fc"><div class="fc-load"></div></div>' };
   var at = MENU_ITEMS.findIndex(function (x) { return x.k === 'ask'; });
   MENU_ITEMS.splice(at >= 0 ? at + 1 : MENU_ITEMS.length - 1, 0, { k: 'calc', t: '근무 예측', go: open });
   // 배치표 계산기(12/21 사용자 "순번 계산기 안의 배치표 계산을 따로") — 메뉴 한 칸 더, 순번 계산기 바로 밑. 같은 자료(J)를 같이 쓴다.
   MENU_ICONS.bpcalc = '<rect x="3.5" y="4" width="17" height="16" rx="2.2"/><path d="M3.5 9h17M9.5 9v11M3.5 14.5h17"/>';
-  MENU_PAGES.bp = { t: '배치표 계산기', html: '<div class="fc" id="bpRoot" data-theme="fc"><div class="fc-load">배치표를 그리는 중…</div></div>' };
+  MENU_PAGES.bp = { t: '배치표 계산기', html: '<div class="fc" id="bpRoot" data-theme="fc"><div class="fc-load"></div></div>' };
   var at2 = MENU_ITEMS.findIndex(function (x) { return x.k === 'calc'; });
   MENU_ITEMS.splice(at2 + 1, 0, { k: 'bpcalc', t: '배치표 계산기', go: openBp });
 
@@ -34,9 +34,13 @@
   function alive() { var r = rootEl(), ov = $('mpgOv'); return !!(r && ov && !ov.hidden); }
   function tick() { if (!alive()) { clearInterval(timer); return; } if (document.visibilityState === 'visible') load(); }
   function load() {
+    var root = rootEl();
+    var slot = root && root.querySelector('.fc-load');
+    var done = slot ? DidiWait.begin(MODE === 'bp' ? '배치표를 계산해요' : '근무 가능성을 살펴봐요', slot) : null;
     fetch('/api/forecast/me', { cache: 'no-store' }).then(function (r) { return r.json(); })
-      .then(function (j) { var first = !J; J = j; render(!first); })
-      .catch(function () { if (!J) render(false); });
+      .then(function (j) { if (root !== rootEl() || !alive()) return; var first = !J; J = j; render(!first); })
+      .catch(function () { if (root === rootEl() && alive() && !J) render(false); })
+      .finally(function () { if (done) done(); });
   }
   window.fcOpen = open;
   window.homeProvisionalDay = function (today) {
@@ -1201,10 +1205,10 @@
     els.forEach(function (x) { io.observe(x); });
   }
   function briefStatus(ov, loading) {
-    ov.innerHTML = '<section class="bv-in bf-status"><p role="status">' + (loading ? '브리핑을 준비하고 있어요…' : '브리핑을 불러오지 못했어요.') + '</p>'
+    ov.innerHTML = '<section class="bv-in bf-status">' + (loading ? '<div class="brief-wait"></div>' : '<p role="status">브리핑을 불러오지 못했어요.</p>')
       + (loading ? '' : '<button type="button" class="bv-home" data-retry>다시 시도</button>')
       + '<button type="button" class="bv-home" data-bfclose>홈으로</button></section>';
-    ov.querySelector('[data-bfclose]').onclick = function () { ov.hidden = true; briefSeq++; briefUncover(); bfBack(); };
+    ov.querySelector('[data-bfclose]').onclick = function () { DidiWait.cancel(); ov.hidden = true; briefSeq++; briefUncover(); bfBack(); };
     if (!loading) ov.querySelector('[data-retry]').onclick = briefOpen;
   }
   var briefSeq = 0, coverT = 0;
@@ -1408,6 +1412,7 @@
     ov.classList.remove('out');
     ov._shut = null;
     briefStatus(ov, true); ov.hidden = false; briefCover();
+    var doneLoading = DidiWait.begin('브리핑을 준비해요', ov.querySelector('.brief-wait'));
     if (!(history.state && history.state.bf)) { try { history.pushState({ bf: 1 }, ''); bfPushed = true; } catch (x) { /* 무해 */ } }
     fetch('/api/forecast/me', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (seq !== briefSeq) return;
@@ -1441,7 +1446,7 @@
         var c = ov.querySelector('[data-newsgo]'), go = function () { shut(true); bfBack(function () { if (window.newsOpen) newsOpen(p.id); }); };
         c.addEventListener('click', go); c.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') go(); });
       }).catch(function () { /* 뉴스 없이도 브리핑은 그대로 */ });
-    }).catch(function () { if (seq === briefSeq) briefStatus(ov, false); });
+    }).catch(function () { if (seq === briefSeq) briefStatus(ov, false); }).finally(doneLoading);
   }
   // 홈 맨 위 브리핑 띠(12/20 사용자 "딱 키자마자 존재감 있는 곳") — '오늘 내 상황' 카드 바로 위, 하늘색 판 + 떠다니는 빛.
   //  한 줄 요약(내 차례·날씨)만 보여 주고 누르면 브리핑 전체 화면

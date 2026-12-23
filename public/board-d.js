@@ -5,6 +5,11 @@ const view=document.getElementById('view-board');
 if(!view||!Element.prototype.attachShadow)return;
 const box=document.createElement('div');
 box.id='teeBoard';
+// Keep the shared runner in the light DOM so it uses the same styles as other pages.
+const waitSlot=document.createElement('div');
+waitSlot.id='teePending';
+waitSlot.slot='pending';
+box.appendChild(waitSlot);
 const tree=box.attachShadow({mode:'open'});
 const host=document.createElement('section');
 host.className='phone d';
@@ -772,7 +777,7 @@ function render(force=false,keepQuery=false){
  if(!r){
   let msg='현재 표시할 본배치가 없어요.';
   if(previous()){
-   msg=boardDayShort(iso)+(boardPrev.parts?' 배치표 기록이 없어요.':' 배치표를 불러오고 있어요.');
+   msg=boardPrev.parts?boardDayShort(iso)+' 배치표 기록이 없어요.':'<slot name="pending"></slot>';
    if(boardPrev.failed)msg=boardDayShort(iso)+' 배치표를 불러오지 못했어요.<button data-key="retry">다시 시도</button>';
   }
   host.innerHTML=top+'<div class="empty" role="status">'+msg+'</div>';return;

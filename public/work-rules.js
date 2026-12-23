@@ -212,7 +212,8 @@
       if(!dialog.open)dialog.showModal();
     }
     async function load(){
-      host.innerHTML='<p role="status">수칙을 불러오고 있어요.</p>';
+      host.replaceChildren();
+      const done = DidiWait.begin('근무 수칙을 펼쳐 봐요',host);
       try{
         const r=await fetch(url,{signal:controller.signal,cache:'no-store'});
         if(r.status===403){host.textContent='승인된 정회원 계정으로 로그인하면 근무 수칙을 볼 수 있어요.';return}
@@ -222,7 +223,7 @@
         if(controller.signal.aborted)return;
         host.innerHTML='<div class="rrEmpty">수칙을 불러오지 못했어요.<br>로그인과 연결 상태를 확인해 주세요.<button>다시 시도</button>'+cafe+'</div>';
         find('button').onclick=load;
-      }
+      } finally { done(); }
     }
     load();return cleanup;
   }

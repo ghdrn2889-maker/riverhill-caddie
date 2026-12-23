@@ -40,12 +40,65 @@ function tickDate() {
 }
 
 /* ── 뷰 전환(홈이 허브 · 하단 탭바 없음) ── */
+// Only foreground navigations own the runner. Polling and cached refreshes stay quiet.
+const DidiWait = (() => {
+  let stop = null;
+  function cancel() {
+    if (stop) stop(true);
+  }
+  function begin(label, slot = null) {
+    cancel();
+    let node, expiry;
+    const timer = setTimeout(() => {
+      if (document.hidden || (slot && (!slot.isConnected || slot.closest('[hidden]')))) return;
+      if (!slot && document.querySelector('.ov:not([hidden]), #mpgOv:not([hidden]), #bfOv:not([hidden])')) return;
+      const runner = document.querySelector('#splash .ldg-runner');
+      if (!runner) return;
+      node = document.createElement('div');
+      node.className = slot ? 'ldg-in' : 'ldg-chip';
+      node.setAttribute('role', 'status');
+      const text = document.createElement('span');
+      text.textContent = label;
+      node.append(runner.cloneNode(true), text, document.querySelector('#splash .ldg-beats').cloneNode(true));
+      if (slot) slot.appendChild(node);
+      else document.body.appendChild(node);
+      // A stalled request must never trap the user or animate forever.
+      expiry = setTimeout(() => {
+        if (slot && node.isConnected) node.replaceWith('평소보다 오래 걸려요. 연결 상태를 확인해 주세요.');
+        finish(true);
+      }, 12000);
+    }, 220);
+    function finish(immediate) {
+      if (stop !== finish) return;
+      stop = null;
+      clearTimeout(timer);
+      clearTimeout(expiry);
+      if (!node) return;
+      if (immediate || slot || !node.isConnected) node.remove();
+      else {
+        node.classList.add('ldg-end');
+        setTimeout(() => node.remove(), 160);
+      }
+    }
+    stop = finish;
+    return () => finish(false);
+  }
+  function track(task, label, slot) {
+    const done = begin(label, slot);
+    task.then(done, done);
+    return task;
+  }
+  return { begin, track, cancel };
+})();
+
+
 const VIEWS = ['today', 'board', 'cart', 'worklog', 'settle', 'request', 'didi'];
 let curView = 'today';
 const _boxFxDone = new Set();   // 박스 스태거는 뷰별 최초 1회만(이후엔 가벼운 방향 슬라이드)
 let _viewPushed = false;        // 홈 위에 뷰 한 칸만 쌓는다 → 뒤로가기 한 번이면 언제나 홈
 let _homeBack = false;          // 홈 탭이 쌓아둔 칸을 회수하는 중(back()은 비동기라 표시해 둔다)
 function showView(name, opts = {}) {
+  DidiWait.cancel();
   if (!VIEWS.includes(name)) name = 'today';
   // 정산을 떠나기 전에 팁을 보낸다 — 안 보내고 나가면 다시 들어올 때 서버값이 화면을 덮는다.
   if (curView === 'settle' && name !== 'settle') { try { if (lgOpenDate) lgCommitTip(lgOpenDate); lgFlushTips(); } catch { /* 무해 */ } }
@@ -62,7 +115,6 @@ function showView(name, opts = {}) {
   });
   if (name !== curView && from >= 0 && to >= 0) {
     const el = $('view-' + name);
-    void el.offsetWidth;                       // 리플로우 → 애니메이션 재생 보장
     if ((name === 'worklog') && !_boxFxDone.has(name)) {
       _boxFxDone.add(name);
       boxFx(el);                               // 최초 진입 1회: 카드 박스들이 순서대로 부드럽게 올라옴
@@ -70,16 +122,19 @@ function showView(name, opts = {}) {
       const dir = to > from ? 'slide-r' : 'slide-l';         // 재방문·기타 탭: 가벼운 방향 슬라이드
       el.classList.add(dir);
       // 애니 끝나면 클래스 제거 → #view-cart가 애니 타깃으로 남지 않게(fixed 팝업이 뷰에 갇히는 것 방지)
-      el.addEventListener('animationend', () => el.classList.remove(dir), { once: true });
+      el.onanimationend = e => { if (e.target === el) { el.classList.remove(dir); el.onanimationend = null; } };
     }
   }
   curView = name;
   if (!opts.noHist) syncViewHistory(name);
   if (name !== 'didi') gwSeen(name === 'worklog' ? 'journal' : name);
   // ★근무 기록·라운드 점검도 같은 원칙 — 첫 진입만 그리고, 재진입은 조용히 확인만(바뀌면 갱신).
-  if (name === 'worklog') { if (jCache.year == null) loadJournal(); else loadJournal(jCache.year, { quiet: true }); }
-  if (name === 'cart') { if (!ccDate) loadCartCheck(); else loadCartCheck(undefined, { quiet: true }); }
-  if (name === 'request') loadRequests();
+  if (name === 'worklog') { if (jCache.year == null) DidiWait.track(loadJournal(), '근무 기록을 보고 있어요'); else loadJournal(jCache.year, { quiet: true }); }
+  if (name === 'cart') { if (!ccDate) DidiWait.track(loadCartCheck(), '점검표를 준비해요'); else loadCartCheck(undefined, { quiet: true }); }
+  if (name === 'request') {
+    const task = loadRequests();
+    if (rqState.ready === null) DidiWait.track(task, '신청 내역을 확인해요');
+  }
   // ★달력에도 신청 배지가 뜬다 — 그 자료를 여기서도 받아 둔다.
   //  신청 화면을 먼저 봐야만 달력에 뜨면, 내가 낸 것을 내 달력에서 못 보는 셈이 된다.
   if (name === 'worklog' && rqState.ready === null) loadRequests();
@@ -88,7 +143,7 @@ function showView(name, opts = {}) {
   //  '페이지를 새로 불러오는' 느낌이 났다(사용자 지적: "들어갈 때마다"). 첫 진입만 그렇게 하고,
   //  그 뒤엔 이미 그려진 화면을 그대로 두고 뒤에서 조용히 갱신 — 바뀐 게 있을 때만 화면을 손댄다.
   if (name === 'settle') {
-    if (!lgData) { lgPage = -1; lgEnterNext = true; loadLedger(); }
+    if (!lgData) { lgPage = -1; lgEnterNext = true; DidiWait.track(loadLedger(), '정산표를 준비해요', $('lgList')); }
     else loadLedger({ quiet: true });
   }
   // 홈 진입마다 위젯 갱신 — 다른 탭에서 카트 번호·팁·지출을 바꾸고 돌아와도 숫자가 어긋나지 않게.
@@ -100,7 +155,12 @@ function showView(name, opts = {}) {
   document.body.classList.toggle('no-top', ['cart','worklog','settle','request','didi'].includes(name));
   document.body.classList.toggle('on-didi', name === 'didi');
   // ★옆 부 순번표는 배치표 탭에 들어올 때만 받아온다(홈·정산엔 불필요). 도착하면 loadBoards가 다시 그린다.
-  if (name === 'board') { boardPrevOn = false; loadBoards(); boardActiveIdx = boardFocusIdx(); renderFullBoard(); applyBoardSky(); }
+  if (name === 'board') {
+    boardPrevOn = false;
+    const boards = loadBoards();
+    if (!boardRounds().length) DidiWait.track(boards, '배치표를 확인해요');
+    boardActiveIdx = boardFocusIdx(); renderFullBoard(); applyBoardSky();
+  }
   else document.body.classList.remove('sky-night');
   // 앱 셸: 스크롤 컨테이너는 body가 아니라 main → 탭 전환 시 main을 맨 위로.
   const _sc = document.querySelector('main');
@@ -1052,7 +1112,7 @@ function hideSplash() {
   const s = document.getElementById('splash');
   if (!s || s.classList.contains('hide')) return;
   s.classList.add('hide');
-  setTimeout(() => { s.style.display = 'none'; }, 500);   // transition .45s + 여유
+  setTimeout(() => { s.style.display = 'none'; }, 260);   // 스플래시가 사라지면 애니메이션도 중지
 }
 let _heroEntered = false;   // 실행 등장 모션은 첫 렌더(히어로가 실제 콘텐츠로 채워질 때) 1회만.
 // 보고 있는 board의 '나' 이름(테스터면 선택한 회원, 아니면 내 프로필).
@@ -1102,7 +1162,7 @@ function renderDutyBanner(d) {
 function renderToday(t) {
   _lastBoardArgs = null;   // 아래에서 히어로 보드를 그릴 때만 다시 채운다(빈 화면·당번 화면에 옛 보드가 되살아나지 않게)
   if (!_heroEntered) {
-    _heroEntered = true; hideSplash(); document.body.classList.add('anim-play');
+    _heroEntered = true; document.body.classList.add('anim-play');
     // 실행 등장 모션(reveal·아이리스)은 1회만 — 등장이 끝나면 클래스를 떼서 탭 복귀 때 재생되지 않게 고정.
     setTimeout(() => document.body.classList.remove('anim-play'), 1500);
   }
@@ -1658,6 +1718,7 @@ function boardDayISO() {
 function boardDayShort(iso) { const d = new Date(iso + 'T12:00:00Z'); return `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일(${'일월화수목금토'[d.getUTCDay()]})`; }
 function toggleBoardPrev() {
   if (!boardPrevOn) return showBoardPast(1);
+  DidiWait.cancel();
   const originalPart = boardPrev?.originalPart;
   boardPrevOn = false; boardPrev = null;
   const i = boardRounds().findIndex(x => x.part === originalPart);
@@ -1675,6 +1736,7 @@ async function showBoardPast(offset) {
   boardPrev = request;
   boardPrevOn = true; boardActiveIdx = 0;
   renderFullBoard();
+  const done = DidiWait.begin(boardDayShort(iso) + ' 배치표를 찾아봐요', document.body.classList.contains('teeMode') ? $('teePending') : null);
   try {
     const res = await fetch('/api/boards?date=' + iso);
     const result = await res.json();
@@ -1683,7 +1745,7 @@ async function showBoardPast(offset) {
   } catch {
     request.failed = true;
     request.parts = [];
-  }
+  } finally { done(); }
   // 응답 순서가 바뀌어도 마지막으로 선택한 날짜만 반영한다.
   if (!boardPrevOn || boardPrev !== request) return;
   const i = boardPrevRounds().findIndex(x => x.part === (part || request.originalPart));
@@ -2272,7 +2334,7 @@ function openMonthJump(cur, onPick) {
 
 async function renderJournalCal() {
   if (!$('jCal')) return;
-  if (jCache.year !== jViewY) { await loadJournal(jViewY); return; }  // 연도 바뀌면 로드
+  if (jCache.year !== jViewY) { await DidiWait.track(loadJournal(jViewY), '근무 기록을 찾아봐요'); return; }  // 연도 바뀌면 로드
   if ($('jPrev')) $('jPrev').onclick = () => jMonthShift(-1);
   if ($('jNext')) $('jNext').onclick = () => jMonthShift(1);
   $('jTitle').textContent = `${jViewY}년 ${jViewM}월`;
@@ -3445,7 +3507,7 @@ function initLedgerButtons() {
   ['lgGoalSheet', 'lgAnalysisSheet', 'lgLb'].forEach((id) => { const el = $(id); if (el && el.parentElement !== document.body) document.body.appendChild(el); });
   // 월 이동(히어로 라벨 → 월 점프)
   // 달을 옮기는 건 '다른 내용으로 갈아타는' 동작이라 등장 모션을 한 번 준다(저장·재조회와 구분).
-  $('lgMoBtn').onclick = () => openMonthJump({ y: lgYear, m: lgMonth }, (y, m) => { lgFlushTips().then(() => { lgYear = y; lgMonth = m; lgOpenDate = null; lgExpForm = null; lgPage = 0; lgEnterNext = true; loadLedger(); }); });
+  $('lgMoBtn').onclick = () => openMonthJump({ y: lgYear, m: lgMonth }, (y, m) => { lgFlushTips().then(() => { lgYear = y; lgMonth = m; lgOpenDate = null; lgExpForm = null; lgPage = 0; lgEnterNext = true; DidiWait.track(loadLedger(), '정산표를 준비해요'); }); });
   // 목표 시트(수위·딥오션)
   $('lgGoalBtn').onclick = lgwOpen;
   $('lgwClose').onclick = lgwClose;
@@ -4095,7 +4157,7 @@ async function loadRcStrip() {
     html += `<button class="rc-day ${cls}" data-date="${date}"><span class="dn">${md}</span><span class="dw">${RC_WD[dow]}</span><span class="dm">${mark}</span></button>`;
   }
   strip.innerHTML = html;
-  strip.querySelectorAll('button[data-date]').forEach((b) => { b.onclick = () => loadCartCheck(b.dataset.date); });
+  strip.querySelectorAll('button[data-date]').forEach((b) => { b.onclick = () => DidiWait.track(loadCartCheck(b.dataset.date), '점검 기록을 찾아봐요'); });
   const selEl = strip.querySelector('.rc-day.sel') || strip.querySelector('.rc-day.today');
   if (selEl) selEl.scrollIntoView({ inline: 'center', block: 'nearest' });
 }
@@ -4492,7 +4554,7 @@ function rcInitKbAvoid() {
 }
 
 function initCartButtons() {
-  $('rcBackToday').onclick = () => loadCartCheck();                       // 오늘로
+  $('rcBackToday').onclick = () => DidiWait.track(loadCartCheck(), '오늘 점검표를 준비해요'); // 오늘로
   $('rcFindOpen').onclick = rcOpenFind;                                    // 지난 기록 검색 페이지 열기
   $('rcFindClose').onclick = rcCloseFind;                                  // 뒤로(←)
   $('rcFindInput').oninput = (e) => { rcFindClearToggle(); rcRenderFindList(e.target.value); };
@@ -4633,6 +4695,7 @@ window.addEventListener('popstate', () => {
   if (ovIsOpen() && ovDismissable) { $('ov').hidden = true; ovDismissable = false; }
 });
 function showLogin() {
+  DidiWait.cancel();
   hideSplash();
   // ★비공개 링크(?tester=<토큰>)로 들어온 테스터만 무인증 '체험' 버튼을 본다. 값 검증은 서버가 함.
   const tp = new URLSearchParams(location.search).get('tester');
@@ -4681,6 +4744,7 @@ async function doLogout() {
   if (btn) btn.disabled = false;
 }
 function finishLogout() {
+  DidiWait.cancel();
   window.dispatchEvent(new Event('home:reset'));
   hwCartNo = hwPay = gaCard = null;
   try { testerAsMember = null; localStorage.removeItem('testerAsMember'); } catch { /* 무해 */ }
@@ -5166,10 +5230,12 @@ async function main() {
   tickDate(); initNav(); initBoardSwipe(); initWorklogButtons(); initLedgerButtons(); initCartButtons(); initHomeWidgets(); initGa(); initAccount(); initFax();
   initInstallPrompt();
   // ★렌더를 서비스워커·푸시 준비보다 먼저 — 초기 화면(홈)이 최대한 빨리 뜨게(SW register/update 대기로 스플래시가 길어지던 문제).
-  loadMe().then(() => {
+  const accountReady = loadMe().then(() => {
     if (meState?.authed && !meState.pending && meState.status !== 'disabled') loadHomeWidgets();
   });
-  loadToday(); loadWatchHealth();
+  // 두 요청은 동시에 시작한다. 로그인 화면은 사용자 확인 즉시 따로 열린다.
+  Promise.allSettled([accountReady, loadToday()]).then(hideSplash);
+  loadWatchHealth();
   setTimeout(hideSplash, 2000);   // 안전장치: 어떤 이유로든 2초 뒤엔 대기화면 해제(무한 대기 방지)
   if (!trophyLocked()) setTimeout(() => { gwBootCheck(); }, 2600);   // 업적 축하 — 첫 화면이 뜬 뒤에(부팅을 막지 않는다)
   // 서비스워커 등록·푸시 상태는 렌더를 막지 않게 백그라운드로.
@@ -5315,9 +5381,13 @@ function rqAway(key) {
 }
 
 // ── 들여오기 ──────────────────────────────────────────
-async function loadRequests(mon) {
-  if (rqState.loading) return;
-  rqState.loading = true;
+// A calendar prefetch may still be running when the user opens the requests page.
+function loadRequests(mon) {
+  if (rqState.loading) return rqState.loading;
+  rqState.loading = fetchRequests(mon).finally(() => { rqState.loading = false; });
+  return rqState.loading;
+}
+async function fetchRequests(mon) {
   if (!rqState.mon) rqState.mon = rqThisMon();
   const want = mon || rqState.mon;
   try {
@@ -5331,7 +5401,6 @@ async function loadRequests(mon) {
   } catch (e) {
     rqState.ready = false;
   }
-  rqState.loading = false;
   if (!$('view-request').hidden) renderRequest();
   // 일지 달력에도 신청 배지가 서니 같이 다시 그린다
   const wl = $('view-worklog');
@@ -5512,7 +5581,7 @@ function rqKindRow(k, key, ct) {
 function rqBind(w) {
   w.querySelectorAll('[data-day]').forEach((b) => { b.onclick = () => rqOpenSheet(b.dataset.day); });
   w.querySelectorAll('[data-mv]').forEach((b) => {
-    b.onclick = () => { const m = rqMonAdd(rqState.mon, +b.dataset.mv); rqState.mon = m; renderRequest(); loadRequests(m); };
+    b.onclick = () => { const m = rqMonAdd(rqState.mon, +b.dataset.mv); rqState.mon = m; renderRequest(); DidiWait.track(loadRequests(m), '신청 내역을 확인해요'); };
   });
   w.querySelectorAll('[data-un]').forEach((b) => { b.onclick = () => rqCancel(b.dataset.un); });
   const g = (id) => document.getElementById(id);
@@ -5820,6 +5889,7 @@ const MENU_PAGES = {
 };
 let mpgPushed = false, releaseRules = null;
 function openMenuPage(key) {
+  DidiWait.cancel();
   const p = MENU_PAGES[key]; if (!p) return;
   releaseRules?.(); releaseRules = null;
   $('mpgOv').classList.toggle('rulesPage', key === 'rule');
@@ -5837,6 +5907,7 @@ function openMenuPage(key) {
   if (!(history.state && history.state.mpg)) { history.pushState({ mpg: 1 }, ''); mpgPushed = true; }
 }
 function closeMenuPageUI() {
+  DidiWait.cancel();
   releaseRules?.(); releaseRules = null;
   const el = $('mpgOv');
   el.classList.remove('on');
