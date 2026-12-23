@@ -32,6 +32,32 @@ const PY = process.env.PYTHON_BIN || 'python3';
 const SCRIPT = path.join(HERE, '..', 'scripts', 'board_read_local.py');
 const TMP = os.tmpdir();
 
+// 본배치 사진에만 적용한다. 기존 증분 저장본·판독 캐시·대바 결과는 바꾸지 않는다.
+import { createHash as boardHash } from 'node:crypto';
+import { pathToFileURL as boardURL } from 'node:url';
+const hybridRoot = path.join(os.homedir(), 'caddy-board-shadow', 'v2');
+const hybridPhotos = new WeakMap();
+function retainBoardIdentity(file) {
+  try {
+    if (!gaQuiet() && fs.existsSync(path.join(hybridRoot, 'mode')) && fs.statSync(file).size <= 10000000)
+      return { file, hash: boardHash('sha256').update(fs.readFileSync(file)).digest('hex') };
+  } catch {}
+  return null;
+}
+async function selectBoardWithDaba(article, base) {
+  const board = await withDaba(article, base);
+  const photo = hybridPhotos.get(base);
+  if (!photo || gaQuiet()) return board;
+  try {
+    const hybrid = await import(boardURL(path.join(hybridRoot, 'hybrid.mjs')).href);
+    return await hybrid.select({ photo, base, board, article, day: _isoOfLabel(base.dateLabel),
+      ops: { teeGaps, teeCourseFix }, alert: raiseIssue });
+  } catch {
+    console.warn('[배치표] 결합 모듈을 사용할 수 없어 기존 판독을 유지합니다.');
+    return board;
+  }
+}
+
 function runPy(payload, timeoutMs = 60000) {
   return new Promise((resolve, reject) => {
     const p = spawn(PY, [SCRIPT], { stdio: ['pipe', 'pipe', 'pipe'] });
@@ -1318,6 +1344,7 @@ export async function readBoardByClaude(...args) {
 async function _readBoardByClaude(imageOrUrl, { known = confirmedCaddies(), summaryCuts = {}, titleCuts = {}, maxTries = 3 } = {}) {
   const img = await ensureLocal(imageOrUrl);
   if (!img) return null;
+  const photoIdentity = retainBoardIdentity(img);
   const startBudget = claudeBudgetLeft();
   let cuts = { ...summaryCuts };
   let _titleUsed = false;
@@ -1611,10 +1638,12 @@ async function _readBoardByClaude(imageOrUrl, { known = confirmedCaddies(), summ
   } else {
     appendJSONL('board-incremental.jsonl', { at: Date.now(), calls: used, unchanged: [], full: true, fault: lastFault || '' });
   }
-  return { boundaries: bestBounds, parts: best, offList, roleList, dutyList, headcount, dateLabel, danbu, relabel,
+  const originalBoard = { boundaries: bestBounds, parts: best, offList, roleList, dutyList, headcount, dateLabel, danbu, relabel,
     // 근무표 전원과 근무칸 — 단부제 날 '순번 밖 = 배치 휴무' 대상을 가를 때 쓴다(빈 칸인 사람만. 동반·프리 등은 다른 일로 근무).
     crewAll: crewAllOk ? crewAll : null,
     _claudeCalls: used, _fault: lastFault };
+  if (photoIdentity) hybridPhotos.set(originalBoard, photoIdentity);
+  return originalBoard;
 }
 
 // ★코스(OUT·IN)는 칸의 '자리'가 정답이다 — 칠해진 칸이 시간 왼쪽이면 OUT, 오른쪽이면 IN.
@@ -1933,7 +1962,7 @@ export async function readBoardClaudeVerdict(article, member) {
   }
   fixMisdatedHeader(article, board);   // ★머리말이 '내일'인 오늘 표(12/16) — 대바 이어받기 전에 날짜부터 바로잡는다
   // ★대바 — 배치표 댓글의 순번 바꿈을 덮어씌운다(src/daba.mjs). 같은 댓글이면 다시 부르지 않는다.
-  board = await withDaba(article, board);
+  board = await selectBoardWithDaba(article, board);
   const part = String(member?.part || '3').replace(/\D/g, '') || '3';
   const pd = board.parts[part];
   // ★여기부터가 '정상'이다 — 판독은 됐고 이 배치표에 그 부가 없을 뿐. 고장 기록을 지운다.
@@ -2084,7 +2113,7 @@ export async function claudeMonitorParts(article, wantParts = ['1', '2']) {
   let board;
   try { board = await _boardCache.get(img); } catch { return null; }
   if (!board || !board.parts) return null;
-  board = await withDaba(article, board);   // ★모니터·1·2부 저장도 대바를 덮어쓴 순번으로
+  board = await selectBoardWithDaba(article, board);   // ★모니터·1·2부 저장도 대바를 덮어쓴 순번으로
   const out = {};
   for (const p of wantParts) {
     const pd = board.parts[String(p)];
