@@ -22,8 +22,14 @@
   MENU_ITEMS.splice(at2 + 1, 0, { k: 'bpcalc', t: '배치표 계산기', go: openBp });
 
   var J = null, SEL = '', PREV = {}, timer = 0, OPEN = {}, REST = false, MODE = 'fc';
-  function open(iso) { MODE = 'fc'; openMenuPage('fc'); J = null; SEL = typeof iso === 'string' ? iso : ''; PREV = {}; load(); clearInterval(timer); timer = setInterval(tick, 60000); }
-  function openBp() { MODE = 'bp'; openMenuPage('bp'); J = null; SEL = ''; PREV = {}; load(); clearInterval(timer); timer = setInterval(tick, 60000); }
+  var FOCUS = '';
+  function openAt(mode,iso,part) {
+    MODE = mode; openMenuPage(mode); J = null; SEL = typeof iso === 'string' ? iso : '';
+    FOCUS = SEL && /^[123]$/.test(String(part)) ? String(part) : '';
+    PREV = {}; load(); clearInterval(timer); timer = setInterval(tick, 60000);
+  }
+  function open(iso,part) { openAt('fc',iso,part); }
+  function openBp(iso,part) { openAt('bp',iso,part); }
   function rootEl() { return $(MODE === 'bp' ? 'bpRoot' : 'fcRoot'); }
   function alive() { var r = rootEl(), ov = $('mpgOv'); return !!(r && ov && !ov.hidden); }
   function tick() { if (!alive()) { clearInterval(timer); return; } if (document.visibilityState === 'visible') load(); }
@@ -71,6 +77,12 @@
   function cutPos(L) { var x = 0; L.rows.slice(0, L.cut).forEach(function (r) { if (!r.gaOff) x++; }); return x; }
   function hero(d) {
     var K = kindOf(d), m = myOf(d), t = d.teams || {}, pre = '', num = '', unit = '', pill = '', said = '';
+    if (FOCUS && d.isBoard && J.board?.[FOCUS]) {
+      var selected = J.board[FOCUS];
+      var own = selected.rows.find(row => row.name === J.me && !row.unsure);
+      if (!own) return '<p class="fc-empty">' + e(partName(d, FOCUS)) + '에서 내 순번을 확인하지 못했어요.</p>' + kindTiles(d, K);
+      m = { part:FOCUS, no:own.no, work:own.work, tee:own.tee, cut:selected.cut };
+    }
     var tot = d.isBoard ? sumTeams(d, 'board') : (d.line && d.line.all ? d.line.all.pred : sumTeams(d, 'pred'));
     var kname = K.k === 'two' ? '1·2부 합쳐' : K.t;
     if (d.isBoard) {
@@ -491,6 +503,7 @@
   function cutRow(txt) { return '<li class="fc-cut"><span>' + txt + '</span></li>'; }
   function boardGrid(d) {
     var ks = Object.keys(J.board || {}).sort();
+    if (FOCUS && ks.includes(FOCUS)) ks = [FOCUS].concat(ks.filter(k => k !== FOCUS));
     if (!ks.length) return '<p class="fc-empty">본배치 줄이 없어요.</p>';
     return ks.map(function (k) { return boardPart(d, k); }).join('');
   }
@@ -863,7 +876,8 @@
         return x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : x[1] === y[1] ? 0 : x[1] === 'OUT' ? -1 : 1; });   // 같은 시각이면 OUT 먼저
       return TE[p.charAt(0)] || [];
     };
-    var bd = P.parts.map(function (pt) {
+    var ordered = FOCUS ? P.parts.slice().sort((a,b) => Number(b.p.charAt(0)===FOCUS)-Number(a.p.charAt(0)===FOCUS)) : P.parts;
+    var bd = ordered.map(function (pt) {
       var tl = teeList(pt.p);
       var h = pt.rows.map(function (r, i) { var mine = r.name === J.me, no = r.pos || i + 1;
         // 시각 + 코스(12/21 사용자). 시각은 모든 칸 오른쪽 끝, 코스는 고정 폭 칸이라 숫자가 위아래로 맞는다
@@ -977,6 +991,8 @@
     var root = rootEl(); if (!root) return;
     if (!J || !J.ok || !(J.days || []).length) { root.innerHTML = '<div class="mpg-c"><p>지금은 어림할 수 없어요. 잠시 뒤에 다시 열어 주세요.</p></div>'; return; }
     if (!SEL || !J.days.some(function (d) { return d.iso === SEL; })) {
+      if (FOCUS) { root.innerHTML = strip() + '<p class="fc-empty">' + e(SEL) + ' 자료가 아직 없어요. 배치표로 돌아가거나 다른 날짜를 선택하세요.</p>';
+        root.querySelectorAll('.fc-day').forEach(b => b.onclick = function () { FOCUS = ''; SEL = b.dataset.iso; render(false); }); return; }
       var nx = J.days.filter(function (d) { return !d.isBoard && d.line; })[0];
       SEL = (nx || J.days[0]).iso;
     }
@@ -1036,7 +1052,7 @@
       b.addEventListener('click', function () { if (APOPEN && !APK) APOPEN = false; else { APOPEN = true; APK = ''; } render(true); });
     });
     root.querySelectorAll('.fc-day').forEach(function (b) {
-      b.addEventListener('click', function () { SEL = b.getAttribute('data-iso'); PREV = {}; OPEN = {}; REST = false; APOPEN = false; APK = ''; render(false);
+      b.addEventListener('click', function () { FOCUS = ''; SEL = b.getAttribute('data-iso'); PREV = {}; OPEN = {}; REST = false; APOPEN = false; APK = ''; render(false);
       });
     });
   }

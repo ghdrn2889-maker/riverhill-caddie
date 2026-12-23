@@ -696,8 +696,14 @@ export function forecastFor(me, { labelToISO = () => '', now = Date.now(), wx = 
 
   // 본배치 날 — 부마다 전원 그대로
   const board = {};
-  for (const x of openParts) board[x.part] = { cut: x.cut, teams: x.teams, added: x.added || null,
-    rows: x.rows.map((r) => ({ no: r.no, name: r.occ, holder: r.holder || '', tag: r.tag || '', work: !!r.work, tee: r.tee || '', unsure: !!r.unsure })) };
+  for (const x of openParts) {
+    const b = board[x.part] = { cut: x.cut, teams: x.teams, added: x.added || null,
+      rows: x.rows.map((r) => ({ no: r.no, name: r.occ, holder: r.holder || '', tag: r.tag || '', work: !!r.work, tee: r.tee || '', unsure: !!r.unsure })) };
+    // 이 회원이 실제 점유한 스페어 자리의 과거 예약 증가 비율만 보낸다.
+    const own = me && x.rows.filter(r => r.occ === me);
+    if (own?.length === 1 && !own[0].unsure && !own[0].work && x.cut > 0 && x.probDays && Number.isFinite(own[0].prob))
+      b.spareHistory = { no: own[0].no, days: x.probDays, pct: own[0].prob };
+  }
 
   // 앞날 — 1000번 돌려 사람마다 그날 근무 가능성
   const N = 1000;
