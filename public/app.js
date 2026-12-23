@@ -1055,7 +1055,6 @@ function hideSplash() {
   setTimeout(() => { s.style.display = 'none'; }, 500);   // transition .45s + 여유
 }
 let _heroEntered = false;   // 실행 등장 모션은 첫 렌더(히어로가 실제 콘텐츠로 채워질 때) 1회만.
-let _holdHomeAnim = false;  // ★가입완료 흐름: 오버레이 뒤에서 등장 모션을 낭비하지 않게 보류 → 아이리스 후 수동 재생.
 // 보고 있는 board의 '나' 이름(테스터면 선택한 회원, 아니면 내 프로필).
 function boardOwnerName() {
   return ((testerAsMember && _boardOwnerName) ? _boardOwnerName : (meState && meState.profile && meState.profile.boardName || '')).trim();
@@ -1102,8 +1101,7 @@ function renderDutyBanner(d) {
 }
 function renderToday(t) {
   _lastBoardArgs = null;   // 아래에서 히어로 보드를 그릴 때만 다시 채운다(빈 화면·당번 화면에 옛 보드가 되살아나지 않게)
-  if (_holdHomeAnim) { hideSplash(); }   // 스플래시만 내리고 등장 모션은 보류(홈 오브젝트는 home-prep로 숨겨둠)
-  else if (!_heroEntered) {
+  if (!_heroEntered) {
     _heroEntered = true; hideSplash(); document.body.classList.add('anim-play');
     // 실행 등장 모션(reveal·아이리스)은 1회만 — 등장이 끝나면 클래스를 떼서 탭 복귀 때 재생되지 않게 고정.
     setTimeout(() => document.body.classList.remove('anim-play'), 1500);
@@ -4611,7 +4609,7 @@ function hidePending() { $('pendingOv').hidden = true; if (_pendTimer) { clearIn
 function showBlocked(reason) {
   hideSplash();
   const txt = reason === 'roster'
-    ? '리버힐 캐디 명부에 없는 이름으로 확인되었습니다.'
+    ? '캐디 명부에 없는 이름으로 확인되었습니다.'
     : '관리자에 의해 이용이 제한되었습니다.';
   $('blockedReason').textContent = '사유 · ' + txt;
   $('blockedOv').hidden = false;
@@ -4654,15 +4652,12 @@ function showLogin() {
     if (terms) terms.style.display = '';
     if (tb) { tb.hidden = true; tb.classList.remove('solo'); }
   }
-  const lo = $('loginOv');
-  lo.hidden = false;
-  lo.classList.remove('dl-play'); void lo.offsetWidth; lo.classList.add('dl-play'); // 진입 모션 재생(태양·땅)
+  $('loginOv').hidden = false;
 }
-// 테스터 체험 시작 — OAuth 없이 세션을 받고, 실제 가입과 동일한 온보딩(신청서 출력 → 이름·소요시간 입력 → 환영 → 앱)으로 진입.
+// 테스터 체험 시작 — OAuth 없이 세션을 받고, 실제 가입과 동일한 온보딩(이름·소요시간 입력 → 앱)으로 진입.
 //  ★세션마다 별도 격리 계정이라 두 사람 이상이 동시에 써도 안 겹친다. 이름은 하드코딩하지 않고 테스터가 직접 입력.
 async function startTesterDemo(token) {
   const btn = $('testerDemoBtn'); if (btn) btn.disabled = true;
-  obActx();   // ★탭 제스처(동기)에 오디오 잠금 해제 — 이후 애니메이션 소리가 나도록(모바일 autoplay 정책)
   let r;
   try { r = await postJSON('/api/tester/enter?t=' + encodeURIComponent(token), {}); }
   catch (e) { if (btn) btn.disabled = false; $('loginErr').textContent = '체험 시작에 실패했어요. 잠시 후 다시.'; return; }
@@ -4674,16 +4669,20 @@ async function startTesterDemo(token) {
   _testerPickerAuto = false;
   try { meState = await (await fetch('/api/me')).json(); } catch { /* 무해 */ }  // 세션 반영(meState=tester)
   hideLogin();
-  openOnboarding();   // 실제 가입과 동일: 신청서 출력 → 이름·소요시간 입력 → 제출 → 환영 → 앱
+  openOnboarding();   // 실제 가입과 동일: 이름·소요시간 입력 → 제출 → 앱
 }
 // 구글 버튼은 <a href="/api/auth/google"> 그대로 → 일반 리다이렉트 로그인(자연스러운 흐름). 팝업·핸드오프 없음.
 function hideLogin() { $('loginOv').hidden = true; }
 // 빠른 로그아웃 — 전체 리로드(스플래시·재부팅)로 몇 초씩 걸리던 것을, 세션만 지우고 즉시 로그인 화면으로 전환.
 async function doLogout() {
-  window.dispatchEvent(new Event('home:reset'));
-  hwCartNo = hwPay = gaCard = null;
   const btn = $('obLogout'); if (btn) btn.disabled = true;
   try { await postJSON('/api/logout', {}); } catch { /* 무해 */ }
+  finishLogout();
+  if (btn) btn.disabled = false;
+}
+function finishLogout() {
+  window.dispatchEvent(new Event('home:reset'));
+  hwCartNo = hwPay = gaCard = null;
   try { testerAsMember = null; localStorage.removeItem('testerAsMember'); } catch { /* 무해 */ }
   lastToday = null;
   ['ov', 'pendingOv', 'blockedOv', 'obOv'].forEach((id) => { const e = $(id); if (e) { e.hidden = true; e.style.opacity = ''; } });
@@ -4691,7 +4690,6 @@ async function doLogout() {
   if (meState) meState.authed = false;
   renderAccount();               // 계정 버튼 숨김
   showLogin();                   // 즉시 로그인 화면(테스터 링크면 체험 버튼 유지)
-  if (btn) btn.disabled = false;
 }
 function renderAccount() {
   const btn = $('acctBtn');
@@ -4718,17 +4716,8 @@ function fillProfileForm() {
   $('obKm').value = p.homeKm != null && p.homeKm !== 0 ? p.homeKm : '';
   $('obCar').value = p.carNo || '';
 }
-// ── 가입(온보딩) · 가입 신청서 출력 연출 ─────────────────────────────────
-//  샘플 e6c82dd0 그대로 이식: 프린터에서 신청서가 밑쪽부터 출력 → 가입 신청 시
-//  명부 매칭이면 '완료!' 도장 + 백지가 화면을 채우며 '어서오세요' → 진짜 앱 홈,
-//  미매칭이면 '대기' 도장 + 대기 안내문(관리자 김홍구) + 이름 다시 기재하기.
-//  ★백엔드 /api/profile 응답의 approved 플래그로만 완료/대기를 분기.
-const OB_DUR = 1600;
-let obSeq = 0;
+// 공지 팩스와 홈에서 공유하는 효과음
 const obSleep = (ms) => new Promise((r) => setTimeout(r, ms));
-function obReqFields() {
-  return [...$('obFeed').querySelectorAll('.sc-fld')].filter((f) => f.querySelector('input'));
-}
 // ── 오디오(웹오디오 합성) ──
 let obAc;
 function obActx() {
@@ -4743,7 +4732,7 @@ function obTick(c, at) {
 }
 function obSound(dur) {                                      // 프린터 인쇄음
   const c = obActx(); if (!c) return;
-  const t0 = c.currentTime, d = (dur || OB_DUR) / 1000;
+  const t0 = c.currentTime, d = (dur || 1600) / 1000;
   const osc = c.createOscillator(), g = c.createGain();
   osc.type = 'square'; osc.frequency.value = 112; osc.connect(g); g.connect(c.destination);
   osc.start(t0); osc.stop(t0 + d + 0.05);
@@ -4777,33 +4766,6 @@ function obEjectSound() {                                    // 영수증 뽑는
   const g = c.createGain(); g.gain.value = .34;
   s.connect(hp); hp.connect(g); g.connect(c.destination); s.start(t0); s.stop(t0 + dur + .02);
 }
-// 가입 완료 인트로 음악 — '포근한 종'(벨 상승 아르페지오 → 메이저7 화음 해소 → 반짝). 전부 웹오디오 합성.
-function obWelcomeMusic() {
-  const c = obActx(); if (!c) return;
-  const t0 = c.currentTime;
-  const bus = c.createGain(); bus.gain.value = 0.9; bus.connect(c.destination);
-  // 은은한 공간감(피드백 딜레이)
-  const dl = c.createDelay(); dl.delayTime.value = 0.16;
-  const fb = c.createGain(); fb.gain.value = 0.26;
-  const wet = c.createGain(); wet.gain.value = 0.22;
-  bus.connect(dl); dl.connect(fb); fb.connect(dl); dl.connect(wet); wet.connect(c.destination);
-  const HZ = { C3: 130.81, C4: 261.63, E4: 329.63, G4: 392.0, B4: 493.88, C5: 523.25, C6: 1046.5 };
-  const tone = (note, t, dur, gain, type, atk, rel) => {
-    const o = c.createOscillator(), g = c.createGain();
-    o.type = type || 'triangle'; o.frequency.value = HZ[note];
-    o.connect(g); g.connect(bus);
-    const s = t0 + t, a = atk == null ? 0.005 : atk, r = rel == null ? 0.3 : rel;
-    g.gain.setValueAtTime(0.0001, s);
-    g.gain.linearRampToValueAtTime(gain, s + a);
-    g.gain.setValueAtTime(gain, s + Math.max(a, dur - r));
-    g.gain.exponentialRampToValueAtTime(0.0001, s + dur);
-    o.start(s); o.stop(s + dur + 0.05);
-  };
-  ['C4', 'E4', 'G4', 'B4', 'C5'].forEach((n, i) => tone(n, 0.05 + i * 0.2, 1.2, 0.15, 'triangle', 0.004, 0.9)); // 상승 벨
-  tone('C3', 0.2, 3.0, 0.10, 'sine', 0.8, 1.0);                                                                 // 저음 드론
-  ['C4', 'E4', 'G4', 'B4'].forEach((n) => tone(n, 1.35, 2.1, 0.07, 'sine', 0.7, 0.9));                          // 메이저7 해소
-  tone('C6', 2.5, 1.1, 0.07, 'sine', 0.02, 0.9);                                                                // 반짝 상단
-}
 // 프린터 출력음(연속 루프, 페이드아웃 가능) — 가입완료 출력~확대 내내 지속하다 화면 가득 차면 서서히 꺼짐.
 let obPrLoop = null;
 function obPrinterLoopStart(maxSec) {
@@ -4832,102 +4794,6 @@ function obPrinterLoopFade(dur) {
   obPrLoop = null;
 }
 // ── 출력 유틸 ──
-let obPrTimer;
-function obPrinterRun(ms) { const p = $('obPrinter'); p.classList.add('run'); clearTimeout(obPrTimer); obPrTimer = setTimeout(() => p.classList.remove('run'), ms + 60); }
-// 용지가 슬롯에서 아래로 밀려나옴 — 처음엔 슬롯 위(숨김)에 있다가 밑쪽부터 드러나며 전체가 나옴
-function obPrintOut(feedEl, dur) {
-  const p = feedEl.firstElementChild;
-  feedEl.style.display = ''; feedEl.style.transition = 'none'; feedEl.style.transform = ''; feedEl.style.transformOrigin = '';
-  p.style.transition = 'none';
-  const H = p.scrollHeight + 6; p.style.transform = 'translateY(-' + H + 'px)';
-  void p.offsetWidth;
-  requestAnimationFrame(() => { p.style.transition = 'transform ' + (dur || OB_DUR) + 'ms steps(22)'; p.style.transform = 'translateY(0)'; });
-}
-// 출력물을 왼쪽부터 비스듬히 뜯어 자연스럽게 배출
-function obEjectFeed(feedEl) {
-  obEjectSound();
-  feedEl.style.transformOrigin = 'left top';
-  feedEl.style.transition = 'transform .8s cubic-bezier(.42,.03,.58,1)';
-  requestAnimationFrame(() => { feedEl.style.transform = 'translate(-52px, calc(100vh + 560px)) rotate(7.5deg)'; });
-}
-// ── 시나리오 ──
-async function obRunFlow(name, approved, isTest) {
-  const my = ++obSeq;
-  const stamp = $('obStamp'), paper = $('obFeed').firstElementChild, cta = $('sgSubmit');
-  stamp.textContent = approved ? '완료!' : '대기';
-  stamp.classList.toggle('pending', !approved);
-  stamp.classList.remove('stamped'); void stamp.offsetWidth; stamp.classList.add('stamped');
-  setTimeout(() => { if (obSeq !== my) return; paper.classList.add('thump'); obThunk(); setTimeout(() => paper.classList.remove('thump'), 320); }, 205);
-  cta.textContent = approved ? '승인 완료' : '가입 대기'; cta.disabled = true;
-  await obSleep(1000); if (obSeq !== my) return;
-  obEjectFeed($('obFeed'));                                  // 신청서 배출(왼쪽부터 비스듬히 뜯김)
-  await obSleep(860); if (obSeq !== my) return;
-  $('obFeed').style.display = 'none';
-  if (approved) await obWelcomeFlow(name, my, isTest); else await obPendingFlow(name, my);
-}
-async function obWelcomeFlow(name, my, isTest) {
-  const scene = $('obWelScene'), wel = $('obWelcome'), welP = $('obWelPrinter'), welT = $('obWelText'), ov = $('obOv');
-  const irisMode = !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-  $('obWelName').textContent = name;
-  $('obPrinter').style.display = 'none';                 // 폼 프린터 숨기고 전용 scene(프린터+백지) 표시(같은 위치라 이음새 없음)
-  scene.style.display = 'block'; scene.style.transition = 'none'; scene.style.transform = 'scale(1)';
-  wel.style.display = 'block'; wel.style.transition = 'none';
-  wel.style.height = '0'; wel.style.transform = 'none'; wel.style.opacity = '1';
-  welT.classList.remove('show'); welT.style.display = 'flex';
-  void wel.offsetWidth;
-  // 1) 백지가 프린터 슬롯에 붙은 채 '계속' 출력 — 76vh까지 길게 + 출력음 지속
-  welP.classList.add('run'); obPrinterLoopStart(7.5);
-  wel.style.transition = 'height 1.9s steps(30)';
-  requestAnimationFrame(() => { wel.style.height = '120vh'; });   // 프레임 아래로 계속 출력(바닥에서 안 멈추고 밑으로 넘어감)
-  await obSleep(1300); if (obSeq !== my) return;         // 확대 시작을 앞으로 당김(출력 중반부터 확대)
-  // 2) 프린터+백지 한 덩어리로 아래축(≈54vh) 아주 완만하게 확대 — 화면을 가득 채움(느리게)
-  const pw = wel.offsetWidth || 360, ph = window.innerHeight * 1.2;   // 최종 높이 기준(프레임 초과)
-  const cover = Math.max(window.innerWidth / pw, window.innerHeight / ph) * 1.5;
-  scene.style.transition = 'none';
-  const expT0 = performance.now();
-  await new Promise((res) => {
-    (function step() {
-      if (obSeq !== my) { res(); return; }
-      const p = Math.min(1, (performance.now() - expT0) / 4200);
-      scene.style.transform = 'scale(' + (1 + (cover - 1) * Math.pow(p, 1.8)) + ')';  // 프린터+백지 함께
-      if (p < 1) requestAnimationFrame(step); else res();
-    })();
-  });
-  if (obSeq !== my) return;
-  // 3) 화면 가득(도착) → 출력음 1.5초 페이드 → (1초 뒤) 종소리 → (0.2초 뒤) '어서오세요'
-  welP.classList.remove('run');
-  obPrinterLoopFade(1.5);
-  // 홈을 백지 뒤에서 미리 준비(오브젝트는 home-prep로 숨김 → 아이리스로 배경만 연 뒤 anim-play로 재생).
-  //  ★테스트캐디: 프로필이 비어 loadMe가 온보딩을 재트리거하므로, 서버 미저장 '데모 홈'을 렌더해 진입까지 보여줌.
-  if (irisMode) { _holdHomeAnim = true; document.body.classList.add('home-prep'); }
-  if (isTest) { try { renderToday(demoHomeToday()); } catch (e) { try { renderToday(null); } catch (_) { /* 무해 */ } } }
-  else { try { await loadMe(); loadToday(); } catch { /* 무해 */ } }
-  await obSleep(2500); if (obSeq !== my) return;   // 페이드 1.5s + 여운 1s
-  obWelcomeMusic();                                 // 종소리(포근한 종)
-  await obSleep(200); if (obSeq !== my) return;      // 종소리 0.2초 뒤(문구 0.3초 앞당김)
-  welT.classList.add('show');
-  await obSleep(2600); if (obSeq !== my) return;             // 문구 유지
-  // 5) 문구 디졸브 아웃
-  welT.classList.remove('show');
-  await obSleep(680); if (obSeq !== my) return;
-  welT.style.display = 'none';
-  // 6) 홈 진입 — 아이리스로 홈 '배경만' 열고 → 앱 홈 오브젝트 등장 모션(anim-play) 그대로 재생
-  if (irisMode) {
-    await obIrisReveal(my); if (obSeq !== my) return;
-    document.body.classList.remove('home-prep'); _holdHomeAnim = false; _heroEntered = true;
-    document.body.classList.add('anim-play');
-    setTimeout(() => document.body.classList.remove('anim-play'), 1500);
-  } else {
-    ov.style.transition = 'opacity .55s ease'; ov.style.opacity = '0';
-    await obSleep(580); if (obSeq !== my) return;
-  }
-  ov.hidden = true; ov.style.opacity = ''; ov.style.transition = ''; ov.style.webkitMask = ''; ov.style.mask = '';
-  scene.style.display = 'none'; scene.style.transform = ''; wel.style.display = 'none';
-  $('obPrinter').style.display = '';                    // 폼 프린터 원복(재실행 대비)
-  // ★테스트캐디도 홈까지 진입(데모 홈). 프로필은 서버에 저장 안 되므로 앱 종료·재실행 시 자동으로 온보딩으로 초기화됨.
-  // ★테스터: 홈 진입 직후 '배치표 회원 선택' 팝업을 바로 띄운다(세션당 1회). 팝업이 닫히면 코치마크로 '언제든 변경 가능' 안내.
-  if (meState && meState.user && meState.user.role === 'tester') setTimeout(autoOpenTesterPicker, 650);
-}
 // ── 테스터 유도 가이드(코치마크) — 프로필 버튼으로 회원 배치표를 볼 수 있음을 세션당 1회 안내 ──
 function maybeShowTesterGuide() {
   return;   // 상단 프로필 버튼 숨김(나중에 재배치) — 프로필을 가리키는 가이드는 잠시 비활성화
@@ -4953,121 +4819,125 @@ function demoHomeToday() {
   return { empty: false, dayOffset: 1, date: '8월 1일 토요일', primaryPart: '3', state: st, commute: cm,
     rounds: [{ part: '3', teeTime: '17:21', state: st, commute: cm }] };
 }
-// 원형 아이리스로 가입 오버레이를 걷어 홈 '배경만' 드러냄(중앙에서 확장) — 마스크 구멍을 rAF로 키움.
-async function obIrisReveal(my) {
-  const ov = $('obOv');
-  const cx = window.innerWidth * 0.5, cy = window.innerHeight * 0.46;
-  const maxR = Math.hypot(window.innerWidth, window.innerHeight) * 0.62;
-  const DUR = 900, t0 = performance.now();
-  await new Promise((res) => {
-    (function step() {
-      if (obSeq !== my) { res(); return; }
-      const p = Math.min(1, (performance.now() - t0) / DUR);
-      const e = p * p * (3 - 2 * p);                       // smoothstep
-      const r = Math.max(0.001, e * maxR);
-      const m = 'radial-gradient(circle ' + r + 'px at ' + cx + 'px ' + cy + 'px, transparent 0, transparent ' + Math.max(0, r - 2) + 'px, #000 ' + r + 'px)';
-      ov.style.webkitMask = m; ov.style.mask = m;
-      if (p < 1) requestAnimationFrame(step); else res();
-    })();
-  });
-}
-async function obPendingFlow(name, my) {
-  $('obNoticeName').textContent = name;
-  obPrinterRun(OB_DUR); obSound();                           // 대기 안내문 출력
-  obPrintOut($('obNoticeFeed'), OB_DUR);                     // 슬롯에서 아래로 밀려나옴
-  await obSleep(OB_DUR + 200);
-}
-// 신청서(또는 대기 안내문) 재출력 — 모든 상태 초기화 후 신청서 다시 출력
-function obPrintCard(withSound) {
-  obSeq++;                                                   // 진행 중 시나리오 취소
-  const wel = $('obWelcome'), welT = $('obWelText');
-  wel.style.display = 'none'; wel.style.transition = 'none'; wel.style.opacity = '1'; wel.style.transform = 'none'; wel.style.height = '0';
-  welT.classList.remove('show'); welT.style.display = 'none';
-  const nf = $('obNoticeFeed');
-  nf.style.display = 'none'; nf.style.transition = 'none'; nf.style.transform = ''; nf.style.transformOrigin = '';
-  nf.firstElementChild.style.transition = 'none'; nf.firstElementChild.style.transform = '';
-  $('obStamp').classList.remove('stamped', 'pending');
-  $('obWarn').classList.remove('show'); obReqFields().forEach((f) => f.classList.remove('miss'));
-  const cta = $('sgSubmit'); cta.textContent = '가입 신청'; cta.disabled = false;
-  $('obPrinter').classList.remove('run');
-  if (withSound) obSound();
-  obPrinterRun(OB_DUR);
-  obPrintOut($('obFeed'), OB_DUR);                           // 슬롯에서 아래로 밀려나오는 출력
-}
-// 가입 신청 클릭 — 미기재 검증 → /api/profile → approved 로 완료/대기 분기
-async function obSubmitClick() {
-  const cta = $('sgSubmit'); if (cta.disabled) return;
-  obActx();   // ★탭 순간(동기) 오디오 잠금 해제 — 이후 await 뒤의 배출·도장·환영 소리가 나도록(모바일 자동재생 정책)
-  const reqFields = obReqFields();
-  let missing = false;
-  reqFields.forEach((f) => { const inp = f.querySelector('input'); if (!inp.value.trim()) { f.classList.add('miss'); missing = true; } else f.classList.remove('miss'); });
-  const warn = $('obWarn');
-  if (missing) {
-    warn.classList.add('show'); warn.style.animation = 'none'; void warn.offsetWidth; warn.style.animation = '';
-    const first = reqFields.find((f) => f.classList.contains('miss')); if (first) first.querySelector('input').focus();
-    return;
-  }
-  warn.classList.remove('show'); $('sgErr').textContent = '';
-  const boardName = $('sgName').value.trim();
-  const body = { boardName, caddieType: toggleVal('sgType'), commuteMin: Number($('sgCommute').value) || 0 };
-  cta.disabled = true;
-  let r;
-  try { r = await postJSON('/api/profile', body); }
-  catch (e) { cta.disabled = false; $('sgErr').textContent = (e && e.message) || '저장 실패'; return; }
-  if (!r || !r.ok) { cta.disabled = false; $('sgErr').textContent = (r && r.error) || '저장 실패'; return; }
-  obRunFlow(boardName, !!r.approved, !!r.test);
-}
-// 대기 안내문 → 안내문을 뜯어 배출한 뒤 폼으로 복귀(이름 다시 기재)
-async function obNoticeRetryClick() {
-  const my = ++obSeq;
-  obEjectFeed($('obNoticeFeed'));                            // 안내문 배출 애니메이션
-  await obSleep(840); if (obSeq !== my) return;
-  $('obNoticeFeed').style.display = 'none';
-  obPrintCard(true); $('sgName').value = '';                // 폼 다시 출력 + 이름 비움
-  setTimeout(() => $('sgName').focus(), OB_DUR + 80);
-}
+// 가입 화면은 이름과 소요 시간만 보낸다. 기존 회원의 소속과 승인 여부는 서버가 관리한다.
 function openOnboarding() {
   hideSplash();
-  $('ov').hidden = true;             // 계정 오버레이는 닫고 가입 화면만
-  const p = (meState && meState.profile) || {};
+  hidePending();
+  $('ov').hidden = true;
+  ovDismissable = false;
+  const p = meState?.profile || {};
   $('sgName').value = p.boardName || '';
-  setToggle('sgType', p.caddieType || 'part3');
-  $('sgCommute').value = p.commuteMin != null && p.commuteMin !== 0 ? p.commuteMin : '';
+  $('sgCommute').value = p.boardName ? (p.commuteMin ?? '') : (p.commuteMin || '');
   $('sgErr').textContent = '';
-  ovDismissable = false;             // 가입 화면: 배경/뒤로가기로 닫히지 않게
-  $('obOv').style.opacity = ''; $('obOv').style.transition = '';
+  for (const input of [$('sgName'), $('sgCommute')]) setSignupError(input, '');
   $('obOv').hidden = false;
-  obPromptTap();                     // 프린터만 띄우고 '눌러서 출력' 유도 → 탭 시 소리와 함께 출력
+  $('obOv').scrollTop = 0;
+  syncCommuteChoice();
 }
-// 로그인 직후 — 폼을 바로 뽑지 않고 프린터만 + 탭 유도. 사용자가 출력기를 누르면(제스처)
-//  오디오가 잠금 해제되면서 신청서가 소리와 함께 출력된다(모바일 autoplay 정책 우회).
-function obPromptTap() {
-  obSeq++;                           // 진행 중 시나리오 취소
-  $('obFeed').style.display = 'none';
-  const nf = $('obNoticeFeed'); nf.style.display = 'none'; nf.style.transition = 'none'; nf.style.transform = ''; nf.firstElementChild.style.transform = '';
-  const wel = $('obWelcome'); wel.style.display = 'none'; wel.style.transition = 'none'; wel.style.height = '0'; wel.style.transform = 'none';
-  const wsc = $('obWelScene'); wsc.style.display = 'none'; wsc.style.transform = 'scale(1)';   // 가입완료 무대 초기화
-  document.body.classList.remove('home-prep', 'anim-play'); _holdHomeAnim = false;             // 홈 등장 보류 상태 원복
-  $('obPrinter').style.display = '';                 // 폼 프린터 복원(중단된 완료 연출 대비)
-  $('obWelText').classList.remove('show'); $('obWelText').style.display = 'none';
-  $('obStamp').classList.remove('stamped', 'pending');
-  $('obWarn').classList.remove('show'); obReqFields().forEach((f) => f.classList.remove('miss'));
-  const cta = $('sgSubmit'); cta.textContent = '가입 신청'; cta.disabled = false;
-  const printer = $('obPrinter');
-  printer.classList.remove('run'); printer.classList.add('await');
-  $('obTapHint').hidden = false;
-  const onTap = () => {
-    printer.removeEventListener('click', onTap);
-    printer.classList.remove('await');
-    $('obTapHint').hidden = true;
-    obActx();                        // 탭 제스처 → 오디오 잠금 해제
-    obPrintCard(true);               // 소리와 함께 신청서 출력
+
+function setSignupError(input, message) {
+  if (message) input.setAttribute('aria-invalid', 'true');
+  else input.removeAttribute('aria-invalid');
+  $(input.getAttribute('aria-describedby')).textContent = message;
+  if (message) input.focus();
+}
+function syncCommuteChoice() {
+  for (const b of $('sgChoices').querySelectorAll('button')) {
+    b.setAttribute('aria-pressed', String(b.dataset.choice === $('sgCommute').value));
+  }
+}
+async function submitSignup(event) {
+  event.preventDefault();
+  const submit = $('sgSubmit'), name = $('sgName'), time = $('sgCommute');
+  if (submit.disabled) return;
+  const boardName = name.value.trim();
+  if (!boardName) return setSignupError(name, '배치표에 적힌 이름을 입력해 주세요.');
+  if (!/^\d{1,3}$/.test(time.value) || Number(time.value)>300)
+    return setSignupError(time, '0분에서 300분 사이로 입력해 주세요.');
+  const commuteMin = Number(time.value);
+  $('sgErr').textContent = '';
+  submit.disabled = $('sgBack').disabled = name.disabled = time.disabled = true;
+  submit.textContent = '확인 중…';
+  try {
+    const r = await postJSON('/api/profile', { boardName, commuteMin });
+    if (!r?.ok) {
+      $('sgErr').textContent = r?.error || '가입 신청을 완료하지 못했어요. 다시 시도해 주세요.';
+      return;
+    }
+    if (r.test) {
+      renderToday(demoHomeToday());
+    } else if (!r.approved && meState.pending) {
+      meState.profile = r.profile || { boardName, commuteMin };
+      meState.needsOnboarding = false;
+      showPending();
+    } else {
+      await loadMe();
+      if (meState?.authed && meState.needsOnboarding && meState.status !== 'disabled') return;
+      if (meState?.authed && !meState.pending && meState.status === 'active') {
+        loadToday();
+        loadHomeWidgets();
+        if (meState.user?.role === 'tester') setTimeout(autoOpenTesterPicker,650);
+      }
+    }
+    $('obOv').hidden = true;
+    $('sgForm').reset();
+  } catch (_) {
+    $('sgErr').textContent = '연결을 확인하고 다시 시도해 주세요.';
+  } finally {
+    submit.disabled = $('sgBack').disabled = name.disabled = time.disabled = false;
+    submit.textContent = '가입 신청하기';
+  }
+}
+function initSignup() {
+  const name = $('sgName'), time = $('sgCommute');
+  $('sgForm').onsubmit = submitSignup;
+  $('sgBack').onclick = async () => {
+    $('sgBack').disabled = $('sgSubmit').disabled = true;
+    try {
+      const result = await postJSON('/api/logout', {});
+      if (!result?.ok) throw new Error('logout');
+      finishLogout();
+      $('sgForm').reset();
+    } catch (_) {
+      $('sgErr').textContent = '로그아웃하지 못했어요. 연결을 확인하고 다시 시도해 주세요.';
+    } finally { $('sgBack').disabled = $('sgSubmit').disabled = false; }
   };
-  printer.addEventListener('click', onTap);
+  $('pendEdit').onclick = () => { openOnboarding(); name.focus(); name.select(); };
+  for (const input of [name,time]) {
+    input.oninput = () => {
+      $('sgErr').textContent = '';
+      setSignupError(input, '');
+      syncCommuteChoice();
+    };
+  }
+  name.onkeydown = e => {
+    if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); time.focus(); }
+  };
+  $('sgChoices').onpointerdown = e => { if (e.target.closest('button')) e.preventDefault(); };
+  $('sgChoices').onclick = e => {
+    const button = e.target.closest('[data-choice]');
+    if (!button || time.disabled) return;
+    time.value = button.dataset.choice;
+    time.oninput();
+    time.blur(); button.blur();
+  };
+  for (const button of document.querySelectorAll('.gate [data-tip]')) {
+    button.onclick = () => {
+      const signup = button.dataset.tip === 'profile';
+      $('gateHelpTitle').textContent = signup ? '가입 도움말' : '로그인 도움말';
+      $('gateGuide').textContent = signup
+        ? '배치표에 적힌 이름과 집에서 골프장까지 걸리는 시간을 분 단위로 입력해 주세요.\n\n명부에서 이름이 확인되면 바로 가입돼요. 이름을 찾지 못하면 관리자가 확인해요.'
+        : '이미 회원이라면 가입할 때 사용한 Google 계정을 선택해 주세요.\n\n처음 오셨다면 Google로 계속한 뒤 이름과 출근 소요 시간을 입력해 주세요.';
+      $('gateHelp').showModal();
+    };
+  }
+  $('gateClose').onclick = () => $('gateHelp').close();
 }
+
+
 // ── 관리자 공지(팩스 출력지) 연출 — 회원 앱 열 때 미열람 공지 1건을 팩스 출력으로 표시 ──
 //  audience 'admin'(테스트=관리자만) / 'all'(전체). 확인하면 /api/notice/seen 기록 → 다시 안 뜸.
-//  오디오는 가입 연출과 동일 합성 재사용(obActx·obPrinterLoop·obEjectSound). 출력/배출은 전용(display 제어).
+//  오디오 합성(obActx·obPrinterLoop·obEjectSound). 출력/배출은 전용(display 제어).
 let _noticeChecked = false, _faxId = null;
 // 로컬 열람 캐시 — 서버 seen 반영 전(콜드 재시작·앱 종료 레이스)에도 재출력 방지.
 function noticeSeenSet() {
@@ -5267,17 +5137,8 @@ function initAccount() {
   const tgOk = $('tguideOk'); if (tgOk) tgOk.onclick = hideTesterGuide;
   const tgSc = $('tguideScrim'); if (tgSc) tgSc.onclick = hideTesterGuide;
   $('obSubmit').onclick = submitProfile;
-  bindToggle('acType'); bindToggle('sgType');
-  $('sgSubmit').onclick = obSubmitClick;
-  $('obNoticeRetry').onclick = obNoticeRetryClick;
-  // 입력하면 미기재 표시 해제(모두 채워지면 경고도 숨김)
-  obReqFields().forEach((f) => {
-    const inp = f.querySelector('input');
-    inp.addEventListener('input', () => {
-      $('sgErr').textContent = '';   // 다시 입력하면 이전 경고(중복 이름 등) 지움
-      if (inp.value.trim()) { f.classList.remove('miss'); if (!obReqFields().some((x) => x.classList.contains('miss'))) $('obWarn').classList.remove('show'); }
-    });
-  });
+  bindToggle('acType');
+  initSignup();
   $('ovEnableBtn').onclick = enableNotifications;
   initMenu();
   initGrowth();
@@ -6058,7 +5919,7 @@ function initMenu() {
    ★예전 입구는 메뉴 맨 위 이름줄 하나였다. 인사말처럼 보여 눌리는 자리인 줄 몰랐다.
     그래서 '설정'(톱니바퀴)을 입구로 세우고, 이름줄도 같은 곳으로 보낸다.
    ★저장하는 곳은 예전과 같은 /api/profile 하나다. 화면만 바뀐다.
-   ★캐디 구분(하우스/3부반)은 여기서 고치지 않는다 — 소속은 가입 때 정하고 거의 안 바뀐다.
+   ★캐디 구분(하우스/3부반)은 여기서 고치지 않는다 — 기존 프로필 값을 유지한다.
     이름 밑에 보여 주기만 한다. 서버는 caddieType이 안 오면 있던 값을 그대로 둔다.
    ★배치표 이름만 한 번 더 묻는다 — 이 이름으로 배치표에서 나를 찾으므로 한 글자만 틀려도 순번·알림이 끊긴다. */
 let setPushed = false, _setBase = null, _setOkT = 0;

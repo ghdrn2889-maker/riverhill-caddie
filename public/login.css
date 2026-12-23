@@ -1,0 +1,63 @@
+@font-face { font-family:GatePretendard; src:url("/fonts/pretendard-sub.woff2") format("woff2"); font-weight:100 950; font-display:swap }
+.gate { font:16px GatePretendard,-apple-system,BlinkMacSystemFont,sans-serif; letter-spacing:-.035em; --green:#05634d; color:#142f27; text-align:left; line-height:normal }
+.ov.gate { padding:0; background:#e9f1ed; overflow-y:auto; overscroll-behavior:contain; align-items:flex-start; z-index:1000; --height:100vh; --height:100dvh }
+.gate-screen { width:min(100%,500px); min-height:var(--height); background:white; position:relative; overflow:hidden; display:flex; flex-direction:column; margin:auto }
+.gate * { box-sizing:border-box; -webkit-tap-highlight-color:transparent }
+.gate [hidden] { display:none!important }
+.gate h2,.gate p { margin:0 }
+.gate :where(button,input,a) { font:inherit; letter-spacing:inherit; color:inherit }
+.gate :where(button,a) { display:flex; align-items:center; justify-content:center; border:0; background:none; cursor:pointer; touch-action:manipulation; padding:0; text-decoration:none }
+.gate :is(button,a):focus-visible { outline:3px solid #ce8700; outline-offset:2px }
+.gate :is(button,a):active { transform:scale(.985) }
+.gate button:disabled { opacity:.66 }
+.gate-hero { flex:1; min-height:382px; position:relative; isolation:isolate; background:#bce5f1; overflow:hidden }
+.gate-field { position:absolute; inset:auto 0 0; width:100%; height:min(100%,135vw,675px); z-index:-1 }
+.gate-wordmark { display:flex; align-items:center; justify-content:center; font-weight:840; letter-spacing:-.06em; color:#064d3e; gap:6px }
+.gate-hero h2 { left:0; position:absolute; top:25%; transform:translateY(-50%); width:100% }
+.gate-hero .gate-wordmark { flex-direction:column; gap:10px; font-size:clamp(39px,11.6vw,51px); line-height:1.13; font-weight:870 }
+.gate-hero .gate-wordmark svg { width:clamp(46px,13.5vw,60px); height:auto }
+.gate-didi { pointer-events:none; aspect-ratio:1 }
+.gate-didi svg { display:block; overflow:visible }
+.gate-hero .gate-didi { position:absolute; bottom:10.5%; width:min(55vw,calc(var(--height)*.294),252px); left:47%; transform:translateX(-50%) }
+.gate-panel { z-index:1; background:#fff; border-radius:27px 27px 0 0; margin-top:-24px; padding:clamp(26px,4.3dvh,39px) clamp(21px,6.7vw,34px) max(clamp(27px,5.1dvh,49px),env(safe-area-inset-bottom)) }
+.gate .gate-google,.gate .gate-primary { width:100%; border-radius:14px; font-size:18px; font-weight:680; min-height:58px; letter-spacing:-.03em }
+.gate .gate-google { background:#fff; color:#202d28; gap:12px; border:1px solid #c2ccc8; box-shadow:0 2px 4px #1438280a }
+.gate-google svg { width:23px; height:23px }
+.gate-panel .dl-terms { font-size:14px; line-height:1.45; text-align:center; color:#66736e; margin-top:19px; word-break:keep-all }
+.gate .gate-help,.gate-header button { color:#37594e; height:44px; width:44px }
+.gate-help { position:absolute; top:max(14px,env(safe-area-inset-top)); right:12px }
+.gate-header { min-height:65px; padding:env(safe-area-inset-top,0px) 12px 0; align-items:center; display:flex; justify-content:space-between }
+.gate-header .gate-wordmark { font-size:20px; gap:5px }
+.gate-header .gate-wordmark svg { width:28px; height:28px }
+.gate-header button:first-child { color:#162d25 }
+.gate form { padding:0 clamp(22px,6.5vw,32px) max(30px,env(safe-area-inset-bottom)) }
+.gate-heading { display:flex; justify-content:space-between; align-items:center; margin:clamp(12px,6dvh,68px) 0 26px }
+.gate-heading h2 { font-size:clamp(27px,7.9vw,34px); font-weight:775; line-height:1.25; letter-spacing:-.05em }
+.gate-heading .gate-didi { width:clamp(66px,20vw,88px) }
+.gate label { display:block; margin:0 0 10px; font-weight:660; font-size:17px }
+.gate label[for=sgCommute] { margin-top:26px }
+.gate-input { display:flex; align-items:center; gap:12px; min-height:58px; padding:0 17px; border:1.25px solid #c8d5ce; border-radius:13px }
+.gate-input input { display:block; width:100%; min-width:0; height:54px; border:0; padding:0; outline:0; font-weight:530; font-size:18px; background:none }
+.gate-input input::placeholder { color:#687971; font-size:17px; font-weight:460 }
+.gate-input b { font-weight:610; font-size:17px; color:#455c53 }
+.gate-input:focus-within { border-color:var(--green); box-shadow:0 0 0 3px #e0f2e9 }
+.gate-input:has([aria-invalid=true]) { border-color:#b34331 }
+.gate-quick { gap:7px; display:grid; visibility:hidden; grid-template-columns:repeat(4,1fr); margin-top:10px }
+.gate-duration:focus-within .gate-quick { visibility:visible }
+.gate-duration:has([aria-invalid=true]) .gate-quick { display:none }
+.gate .gate-quick button { min-height:43px; background:#edf5f0; color:#195843; border-radius:11px; font-weight:625; font-size:16px }
+.gate .gate-quick [aria-pressed=true] { background:#d6f3e5; box-shadow:inset 0 0 0 1px #087458 }
+.gate .gate-error { margin-top:8px; color:#ad3426; font-size:14px; line-height:1.5 }
+.gate-error:empty { display:none }
+.gate .gate-primary { color:white; background:var(--green) }
+.gate form .gate-primary { margin-top:36px }
+dialog.gate p { font-size:16px; color:#506760; line-height:1.65; word-break:keep-all }
+dialog.gate { border:none; border-radius:22px; width:min(360px,90%); padding:25px; box-shadow:0 8px 24px #12352b22 }
+dialog.gate::backdrop { background:#0f261e61 }
+dialog.gate h2 { font-weight:720; font-size:23px; letter-spacing:-.04em }
+dialog.gate p { white-space:pre-line; margin:16px 0 24px }
+dialog.gate button.gate-primary { min-height:48px; font-size:17px }
+@media(min-width:540px) { .gate-screen { --height:min(92dvh,850px); width:min(410px,96vw); border-radius:28px; box-shadow:0 10px 45px #1a4d3b17 }.gate-field { max-height:553.5px }.gate-hero .gate-didi { width:min(225px,calc(var(--height)*.295)) } }
+@media(max-height:710px) { .gate-panel { padding-block:24px 25px }.gate .gate-google { min-height:54px }.gate-panel .dl-terms { margin-top:14px }.gate-hero h2 { top:26% }.gate-hero .gate-wordmark { font-size:37px; gap:6px }.gate-hero .gate-wordmark svg { width:43px }.gate-heading { margin:6px 0 18px }.gate-heading .gate-didi { width:62px }.gate form .gate-primary { margin-top:28px }.gate-header { min-height:55px } }
+@media(max-width:350px) { .gate-panel .dl-terms { font-size:13px }.gate-input input::placeholder { font-size:16px } }
+@media(prefers-reduced-motion:no-preference) { .gate-screen { animation:gateEnter .2s ease-out }@keyframes gateEnter { from { opacity:.3; transform:translateY(5px) } } }

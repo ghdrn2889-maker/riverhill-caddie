@@ -772,6 +772,15 @@
       refresh();
     };
   }
+  // 로그인 화면을 처음 열 때만 캐릭터를 준비한다. 숨겨지면 기존 렌더러가 정지한다.
+  const gateObserver = new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      gateObserver.unobserve(entry.target);
+      mountDidi(entry.target, entry.target.closest('#loginOv') ? 'wave' : 'listen');
+    }
+  });
+  document.querySelectorAll('.gate-didi').forEach(el => gateObserver.observe(el));
   const launch=document.createElement('button');
   launch.id='didi-launch'; launch.type='button';
   launch.setAttribute('aria-label','AI 비서 디디에게 물어보기');

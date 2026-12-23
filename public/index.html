@@ -2338,126 +2338,6 @@
     .ac-parts { display:flex; gap:8px; }
     .ac-parts button { flex:1; font-size:13px; font-weight:800; padding:11px 0; border-radius:10px; border:1.5px solid #d7e0d8; background:#fff; color:#8a948b; cursor:pointer; }
     .ac-parts button.on { background:#0c8f6a; color:#fff; border-color:#0c8f6a; }
-    /* ── 가입(온보딩) · 스코어카드 ── */
-    .scov { padding:16px; }
-    .scov .sc-card { position:relative; width:100%; max-width:390px; max-height:92vh; overflow:auto; background:#f5efe0; border:1px solid #c9bfa2;
-      box-shadow:0 22px 55px rgba(40,32,15,.4); font-family:'Consolas','Malgun Gothic',monospace; }
-    .scov .sc-card::before { content:''; position:absolute; inset:0; background:repeating-linear-gradient(#f5efe0 0 30px,#eae2cc 30px 31px); opacity:.5; pointer-events:none; }
-    .scov .sc-hd { position:relative; padding:20px 22px 14px; border-bottom:2px solid #3a5a40; }
-    .scov .sc-t { font-size:11px; letter-spacing:.02em; color:#3a5a40; font-weight:700; }
-    .scov .sc-title { font-size:23px; color:#26331f; letter-spacing:.02em; margin:6px 0 0; font-weight:700; }
-    .scov .sc-stamp { position:absolute; top:14px; right:20px; width:44px; height:44px; border:2px solid #b23b2e; border-radius:50%;
-      display:flex; align-items:center; justify-content:center; transform:rotate(-12deg); opacity:.85; color:#b23b2e; }
-    .scov .sc-bd { position:relative; padding:8px 22px 22px; }
-    .scov .sc-rowh { display:flex; justify-content:space-between; font-size:9.5px; color:#a99a72; letter-spacing:.02em; padding:12px 0 4px; border-bottom:1px dashed #c7bd9e; }
-    .scov .sc-fld { padding:13px 0 4px; border-bottom:1px dashed #c7bd9e; }
-    .scov .sc-k { font-size:10px; color:#7a7050; letter-spacing:.02em; margin-bottom:7px; }
-    .scov .sc-k b { color:#b23b2e; }
-    .scov .sc-fld input { width:100%; font-size:16px; font-family:'Consolas',monospace; padding:2px 0 6px; border:0; background:transparent; color:#26331f; letter-spacing:.02em; }
-    .scov .sc-fld input:focus { outline:none; }
-    .scov .sc-parts { display:flex; border:1.5px solid #3a5a40; margin:3px 0 6px; }
-    .scov .sc-parts button { flex:1; font-family:'Consolas',monospace; font-size:13.5px; font-weight:700; padding:11px 0; border:0; border-right:1.5px solid #3a5a40; background:#f5efe0; color:#3a5a40; cursor:pointer; }
-    .scov .sc-parts button:last-child { border-right:0; }
-    .scov .sc-parts button.on { background:#3a5a40; color:#f5efe0; }
-    .scov .sc-ph { font-size:9px; color:#a99a72; letter-spacing:.02em; margin-top:2px; }
-    .scov .sc-err { position:relative; min-height:13px; font-size:10.5px; color:#b23b2e; padding-top:8px; font-family:'Malgun Gothic'; }
-    .scov .sc-cta { width:100%; margin-top:14px; padding:15px; border:2px solid #26331f; background:#26331f; color:#f5efe0;
-      font-family:'Consolas',monospace; font-size:15px; font-weight:700; letter-spacing:.02em; cursor:pointer; }
-    .scov .sc-cta:disabled { opacity:.6; }
-    .scov .sc-note { position:relative; margin-top:14px; font-size:9.5px; color:#7a7050; text-align:center; letter-spacing:.03em; line-height:1.6; }
-    .scov .sc-card svg { fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
-
-    /* ── 가입 신청서 출력 연출(프린터·도장·배출·백지→홈) — 샘플 e6c82dd0 이식 ── */
-    #obOv.scov { padding:0; background:#fbfbf9; overflow:hidden; }
-    #obOv.scov:not([hidden]) { display:block; }
-    #obOv .stage { display:flex; flex-direction:column; align-items:center; justify-content:flex-start; min-height:100vh; padding:14vh 16px 44px; }
-    /* 프린터 */
-    #obOv .printer { position:relative; width:420px; max-width:94vw; height:38px; z-index:5;
-      background:linear-gradient(#37493a,#26331f); border-radius:13px 13px 7px 7px; box-shadow:0 10px 22px rgba(20,30,20,.28); }
-    #obOv .printer .slot { position:absolute; left:50%; transform:translateX(-50%); bottom:5px; width:340px; max-width:84%; height:7px; background:#0c120c; border-radius:5px; box-shadow:inset 0 1px 3px #000; }
-    #obOv .printer .light { position:absolute; right:16px; top:13px; width:7px; height:7px; border-radius:50%; background:#5f7050; transition:background .1s; }
-    #obOv .printer.run .light { background:#c6f24e; box-shadow:0 0 8px #c6f24e; animation:ob-blink .28s steps(1) infinite; }
-    #obOv .printer .brand { position:absolute; left:16px; top:12px; font-size:9px; letter-spacing:.02em; color:#9fb08f; font-weight:700; }
-    @keyframes ob-blink { 50% { opacity:.35; } }
-    @keyframes ob-shake { 0%,100% { transform:translateY(0) } 25% { transform:translateY(-.6px) } 75% { transform:translateY(.6px) } }
-    #obOv .printer.run { animation:ob-shake .08s linear infinite; }
-    /* 피드(용지가 슬롯에서 아래로 밀려나오도록: 클립 창 + 내부 용지 이동) */
-    #obOv .feed { width:390px; max-width:94vw; overflow:hidden; margin-top:-3px; filter:drop-shadow(0 10px 20px rgba(40,32,15,.22)); }
-    #obOv .feed > * { will-change:transform; }
-    /* 종이(영수증) */
-    #obOv .paper { position:relative; background:#f5efe0; border:1px solid #c9bfa2; border-top:0; overflow:hidden; max-width:none; max-height:none;
-      -webkit-mask:linear-gradient(#000 0 0) top/100% calc(100% - 9px) no-repeat, conic-gradient(from -45deg at bottom,#0000,#000 1deg 89deg,#0000 90deg) bottom/18px 9px repeat-x;
-              mask:linear-gradient(#000 0 0) top/100% calc(100% - 9px) no-repeat, conic-gradient(from -45deg at bottom,#0000,#000 1deg 89deg,#0000 90deg) bottom/18px 9px repeat-x; }
-    #obOv .paper.sc-card { box-shadow:none; overflow:hidden; }
-    /* 도장 — 평소 숨김, 결과에 따라 완료!/대기 가 쾅 찍힘 (샘플 크기 54px로 override) */
-    #obOv .sc-stamp { top:8px; right:16px; width:54px; height:54px; border:2.5px solid #b23b2e; border-radius:50%;
-      display:flex; align-items:center; justify-content:center; color:#b23b2e;
-      font-family:'Malgun Gothic','Apple SD Gothic Neo',sans-serif; font-size:16px; font-weight:800; letter-spacing:-.02em;
-      box-shadow:inset 0 0 0 1.5px rgba(178,59,46,.4); text-shadow:0 0 1px rgba(178,59,46,.3);
-      opacity:0; transform:rotate(-12deg) scale(2.7); pointer-events:none; transform-origin:center; }
-    #obOv .sc-stamp.pending { color:#b7791f; border-color:#b7791f; box-shadow:inset 0 0 0 1.5px rgba(183,121,31,.42); text-shadow:0 0 1px rgba(183,121,31,.3); }
-    #obOv .sc-stamp.stamped { animation:ob-stampSlam .4s cubic-bezier(.2,.85,.3,1.35) forwards; }
-    @keyframes ob-stampSlam {
-      0% { opacity:0; transform:rotate(-22deg) scale(2.7); }
-      52% { opacity:0; transform:rotate(-13deg) scale(1.16); }
-      58% { opacity:.95; transform:rotate(-12deg) scale(1.06); }
-      74% { transform:rotate(-12deg) scale(.93); }
-      100% { opacity:.9; transform:rotate(-12deg) scale(1); }
-    }
-    #obOv .paper.thump { animation:ob-thump .3s ease; }
-    @keyframes ob-thump { 0%,100% { transform:translateY(0) } 32% { transform:translateY(1.6px) } }
-    /* 미기재 경고 */
-    #obOv .sc-warn { display:none; margin-top:10px; font-size:11px; color:#b23b2e; text-align:center; font-weight:700; letter-spacing:.01em; }
-    #obOv .sc-warn.show { display:block; animation:ob-warnShake .4s; }
-    @keyframes ob-warnShake { 0%,100% { transform:translateX(0) } 20% { transform:translateX(-5px) } 40% { transform:translateX(5px) } 60% { transform:translateX(-3px) } 80% { transform:translateX(3px) } }
-    #obOv .sc-fld.miss { border-bottom-color:#b23b2e; } #obOv .sc-fld.miss .sc-k { color:#b23b2e; } #obOv .sc-fld.miss input::placeholder { color:#d99b93; }
-    /* 대기 안내문 */
-    #obOv .notice-paper .sc-hd { border-color:#b7791f; } #obOv .notice-paper .sc-t { color:#b7791f; } #obOv .notice-paper .sc-title { color:#7a5310; }
-    #obOv .nt-row { display:flex; justify-content:space-between; align-items:center; padding:13px 0; border-bottom:1px dashed #c7bd9e; }
-    #obOv .nt-k { font-size:10px; color:#7a7050; letter-spacing:.02em; }
-    #obOv .nt-v { font-size:15px; color:#26331f; font-weight:700; }
-    #obOv .nt-msg { font-size:12px; color:#4a4326; line-height:1.65; padding:13px 0; border-bottom:1px dashed #c7bd9e; }
-    #obOv .nt-msg b { color:#b7791f; }
-    #obOv .nt-admin { display:flex; justify-content:space-between; align-items:center; padding:15px 0 4px; }
-    #obOv .nt-admin-v { font-size:18px; color:#7a3f34; font-weight:800; letter-spacing:.02em; }
-    #obOv .nt-retry { width:100%; margin-top:15px; padding:13px; border:2px solid #b7791f; background:#f5efe0; color:#7a5310;
-      font-family:inherit; font-size:13px; font-weight:800; letter-spacing:.02em; cursor:pointer; }
-    #obOv .nt-retry:active { background:#efe6cf; }
-    /* 완료 — 앱 배경색 백지가 프린터에서 내려오며 중앙으로 확대되어 화면을 채움(하단은 영수증처럼 삐쭉) */
-    #obOv .welcome { position:fixed; top:calc(14vh + 40px); left:0; right:0; margin:0 auto; width:390px; max-width:94vw; height:0;
-      overflow:hidden; z-index:60; transform-origin:center center; display:none;
-      background:#f5efe0; box-shadow:0 14px 34px rgba(30,55,55,.18);
-      -webkit-mask:linear-gradient(#000 0 0) top/100% calc(100% - 9px) no-repeat, conic-gradient(from -45deg at bottom,#0000,#000 1deg 89deg,#0000 90deg) bottom/18px 9px repeat-x;
-              mask:linear-gradient(#000 0 0) top/100% calc(100% - 9px) no-repeat, conic-gradient(from -45deg at bottom,#0000,#000 1deg 89deg,#0000 90deg) bottom/18px 9px repeat-x; }
-    /* 가입완료 무대: 프린터+백지를 한 덩어리로 아래축(≈54vh) 확대 */
-    #obOv .wel-scene { position:fixed; inset:0; z-index:60; transform-origin:50% 54vh; display:none; will-change:transform; }
-    #obOv .wel-scene .wel-printer { position:absolute; top:14vh; left:0; right:0; margin:0 auto; z-index:2; }
-    #obOv .wel-scene .welcome { position:absolute; display:block; top:calc(14vh + 35px); left:0; right:0; margin:0 auto; transform:none; transform-origin:center top; z-index:1; }
-    /* 어서오세요 문구 — 화면이 다 찬 뒤 디졸브로 등장 */
-    #obOv .welmsg { position:fixed; inset:0; z-index:65; display:none; align-items:center; justify-content:center; padding-top:2vh; opacity:0; transition:opacity .7s ease; }
-    #obOv .welmsg.show { opacity:1; }
-    #obOv .welmsg-in { font-family:'Consolas','Menlo',monospace; font-weight:800; font-size:clamp(26px,7.2vw,46px);
-      color:#173a28; letter-spacing:.01em; text-align:center; line-height:1.42; padding:0 24px; }
-    #obOv .welmsg-in .nm { color:#2f7d55; }
-    /* 커서: 글리프 대신 em 기준 블록 → 폰트 크기에 항상 맞춰 스케일·정렬(따로 놀지 않게) */
-    #obOv .welmsg-in .cur { display:inline-block; width:.58em; height:1.05em; margin-left:.08em; vertical-align:-.16em;
-      background:#2f7d55; color:transparent; border-radius:1px; animation:ob-cur 1s steps(1) infinite; }
-    @keyframes ob-cur { 50% { opacity:0; } }
-    /* 출력기 탭 유도 — 말풍선(꼬리는 위 프린터를 가리킴). 탭으로 오디오 잠금 해제(첫 출력도 소리와 함께) */
-    #obOv .ob-taphint { position:relative; margin-top:22px; align-self:center;
-      background:#2f5136; color:#f3efe0; font-family:'Malgun Gothic'; font-size:14.5px; font-weight:800; letter-spacing:.01em;
-      padding:11px 20px; border-radius:16px; box-shadow:0 7px 18px rgba(30,50,30,.24);
-      animation:ob-hintpulse 1.4s ease-in-out infinite; pointer-events:none; white-space:nowrap; }
-    #obOv .ob-taphint[hidden] { display:none; }
-    #obOv .ob-taphint::before { content:''; position:absolute; top:-8px; left:50%; transform:translateX(-50%);
-      border-left:8px solid transparent; border-right:8px solid transparent; border-bottom:9px solid #2f5136; }
-    @keyframes ob-hintpulse { 0%,100% { opacity:.72; transform:translateY(2px); } 50% { opacity:1; transform:translateY(-2px); } }
-    #obOv .printer.await { cursor:pointer; }
-    #obOv .printer.await::after { content:''; position:absolute; inset:-3px; border-radius:15px; pointer-events:none;
-      box-shadow:0 0 0 0 rgba(120,197,150,.5); animation:ob-printerpulse 1.5s ease-out infinite; }
-    @keyframes ob-printerpulse { 0% { box-shadow:0 0 0 0 rgba(120,197,150,.5); } 70% { box-shadow:0 0 0 13px rgba(120,197,150,0); } 100% { box-shadow:0 0 0 0 rgba(120,197,150,0); } }
-    @media (prefers-reduced-motion:reduce) { #obOv .feed, #obOv .welcome { transition-duration:.01s; } #obOv .printer.run, #obOv .ob-taphint, #obOv .printer.await::after { animation:none; } }
-
     /* ── 관리자 공지(팩스 출력지) 연출 — 출력기(팩스) + 디자인C 표지 ── */
     #faxOv.scov { padding:0; background:#fbfbf9; overflow-y:auto; -webkit-overflow-scrolling:touch; }
     #faxOv.scov:not([hidden]) { display:block; }
@@ -2594,51 +2474,6 @@
     #installBar .ib-cta { flex-shrink:0; background:#ffd257; color:#3a2c00; border:0; border-radius:9px;
       padding:9px 15px; font-weight:850; font-size:13px; white-space:nowrap; cursor:pointer; }
     #installBar .ib-x { flex-shrink:0; background:transparent; border:0; color:#bcd9ca; font-size:15px; padding:4px 6px; cursor:pointer; }
-
-    /* ── 로그인 진입(새벽 티오프) — 비로그인 랜딩 전체화면 ── */
-    #loginOv { background:linear-gradient(180deg,#fbe6cf 0%,#f4d9bf 20%,#dfe4c0 50%,#a9c58f 100%); display:block; overflow:hidden; }
-    /* ★핵심 버그 수정: #loginOv(ID) display:block이 .ov[hidden] display:none을 특정성으로 눌러
-       hidden을 걸어도 로그인 오버레이가 안 사라지던 문제. ID 특정성으로 hidden을 되살린다. */
-    #loginOv[hidden] { display:none; }
-    #loginOv .dl-stage { position:absolute; inset:0; overflow:hidden; }
-    #loginOv .dl-sunwrap { position:absolute; left:50%; top:12.1vh; width:15.56vh; height:15.56vh; margin-left:-7.78vh; }
-    #loginOv .dl-sun { position:absolute; inset:0; border-radius:50%;
-      background:radial-gradient(circle,#ffe3a0 0%,#ffd57f 60%,rgba(255,213,127,0) 74%); }
-    #loginOv .dl-land { position:absolute; inset:0; transform-origin:50% 130.5vh; }
-    #loginOv .dl-globe { position:absolute; left:50%; top:72.2vh; width:116.7vh; height:116.7vh; margin-left:-58.33vh; border-radius:50%;
-      background:radial-gradient(120% 120% at 50% 22%,#88b06a 0%,#6a9350 40%,#4f7a41 100%);
-      box-shadow:inset 0 20px 40px rgba(255,255,255,.14), inset 0 -30px 60px rgba(20,40,15,.3); }
-    #loginOv .dl-flag { position:absolute; left:50%; top:calc(72.2vh - 48px); margin-left:3.6vh; }
-    #loginOv .dl-flag .dl-pole { position:absolute; left:22px; top:0; width:2.5px; height:66px; background:#33301f; border-radius:2px; }
-    #loginOv .dl-flag .dl-cloth { position:absolute; left:24px; top:0; width:0; height:0;
-      border-top:9px solid transparent; border-bottom:9px solid transparent; border-left:22px solid #b23b2e; }
-    #loginOv .dl-flag .dl-base { position:absolute; left:19px; top:63px; width:9px; height:5px; border-radius:50%; background:rgba(20,40,15,.4); }
-    #loginOv .dl-in { position:absolute; inset:0; display:flex; flex-direction:column; padding:0 32px 0; z-index:3; box-sizing:border-box; }
-    #loginOv .dl-mark { margin-top:34.7vh; }
-    #loginOv .dl-em { font-size:11px; letter-spacing:.02em; color:#8a6a3e; font-weight:800; }
-    #loginOv .dl-h { font-size:26px; margin:12px 0 0; letter-spacing:.01em; color:#33301f; line-height:1.28; font-weight:800; }
-    #loginOv .dl-sub { font-size:12.5px; color:#5a5b3f; margin-top:12px; line-height:1.7; }
-    #loginOv .dl-btnwrap { margin-top:auto; margin-bottom:9vh; }
-    #loginOv .dl-btnwrap .ov-submit.google { margin:0; background:#2c3a24; color:#f3efe0; border:0;
-      border-radius:14px; padding:15px; font-size:14.5px; box-shadow:0 10px 24px rgba(50,50,20,.3); }
-    #loginOv .dl-btnwrap .ov-err:empty { min-height:0; margin:0; }
-    #loginOv .dl-tester { margin:10px 0 0; background:transparent; color:#2c3a24; border:1.5px solid #2c3a24; font-weight:800; }
-    #loginOv .dl-tester.solo { margin:0; background:#2c3a24; color:#f3efe0; border:0; }
-    #loginOv .dl-tester[hidden] { display:none; }
-    #loginOv .dl-terms { text-align:center; font-size:10px; color:#6e6a4c; margin-top:9px; }
-    #loginOv.dl-play .dl-sunwrap { animation:dlSunX 2s cubic-bezier(.36,0,.36,1) .18s both; }
-    #loginOv.dl-play .dl-sun { animation:dlSunY 2s cubic-bezier(.18,.62,.32,1) .18s both; }
-    #loginOv.dl-play .dl-land { animation:dlLand 2s cubic-bezier(.2,.72,.24,1) .18s both; }
-    #loginOv.dl-play .dl-in > * { opacity:0; animation:dlRise .7s ease-out both; }
-    #loginOv.dl-play .dl-mark { animation-delay:1.5s; }
-    #loginOv.dl-play .dl-btnwrap { animation-delay:1.72s; }
-    @keyframes dlSunX { from{transform:translateX(-118px);} to{transform:translateX(0);} }
-    @keyframes dlSunY { 0%{transform:translateY(33vh);opacity:0;} 12%{opacity:1;} 100%{transform:translateY(0);opacity:1;} }
-    @keyframes dlLand { from{transform:rotate(31deg);} to{transform:rotate(0deg);} }
-    @keyframes dlRise { from{opacity:0;transform:translateY(14px);} to{opacity:1;transform:none;} }
-    @media (prefers-reduced-motion:reduce){
-      #loginOv.dl-play .dl-sunwrap,#loginOv.dl-play .dl-sun,#loginOv.dl-play .dl-land,#loginOv.dl-play .dl-in>*{animation:none;opacity:1;transform:none;}
-    }
 
     /* ══ 햄버거 메뉴(전체화면) — 맨 위 이름줄=프로필 수정, 그 아래 바로가기 그리드 ══
        ★C안(타일 없는 글리프): 타일을 걷어냈으므로 '눌리는 자리'를 다른 것으로 보여줘야 한다.
@@ -3254,6 +3089,7 @@
   <link rel="stylesheet" href="/board-ga.css">
   <link rel="stylesheet" href="/fc.css">
   <link rel="stylesheet" href="/didi-chat.css">
+  <link rel="stylesheet" href="/login.css?v=1">
   <style>
     #dayHome[hidden], #view-today.dayReady>:is(#didi-launch,#bfStrip,#homeWidgets,#round2Slot),
     #view-today.dayReady:not(.dayDetail)>:is(#gaSw,#heroPager){display:none!important}
@@ -3443,96 +3279,56 @@
     </div>
   </div>
 
-  <!-- 가입(온보딩) · 가입 신청서 출력 연출 -->
-  <div class="ov scov" id="obOv" hidden>
-    <div class="stage">
-      <div class="printer" id="obPrinter">
-        <span class="brand">RIVERHILL</span><span class="light"></span>
-        <span class="slot"></span>
-      </div>
-      <div class="ob-taphint" id="obTapHint" hidden>출력기를 눌러보세요!</div>
-      <div class="feed" id="obFeed">
-        <div class="paper sc-card">
-          <div class="sc-hd">
-            <div class="sc-t">RIVERHILL CADDIE</div>
-            <h2 class="sc-title">가입 신청 등록</h2>
-            <div class="sc-stamp" id="obStamp">완료!</div>
-          </div>
-          <div class="sc-bd">
-            <div class="sc-rowh"><span>ITEM</span><span>ENTRY</span></div>
-            <div class="sc-fld"><div class="sc-k">실명 · 배치표 이름 <b>*</b></div><input id="sgName" placeholder="홍길동" maxlength="20"></div>
-            <div class="sc-fld"><div class="sc-k">캐디 구분 <b>*</b></div>
-              <div class="sc-parts" id="sgType"><button type="button" data-t="house">하우스 캐디</button><button type="button" data-t="part3" class="on">3부 캐디</button></div>
-              <div class="sc-ph">하우스 = 1·2부 근무 · 3부 = 3부 근무(2부 콜업 가능)</div></div>
-            <div class="sc-fld"><div class="sc-k">출근 소요시간 (분) <b>*</b></div><input id="sgCommute" inputmode="numeric" placeholder="60"></div>
-            <button class="sc-cta" id="sgSubmit">가입 신청</button>
-            <div class="sc-warn" id="obWarn">모든 항목을 기재해 주세요</div>
-            <div class="sc-err" id="sgErr"></div>
-            <div class="sc-note">— 명부 대조 후 관리자 승인 시 이용 개시 —</div>
-          </div>
-        </div>
-      </div>
-      <!-- 대기 안내문 -->
-      <div class="feed" id="obNoticeFeed" style="display:none">
-        <div class="paper notice-paper">
-          <div class="sc-hd">
-            <div class="sc-t">RIVERHILL CADDIE</div>
-            <h2 class="sc-title">가입 대기 안내</h2>
-            <div class="sc-stamp pending" style="opacity:.9;transform:rotate(-12deg) scale(1);animation:none">대기</div>
-          </div>
-          <div class="sc-bd">
-            <div class="nt-row"><div class="nt-k">신청자</div><div class="nt-v" id="obNoticeName">홍길동</div></div>
-            <div class="nt-msg"><b>명부에서 성함을 확인하지 못해</b> 가입이 보류되었습니다. 리버힐에 정식 등록된 캐디만 이용할 수 있어요.</div>
-            <div class="nt-msg">이름 오기재 또는 신규 등록이면, 아래 관리자에게 문의해 확인받아 주세요.</div>
-            <div class="nt-admin"><div class="nt-k">관리자 문의</div><div class="nt-admin-v">김홍구</div></div>
-            <button class="nt-retry" id="obNoticeRetry">이름 다시 기재하기 ▶</button>
-            <div class="sc-note">— 관리자 확인 후 승인되면 이용 개시 —</div>
-          </div>
-        </div>
-      </div>
-    </div>
-    <!-- 완료: 프린터+백지가 한 덩어리로 아래축 확대 → 화면 가득 → 문구 디졸브 → 진짜 홈 -->
-    <div class="wel-scene" id="obWelScene">
-      <div class="printer wel-printer" id="obWelPrinter"><span class="brand">RIVERHILL</span><span class="light"></span><span class="slot"></span></div>
-      <div class="welcome" id="obWelcome"></div>
-    </div>
-    <div class="welmsg" id="obWelText"><div class="welmsg-in"><span class="nm" id="obWelName">홍길동</span> 캐디님<br>어서오세요! <span class="cur">▮</span></div></div>
+  <!-- 로그인 및 회원가입 -->
+ <div id="loginOv" class="ov gate" hidden><div class="gate-screen">
+  <div class="gate-hero">
+   <img class="gate-field" src="/login-course.svg?v=1" alt="" loading="lazy">
+   <h2><strong class="gate-wordmark"><svg width="32" height="32" viewBox="0 0 40 40" aria-hidden="true" fill="none"><path d="M19 26V4" stroke="#075844" stroke-width="2.7" stroke-linecap="round"/><path fill="#077258" d="M20 4Q29 3 35 10Q31 9 20 15Z"/><path fill="#0b7956" d="M3 27Q16 18 37 23Q23 23 13 33Q6 32 3 27"/><path fill="#0b5844" d="M16 35Q23 26 38 25C36 34 27 38 16 35"/><circle fill="#fda54b" cx="9" cy="16" r="4"/></svg>캐디 총무</strong></h2>
+   <div class="gate-didi" aria-hidden="true"></div>
   </div>
-
-  <!-- 로그인 게이트 (회원제 모드에서 비로그인 시) — 새벽 티오프 랜딩 -->
-  <div class="ov" id="loginOv" hidden>
-    <div class="dl-stage">
-      <div class="dl-sunwrap"><div class="dl-sun"></div></div>
-      <div class="dl-land">
-        <div class="dl-globe"></div>
-        <div class="dl-flag"><div class="dl-base"></div><div class="dl-cloth"></div><div class="dl-pole"></div></div>
-      </div>
-      <div class="dl-in">
-        <div class="dl-mark">
-          <div class="dl-em">RIVERHILL CADDIE</div>
-          <h2 class="dl-h">편안한 캐디 라이프가<br>시작됩니다</h2>
-          <div class="dl-sub">첫 조부터 배치까지 한눈에.</div>
-        </div>
-        <div class="dl-btnwrap">
-          <a class="ov-submit google" id="googleLoginBtn" href="/api/auth/google"><span class="glogo" aria-hidden="true"><svg viewBox="0 0 48 48" width="20" height="20"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg></span> Google로 계속하기</a>
-          <div class="ov-err" id="loginErr" style="text-align:center;color:#7a3b30;"></div>
-          <button class="ov-submit dl-tester" id="testerDemoBtn" hidden>로그인 (체험)</button>
-          <div class="dl-terms">계속 진행하면 이용약관에 동의하게 됩니다</div>
-        </div>
-      </div>
-    </div>
+  <div class="gate-panel">
+   <a class="gate-google" id="googleLoginBtn" href="/api/auth/google"><svg viewBox="0 0 48 48" width="20" height="20"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg><span>Google로 계속하기</span></a>
+   <button class="gate-primary" id="testerDemoBtn" hidden>로그인 (체험)</button>
+   <p id="loginErr" class="gate-error" role="alert"></p>
+   <p class="dl-terms">계속하면 이용약관에 동의하게 됩니다.</p>
   </div>
+  <button class="gate-help" aria-label="로그인 도움말" data-tip="welcome"><svg aria-hidden="true" viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.25"/><path d="M9.5 9a2.6 2.6 0 0 1 5.2 0c0 2.4-2.7 2.3-2.7 4.1M12 16.4v.1" stroke-width="2"/></svg></button>
+ </div></div>
+ <div id="obOv" class="ov gate" hidden><div class="gate-screen">
+  <div class="gate-header"><button aria-label="로그인으로 돌아가기" id="sgBack"><svg aria-hidden="true" viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 4-8 8 8 8" stroke-width="2.3"/></svg></button><strong class="gate-wordmark"><svg width="32" height="32" viewBox="0 0 40 40" aria-hidden="true" fill="none"><path d="M19 26V4" stroke="#075844" stroke-width="2.7" stroke-linecap="round"/><path fill="#077258" d="M20 4Q29 3 35 10Q31 9 20 15Z"/><path fill="#0b7956" d="M3 27Q16 18 37 23Q23 23 13 33Q6 32 3 27"/><path fill="#0b5844" d="M16 35Q23 26 38 25C36 34 27 38 16 35"/><circle fill="#fda54b" cx="9" cy="16" r="4"/></svg>캐디 총무</strong><button aria-label="가입 도움말" data-tip="profile"><svg aria-hidden="true" viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.25"/><path d="M9.5 9a2.6 2.6 0 0 1 5.2 0c0 2.4-2.7 2.3-2.7 4.1M12 16.4v.1" stroke-width="2"/></svg></button></div>
+  <form id="sgForm" autocomplete="off" novalidate>
+   <div class="gate-heading"><h2>회원가입</h2><div class="gate-didi" aria-hidden="true"></div></div>
+   <label for="sgName">이름</label>
+   <div class="gate-input"><input id="sgName" autocomplete="off" maxlength="20" placeholder="배치표에 적힌 이름" required enterkeyhint="next" aria-describedby="sgNameError"></div>
+   <p class="gate-error" id="sgNameError" role="alert"></p>
+   <label for="sgCommute">출근 소요 시간</label>
+   <div class="gate-duration">
+    <div class="gate-input"><input id="sgCommute" inputmode="numeric" required maxlength="3" placeholder="집에서 골프장까지" enterkeyhint="done" aria-describedby="sgTimeError"><b>분</b></div>
+    <div class="gate-quick" id="sgChoices" role="group" aria-label="출근 시간 선택">
+      <button type="button" data-choice="20">20분</button><button type="button" data-choice="30">30분</button><button type="button" data-choice="40">40분</button><button type="button" data-choice="60">60분</button>
+    </div>
+   </div>
+   <p class="gate-error" id="sgTimeError" role="alert"></p>
+   <p class="gate-error" id="sgErr" role="alert"></p>
+   <button class="gate-primary" id="sgSubmit" type="submit">가입 신청하기</button>
+  </form>
+ </div></div>
+ <dialog id="gateHelp" class="gate" aria-labelledby="gateHelpTitle">
+  <h2 id="gateHelpTitle"></h2><p id="gateGuide"></p>
+  <button class="gate-primary" id="gateClose">확인</button>
+ </dialog>
 
   <!-- 가입 승인 대기 (pending) -->
   <div class="ov" id="pendingOv" hidden>
     <div class="ov-card" style="text-align:center;">
       <div class="ov-badge" style="margin:0 auto 14px;"><svg viewBox="0 0 24 24" fill="none" stroke="#8a5d14" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h10M7 21h10"/><path d="M7 3c0 4 4 5 5 6 1-1 5-2 5-6"/><path d="M7 21c0-4 4-5 5-6 1 1 5 2 5 6"/></svg></div>
       <h2 class="ov-title">가입 승인 대기 중</h2>
-      <p class="ov-desc" style="text-align:center;"><b id="pendName">회원</b>님, 리버힐 캐디 본인 확인 후 <b>관리자가 승인</b>하면 바로 이용할 수 있어요. 승인되면 이 화면이 자동으로 넘어갑니다.</p>
+      <p class="ov-desc" style="text-align:center;"><b id="pendName">회원</b>님, 본인 확인 후 <b>관리자가 승인</b>하면 바로 이용할 수 있어요. 승인되면 이 화면이 자동으로 넘어갑니다.</p>
       <button class="ov-notify" id="pendEnableBtn">승인 알림 받기</button>
       <div class="ov-notify-msg" id="pendEnableMsg" style="text-align:center;">알림을 켜두면 <b>승인되는 즉시</b> 폰으로 알려드려요.</div>
       <button class="ov-submit" id="pendReload" style="margin-top:12px;">승인됐어요 · 새로고침</button>
       <div class="ov-actions" style="justify-content:center;">
+        <button class="ov-ghost" id="pendEdit">이름 수정</button>
         <button class="ov-ghost" id="pendLogout">로그아웃</button>
       </div>
     </div>
@@ -4540,7 +4336,7 @@
   <script src="/html2pdf.bundle.min.js"></script>
   <link rel="stylesheet" href="/work-rules.css?v=reader4">
   <script src="/work-rules.js?v=reader4"></script>
-  <script src="/app.js?v=reader1"></script>
+  <script src="/app.js?v=gate1"></script>
   <script src="/board-f.js?v=rules27-1"></script>
   <script src="/board-d.js?v=board-filter-1"></script>
   <script src="/board-fb.js"></script>
