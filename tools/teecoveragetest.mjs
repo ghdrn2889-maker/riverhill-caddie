@@ -71,33 +71,38 @@ console.log('\n── ③ 판독 채택은 최대 순번이 아니라 실제로 
 
 console.log('\n── ④ 교정은 덜 읽은 판독만 구제한다 ──');
 {
-  const i = SRV.indexOf('const _corrTees = Array.isArray(_cv.teeGrid) ? _cv.teeGrid : [];');
-  ok(i > 0, '★교정 티오프와 새 판독 티오프를 견준다');
-  const blk = i > 0 ? SRV.slice(i, i + 500) : '';
-  ok(/_corrTees\.length >= _newTees\.length\) out\.rawVerdict\.teeGrid = _corrTees\.slice\(\);/.test(blk),
-    '교정본이 새 판독보다 짧지 않을 때만 덮는다',
-    '어제 컷9 교정본이 오늘 컷14 판독을 덮어써 10~14번이 비었다');
-  ok(/티오프는 안 덮음/.test(blk), '안 덮었으면 안 덮었다고 로그에 남긴다');
-
-  const j = SRV.indexOf('const _corrRoster = Array.isArray(_cv.part3Roster) ? _cv.part3Roster : [];');
-  ok(j > 0, '★명단도 같은 규칙으로 견준다');
-  ok(j > 0 && /_corrRoster\.length >= _newRoster\.length\) out\.rawVerdict\.part3Roster = _corrRoster\.slice\(\);/.test(SRV.slice(j, j + 400)),
-    '교정 명단이 더 짧으면 새 판독을 살린다',
-    '길이가 같을 때는 그대로 덮는다 — 대바(사진에 안 찍히는 교체) 보호는 살아 있어야 한다');
-
-  ok(!/if \(Array\.isArray\(_cv\.teeGrid\) && _cv\.teeGrid\.length\) out\.rawVerdict\.teeGrid = _cv\.teeGrid\.slice\(\);/.test(SRV),
-    '옛 무조건 덮어쓰기는 남아 있지 않다');
-}
-
-console.log('\n── ⑤ 표를 갈아끼웠으면 다시 센다 ──');
-{
-  const i = SRV.indexOf('const _gapNow = teeGaps(out.rawVerdict.teeGrid || [], _cutNow);');
-  ok(i > 0, '★교정소급 뒤에 티오프 구멍을 다시 센다',
-    '판독 직후 검산(auditTeeGrid)은 소급보다 앞에서 끝난다 — 소급이 표를 바꾼 뒤엔 아무도 안 셌다');
-  const blk = i > 0 ? SRV.slice(i, i + 700) : '';
-  ok(/raiseBoardIssue\(\{ kind: 'grid_short'/.test(blk), '구멍이 남으면 관리자에게 알린다');
-  ok(/articleId: full\.id/.test(blk), '알림 서명에 글 번호를 넣는다(다음 배치표 알림을 삼키지 않게)');
-  ok(SRV.includes("claudeBoardParts, teeGaps } from './boardreader.mjs'"), 'teeGaps를 실제로 들여온다');
+  // 서버는 띄우지 않고 실제 교정 함수에 메모리 저장소와 알림 대역을 넣는다.
+  const start = SRV.indexOf('function carryCorrection(');
+  const body = SRV.slice(start, SRV.indexOf('\n}', start) + 2);
+  const issues = [], logs = [];
+  const corrected = { adminCorrected: true, targetISO: 'D', partArticleId: '101', roster: [], teeGrid: [] };
+  const apply = Function('readPart', 'worklog', 'isAuthoritativeBoard', 'teeGaps', 'raiseBoardIssue', 'console',
+    body + '\nreturn carryCorrection;')(() => corrected, { labelToISO: x => x }, () => true,
+    teeGaps, x => issues.push(x), { log: s => logs.push(s), warn: () => {} });
+  const grid = n => Array.from({ length: n }, (_, i) => ({ pos: i + 1, time: '10:00', course: 'OUT' }));
+  const make = n => ({ dateLabel: 'D', part3Roster: grid(n).map(x => 'P' + x.pos), teeGrid: grid(n), cutoffPosition: n });
+  const run = v => apply(v, { id: '101' }, '2');
+  const newer = make(14);
+  corrected.roster = make(9).part3Roster;
+  corrected.teeGrid = grid(9);
+  ok(run(newer), '같은 날 같은 글 교정본을 검토한다');
+  ok(newer.teeGrid.length === 14, '짧은 교정 티오프가 새 판독을 덮지 않는다');
+  ok(logs.some(x => x.includes('티오프는 안 덮음')), '덮지 않은 이유를 기록한다');
+  ok(newer.part3Roster.length === 14, '짧은 명단은 새 판독을 덮지 않는다');
+  corrected.roster[0] = 'A(B)';
+  const same = make(9);
+  run(same);
+  ok(same.part3Roster[0] === 'A(B)' && same.part3Roster !== corrected.roster, '같은 길이의 대바 교정을 사본으로 유지한다');
+  const later = { ...make(8), dateLabel: 'D2' };
+  ok(!run(later) && later.teeGrid.length === 8, '다른 날의 교정본으로 덮지 않는다');
+  ok(!issues.length, '정상 표에서 구멍 경고를 보내지 않는다');
+  const short = make(8);
+  corrected.teeGrid.splice(3, 1);
+  run(short);
+  ok(short.teeGrid.at(-1).pos === 9 && issues[0]?.miss.join(',') === '4', '교정소급 뒤 중간에 빠진 4번을 다시 센다');
+  ok(issues.length === 1 && issues[0]?.kind === 'grid_short' && issues[0]?.part === 2, '해당 부 관리자 경고를 한 건 만든다');
+  ok(issues[0]?.articleId === '101', '알림에 글 번호를 포함한다');
+  ok(/import \{[^}]*\bteeGaps\b[^}]*\} from '\.\/boardreader\.mjs'/.test(SRV), '서버가 teeGaps를 실제로 들여온다');
 }
 
 console.log(`\n${fail ? 'X' : 'ok'}  ${pass}개 통과${fail ? ` · ${fail}개 실패` : ''}\n`);

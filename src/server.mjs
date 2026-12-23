@@ -42,6 +42,7 @@ import { isKnownCaddie, seedOfficial, retireOfficial, caddieStats } from './rost
 import { OFFICIAL_ROSTER, OFFICIAL_RETIRED } from './roster-official.mjs';
 import { pendingFor as noticePendingFor, markSeen as noticeMarkSeen } from './notices.mjs';
 import { raiseBoardIssue } from './boardalert.mjs';
+import { occupant as _occOf, teeCompare as _teeCmp, queueEdit, replayEdits, verifyEdit, giveCells, missingAssigned } from './tee-edits.mjs';
 import { noteFromText as noteProvisional, boardIsProvisional, holdOn as provisionalHoldOn, allNotices as provisionalNotices } from './provisional.mjs';
 import { checkPending, keyFromLabel } from './boardpending.mjs';
 import { kakaoAssist, assistOn, markBoardNoshow } from './kakaobridge.mjs';
@@ -2982,8 +2983,6 @@ function fillPostDay(vp, full, part) {
 //   보정보다 나중에 올라온 배치표(수정본 사진)가 오면 그게 이미 담고 있다고 보고 보정을 내려놓는다.
 const REL_ADDS_FILE = 'rel-adds.json';
 const _pad5 = (t) => { const m = String(t || '').match(/(\d{1,2}):(\d{2})/); return m ? `${m[1].padStart(2, '0')}:${m[2]}` : ''; };
-const _kmin = (k) => { const [h, m] = k.split('|')[0].split(':').map(Number); return h * 60 + m; };
-const _teeCmp = (a, b) => (_kmin(a) - _kmin(b)) || ((a.endsWith('OUT') ? 0 : 1) - (b.endsWith('OUT') ? 0 : 1));
 const _kstISO = (t) => new Date(t).toLocaleDateString('en-CA', { timeZone: 'Asia/Seoul' });
 function bookingExtraKeys(dayISO, part, gridKeys) {
   let snap;
@@ -2994,23 +2993,6 @@ function bookingExtraKeys(dayISO, part, gridKeys) {
   const ever = new Set(snap.everOpenKeys || []), held = new Set(snap.held || []);
   const booked = (snap.byPart?.[part] || []).map((x) => (typeof x === 'string' ? x : `${_pad5(x.time)}|${String(x.course || '').toUpperCase()}`));
   return { keys: [...new Set(booked.filter((k) => !gridKeys.has(k) && ever.has(k) && !held.has(k)))].sort(_teeCmp) };
-}
-// 칸에서 실제로 나오는 사람 — "강아란(천예영)"=천예영, "김민찬(조출)"=김민찬
-const _TAGW = /^(찾근|조출|프조|포조|당조|포찾|후출|정출|선발|당번|프리|벌당|배치|콜|정근|휴무|휴가|병가|54h?|[\d,.]+)$/;
-const _occOf = (c) => { const s = String(c || ''); const m = s.match(/\(([^)]*)\)/); const base = s.replace(/\(.*$/, '').trim(); return m && /^[가-힣]{2,4}$/.test(m[1].trim()) && !_TAGW.test(m[1].trim()) ? m[1].trim() : base; };
-// ★다음 부에서 끌어올 사람(8/6 사용자 규칙 B): 다음 부 줄 앞에서부터 가용한 사람 — 이미 이 부에 있는 사람·
-//  여러 부 표시(54·1,2 등)·당번은 건너뛴다. 같은 판(본배치표+대바)에서 고르니 몇 번을 다시 돌려도 같은 사람이다.
-function _pickFromNext(nextRoster, thisRoster, k) {
-  const here = new Set((thisRoster || []).map(_occOf).filter(Boolean));
-  const out = [];
-  for (const c of nextRoster || []) {
-    if (out.length >= k) break;
-    const occ = _occOf(c);
-    if (!occ || here.has(occ)) continue;
-    if (/\(\s*(?:\d|54|당번|벌당)/.test(String(c))) continue;
-    out.push({ cell: String(c), occ });
-  }
-  return out;
 }
 function _rebuildBoardNo(vp) {
   if (!vp.boardNo || typeof vp.boardNo !== 'object') return;
@@ -3135,86 +3117,92 @@ async function textMoveUpToPart1(full, txt) {
   try { await recomputeInternPart('1', iso.replace(/-/g, ''), d1.internTees || [], { by: '1부 이동' }); } catch (e) { console.error('[1부 추가(글) → 1부 재계산 오류]', e.message); }
   return moved || add.length;
 }
-// 판독 결과(vp)에 저장된 보정을 얹는다. fresh = 같은 판의 1·2부 명단(대바 반영) — 부 사이 이동에 쓴다.
-function applyRelAdds(dayISO, part, vp, postedAt = 0, fresh = null) {
-  if (!vp || !dayISO) return false;
-  const all = loadJSON(REL_ADDS_FILE, {});
-  // ── 이 부가 '내준 부'인 경우(2부 ← 1부 보정): 1부로 올라간 사람을 이 부 줄에서 뺀다(뒤 사람이 당겨지고 스페어가 근무로).
-  const up = all[`${dayISO}|${Number(part) - 1}`];
-  if (up && !(postedAt && postedAt > up.at) && fresh && fresh[String(Number(part) - 1)] && Array.isArray(vp.part3Roster)) {
-    const r1 = fresh[String(Number(part) - 1)].roster || [];
-    const cut1 = Number(fresh[String(Number(part) - 1)].cutoffPosition) || Number(fresh[String(Number(part) - 1)].teamCount) || 0;
-    const spares1 = r1.slice(cut1).filter((x) => String(x || '').trim()).length;
-    const need = Math.max(0, up.keys.length - spares1);
-    const picks = _pickFromNext(vp.part3Roster, r1, need);
-    if (picks.length) {
-      const drop = new Set(picks.map((x) => x.cell));
-      vp.part3Roster = vp.part3Roster.filter((c) => !drop.has(String(c)));
-      vp.dabaLeft = [...new Set([...(vp.dabaLeft || []), ...picks.map((x) => x.occ)])];
-      vp._relAdjusted = true;
-      const cut = Number(vp.cutoffPosition) || Number(vp.teamCount) || 0;
-      vp.cutoffName = cut && vp.part3Roster[cut - 1] ? _occOf(vp.part3Roster[cut - 1]) : vp.cutoffName;
-      _rebuildBoardNo(vp);
-      console.log(`·  [${part}부 팀 추가 보정] ${picks.map((x) => x.occ).join('·')} → ${Number(part) - 1}부로 올라감 — ${part}부 줄 당겨짐`);
-    }
-  }
-  const key = `${dayISO}|${part}`, a = all[key];
-  if (!a) return false;
-  if (postedAt && postedAt > a.at) {
-    delete all[key]; saveJSON(REL_ADDS_FILE, all);
-    console.log(`·  [${part}부 팀 추가 보정] 보정(${a.keys.join(', ')})보다 나중 배치표가 왔습니다 — 그 배치표를 따르고 보정은 내려놓습니다`);
+// 공지의 변동을 같은 사진에 몇 번 얹어도 결과는 같아야 한다.
+// 대바와 교정까지 반영한 판에서 후보만 만든 뒤, 통과한 판만 저장·회원 처리로 넘긴다.
+function applyRelAdds(iso, part, vp, full, fresh = null, opts = {}) {
+  if (!iso || !vp) return true;
+  const key = iso + '|' + part, id = String(full.id || '');
+  const hold = reason => {
+    console.warn('[팀 변동 보류]', key, id, reason);
+    void raiseBoardIssue({ kind: 'tee_edit_hold', part: Number(part), articleId: id,
+      note: iso + ' ' + part + '부 — ' + reason + '. 기존 배치표와 카드를 유지합니다. 수정본과 대조해 주세요.' });
     return false;
-  }
-  const grid = (vp.teeGrid || []).map((t) => `${_pad5(t.time)}|${String(t.course || '').toUpperCase()}`).filter((k) => !k.startsWith('|'));
-  const have = new Set(grid);
-  const add = (a.keys || []).filter((k) => !have.has(k));
-  const drop = (a.drops || []).filter((k) => have.has(k));   // 이미 빠져 있으면(수정본 사진이 반영) 할 일 없음
-  if (!add.length && !drop.length) return false;
-  const merged = [...grid.filter((k) => !drop.includes(k)), ...add].sort(_teeCmp);
-  vp.teeGrid = merged.map((k, i) => ({ pos: i + 1, time: k.split('|')[0], course: k.split('|')[1] }));
-  vp.teeTimes = [...new Set([...(vp.teeTimes || []).map(_pad5).filter(Boolean), ...add.map((k) => k.split('|')[0])])].sort();
-  vp.cutoffPosition = merged.length; vp.teamCount = merged.length;
-  // ★늘어난 팀에 들어오는 사람은 '조출 앞'에 선다 — 조출은 늘 그 부 맨 뒤(사용자 11/26).
-  //  스페어가 있으면 그 스페어, 모자라면 다음 부 줄 앞사람(8/6 규칙 B), 그래도 없으면 빈 칸이 첫 조출 앞에 낀다.
-  //  그러면 조출들은 뒤로 밀리고, 앞에 칸이 늘어난 만큼 티오프는 원래 그대로가 된다.
-  // ★팀이 캔슬되면 근무 줄의 '가장 뒷 순번'이 스페어 1번으로 내려간다(사용자 확정 11/30).
-  //  순번은 그대로, 티오프만 시각순으로 다시 맞춘다 — 그러면 맨 뒤 칸이 남는다.
-  if (Array.isArray(vp.part3Roster)) {
-    let work = vp.part3Roster.slice(0, grid.length), rest = vp.part3Roster.slice(grid.length);
-    if (drop.length) {
-      const from = Math.max(0, work.length - drop.length);
-      const down = work.slice(from);
-      work = work.slice(0, from);
-      rest = [...down, ...rest];
-      vp._relAdjusted = true;
-      console.log(`·  [${part}부 팀 취소 보정] ${drop.join(', ')} 빠짐 — ${down.map(_occOf).join('·')} 스페어로`);
+  };
+  try {
+    const all = loadJSON(REL_ADDS_FILE, {});
+    const store = loadBoardPartsStore();
+    const previous = p => {
+      const d = store?.parts?.[p];
+      return d?._targetISO === iso ? d : null;
+    };
+    const old = previous(part);
+    const posted = Number(full.writeDate) || Date.parse(full.writeDate) || 0;
+    const replaced = a => a && (posted > a.at ||
+      (opts.replacedPhoto && String(a.articleId) === id && isAuthoritativeBoard(vp)));
+    const log = all[key];
+    const up = part === '2' ? all[iso + '|1'] : null;
+    if (old && full.images?.length && !vp._adminCorrected) {
+      const missing = missingAssigned(old, vp);
+      if (missing) return hold(missing);
     }
-    vp.part3Roster = [...work, ...rest];
-  }
-  if (Array.isArray(vp.part3Roster) && add.length) {
-    const oldCut = merged.length - add.length;
-    const work = vp.part3Roster.slice(0, oldCut), rest = vp.part3Roster.slice(oldCut);
-    const incoming = rest.slice(0, add.length).filter((x) => String(x || '').trim());
-    const nextR = fresh && fresh[String(Number(part) + 1)] ? fresh[String(Number(part) + 1)].roster : null;
-    if (incoming.length < add.length && nextR) {
-      const picks = _pickFromNext(nextR, vp.part3Roster, add.length - incoming.length);
-      incoming.push(...picks.map((x) => x.cell));   // ★칸째로 올린다 — "강아란(천예영)"이면 그대로(원래 주인(나오는 사람), 사용자 11/26)
-      if (picks.length) console.log(`·  [${part}부 팀 추가 보정] 스페어가 모자라 ${Number(part) + 1}부 줄 앞 ${picks.map((x) => x.occ).join('·')} 을(를) 올립니다`);
+    if (!log && !up) return true;
+    if (log && replaced(log) && !vp.part3Roster?.length) return hold('수정본의 명단을 확인할 수 없습니다');
+    const active = log && !replaced(log);
+    const mayBorrow = up && (!up.events || up.legacy || up.events.some(e => e.fromNext));
+    const borrow = mayBorrow && !replaced(up) && fresh?.['1'] && String(up.articleId) === id;
+    // 보정은 새 사진이 저장된 뒤에만 내려놓는다.
+    if (!active && !borrow) return true;
+    if (active && log.articleId && String(log.articleId) !== id) return hold('공지의 기준 사진과 다른 글입니다');
+    const verify = (p, value, entry) => verifyEdit(value, entry, previous(p), swapsFor(iso, p));
+    let value = vp;
+    if (borrow) {
+      const first = replayEdits(fresh['1'], up, vp.part3Roster);
+      if (first.reason) return hold(first.reason);
+      if (first.moved.length) {
+        if (active) return hold('2부 팀 변동과 1부 이동이 겹칩니다');
+        const error = verify('1', first.value, up);
+        if (error) return hold(error);
+        const donor = giveCells(vp, first.moved);
+        if (donor.reason) return hold(donor.reason);
+        value = donor.value;
+      }
     }
-    while (incoming.length < add.length) incoming.push('');
-    // ★'맨 뒤에 몰린' 조출 앞에만 선다. 조출이 줄 앞에 선 날(12/23: 1·2번이 조출)에 첫 조출을 찾으면
-    //  들어오는 사람이 1번으로 끼어 줄 전체가 한 칸씩 밀렸다 — 그런 날은 그냥 줄 맨 뒤에 선다.
-    let at = work.length;
-    while (at > 0 && /\(\s*조출\s*\)/.test(String(work[at - 1] || ''))) at--;
-    vp._relAdjusted = true;
-    vp.part3Roster = [...work.slice(0, at), ...incoming, ...work.slice(at), ...rest.slice(rest.slice(0, add.length).filter((x) => String(x || '').trim()).length)];
-    _rebuildBoardNo(vp);
+    if (active) {
+      const next = part === '1' ? fresh?.['2'] : null;
+      const result = replayEdits(value, log, next?.roster);
+      if (result.reason) return hold(result.reason);
+      if (result.moved.length) {
+        if (all[iso + '|2']) return hold('2부 팀 변동과 1부 이동이 겹칩니다');
+        const donor = giveCells(next, result.moved);
+        if (donor.reason) return hold(donor.reason);
+        const error = verify('2', donor.value, null);
+        if (error) return hold(error);
+      }
+      value = result.value;
+    }
+    if (!active && value === vp) return true;
+    const failure = verify(part, value, active ? log : null);
+    if (failure) return hold(failure);
+    if (value !== vp) {
+      _rebuildBoardNo(value);
+      Object.assign(vp, value);
+      console.log('[팀 변동 확인]', key, id, value.teamCount, '팀');
+    }
+    return true;
+  } catch (e) {
+    console.error('[팀 변동 검사 오류]', e.message);
+    return hold('변동 검사를 끝내지 못했습니다');
   }
-  if (drop.length && !add.length) _rebuildBoardNo(vp);
-  const r = Array.isArray(vp.part3Roster) ? vp.part3Roster : [];
-  vp.cutoffName = r[merged.length - 1] ? _occOf(r[merged.length - 1]) : '';
-  console.log(`·  [${part}부 팀 변동 보정] ${String(a.msg || '').slice(0, 30)} → ${[add.length ? `${add.join(', ')} 끼워 넣고` : '', drop.length ? `${drop.join(', ')} 빼고` : ''].filter(Boolean).join(' ')} ${merged.length}팀으로 시각순 재매칭`);
-  return true;
+}
+function retireRelAdds(iso, part, full, opts, vp, saved) {
+  if (!iso || String(saved?.parts?.[part]?._articleId) !== String(full.id)) return;
+  const all = loadJSON(REL_ADDS_FILE, {}), key = iso + '|' + part, log = all[key];
+  if (!log) return;
+  if ((Number(full.writeDate) || Date.parse(full.writeDate) || 0) > log.at ||
+      (opts.replacedPhoto && String(log.articleId) === String(full.id) && isAuthoritativeBoard(vp))) {
+    delete all[key];
+    saveJSON(REL_ADDS_FILE, all);
+  }
 }
 // ── 글로 온 칸 변동 풀기 ────────────────────────────────────────────
 //  "내일 1부2팀 추가있습니다" → {part:1, n:2}            (몇 시인지 없음 → 예약 기록으로 칸을 가린다)
@@ -3258,7 +3246,7 @@ function parseTeeEdit(txt) {
 const _relAddTold = new Set();
 async function noteTeeEdit(full, ed, txt) {
   const part = String(ed.part);
-  const t = Number(full && full.writeDate) || Date.now();
+  const t = Number(full && full.writeDate) || Date.parse(full?.writeDate) || Date.now();
   const dayISO = revisionDay(full, txt);
   const addN = Math.max(ed.n || 0, ed.adds.length);
   const what = ed.drops.length && !addN ? `${ed.drops.length}팀 취소` : `${addN}팀 추가`;
@@ -3273,7 +3261,22 @@ async function noteTeeEdit(full, ed, txt) {
   let s = null, d = null;
   try { s = loadBoardPartsStore(); d = s && s.parts && s.parts[part]; if (d && String(d._targetISO || '') !== dayISO) d = null; } catch { /* 없음 */ }
   if (!d) return tell(`${dayISO} ${part}부 배치표를 아직 못 읽어 반영 못 함.`);
-  const roster = (d.roster || []).filter((x) => String(x || '').trim());
+  const all = loadJSON(REL_ADDS_FILE, {});
+  for (const k of Object.keys(all)) if (k.split('|')[0] < _kstISO(Date.now())) delete all[k];
+  const key = dayISO + '|' + part, prev = all[key];
+  const srcId = String(d._articleId || s.articleId || '');
+  if (!/^\d+$/.test(srcId)) return tell('기준 배치표 글 번호를 확인할 수 없어 보류합니다.');
+  if (String(s.articleId) === srcId && (Number(s.article?.writeDate) || Date.parse(s.article?.writeDate)) > t)
+    return tell('이 공지보다 나중에 게시된 배치표가 있어 유지합니다.');
+  const second = part === '1' && s.parts?.['2']?._targetISO === dayISO &&
+    String(s.parts['2']._articleId) === srcId ? s.parts['2'] : null;
+  // 앞 공지가 아직 반영 중일 수 있다. 다음 칸의 코스와 총팀 수도 그 공지 뒤의 판에서 판정한다.
+  if (prev) {
+    if (full.id && prev.events?.some(e => e.source === String(full.id))) return;
+    const prior = replayEdits(d, prev, second?.roster);
+    if (prior.reason) return tell(prior.reason + ' — 앞선 변동부터 확인해 주세요.');
+    d = prior.value;
+  }
   const cut = Number(d.cutoffPosition) || Number(d.teamCount) || 0;
   const gridKeys = new Set((d.teeGrid || []).map((x) => `${_pad5(x.time)}|${String(x.course || '').toUpperCase()}`));
   if (gridKeys.size !== cut) return tell(`${part}부 티오프 칸(${gridKeys.size})과 팀 수(${cut})가 달라 손대지 않음 — 수정배치표를 기다립니다.`);
@@ -3306,30 +3309,28 @@ async function noteTeeEdit(full, ed, txt) {
     if (pool.length !== rest) return tell(`예약 기록엔 배치표에 없는 찬 칸이 ${pool.length}개(${pool.join(', ') || '없음'})라 글의 ${rest}팀과 안 맞아 반영 안 함.`);
     adds.push(...pool);
   }
+  if (new Set(adds).size !== adds.length || new Set(drops).size !== drops.length)
+    return tell('같은 시각·코스가 공지에 여러 번 나와 중복 반영하지 않습니다.');
   const newN = cut - drops.length + adds.length;
   if (ed.total && ed.total !== newN) return tell(`글에는 ${ed.total}팀인데 지금 배치표 ${cut}팀에서 계산하면 ${newN}팀이라 반영 안 함 — 수정배치표를 기다립니다.`);
   if (!adds.length && !drops.length) return;
-  // ★'○○님까지'가 적혀 있으면 검산 — 늘린 뒤 마지막 근무자가 그 사람이어야 한다(아니면 대바·순번 변동이 섞인 것).
-  if (ed.until) {
-    const last = String(roster[newN - 1] || '').replace(/\(.*?\)/g, '').replace(/\s/g, '');
-    const occ = (String(roster[newN - 1] || '').match(/\(([^)]+)\)/) || [])[1] || '';
-    if (last !== ed.until && occ.replace(/\s/g, '') !== ed.until)
-      return tell(`글은 ${ed.until}님까지인데 ${newN}번은 ${last || '빈 칸'}이라 반영 안 함 — 수정배치표를 기다립니다.`);
+  if (part === '2' && all[dayISO + '|1']?.events?.some(e => e.fromNext))
+    return tell('1부로 옮긴 인원이 있습니다. 두 부를 함께 확인해 주세요.');
+  const result = queueEdit(prev, d, {
+    source: String(full.id || ''), at: t, articleId: srcId, keys: adds, drops, until: ed.until || '',
+    msg: txt.replace(/\s+/g, ' ').slice(0, 80)
+  }, second?.roster, swapsFor(dayISO, part));
+  if (result.reason) return tell(result.reason + ' — 기존 배치표를 유지합니다.');
+  if (result.moved.length) {
+    if (all[dayISO + '|2']) return tell('2부 팀 변동과 1부 이동이 겹칩니다. 두 부를 함께 확인해 주세요.');
+    const donor = giveCells(second, result.moved);
+    const error = donor.reason || verifyEdit(donor.value, null, second, swapsFor(dayISO, '2'));
+    if (error) return tell(error + ' — 기존 배치표를 유지합니다.');
   }
-  // 같은 날 같은 부의 앞선 보정과 합친다(하루에 여러 번 온다)
-  const all = loadJSON(REL_ADDS_FILE, {});
-  for (const k of Object.keys(all)) if (k.split('|')[0] < _kstISO(Date.now())) delete all[k];
-  const key = `${dayISO}|${part}`, prev = all[key] || { keys: [], drops: [] };
-  const keys = [...new Set([...(prev.keys || []), ...adds])].filter((k) => !drops.includes(k));
-  const dr = [...new Set([...(prev.drops || []), ...drops])].filter((k) => !adds.includes(k));
-  const srcId = String(d._articleId || s.articleId || '');
-  all[key] = { at: t, keys, drops: dr, n: keys.length, msg: txt.replace(/\s+/g, ' ').slice(0, 80), articleId: srcId };
+  all[key] = result.log;
   saveJSON(REL_ADDS_FILE, all);
-  const fill = roster.slice(cut, cut + adds.length).map((c) => String(c).replace(/\(.*?\)/g, ''));
-  const who = !adds.length ? '' : fill.length >= adds.length ? ` 스페어 ${fill.join('·')} 근무.`
-    : ` ${cut + fill.length + 1}~${cut + adds.length}번은 ${part}부에 스페어가 없어 다음 부 줄 앞사람이 올라옴${fill.length ? ` · ${fill.join('·')} 근무` : ''}.`;
-  await tell(`${[adds.length ? `${adds.join(', ')} 칸 넣음` : '', drops.length ? `${drops.join(', ')} 칸 뺌` : ''].filter(Boolean).join(' · ')} → ${cut}→${newN}팀으로 반영. 티오프는 시각순으로 다시 맞춤.${who}`);
-  if (/^\d+$/.test(srcId)) runDabaFor({ id: srcId }).catch((e) => console.error('[팀 추가 반영 오류]', e.message));
+  await tell('팀 변동을 접수했습니다. ' + cut + '팀 → ' + result.value.teamCount + '팀. 최종 명단과 대조 후 반영합니다.');
+  runDabaFor({ id: srcId }).catch((e) => console.error('[팀 변동 반영 오류]', e.message));
 }
 
 function partFrozen(part, iso, opts) {
@@ -3353,11 +3354,10 @@ async function handleStandalonePartBoard(full, part, opts = {}) {
   const win = partWindow(part);
   const mp = { name: primary.name, part, commuteMin: primary.commuteMin, teeMin: win.min, teeMax: win.max };
   const outP = await judge(full, loadToday(1, part), mp, { frame: frameOf(part) });   // 그 부로만 판독(3부 판독 안 함) · 틀=그 부 배치표 기록(12/8)
-  if (outP.sharedVerdict) outP.rawVerdict = outP.sharedVerdict;   // ★공용 판(12/8)
+  outP.rawVerdict = { ...(outP.sharedVerdict || outP.rawVerdict || {}) };   // ★공용 판(12/8)
   try { carryCorrection(outP.rawVerdict, full, String(part)); } catch (e) { console.error(`[교정소급 ${part}부 오류]`, e.message); }   // ★모든 부 같은 보호(12/8)
   const vp = outP.rawVerdict || {};
   fillPostDay(vp, full, part);   // ★날짜 없는 수정본 = 올린 날(11/26)
-  applyRelAdds(worklog.labelToISO(vp.dateLabel || '') || '', String(part), vp, Number(full.writeDate) || 0);   // ★'몇 팀 추가' 보정(예약 기록 참고)
   const crewDuty = vp.crewDuty || {};
   const okRoster = Array.isArray(vp.part3Roster) && vp.part3Roster.length > 0;
   // ★제목은 1부인데 그림은 2부 표인 글 — 11/28 "1부 권미영님 순번까지 나갔습니다"(#30283)는 2부 시간표(42팀)를
@@ -3402,7 +3402,10 @@ async function handleStandalonePartBoard(full, part, opts = {}) {
   if (okRoster && String(part) === '2' && !keepRoster) {
     try { const left = dropMovedUp(vp.part3Roster, vp.dateLabel || ''); if (left) { vp.part3Roster = left.roster; const c2 = Number(vp.cutoffPosition) || (vp.teeGrid || []).length || 0; if (c2 && vp.part3Roster[c2 - 1]) vp.cutoffName = _occOf(vp.part3Roster[c2 - 1]); } } catch (e) { console.error('[1부 이동 거르기 오류]', e.message); }
   }
-  if (okRoster && !keepRoster) keepCarryOn(vp, full, String(part), worklog.labelToISO(vp.dateLabel || '') || '');
+  const editDay = worklog.labelToISO(vp.dateLabel || '') || '';
+  if (okRoster && !keepRoster) keepCarryOn(vp, full, String(part), editDay);
+  if (!applyRelAdds(editDay, String(part), vp, full, null, opts))
+    return { pushed: false, push: 'low', relevant: true, adminOnly: true, editHeld: true, standalonePart: part };
   if (okRoster) {
     try {
       const partData = {
@@ -3425,6 +3428,7 @@ async function handleStandalonePartBoard(full, part, opts = {}) {
       const scope = boardScope(full, vp, part);
       const saved = setBoardPart(full.id, { at: Date.now(), dateLabel: vp.dateLabel || '', subject: full.subject || '',
         image: (full.images && full.images[0]) || '', url: full.url || '', scope: scope.parts, scopeSource: scope.source }, full, part, partData);
+      retireRelAdds(editDay, String(part), full, opts, vp, saved);
       // ★단부제 날이면 같은 날 다른 부로 잘못 든 판·카드를 걷는다(12/22 #31096 — 이 길로 왔다)
       try {
         const _iso4 = String(saved?.parts?.[String(part)]?._targetISO || '');
@@ -3436,7 +3440,10 @@ async function handleStandalonePartBoard(full, part, opts = {}) {
         + `${keepRoster ? ` · ★명단 보호(판독 ${vp.part3Roster.length}명 무시)` : ''}${kept.length ? ` · 보존 부: ${kept.join(',')}부` : ''}`);
       // ★부별 배치표 감시 등록 — 같은 글의 이미지 교체(수정본) 감지용(recheckPartBoards가 지문 비교 후 재판독).
       try { partBoardWatch[String(part)] = { id: String(full.id), fp: await imgFingerprint(full), dateLabel: vp.dateLabel || '', at: Date.now() }; saveJSON(PART_BOARD_WATCH_FILE, partBoardWatch); } catch { /* noop */ }
-    } catch (e) { console.error('[단독부 board-parts 저장 오류]', e.message); }
+    } catch (e) {
+      console.error('[단독부 board-parts 저장 오류]', e.message);
+      return { pushed: false, push: 'low', relevant: true, adminOnly: true, editHeld: true, standalonePart: part };
+    }
   } else {
     console.log(`·  [단독 ${part}부 배치표] 판독 명단 없음 → 모니터 스킵: ${full.subject}`);
   }
@@ -4064,7 +4071,7 @@ async function notifyForArticle(full, result = {}, opts = {}) {
       const win = partWindow(p);
       const mp = { name: primary.name, part: p, commuteMin: primary.commuteMin, teeMin: win.min, teeMax: win.max };
       const outP = await judge(full, loadToday(1, p), mp, { frame: frameOf(p) });   // 공유 부 판독(비싼 부분, board당 1회) · 틀=그 부 배치표 기록(12/8)
-      if (outP.sharedVerdict) outP.rawVerdict = outP.sharedVerdict;   // ★공용 판 — 1번 이름 기준 판단을 떼어낸 것(12/8)
+      outP.rawVerdict = { ...(outP.sharedVerdict || outP.rawVerdict || {}) };   // ★공용 판 — 1번 이름 기준 판단을 떼어낸 것(12/8)
       try { carryCorrection(outP.rawVerdict, full, p); } catch (e) { console.error(`[교정소급 ${p}부 오류]`, e.message); }   // ★모든 부 같은 보호(12/8)
       // ★board 레벨 부별 순번표 저장 — 모니터 판독검증·배치표 검수가 3부처럼 1·2부도 보고 고치게(재판독 0).
       const vp = outP.rawVerdict || {};
@@ -4073,7 +4080,6 @@ async function notifyForArticle(full, result = {}, opts = {}) {
       const crewDutyP = { ...(vp.crewDuty || {}), ...(crewDuty || {}) };
       if (!isFullBoard) fillPostDay(vp, full, p);   // ★날짜 없는 수정본 = 올린 날(11/26)
       let _fresh12 = null; try { _fresh12 = await claudeMonitorParts(full, ['1', '2']); } catch { /* 없으면 부 사이 이동 안 함 */ }
-      applyRelAdds(worklog.labelToISO(vp.dateLabel || out.rawVerdict?.dateLabel || '') || '', p, vp, Number(full.writeDate) || 0, _fresh12);   // ★'몇 팀 추가' 보정(예약 기록 참고)
       // ★수정본이 명단을 반토막 내면 못 읽은 것(시간표만 있는 글) — 이 부는 예전 그대로 둔다(8/19 "2부 8팀 시간표" 사고).
       //  잠금이 이 가드를 대신하고 있었다 — 잠금을 풀었으니(11/26) 같은 보호를 여기에도 둔다.
       if (!isFullBoard && Array.isArray(vp.part3Roster) && vp.part3Roster.length) {
@@ -4091,10 +4097,15 @@ async function notifyForArticle(full, result = {}, opts = {}) {
       }
       // ★여기는 본배치표(그 근무일 첫 판독)다 — 카카오를 얹지 않는다.
       //  순번·가용/비가용 인원은 사진에만 있다. 베이스는 사진이 만들고, 그 뒤 변동만 카카오가 맡는다.
-      keepCarryOn(vp, full, p, worklog.labelToISO(vp.dateLabel || out.rawVerdict?.dateLabel || '') || '');
+      const editDay = worklog.labelToISO(vp.dateLabel || out.rawVerdict?.dateLabel || '') || '';
+      keepCarryOn(vp, full, p, editDay);
+      if (!applyRelAdds(editDay, p, vp, full, _fresh12, opts)) {
+        if (primaryRet) primaryRet.editHeld = true;
+        continue;
+      }
       if (Array.isArray(vp.part3Roster) && vp.part3Roster.length) {
         try {
-          setBoardPart(full.id, { at: Date.now(), dateLabel: vp.dateLabel || out.rawVerdict?.dateLabel || '',
+          const savedPart = setBoardPart(full.id, { at: Date.now(), dateLabel: vp.dateLabel || out.rawVerdict?.dateLabel || '',
             subject: full.subject || '', image: (full.images && full.images[0]) || '', url: full.url || '',
             scope: _scope.parts, scopeSource: _scope.source }, full, p, {
             roster: vp.part3Roster.slice(),
@@ -4111,7 +4122,8 @@ async function notifyForArticle(full, result = {}, opts = {}) {
             ...(vp._adminCorrected ? { _adminCorrected: vp._adminCorrected } : {}),   // ★교정 표식 유지(다음 글 소급용)
             ...(vp._gridFlaw ? { _gridFlaw: vp._gridFlaw } : {}),   // ★티오프표 자가검산 경고 — 3부처럼 검수 화면에(12/8)
           });
-        } catch (e) { console.error('[board-parts 저장 오류]', e.message); }
+          retireRelAdds(editDay, p, full, opts, vp, savedPart);
+        } catch (e) { console.error('[board-parts 저장 오류]', e.message); continue; }
         // ★단부제 날 그 부 판을 저장했으면, 같은 날 다른 부로 잘못 든 판·카드를 걷는다 — 모든 배치표가 지나는 자리(12/22:
         //  짧은 글+사진(#31096)은 위 '배치표 글' 판정을 안 지나가 거기 둔 정리가 안 돌았다).
         try {
@@ -4906,8 +4918,8 @@ async function recheckBoard() {
   try {
     full.writer = full.writer || '';
     // 변동 시에만 회원별 재판독 → 본인 티오프가 바뀌었으면 ⚠️ 강한 알림. (안 바뀐 회원은 dedup이 차단)
-    const r = await notifyForArticle(full, { relevant: true, priority: 'high' }, {});
-    await alertBoardNews(full, r, 'revised', fp);       // 관리자에게 '배치표 수정' — 사진 지문마다 한 번
+    const r = await notifyForArticle(full, { relevant: true, priority: 'high' }, { replacedPhoto: true });
+    if (!r?.editHeld) await alertBoardNews(full, r, 'revised', fp);       // 관리자에게 '배치표 수정' — 사진 지문마다 한 번
   } catch (e) { console.error('배치표 재판독 오류:', e.message); }
   finally { recheckBusy = false; }
 }
@@ -4938,8 +4950,8 @@ async function recheckPartBoards() {
     recheckBusy = true;
     try {
       full.writer = full.writer || '';
-      const r = await handleStandalonePartBoard(full, part, {});
-      await alertBoardNews(full, r, 'revised', fp);
+      const r = await handleStandalonePartBoard(full, part, { replacedPhoto: true });
+      if (!r?.editHeld) await alertBoardNews(full, r, 'revised', fp);
     }
     catch (e) { console.error(`${part}부 배치표 재판독 오류:`, e.message); }
     finally { recheckBusy = false; }

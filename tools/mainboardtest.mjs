@@ -19,8 +19,9 @@ console.log('\n── 본배치표는 제목이 아니라 실린 표로 가른�
   ok(/const isFullBoard = \/전체\|전부\/\.test\(full\.subject \|\| ''\)\s*\n\s*\|\| boardTables\.length >= 2 \|\| \(readParts \|\| \[\]\)\.length >= 2(?: \|\| !!_danbu)?;/.test(SRV),
     '★부 표가 둘 이상 실렸으면 본배치표다',
     "제목만 보면 '전체'가 안 붙은 정식 배치표를 수정본으로 오해한다 — 8/25에 그렇게 1·2부가 통째로 멈췄다");
-  const iTables = SRV.indexOf('const boardTables = Array.isArray(out.rawVerdict?.boardTables)');
-  const iFull = SRV.indexOf("const isFullBoard = /전체|전부/.test(full.subject || '')");
+  const notify = SRV.slice(SRV.indexOf('async function notifyForArticle('));
+  const iTables = notify.indexOf('const boardTables = Array.isArray(out.rawVerdict?.boardTables)');
+  const iFull = notify.indexOf("const isFullBoard = /전체|전부/.test(full.subject || '')");
   ok(iTables > 0 && iFull > iTables, '★근거(실린 표)를 구한 뒤에 판정한다', '순서가 뒤집히면 언제나 제목만 보게 된다');
 }
 
@@ -35,7 +36,8 @@ console.log('\n── 단부제(부 하나뿐인 하루치 배치표)도 본배�
 
 console.log('\n── 본배치표는 수정배치표 잠금을 지나가지 않는다 ──');
 {
-  ok(/const _wouldFreeze = minorReadFrozen\(/.test(SRV), '잠금 판정을 한 번만 구한다');
+  const wrapper = SRV.slice(SRV.indexOf('function partFrozen('), SRV.indexOf('async function handleStandalonePartBoard('));
+  ok(((SRV.match(/const _wouldFreeze = partFrozen\(/g) || []).length === 1) && (wrapper.match(/minorReadFrozen\(/g) || []).length === 1, '잠금 판정을 한 번만 구한다');
   ok(/if \(_wouldFreeze && isFullBoard\) \{/.test(SRV) && /본배치표 — 수정배치표 잠금을 지나갑니다/.test(SRV),
     '★본배치표면 잠금을 지나가고, 지나갔다고 로그에 남긴다',
     '조용히 지나가면 관리자가 왜 덮였는지 못 되짚는다');
