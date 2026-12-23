@@ -3202,8 +3202,10 @@ function applyRelAdds(dayISO, part, vp, postedAt = 0, fresh = null) {
       if (picks.length) console.log(`·  [${part}부 팀 추가 보정] 스페어가 모자라 ${Number(part) + 1}부 줄 앞 ${picks.map((x) => x.occ).join('·')} 을(를) 올립니다`);
     }
     while (incoming.length < add.length) incoming.push('');
-    let at = work.findIndex((c) => /\(\s*조출\s*\)/.test(String(c || '')));
-    if (at < 0) at = work.length;
+    // ★'맨 뒤에 몰린' 조출 앞에만 선다. 조출이 줄 앞에 선 날(12/23: 1·2번이 조출)에 첫 조출을 찾으면
+    //  들어오는 사람이 1번으로 끼어 줄 전체가 한 칸씩 밀렸다 — 그런 날은 그냥 줄 맨 뒤에 선다.
+    let at = work.length;
+    while (at > 0 && /\(\s*조출\s*\)/.test(String(work[at - 1] || ''))) at--;
     vp._relAdjusted = true;
     vp.part3Roster = [...work.slice(0, at), ...incoming, ...work.slice(at), ...rest.slice(rest.slice(0, add.length).filter((x) => String(x || '').trim()).length)];
     _rebuildBoardNo(vp);
