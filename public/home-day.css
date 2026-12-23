@@ -292,11 +292,11 @@
 .day .P .field .numberTrack{font-size:clamp(13px,4cqw,16px)}
 .day .P .field .numberTrack i{font-size:min(4cqw,15px)}
 .day .P .hero .card .listSheet.inPlay{background:var(--grass);color:white;padding:0 4cqw;display:block;margin:0;width:100%}
-.inPlay :is(.courseTop,.courseEnd,.courseTop strong,button),.moreTools button,.nextTask span,.toolDetail{display:flex;align-items:center;gap:6px}
-.inPlay .courseTop,.inPlay .courseEnd{justify-content:space-between;padding:0 2px}
+.inPlay :is(.courseTop,.courseTop strong,button),.moreTools button,.nextTask span,.toolDetail{display:flex;align-items:center;gap:6px}
+.inPlay .courseTop{justify-content:space-between;padding:0 2px}
 .inPlay .courseTop{min-height:46px;font-size:16px}
 .courseTop strong svg{color:#ffe18a}
-.inPlay :is(.courseTop,.courseEnd) button{font-size:14px;min-height:44px;color:#deefe6;font-weight:620}
+.inPlay .courseTop button{font-size:14px;min-height:44px;color:#deefe6;font-weight:620}
 .inPlay .neighbors{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}
 .inPlay .neighbors>*{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;line-height:1.26;font-weight:650;padding:9px 0 10px;border-radius:14px;color:white}
 .neighbors>*>span:first-child{font-size:14px;color:#cceade}
@@ -304,8 +304,6 @@
 .neighbors strong{letter-spacing:-.7px;font-size:clamp(24px,7.4cqw,32px);font-weight:750;font-variant-numeric:tabular-nums}
 .inPlay .neighbors [aria-current=true]{background:#fff3bc;color:#11482f;box-shadow:inset 0 0 0 1px #ffde7e}
 .neighbors [aria-current=true] span:first-child{color:#715314}
-.courseEnd{border-top:1px solid #ffffff2e;margin-top:10px;font-size:13px;color:#cce9dc}
-.courseEnd button:last-child{font-weight:720;color:white}
 .toolbox{padding:14px 13px 2px;display:grid;gap:11px;color:#163e2e}
 .toolbox button,.layoutPick button,.allTools button{color:inherit;font-weight:670;white-space:nowrap;line-height:1.32;letter-spacing:-.4px}
 .day .P .toolbox{gap:0;padding-top:13px}
@@ -368,10 +366,9 @@ button:focus-visible{outline:3px solid #ed9b33;outline-offset:-3px}button:active
 .nextTask span{font-weight:700}
 .nextTask small{font-weight:620}
 .near{padding:0 4cqw}
-.near header,.courseEnd,nav,footer{display:flex;align-items:center;justify-content:space-between}
+.near header,nav{display:flex;align-items:center;justify-content:space-between}
 .near header{min-height:42px}
 .near header strong{font-size:17px;color:#11563c}
-.courseEnd button,.courseEnd span{font-size:14px;font-weight:620;display:flex;align-items:center;min-height:44px;color:#4c695d}
 .nearRow{display:grid;grid-template-columns:16% 33% 24% 27%;width:100%;align-items:center;min-height:44px;font-size:16px;text-align:center;font-weight:650;border-radius:10px}
 .nearRow span:nth-child(2){text-align:left;padding-left:6px}
 .nearRow span:last-child{font-size:15px}
@@ -379,16 +376,6 @@ button:focus-visible{outline:3px solid #ed9b33;outline-offset:-3px}button:active
 .nearRow[aria-current]{background:#e3f5de;color:#0a593e}
 .nearRow.headings{font-size:14px;color:#627165;min-height:34px;font-weight:550}
 .nearRow.headings>span{font-size:inherit;line-height:1.35}
-.under>.courseEnd{margin:0;padding:0 4cqw}
-.under .courseEnd{margin-top:5px;border-top:1px solid #e1e7df}
-.inPlay .courseEnd span{color:#d1eade}
-.inPlay .courseEnd{border-color:#ffffff36}
-.day .under .courseEnd{padding-block:8px;gap:8px}
-.day .courseEnd button.openSheet{justify-content:center;gap:8px;padding:0 13px 0 16px;min-height:42px;border-radius:13px;background:#e6f5ed;color:#075d44;box-shadow:inset 0 0 0 1px #c8e6d7;font-size:15.5px;font-weight:750;white-space:nowrap;transition:background .15s,transform .15s}
-.day .courseEnd button.openSheet svg:last-child{margin-left:4px;stroke-width:2.3}
-.day .courseEnd button.openSheet:active{background:#cfeddf;transform:scale(.98)}
-.day .inPlay .courseEnd button.openSheet{background:#eef9e9;color:#0a503e;box-shadow:none}
-@container(max-width:350px){.day .courseEnd button.openSheet{padding-inline:11px;gap:6px;font-size:14.5px}}
 .day .P .phone,.day .P .hero{border-top-left-radius:0;border-top-right-radius:0}
 .notice{font-size:15px;background:var(--grass);color:white;padding:12px 5cqw;margin:0;word-break:keep-all}
 .day .P[data-watch=on] .field{background:#fff}
@@ -406,11 +393,6 @@ button:focus-visible{outline:3px solid #ed9b33;outline-offset:-3px}button:active
 nav{padding:6px 12px;gap:6px;background:var(--sky)}
 nav button{flex:1;min-height:41px;font-size:15px;border-radius:12px;font-weight:700}
 nav button[aria-pressed=true]{background:var(--grass);color:white}
-footer{margin:12px 12px 0;gap:10px}
-footer button{background:white;border-radius:15px;border:1px solid #e1e8d9;display:grid;justify-items:center;gap:3px;font-size:14px;min-height:62px;align-content:center;font-weight:700;min-width:74px}
-footer button:first-child{display:flex;align-items:center;gap:10px;font-size:17px;flex:1;padding:0 13px;background:#fff7dc;border-color:#f0e6bd}
-footer button:first-child svg:first-child{color:#b77718}
-footer button:first-child svg:last-child{margin-left:auto}
 @container(max-width:365px){
 .day .P .keyStat>b{font-size:16cqw}
 .day .P .keyStat small{font-size:8cqw}
@@ -419,7 +401,43 @@ footer button:first-child svg:last-child{margin-left:auto}
 .day .P .field .keyStat>b.wideStat{font-size:7.5cqw}
 .day .P .meadow .didi i{max-width:126px}
 .day .P[data-place=sprint] .meadow .didi i{max-width:none}
-.nearRow{font-size:15px}.courseEnd button,.inPlay .courseEnd button,.courseEnd span{font-size:13px}
+.nearRow{font-size:15px}
 .day .P .toolbox{padding-inline:9px}
+}
+/* 홈 배치표와 브리핑 */
+.day .P .phone{background:#f6f8f4;border-radius:0}
+.day .P .hero{box-shadow:0 2px 6px #14332409;border-radius:0 0 22px 22px}
+.day .P .hero .card .field:has(.timeline:empty){background:#fff}
+.day .P .field:has(.timeline:empty) .sceneTop .vista:after{background:linear-gradient(transparent,#fff);bottom:0;height:24px}
+.day .P .field .keyStat>span:last-child{text-wrap:balance}
+.day .P .toolbox{padding:14px 13px 0}
+.day .P .toolbox .iconShelf{grid-template-columns:repeat(5,minmax(0,1fr));padding:7px 3px;border-color:#e1e9e3}
+.day .P .iconShelf button{font-size:clamp(13px,3.8cqw,15px);min-height:63px;gap:5px}
+.day .P .iconShelf button svg{height:31px;width:31px}
+.day .P .iconShelf .allToolsLink{color:#36564b;position:relative}
+.day .P .iconShelf .allToolsLink:before{content:"";position:absolute;height:38px;width:1px;left:0;background:#dce7e1}
+.day .P .iconShelf .allToolsLink svg{width:26px}
+.day .near{padding:10px 4cqw 12px;border-top:1px solid #e7edea}
+.day .P .hero .card .listSheet.inPlay{padding-bottom:14px}
+.homeLinks{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,1fr);gap:10px;padding:10px 13px 14px;background:#fff}
+.homeLinks button{display:grid;grid-template-columns:1fr auto;align-content:start;align-items:center;position:relative;text-align:left;isolation:isolate;border-radius:16px;overflow:hidden;min-height:101px;padding:14px 14px 38px;gap:4px 0;transition:transform .2s,filter .2s}
+.homeLinks button:active{transform:scale(.98);filter:brightness(.94)}
+.homeLinks b{font-size:clamp(16px,4.65cqw,19px);font-weight:760;letter-spacing:-.04em;word-break:keep-all}
+.homeLinks small{font-size:13px;letter-spacing:-.025em;font-weight:560;white-space:nowrap}
+.homeLinks button>svg:first-of-type{stroke-width:2.15}
+.homeLinks .linkArt{position:absolute;right:0;bottom:0;pointer-events:none;z-index:-1;width:64%;max-width:131px}
+.homeLinks .mainLink{color:white;background:linear-gradient(125deg,#07523f,#09745a)}
+.homeLinks .mainLink small{color:#dcf6e7}
+.homeLinks .mainLink svg:first-of-type{color:#a3ead1}
+.homeLinks .briefLink{color:#523719;background:linear-gradient(124deg,#fff4d6,#ffe4a8);box-shadow:inset 0 0 0 1px #f4e2b8}
+.homeLinks .briefLink .linkArt{width:69%}
+.homeLinks .briefLink small{color:#785220}
+.homeLinks .briefLink svg:first-of-type{color:#8c5b22}
+@container(max-width:355px){
+ .homeLinks{padding-inline:10px;gap:7px}
+ .homeLinks button{padding:13px 9px 35px;min-height:93px}
+ .homeLinks b{font-size:15.5px}
+ .homeLinks button>svg:first-of-type{width:14px}
+ .day .P .toolbox{padding-inline:9px}
 }
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}

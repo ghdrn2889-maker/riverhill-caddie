@@ -9,7 +9,7 @@ const tree=host.attachShadow({mode:'open'});
 const style=document.createElement('link');
 style.rel='stylesheet';style.href='/home-day.css'+new URL(document.currentScript.src).search;
 const frame=document.createElement('div');frame.className='day';
-frame.innerHTML='<article class="P Pview"><div class="phone"><section class="hero"></section><section aria-label="홈 바로가기" class="toolbox"></section><footer></footer></div></article>';
+frame.innerHTML='<article class="P Pview"><div class="phone"><section class="hero"></section><section aria-label="홈 바로가기" class="toolbox"></section></div></article>';
 const roots={P:frame.firstElementChild},root=roots.P,hero=root.querySelector('.hero');
 const reduced=matchMedia('(prefers-reduced-motion:reduce)');
 let loaded=false,seasonPick=0,rig,scene='',boardSig='',toolSig='',forecastDate='',selectedPart='',selectedGa=false,detail=false,wasSpare='',alertUntil=0;
@@ -2465,7 +2465,7 @@ function drawTools(cards){
  const quick=[['check','점검'],['predict','예측'],['calc','계산기'],['pay','회계']];
  box.innerHTML=`<div class="dailyDeck" role="region" aria-label="나의 근무 요약" aria-roledescription="슬라이드"><div class="reelWindow">${cards.map(([id,title,stat,sub],i)=>`<button class="nextTask slide-${id}" data-act="tool" data-id="${id}" aria-label="${i+1}/4 ${title} ${stat} ${sub}"><div><span>${title} ${ic('arrow',15)}</span><strong>${stat}</strong><small>${sub}</small></div>${cardArt(id)}</button>`).join('')}</div>
  <div class="reelNav">${cards.map(([id,title],i)=>`<button class="slidePick" aria-label="${title} 보기" data-page="${i}"><i></i></button>`).join('')}<button class="autoSwitch"></button></div></div>
- <div class="iconShelf">${quick.map(([id,title])=>`<button data-act="tool" data-id="${id}" aria-label="${items[id][0]}">${picture(id)}<span>${title}</span></button>`).join('')}</div>`;
+ <div class="iconShelf">${quick.map(([id,title])=>`<button data-act="tool" data-id="${id}" aria-label="${items[id][0]}">${picture(id)}<span>${title}</span></button>`).join('')}<button type="button" class="allToolsLink" data-act="menu"><svg viewBox="0 0 28 28" stroke="currentColor" stroke-width="2" fill="none" aria-hidden="true"><rect x="3" y="3" width="9" height="9" rx="2"/><rect x="16" y="3" width="9" height="9" rx="2"/><rect x="3" y="16" width="9" height="9" rx="2"/><rect x="16" y="16" width="9" height="9" rx="2" fill="#c8edda"/></svg><span>전체 메뉴</span></button></div>`;
  const deck=box.querySelector('.dailyDeck'),win=deck.querySelector('.reelWindow'),slides=[...win.children],picks=[...deck.querySelectorAll('.slidePick')],toggle=deck.querySelector('.autoSwitch');
  const view=slideView={index,turn,visible:false,hold:false,editing:false,down:null,destroy(){observer.disconnect();stopSlideClock();cancelAnimationFrame(frame)}};
  let frame=0,blockClick=false;
@@ -2722,10 +2722,36 @@ function courseLine(d){
   const name=v?(i===1?boardOwnerName():occName(d.list[Number(v.pos)-1])):'';
   return `<button data-act="board" ${i===1?'aria-current="true"':''}><span>${label}</span><strong>${safe(v?.time||'—')}</strong><span>${!v?idx<0?'미정':'없음':safe(name||'확인 중')}</span></button>`
  }).join('');
- return `<div class="listSheet inPlay"><div class="courseTop"><strong>${ic('flag',17)} ${safe(d.course?d.course+' 코스':'코스 미정')} 티오프</strong></div><div class="neighbors">${rows}</div>${bottomLine(d)}</div>`
+ return `<div class="listSheet inPlay"><div class="courseTop"><strong>${ic('flag',17)} ${safe(d.course?d.course+' 코스':'코스 미정')} 티오프</strong></div><div class="neighbors">${rows}</div></div>`
 }
-function bottomLine(d){
- return `<div class="courseEnd"><span>${d.checked?koreanTime(d.checked)+' 기준':d.draft?'가배치':'본배치'}</span><button class="openSheet" data-act="board">${ic('board',18)}${d.draft?'가배치 보기':'전체 배치표 보기'}${ic('arrow',15)}</button></div>`
+// Keep both destinations above the roster, including off days and long spare lists.
+const shortcuts=`<div class="homeLinks" role="group" aria-label="배치표와 브리핑">
+ <button type="button" class="mainLink" data-act="board"><b></b>${ic('arrow',16)}<small></small>
+ <svg class="linkArt" aria-hidden="true" viewBox="0 0 120 68" fill="none">
+<path d="M0 68Q18 45 48 45T120 15V68" fill="#208365"/>
+<path d="M15 68Q37 53 64 51T120 33V68" fill="#47b37f"/>
+<path d="M35 68Q51 57 81 55T120 42V68" fill="#89d697"/>
+<ellipse cx="86" cy="54" rx="29" ry="6" fill="#c4e8a2" transform="rotate(-6 86 54)"/>
+<ellipse cx="86" cy="54" rx="5" ry="1.7" fill="#336e56"/>
+<path d="M86 54V13" stroke="#fff9df" stroke-width="2.5" stroke-linecap="round"/>
+<path d="M87 13l23 8-23 9Z" fill="#ffcf63"/><circle cx="73" cy="56" r="2.5" fill="white"/>
+<path d="M47 31q5-1 7 3 1-5 7-5m4-9q3 0 4 2 1-3 4-3" stroke="#83cfb2" stroke-width="1.6" stroke-linecap="round"/></svg>
+ </button>
+ <button type="button" class="briefLink" data-act="brief"><b></b>${ic('arrow',16)}<small></small>
+ <svg class="linkArt" aria-hidden="true" viewBox="0 0 120 58" fill="none"><circle cx="79" cy="38" r="26" fill="#ffdb73" opacity=".55"/><circle cx="79" cy="38" r="18" fill="#ffb636"/><path d="M6 58Q28 37 67 40T120 20V58" fill="#f6cb72"/><path d="M13 58Q39 47 71 48T120 33V58" fill="#edab54"/><path d="M48 58Q55 52 90 50T120 44V58" fill="#db9040"/><path d="M33 28q4 0 6 3 2-5 7-5m0-8q3-1 5 2 1-3 4-3" stroke="#b17425" stroke-width="1.7" stroke-linecap="round"/><path d="M84 34h26m-7-5h13M50 37h16" stroke="#fff8de" stroke-width="2.5" stroke-linecap="round"/></svg>
+ </button>
+</div>`;
+function syncLinks(d){
+ const set=(selector,text)=>{
+  const node=hero.querySelector('.homeLinks '+selector);
+  if(node.textContent!==text)node.textContent=text;
+ };
+ set('.mainLink b',d.draft?'가배치 보기':'전체 배치표 보기');
+ set('.mainLink small',d.checked?koreanTime(d.checked)+' 기준':d.day);
+ // The briefing may cover a different date from the selected board.
+ const info=window.homeBriefInfo?.();
+ set('.briefLink b',info?.title||'근무 브리핑');
+ set('.briefLink small',info?.iso?weekday(info.iso):'근무와 날씨');
 }
 function sparePositions(d){
  // Keep the last assigned position visible even when the waiting list is long.
@@ -2738,7 +2764,7 @@ function sparePositions(d){
  return [last,start,start+1,start+2,start+3];
 }
 function nearLine(d){
- if(!d.me||!d.list.length)return bottomLine(d);
+ if(!d.me||!d.list.length)return '';
  const raw=d.spare?sparePositions(d):[d.me-1,d.me,d.me+1];
  const rows=raw.filter(n=>n>0&&n<=d.list.length).map((n,i,items)=>{
   const gap=i>0&&n>items[i-1]+1;
@@ -2746,7 +2772,7 @@ function nearLine(d){
   const person=n===d.me?boardOwnerName():d.spare?.nm(n)||occName(d.list[n-1]);
   return `<button class="nearRow${gap?' skipped':''}" data-act="board" ${n===d.me?'aria-current="true"':''}><span>${n}</span><span>${safe(person||'—')}${n===d.me?'<em>나</em>':''}</span><span>${safe(tee?.time||'—')}</span><span>${d.spare&&n>d.spare.cut?'스페어 '+(n-d.spare.cut):safe(tee?.course?tee.course+' 코스':'—')}</span></button>`
  }).join('');
- return `<section class="near"><header><strong>${d.spare?'배정과 대기 순번':'앞뒤 순번'}</strong></header><div class="nearRow headings"><span>순번</span><span>이름</span><span>티오프</span><span>코스·대기</span></div>${rows}${bottomLine(d)}</section>`
+ return `<section class="near"><header><strong>${d.spare?'배정과 대기 순번':'앞뒤 순번'}</strong></header><div class="nearRow headings"><span>순번</span><span>이름</span><span>티오프</span><span>코스·대기</span></div>${rows}</section>`
 }
 function spareMessage(d){
  const next=d.rank===1?'다음은 내 차례예요!':d.rank+'팀 더 오면 차례예요!';
@@ -2777,7 +2803,7 @@ function paintBoard(d){
  const pose=place+'-'+seasonPick+'-'+!!d.confirmed;
  if(pose!==scene){
   const landscape=petStage(d);
-  hero.innerHTML='<div class="chooser"></div><section class="card"><div class="field"><div class="sceneTop">'+landscape+'<div class="dateBand"></div><div class="summaryView"><div class="meadow"></div><div class="keyStat"></div></div></div><div class="timeline"></div></div><div class="under"></div></section>';
+  hero.innerHTML='<div class="chooser"></div><section class="card"><div class="field"><div class="sceneTop">'+landscape+'<div class="dateBand"></div><div class="summaryView"><div class="meadow"></div><div class="keyStat"></div></div></div><div class="timeline"></div></div>'+shortcuts+'<div class="under"></div></section>';
   hero.querySelector('.meadow').append(artist);
   root.dataset.place=place;root.dataset.season=seasonPick;
   root.dataset.watch=d.confirmed?'confirmed':d.spare?'on':'';
@@ -2821,10 +2847,7 @@ function refresh(){
   const cards=liveCards(d),hash=JSON.stringify(cards);
   if(toolSig!==hash&&!slideView?.down){drawTools(cards);toolSig=hash}
   paintBoard(d);
-  const brief=$('bfStrip')?.querySelector('b')?.firstChild?.textContent||'오늘 브리핑';
-  const foot=root.querySelector('footer');
-  if(!foot.children.length)foot.innerHTML='<button data-act="brief">'+ic('sun',26)+'<span></span>'+ic('arrow',18)+'</button><button data-act="menu">'+ic('board',22)+'전체 메뉴</button>';
-  foot.querySelector('span').textContent=brief;
+  syncLinks(d);
   host.hidden=false;
   const sky=getComputedStyle(root).getPropertyValue('--sky');
   if(sky)home.closest('main').style.setProperty('--home-sky',sky);

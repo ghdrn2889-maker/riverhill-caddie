@@ -1256,7 +1256,8 @@
     else if (mins >= BF_DAWN && dT) ed = sb != null && sb - BF_DAWN <= BF_MERGE ? 'merge' : 'dawn';
     else ed = J.boardISO === today && dT ? 'main0' : dT ? 'dawn' : 'standby';
     if (window.BF_ED) ed = window.BF_ED;   // 샘플에서 판을 골라 볼 때만
-    return { ed: ed, dT: dT, dN: dN, sb: sb };
+    var tomorrow = ed === 'standby' || ed === 'ga' || ed === 'main';
+    return { ed: ed, dT: dT, dN: dN, sb: sb, tomorrow: tomorrow, target: tomorrow ? dN : dT || dN };
   }
   // 그날 시각 — 백대기 = 티오프-50분, 도착 = 티오프-60분, 출발 = 도착 - 내 출근 시간(설정에 적은 값)
   function timesOf(tee,iso) {
@@ -1366,10 +1367,14 @@
     return h;
   }
   var BF_TITLE = { dawn: '오늘 브리핑', merge: '오늘 브리핑', main0: '오늘 브리핑', standby: '내일 브리핑', ga: '가배치 브리핑', main: '본배치 브리핑' };
+  window.homeBriefInfo = function () {
+    if (!J || !Array.isArray(J.days)) return null;
+    var p = briefEd();
+    return p.target ? { title: BF_TITLE[p.ed], iso: p.target.iso } : null;
+  };
   function briefHTML() {
     var P = briefEd(), ed = P.ed, now = kstNow(), nm = String(J.me || '').slice(1) || '캐디';
-    var tomorrowEd = ed === 'standby' || ed === 'ga' || ed === 'main';
-    var d = tomorrowEd ? P.dN : P.dT || P.dN;
+    var tomorrowEd = P.tomorrow, d = P.target;
     if (!d) return '<section class="bv-in bf-status"><p>아직 브리핑할 일정이 없어요.</p><button type="button" class="bv-home" data-bfclose>홈으로</button></section>';
     var i = J.days.indexOf(d), when = tomorrowEd ? '내일' : '오늘', sec = [], hello = '';
     if (ed === 'dawn' || ed === 'merge' || ed === 'main0') {
@@ -1443,7 +1448,7 @@
   function briefLine() {
     var bits = [], when = '오늘';
     if (J && Array.isArray(J.days)) {
-      var P = briefEd(), tm = P.ed === 'standby' || P.ed === 'ga' || P.ed === 'main', d = tm ? P.dN : P.dT || P.dN;
+      var P = briefEd(), d = P.target;
       when = BF_TITLE[P.ed].replace(' 브리핑', '');
       if (d) { var m = myOf(d), w = wxOf(d);
         if (d.isBoard && m) bits.push(m.work ? m.no + '번 근무' + (m.tee ? ' ' + String(m.tee).slice(0, 5) : '') : '스페어 ' + Math.max(1, m.no - m.cut) + '번');
@@ -1454,7 +1459,7 @@
     return { when: when, txt: bits.join(', '), key: J && Array.isArray(J.days) ? briefKey() : '' };
   }
   // 판 열쇠 — 판·대상 날·가배치 시각·본배치 날이 바뀌면 '새로 도착'
-  function briefKey() { var P = briefEd(), tm = P.ed === 'standby' || P.ed === 'ga' || P.ed === 'main', d = tm ? P.dN : P.dT || P.dN;
+  function briefKey() { var P = briefEd(), d = P.target;
     return P.ed + ':' + (d ? d.iso : '') + ':' + (d && d.line && d.line.gaOrder ? d.line.gaOrder.at : '') + ':' + (J.boardISO || '') + ':' + (J.mine && J.mine.work ? 'w' : ''); }
   function briefStrip() {
     var host = $('view-today'); if (!host) return;
