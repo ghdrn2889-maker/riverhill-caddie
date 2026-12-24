@@ -20,6 +20,9 @@ import { loadBoardPartsStore } from './boardparts.mjs';
 import { effectivePart3Verdict } from './analytics.mjs';
 import { labelToISO } from './worklog.mjs';
 import { withUntil } from './until.mjs';
+import { withBoardTimes } from './boardtimes.mjs';
+import { internTeesFor } from './interns.mjs';
+import { loadPolicy, projectBoard } from './verified-board.mjs';
 
 const arr = (x) => (Array.isArray(x) ? x : []);
 
@@ -77,11 +80,26 @@ function fromLastboard(lb, snapshot) {
 export function readPart(part, { snapshot = false, raw = false, store = null, lastboard = null } = {}) {
   const p = String(part);
   try {
-    if (p === '3') return fromLastboard(lastboard || loadJSON('lastboard.json', null), snapshot);
-    const b = fromStore(p, store || loadBoardPartsStore());
+    const source = p === '3' ? lastboard || loadJSON('lastboard.json', null) : store || loadBoardPartsStore();
+    const b = p === '3' ? fromLastboard(source, snapshot) : fromStore(p, source);
     if (!b || snapshot || raw) return b;
-    const v = withUntil(b, b.targetISO, p);
-    return v === b ? b : { ...v, cut: v.cutoffPosition };
+    const v = p === '3' ? b : withUntil(b, b.targetISO, p);
+    const current = v === b ? b : { ...v, cut: v.cutoffPosition };
+    // V8 only supplies empty clock labels. Never update identity, teeGrid, cut or alerts.
+    try {
+      const original = p === '3' ? source.rawVerdict : source.parts[p];
+      if (original.locked || original.adminCorrected || original._adminCorrected ||
+          original._gridFlaw || original._headerDate || original._uncertain) return current;
+      const rule = loadPolicy()?.[p];
+      if (!rule || internTeesFor(b.targetISO.replaceAll('-', ''), b.internTees, p).length) return current;
+      // Validate the photographed grid before any later "until" notice.
+      // The notice (including ambiguous alternatives) always wins over the raw grid.
+      const verified = projectBoard(b, rule, withBoardTimes([b])[0].teeSlots);
+      if (verified === b) return current;
+      if (current.teeGrid.some(t => [t.time,t.alt?.time].some(time =>
+          time && !verified.teeTimes.includes(String(time).padStart(5,'0'))))) return current;
+      return { ...current, teeTimes: verified.teeTimes };
+    } catch { return current; }
   } catch (e) { console.error(`[배치표 읽기 ${p}부 오류]`, e.message); return null; }
 }
 
