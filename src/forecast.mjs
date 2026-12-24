@@ -232,7 +232,7 @@ function applications(boardISO, views) {
   const add = (k, name, note = '') => { if (!name) return; const g = groups.get(k) || []; if (!g.some((x) => x.name === name)) g.push({ name, note }); groups.set(k, g); };
   // ★맨 앞 기억만 보면 안 된다(12/19 — 날짜 없는 뒤늦은 판독 두 개가 앞에 쌓여 오늘 근무표·조편성표를 못 찾았고,
   //  오늘 쉰 강성일·성지현·김정미가 내일 줄에서 통째로 빠졌다). 오늘 날짜가 적힌 기억을 찾는다.
-  const isoOf = (e) => { const m = e && e.dateLabel ? String(e.dateLabel).match(/(\d{4})\D+(\d{1,2})\D+(\d{1,2})/) : null; return m ? `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}` : ''; };
+  const isoOf = (e) => { const l = e && (e.dayLabel || e.dateLabel); const m = l ? String(l).match(/(\d{4})\D+(\d{1,2})\D+(\d{1,2})/) : null; return m ? `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}` : ''; };
   let entry = null;
   try {
     const j = loadJSON('board-incremental.json', null), all = (Array.isArray(j) ? j : [j]).filter(Boolean);

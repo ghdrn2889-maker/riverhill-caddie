@@ -1907,6 +1907,23 @@ export function sameLineup(a, b) {
   A.forEach((n, i) => { if (!n) return; for (let d = -2; d <= 2; d++) if (B[i + d] === n) { hit++; break; } });
   return hit / names.length;
 }
+// ★바로잡은 날짜를 판독 기억에도 남긴다(12/24) — 표는 오늘로 바로잡혔는데 기억엔 머리말의 '내일'이 남아,
+//  근무 예측이 오늘 조편성표를 못 찾고 '못 셈'으로 멈췄다. 머리말 글자(dateLabel)는 그대로 둔다 —
+//  진짜 내일 표가 같은 머리말로 오면 그 글자를 재사용하므로 여기서 바꾸면 날짜가 거꾸로 틀어진다.
+export function markMemoryDay(header, board, dayLabel) {
+  try {
+    const list = loadJSON(INCR_FILE, []) || [];
+    if (!Array.isArray(list)) return 0;
+    let n = 0;
+    for (const e of list) {
+      if (!e || e.dayLabel === dayLabel || String(e.dateLabel || '') !== String(header || '')) continue;
+      const same = Object.entries(board.parts || {}).some(([p, pd]) => sameLineup(pd && pd.roster, e.parts && e.parts[p] && e.parts[p].roster) >= 0.9);
+      if (same) { e.dayLabel = dayLabel; n++; }
+    }
+    if (n) saveJSON(INCR_FILE, list);
+    return n;
+  } catch { return 0; }
+}
 export function fixMisdatedHeader(article, board) {
   if (!board || board._dateChecked) return board;
   board._dateChecked = true;
@@ -1934,6 +1951,7 @@ export function fixMisdatedHeader(article, board) {
   console.warn(`⚠ [머리말 날짜] ${board.dateLabel}로 적혀 있지만 오늘(${postISO}) 표로 봅니다 — ${why}: ${subj.slice(0, 40)}`);
   board._headerDate = board.dateLabel;
   board.dateLabel = `${y}년 ${m}월 ${d}일`;
+  markMemoryDay(board._headerDate, board, board.dateLabel);
   return board;
 }
 

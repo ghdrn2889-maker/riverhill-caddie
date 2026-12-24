@@ -2803,7 +2803,7 @@ async function applyTwoPartBoardOff(full, opts = {}) {
     try {
       const L = loadJSON('board-incremental.json', null);
       for (const e of (Array.isArray(L) ? L : [L]).filter(Boolean)) {
-        if (e.crewAll && Object.keys(e.crewAll).length >= 40 && worklog.labelToISO(e.dateLabel || '') === iso) { crewAll = e.crewAll; break; }
+        if (e.crewAll && Object.keys(e.crewAll).length >= 40 && worklog.labelToISO(e.dayLabel || e.dateLabel || '') === iso) { crewAll = e.crewAll; break; }
       }
     } catch { crewAll = null; }
   }

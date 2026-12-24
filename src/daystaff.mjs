@@ -23,7 +23,7 @@ function boardMemory(iso) {
   try {
     // ★맨 앞 기억만 보면 안 된다 — 날짜 없는 수정본 판독이 앞에 쌓이면 그날 본배치표 기억을 못 찾는다(12/22).
     const j = loadJSON('board-incremental.json', null); const all = (Array.isArray(j) ? j : [j]).filter(Boolean);
-    const isoOf = (e) => { const m = String(e.dateLabel || '').match(/(\d{4})\D+(\d{1,2})\D+(\d{1,2})/); return m ? `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}` : ''; };
+    const isoOf = (e) => { const m = String(e.dayLabel || e.dateLabel || '').match(/(\d{4})\D+(\d{1,2})\D+(\d{1,2})/); return m ? `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}` : ''; };
     return all.find((e) => isoOf(e) === iso) || null;
   } catch { return null; }
 }
