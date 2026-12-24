@@ -227,6 +227,21 @@ export function readCell(cell) {
   return { occ: b, holder: a, tag: '' };
 }
 
+const KEEP_FILE = 'last-crew.json';
+function keepCrew(iso, live) {
+  if (!iso) return null;
+  try {
+    const all = loadJSON(KEEP_FILE, {}) || {}, big = (e) => !!(e && e.crewAll && typeof e.crewAll === 'object' && Object.keys(e.crewAll).length >= 40);
+    if (!big(live)) return big(all[iso]) ? all[iso] : null;
+    const rec = { dayLabel: `${iso.slice(0, 4)}년 ${+iso.slice(5, 7)}월 ${+iso.slice(8)}일`, crewAll: live.crewAll, offList: live.offList || null, dutyList: live.dutyList || null, roleList: live.roleList || [], headcount: live.headcount || null };
+    if (JSON.stringify(all[iso]) !== JSON.stringify(rec)) {
+      all[iso] = rec;
+      for (const k of Object.keys(all).sort().slice(0, -5)) delete all[k];   // 다섯 날치만
+      saveJSON(KEEP_FILE, all);
+    }
+    return live;
+  } catch { return null; }
+}
 // 오늘 배치표의 근무표(휴무·휴가·병가·조출·찾근·당번…) — 판독 기억에서 꺼낸다(같은 날짜일 때만)
 function applications(boardISO, views) {
   const groups = new Map();
@@ -240,6 +255,9 @@ function applications(boardISO, views) {
     const same = all.filter((e) => boardISO && isoOf(e) === boardISO);
     entry = same.find((e) => e.crewAll && typeof e.crewAll === 'object' && Object.keys(e.crewAll).length) || same[0] || all[0] || null;
   } catch { /* 없으면 표만 */ }
+  // ★판독 기억은 30시간이면 지워진다(incrLoad) — 나흘 휴장(12/24 축소 운영) 이틀째에 줄 셈이 끊긴다.
+  //  본배치 날마다 근무표를 따로 남겨 두고, 기억이 지워졌으면 그것으로 이어 센다. 기억이 살아 있으면 언제나 기억이 먼저다.
+  entry = keepCrew(boardISO, entry && isoOf(entry) === boardISO ? entry : null) || entry;
   const entryISO = isoOf(entry);
   const fresh = !!(entry && entryISO && entryISO === boardISO);
   if (fresh) for (const o of entry.offList || []) add(String(o.reason || '휴무'), String(o.name || ''));
