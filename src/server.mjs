@@ -3119,6 +3119,25 @@ async function textMoveUpToPart1(full, txt) {
   try { await recomputeInternPart('1', iso.replace(/-/g, ''), d1.internTees || [], { by: '1부 이동' }); } catch (e) { console.error('[1부 추가(글) → 1부 재계산 오류]', e.message); }
   return moved || add.length;
 }
+// ★"24팀 1명조퇴 박선하님까지" — 사진의 줄엔 조퇴한 사람이 그대로 있고 이름도 안 적힌다(12/24 #31152).
+//  누가 빠졌는지 모르면 그 뒤 사람들의 티오프를 당길 수 없으니 지어내지 않고, 운영자에게 한 번 알린다.
+const _leaveTold = new Set();
+function tellUnnamedLeave(vp, full, part, iso) {
+  try {
+    const txt = `${full?.subject || ''} ${full?.text || ''}`;
+    const m = txt.match(/(\d+|한|두|세|네)\s*명\s*조퇴/), u = txt.match(/([가-힣]{2,4})\s*님\s*까지/);
+    if (!m || !u || !Array.isArray(vp?.part3Roster)) return;
+    const n = _NUMK[m[1]] || Number(m[1]), cut = Number(vp.cutoffPosition) || Number(vp.teamCount) || 0;
+    const bare = (c) => String(c || '').replace(/\(.*?\)/g, '').replace(/\s/g, '');
+    const at = vp.part3Roster.findIndex((c) => bare(c) === u[1] || _occOf(c) === u[1]) + 1;
+    if (!cut || !at || at <= cut) return;   // 이미 줄에 반영된 사진
+    const key = `${full.id}|${part}`; if (_leaveTold.has(key)) return; _leaveTold.add(key);
+    const note = `${n}명 조퇴로 ${u[1]}님(${at}번)까지 근무인데, 조퇴한 사람이 글에 없어 순번을 당기지 못했습니다. 지금 앱은 ${cut}번까지로 보입니다.`;
+    console.warn(`⚠ [조퇴] ${iso} ${part}부 #${full.id} — ${note}`);
+    raiseBoardIssue({ kind: 'unnamed_leave', part: Number(part), articleId: String(full.id || ''), note });
+    broadcastOps({ title: '조퇴한 사람 확인이 필요합니다', body: note, url: '/', level: 'check', bypassQuiet: true }).catch(() => {});
+  } catch (e) { console.error('[조퇴 안내 오류]', e.message); }
+}
 // 공지의 변동을 같은 사진에 몇 번 얹어도 결과는 같아야 한다.
 // 대바와 교정까지 반영한 판에서 후보만 만든 뒤, 통과한 판만 저장·회원 처리로 넘긴다.
 function applyRelAdds(iso, part, vp, full, fresh = null, opts = {}) {
@@ -3406,6 +3425,7 @@ async function handleStandalonePartBoard(full, part, opts = {}) {
   }
   const editDay = worklog.labelToISO(vp.dateLabel || '') || '';
   if (okRoster && !keepRoster) keepCarryOn(vp, full, String(part), editDay);
+  tellUnnamedLeave(vp, full, String(part), editDay);
   if (!applyRelAdds(editDay, String(part), vp, full, null, opts))
     return { pushed: false, push: 'low', relevant: true, adminOnly: true, editHeld: true, standalonePart: part };
   if (okRoster) {
@@ -4101,6 +4121,7 @@ async function notifyForArticle(full, result = {}, opts = {}) {
       //  순번·가용/비가용 인원은 사진에만 있다. 베이스는 사진이 만들고, 그 뒤 변동만 카카오가 맡는다.
       const editDay = worklog.labelToISO(vp.dateLabel || out.rawVerdict?.dateLabel || '') || '';
       keepCarryOn(vp, full, p, editDay);
+      tellUnnamedLeave(vp, full, p, editDay);
       if (!applyRelAdds(editDay, p, vp, full, _fresh12, opts)) {
         if (primaryRet) primaryRet.editHeld = true;
         continue;
@@ -4685,26 +4706,9 @@ startCrawler({
       // ★감시 대상 = 3부 정본(boardWatch) 또는 1·2부 최신 배치표 글(board-parts-store).
       //  예전엔 boardWatch만 봤는데, 그건 3부를 읽을 때만 채워진다 — 3부 휴장날(겨울 내내)엔 비어 있어서
       //  11/24 배치표에 대바 댓글이 줄줄이 달려도 '새 댓글'만 찍히고 아무것도 안 했다(사용자 11/23 지적).
-      const isWatch3 = !!(boardWatch && boardWatch.id && String(boardWatch.id) === String(article.id));
-      let isLatest12 = false;
-      try { const bp = loadBoardPartsStore(); isLatest12 = !!(bp && bp.articleId && String(bp.articleId) === String(article.id)); } catch { /* 없으면 3부만 */ }
-      if (isWatch3 || isLatest12) {
-        console.log(`💬 댓글 감지(#${article.id}${isWatch3 ? '' : ' · 1·2부 배치표'}) → ${isWatch3 ? '배치표 이미지 재판독으로 확인 + ' : ''}대바 반영(소식·알림엔 댓글 미노출)`);
-        if (isWatch3) await recheckBoard();
-        // ★대바 — 그림은 그대로여도 댓글로 순번이 바뀐다. 같은 글을 다시 처리해 바꿈을 덮어씌운다.
-        //  판독은 다시 안 한다(같은 그림은 기억에서). 같은 댓글은 저장된 풀이를 쓰고, 새 댓글만 Claude 가 푼다.
-        await runDabaFor(article);
-      } else if (_earlierSameDayBoard(article)) {
-        // ★추가배치표가 나온 뒤 본배치표(앞 글) 댓글이 바뀌었다 — 대바는 그 댓글이 지워지지 않는 한 유효하다(사용자 12/22).
-        //  앞 글을 다시 처리해 그 글 장부 칸을 고치고(카드·판은 '같은 날 나중 글이 이긴다'로 안 바뀜),
-        //  최신 표를 다시 처리해 고친 장부를 이어 얹는다.
-        const latest = String(loadBoardPartsStore()?.articleId || '');
-        console.log(`💬 댓글 감지(#${article.id} · 그날 앞 배치표) → 대바 장부 고친 뒤 최신 표 #${latest || '-'} 에 다시 얹음`);
-        await runDabaFor(article);
-        //  ★사이에 낀 추가배치표들도 차례로 — 각 표는 바로 앞 글 장부를 이어받으므로 순서대로 다시 적어야 끝 표가 맞는다.
-        const chain = carryArticlesAfter(article.id).filter((k) => Number(k) < Number(latest || 0));
-        for (const k of chain) await runDabaFor({ id: k, writer: '' });
-        if (latest && latest !== String(article.id)) await runDabaFor({ id: latest, writer: '' });
+      const watched = await applyCommentChange(article);
+      if (watched) {
+        // 반영함(applyCommentChange 안에서 기록)
       } else if (/배치/.test(String(article.subject || ''))) {
         // ★받아 놓고 아무 일도 안 하는 게 제일 나쁘다 — 오늘·내일 배치표 글 댓글인데 지켜보는 글이 아니면 관리자에게 한 번 알린다.
         const iso = worklog.labelToISO(String(article.subject || '')) || '';
@@ -4762,10 +4766,44 @@ function checkCarryHeld(full, iso, part, roster) {
 }
 
 // 이 글이 지금 배치표(최신 글)와 같은 날의 앞 배치표인가 — 대바 잇기 장부에 적힌 글이고, 그 날짜가 오늘 이후일 때.
+// ★지금 판을 만든 글들 — 대표 글(articleId)만 보면 안 된다. 같은 날 수정본이 오면 대표 글은 본배치표 그대로 두고
+//  부별 도장(_articleId)만 새 글로 바뀐다. 12/24 "2부 24팀 1명조퇴…"(#31152)가 그 경우라, 거기 달린 대바 댓글 2개를
+//  '지켜보는 글이 아니다'며 조용히 버렸다. latest = 그중 가장 나중 글.
+function partBoardIds() {
+  const ids = new Set();
+  let at = 0;
+  try {
+    const bp = loadBoardPartsStore();
+    at = Number(bp?.at || 0);
+    for (const v of [bp?.articleId, ...Object.values(bp?.parts || {}).map((e) => e?._articleId)]) if (/^\d+$/.test(String(v || ''))) ids.add(String(v));
+  } catch { /* 없으면 3부만 */ }
+  return { ids, at, latest: [...ids].sort((a, b) => Number(b) - Number(a))[0] || '' };
+}
+// 댓글이 늘거나·지워지거나·고쳐진 배치표 글을 반영한다. 지켜보는 글이 아니면 false.
+async function applyCommentChange(article) {
+  const id = String(article?.id || '');
+  const isWatch3 = !!(boardWatch && boardWatch.id && String(boardWatch.id) === id);
+  const { ids, latest } = partBoardIds();
+  const earlier = _earlierSameDayBoard(article);
+  if (!isWatch3 && !ids.has(id) && !earlier) return false;
+  console.log(`💬 댓글 감지(#${id}${isWatch3 ? '' : ' · 1·2부 배치표'}) → ${isWatch3 ? '배치표 이미지 재판독으로 확인 + ' : ''}대바 반영(소식·알림엔 댓글 미노출)`);
+  if (isWatch3) await recheckBoard();
+  // ★대바 — 그림은 그대로여도 댓글로 순번이 바뀐다. 같은 글을 다시 처리해 바꿈을 덮어씌운다.
+  //  판독은 다시 안 한다(같은 그림은 기억에서). 같은 댓글은 저장된 풀이를 쓰고, 새 댓글만 Claude 가 푼다.
+  await runDabaFor(article);
+  if (earlier) {
+    // ★추가배치표가 나온 뒤 본배치표(앞 글) 댓글이 바뀌었다 — 대바는 그 댓글이 지워지지 않는 한 유효하다(사용자 12/22).
+    //  앞 글 장부를 고친 뒤, 사이에 낀 추가배치표를 차례로, 끝으로 최신 표를 다시 처리해 이어 얹는다.
+    console.log(`💬 #${id} 는 그날 앞 배치표 → 최신 표 #${latest || '-'} 에 다시 얹음`);
+    for (const k of carryArticlesAfter(id).filter((k) => Number(k) < Number(latest || 0))) await runDabaFor({ id: k, writer: '' });
+    if (latest && latest !== id) await runDabaFor({ id: latest, writer: '' });
+  }
+  return true;
+}
 function _earlierSameDayBoard(article) {
   try {
     const id = String(article?.id || ''); if (!/^\d+$/.test(id)) return false;
-    const bp = loadBoardPartsStore(); const latest = String(bp?.articleId || '');
+    const bp = loadBoardPartsStore(); const latest = partBoardIds().latest;
     if (!/^\d+$/.test(latest) || Number(latest) <= Number(id)) return false;
     const today = todayISOKST();
     const isos = carryDatesOfArticle(id).filter((d) => d >= today);
@@ -4841,21 +4879,23 @@ async function dabaCommentWatch() {
   if (recheckBusy) return;   // 판독 중이면 다음 분에 — 기준을 안 바꿨으니 놓치지 않는다
   const ids = new Set();
   if (boardWatch && boardWatch.id && Date.now() - (boardWatch.at || 0) < 18 * 3600 * 1000) ids.add(String(boardWatch.id));
-  try { const bp = loadBoardPartsStore(); if (bp && bp.articleId && Date.now() - Number(bp.at || 0) < 18 * 3600 * 1000) ids.add(String(bp.articleId)); } catch { /* 없으면 3부만 */ }
+  const pb = partBoardIds();
+  if (Date.now() - pb.at < 18 * 3600 * 1000) for (const id of pb.ids) ids.add(id);
   for (const id of ids) {
     let full;
     try { full = await fetchArticle(id); } catch (e) { console.error(`[댓글 감시] #${id} 조회 실패:`, e.message); continue; }
     const prev = _cmtSig[id];
     const now = _cmtList(full);
-    if (!prev) { _rememberCmtSig(full); continue; }   // 처음 보는 글 — 기준만 잡는다(반영은 크롤러·첫 판독이 한다)
-    const before = new Map((prev.list || []).map((x) => [x.id, x.t]));
+    // 처음 보는 글 — 댓글이 없으면 기준만 잡는다. 이미 달려 있으면 판독과 감시 사이에 달린 것일 수 있어 한 번 반영한다.
+    if (!prev && !now.length) { _rememberCmtSig(full); continue; }
+    const before = new Map((prev?.list || []).map((x) => [x.id, x.t]));
     const after = new Map(now.map((x) => [x.id, x.t]));
     const gone = [...before.keys()].filter((k) => !after.has(k)).length;
     const edited = [...after.keys()].filter((k) => before.has(k) && before.get(k) !== after.get(k)).length;
     const added = [...after.keys()].filter((k) => !before.has(k)).length;
     if (!gone && !edited && !added) continue;
     console.log(`💬 [댓글 감시] #${id} 댓글 바뀜 — 지움 ${gone} · 고침 ${edited} · 새 ${added} → 대바 다시 얹기`);
-    try { await runDabaFor(full); } catch (e) { console.error('[댓글 감시] 대바 반영 오류:', e.message); }
+    try { await applyCommentChange(full); } catch (e) { console.error('[댓글 감시] 대바 반영 오류:', e.message); }
   }
 }
 setInterval(() => { dabaCommentWatch().catch((e) => console.error('[댓글 감시] 오류:', e.message)); }, Number(process.env.DABA_CMT_WATCH_MS ?? 60000));
