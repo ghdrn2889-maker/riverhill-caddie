@@ -776,6 +776,7 @@ function render(force=false,keepQuery=false){
   `<div class="dayline"><nav aria-label="배치표 전환">${tabs}</nav></div>`;
  if(!r){
   let msg='현재 표시할 본배치가 없어요.';
+  if(!draft&&boardClosedToday()){const up=lastToday.closed.reopen;msg='<b>오늘은 휴장이에요</b>'+(up?'<br>'+jDateText(up)+'부터 영업해요.':'')}
   if(previous()){
    msg=boardPrev.parts?boardDayShort(iso)+' 배치표 기록이 없어요.':'<slot name="pending"></slot>';
    if(boardPrev.failed)msg=boardDayShort(iso)+' 배치표를 불러오지 못했어요.<button data-key="retry">다시 시도</button>';

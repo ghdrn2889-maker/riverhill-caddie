@@ -14,6 +14,7 @@ import { DATA_DIR, loadJSON, saveJSON, appendJSONL } from './store.mjs';
 import { buildBoardsView } from './boardsview.mjs';
 import { swapsFor } from './selfswap.mjs';
 import { isPartClosed, isDayClosed } from './closure.mjs';
+import { danbuPartOn } from './danbudays.mjs';
 import { loadSnapshot, fixedSlots, holdSlots, flexSlots, frameFor } from './kakaogolf.mjs';
 import { teeHealth } from './teescanner.mjs';
 import { offRateSamples, badgeSamples } from './daystaff.mjs';
@@ -330,6 +331,8 @@ export function buildForecast({ labelToISO = () => '', me = '', now = Date.now()
     // 그날 틀에 없는 부(단부제 날의 1부 등)는 예상하지 않는다 — 안 하면 지난 날들의 늘어난 수만큼 없는 팀이 생긴다
     const framedParts = new Set(fixedSlots(ymd).map((f) => String(f.part)));
     if (snap.frame) d.frame = snap.frame;
+    // 단부제로 표시된 날은 다음 예약 확인(한 시간쯤)을 기다리지 않고 바로 그 틀 이름으로
+    if (danbuPartOn(iso)) { const fr = frameFor(ymd); if (fr.variant) d.frame = `${fr.season} ${fr.variant}`; }
     for (const p of ['1', '2']) {
       const onBoard = boardISO === iso ? views.find((x) => x.part === p) : null;
       if (onBoard) { d.parts[p] = { board: (onBoard.leaveGap ? Number(onBoard.teamCount) : 0) || Number(onBoard.cut) || Number(onBoard.teamCount) || 0 }; continue; }

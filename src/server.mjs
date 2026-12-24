@@ -59,7 +59,7 @@ import { sendLost, dropLost, lostKey } from './lostreq.mjs';
 import { alertBoardNews } from './boardnews.mjs';
 import { onClaudeAuthLost, claudeBudgetLeft } from './claudereader.mjs';
 import { dabaOn, carryDatesOfArticle, carryArticlesAfter, carryMissing, reapplyCarry } from './daba.mjs';
-import { noteClosures, isDayClosed, reopenAfter, closedDaysIn } from './closure.mjs';
+import { noteClosures, isPartClosed, isDayClosed, reopenAfter, closedDaysIn } from './closure.mjs';
 import { attachUser, requireAuth, requireAdmin, beginNaverLogin, naverCallback, beginGoogleLogin, googleCallback, logout, soloMode, authConfigured, naverConfigured, googleConfigured, startLoginHandoff, pollLoginHandoffRoute, exchangeLoginHandoff, testerEnter } from './auth.mjs';
 import { noteFromBoard, untilVerdict, withUntil, untilNameIn, loadUntil, saveUntil, posNear, cutOfRaw } from './until.mjs';
 import { setBoardPart, loadBoardPartsStore, saveBoardPartsStore, boardScope } from './boardparts.mjs';
@@ -617,6 +617,8 @@ app.get('/api/journal', (req, res) => {
   sum.upcomingWork = days.filter((x) => x.upcoming).length; // 아직 안 한 근무 — 같이 세지 않고 따로 알린다
   // 통째 휴장인 날 — 기록이 없어도 달력에 '휴장'으로. 본인 휴무 수에는 안 섞는다.
   const closed = year ? closedDaysIn(month ? `${year}-${String(month).padStart(2, '0')}` : `${year}-`) : [];
+  // 내가 서던 부가 모두 휴장이 된 날도 '휴무'가 아니라 '휴장'
+  for (const x of days) { const ps = Object.keys(x.rounds || {}); if (x.kind === 'off' && ps.length && ps.every((p) => isPartClosed(x.date, p)) && !closed.includes(x.date)) closed.push(x.date); }
   sum.off = Math.max(0, sum.off - days.filter((x) => closed.includes(x.date) && x.kind === 'off' && (!x.offType || x.offType === 'off') && !x.excluded && !x.userKind).length);
   res.json({ ok: true, days, summary: sum, closed });
 });
@@ -667,7 +669,8 @@ app.get('/api/request', requireAuth, async (req, res) => {
   const name = myBoardName(req);
   if (!name) return res.json({ ok: true, ready: false, list: [], needName: true });
   const r = await listMine(name, req.query.month);
-  res.status(r.ok ? 200 : 502).json({ ...r, ready: true });
+  const ym = String(req.query.month || todayISOKST().slice(0, 7)).replace(/\D/g, '').slice(0, 6);
+  res.status(r.ok ? 200 : 502).json({ ...r, ready: true, closed: closedDaysIn(`${ym.slice(0, 4)}-${ym.slice(4, 6)}`).map((x) => x.replace(/-/g, '')) });
 });
 
 // ★담은 것을 통째로 받는다(items). 옛 꼴(date·kind 하나)도 그대로 받는다 —

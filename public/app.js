@@ -1235,7 +1235,8 @@ function renderToday(t) {
   const offSick = st === 'off' && s.offType === 'sick';
   const offVac = st === 'off' && s.offType === 'vacation';
   const offBoard = st === 'off' && !!s._boardOff && !offRemoved && !offSick && !offVac;   // 배치 휴무 — 순번 밖, 대바 가능
-  const offToday = st === 'off' && off < 1 && !offRemoved && !offSick && !offVac && !offBoard;   // 평소 휴무만 랜덤 쉼 문구 로테이션
+  const offClosed = st === 'off' && s.offReason === 'closed' && !offSick && !offVac;   // 그 부가 휴장 — '휴무'가 아니라 '휴장'으로(12/24 사용자)
+  const offToday = st === 'off' && off < 1 && !offRemoved && !offSick && !offVac && !offBoard && !offClosed;   // 평소 휴무만 랜덤 쉼 문구 로테이션
   const notOn = notOnBoard(s);   // board는 확보됐는데 내 이름이 없음 → 오늘 미배치
   if (offToday) {
     startOffTitle();                    // 랜덤 문구 + 슬라이드 로테이션 시작
@@ -1247,6 +1248,7 @@ function renderToday(t) {
       : offRemoved ? '오늘은 근무가 없어요'
       : offSick ? `${dayW} 병가예요`
       : offVac ? `${dayW} 휴가예요`
+      : offClosed ? `${dayW} ${heroPart} 휴장이에요`
       : offBoard ? `${dayW} 배치 휴무예요`
       : st === 'off' ? `${dayW} 휴무예요`
       : notOn ? `${dayW} 배치 없음`
@@ -1259,6 +1261,7 @@ function renderToday(t) {
     : offRemoved ? '최신 배치표에서 순번이 빠졌어요.'
     : offSick ? '무리하지 말고 몸부터 잘 회복해요.'
     : offVac ? (off >= 1 ? '잘 다녀오세요. 배치표 걱정은 내려놓고요.' : '오늘은 푹 놀다 오세요.')
+    : offClosed ? `${heroPart}가 휴장이라 근무가 없어요.`
     : offBoard ? '팀이 적어 순번 밖이에요. 본인 휴무가 아니라 대바로 들어갈 수 있어요.'
     : st === 'off' ? (off >= 1 ? `${dayW}은 예정된 근무가 없어요. 미리 푹 쉬어요.` : '예정된 근무가 없어요. 오늘은 푹 쉬어요.')
     : notOn ? `${dayW} ${heroPart} 배치표에 이름이 아직 없어요. 배치되면 바로 알려드릴게요.`
@@ -1808,6 +1811,7 @@ function internsOfPart(part) {
 }
 function boardRounds() {
   if (boardPrevOn) return boardPrevRounds();
+  if (boardClosedToday()) return [];   // 휴장일엔 지난 영업일 배치표를 오늘 것처럼 안 띄운다(지난 배치표는 '전날 보기'로)
   const t = lastToday;
   // ★내 배치표가 없어도(휴무·미확보) 옆 부는 볼 수 있어야 한다 — 구경용만 그려서 돌려준다.
   if (!t || t.empty || !t.state) return boardViewOnlyRounds(new Set(), '');
@@ -1896,6 +1900,7 @@ function boardOffLabel(r) {
   if (r.offType === 'sick') return { badge: '병가', line: '몸조리 잘 하세요' };
   if (r.offType === 'vacation') return { badge: '휴가', line: '오늘은 휴가예요' };
   if (r.offReason === 'removed') return { badge: '배치 없음', line: '순번에서 빠졌어요' };
+  if (r.offReason === 'closed' && !/병가|휴가/.test(String(r.offType)) && r.offType !== 'sick' && r.offType !== 'vacation') return { badge: '휴장', line: '이 부는 휴장이에요' };
   if (r.boardOff) return { badge: '배치 휴무', line: '순번 밖이에요 · 대바로 들어갈 수 있어요' };
   return { badge: '휴무', line: '오늘은 푹 쉬어요' };
 }
@@ -1952,9 +1957,16 @@ function boardHeroCore(r) {
   }
   return boardStateHero('미배치', '배치되면 알려드려요', 'none');
 }
+// 오늘이 통째 휴장이고 다음 영업일 배치표도 아직 — 지난 영업일 배치표를 오늘 것처럼 띄우지 않는다
+function boardClosedToday() { const t = lastToday; return !boardPrevOn && !!(t && t.empty && t.closed && !t.latestBoard); }
 function renderFullBoard() {
   const host = $('boardFull'); if (!host) return;
   const t = lastToday;
+  if (boardClosedToday()) {
+    host.classList.remove('fbx'); host._fbx = '';
+    host.innerHTML = `<div class="fb-empty"><b>오늘은 휴장이에요</b><br>${t.closed.reopen ? jDateText(t.closed.reopen) + '부터 영업해요.<br>' : ''}배치표가 올라오면 여기에 보여드려요.</div>`;
+    return;
+  }
   // ★전날 배치표 — 받아오는 중이거나 그날 기록이 없으면 안내 + 돌아가기
   if (boardPrevOn && !boardRounds().length) {
     const wait = !(boardPrev && boardPrev.parts);
@@ -2347,7 +2359,7 @@ function jShowDetail() {
     ${day?.upcoming ? '<span class="jcbd">근무 예정</span>' : ''}</div>
     <p>${face}<span>${esc(day?.memo || '아직 남긴 한 줄이 없어요.')}</span></p>
     <button class="jr-action" id="jModify"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="${icon}"/></svg>${day ? '기록 수정하기' : '근무 기록하기'}</button>
-    ${rqCanAsk(key) ? '<button class="jed-req" id="jedReq">이날 근무·휴무 신청하기</button>' : ''}`;
+    ${rqCanAsk(key) && !jClosed.has(key) ? '<button class="jed-req" id="jedReq">이날 근무·휴무 신청하기</button>' : ''}`;
   $('jModify').onclick = openDayEditor;
   if ($('jedReq')) $('jedReq').onclick = () => openRequest(key);
 }
@@ -5437,6 +5449,7 @@ async function fetchRequests(mon) {
     rqState.list = j.list || [];
     rqState.tally = j.tally || {};
     rqState.mat = j.mat || null;
+    rqState.closed = j.closed || [];
     rqState.needName = !!j.needName;
     rqState.mon = want;
   } catch (e) {
@@ -5479,14 +5492,15 @@ function rqDrawCal() {
   for (let i = 0; i < first; i++) h += '<div></div>';
   for (let d = 1; d <= ndays; d++) {
     const key = mon + String(d).padStart(2, '0');
-    const past = key <= today, bk = rqBookOn(key), ct = rqCartOn(key);
+    const past = key <= today, bk = rqBookOn(key), ct = rqCartOn(key), shut = (rqState.closed || []).includes(key);
     const st = ct ? ` style="background:${RQ_K[ct.k].c};color:${RQ_K[ct.k].lt ? RQ_K[ct.k].t : '#fff'}"` : '';
     // ★이미 낸 날과 담은 날은 수 대신 '무엇'을 적는다. 칸이 칠해져 눌리지도 않는데
     //  밑에 숫자만 있으면 왜 그런지 알 길이 없다 — '휴무'라 적으면 곧장 안다
     h += `<button class="rq-cd${past ? ' dim' : ''}${bk ? ' mine' : ''}${ct ? ' got' : ''}" type="button"${
-      (past || bk) ? ' disabled' : ` data-day="${key}"`}>
+      (past || bk || shut) ? ' disabled' : ` data-day="${key}"`}>
       <span class="n"${st}>${d}</span>${past ? ''
         : bk ? `<span class="c">${esc(RQ_LABEL[bk.kind] || bk.kind)}</span>`
+        : shut ? '<span class="c">휴장</span>'
         : ct ? `<span class="c" style="color:${RQ_K[ct.k].t}">${esc(RQ_K[ct.k].lab)}</span>`
         : `<span class="c">${rqNum('rest', key)}<s>·</s>${rqNum('more', key)}</span>`}
     </button>`;

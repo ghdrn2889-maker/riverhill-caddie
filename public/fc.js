@@ -1412,7 +1412,8 @@
     if (!d) return info;
     info.title = BF_TITLE[p.ed]; info.iso = d.iso;
     var m = myOf(d), w = wxOf(d);
-    if (d.isBoard && d.iso === J.boardISO && m) {
+    if (d.closed) { facts.push('휴장'); var no = nextOpen(d); if (no) facts.push(no.label + ' 영업'); }
+    else if (d.isBoard && d.iso === J.boardISO && m) {
       if (m.work) {
         var t = timesOf(m.tee, d.iso);
         if (t && t.lv && (p.tomorrow || toMin(t.lv) >= toMin(kstNow().toISOString().slice(11, 16)))) facts.push(t.lv + ' 출발');

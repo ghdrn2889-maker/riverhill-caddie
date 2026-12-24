@@ -219,6 +219,7 @@
     var t = lastToday;
     var rounds = boardRounds();
     if (window.teeSheet && window.teeSheet.paint(rounds, entriesOf, ADM ? admOpen : null)) return;
+    if (boardClosedToday()) return orig.apply(this, arguments);   // 휴장 안내는 원래 판 문구로
     if (!rounds.length && prevOn()) return prevEmpty(host);
     if (!rounds.length) { host.classList.remove('fbx'); return orig.apply(this, arguments); }   // 빈 안내는 원래 판 문구 그대로
     if (boardActiveIdx >= rounds.length) boardActiveIdx = 0;

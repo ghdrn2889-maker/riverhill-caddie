@@ -2633,7 +2633,8 @@ function activeBoard(){
   d.place=s.offType==='sick'?'recovery':s.offType==='vacation'?'vacation':['vernal','holiday','amber','snowday'][seasonPick];
   d.hint=iso===today?'오늘은':isoDay(today,1)===iso?'내일은':'이날은';
   d.value=d.place==='recovery'?'병가':d.place==='vacation'?'휴가':'휴무';d.status='';d.sub=d.place==='recovery'?'푹 쉬세요':d.place==='vacation'?'잘 다녀오세요':'편히 쉬세요';
-  if(s._boardOff&&d.place!=='recovery'&&d.place!=='vacation'){d.value='배치 휴무';d.sub='순번 밖 · 대바로 들어갈 수 있어요'}
+  if(s.offReason==='closed'){d.value='휴장';d.sub=label&&label!=='단부제'?label+' 휴장이에요':'편히 쉬세요'}
+  else if(s._boardOff&&d.place!=='recovery'&&d.place!=='vacation'){d.value='배치 휴무';d.sub='순번 밖 · 대바로 들어갈 수 있어요'}
  }else if(spare){
   wasSpare=partId;d.place='lounge';d.status='배정 대기';d.hint=rank===1?'스페어':'내 앞 대기';
   d.value=rank===1?'다음 차례':rank-1;d.unit=rank===1?'':'명';d.sub=me+'번 · 스페어 '+rank+'번째';
@@ -2681,7 +2682,7 @@ function activeBoard(){
  }else if(t?.empty&&t?.closed&&!t?.latestBoard){
   const up=t.closed.reopen;
   d.label='';d.me=0;d.place=['vernal','holiday','amber','snowday'][seasonPick];d.hint='오늘은';d.value='휴장';d.status='';
-  d.sub=up?shortDay(up)+'부터 영업해요':'';
+  d.sub=up?shortDay(up)+'부터 영업해요':'';d.closed=1;
  }else{
   d.value=s.offReason==='removed'?'순번 변경':notOnBoard(s)?'미배치':'확인 중';
   d.sub=$('heroTitle').textContent;d.note=$('heroSub').textContent;
@@ -2777,7 +2778,7 @@ function syncLinks(d){
   if(node.textContent!==text)node.textContent=text;
  };
  set('.mainLink b',d.draft?'가배치 보기':'전체 배치표 보기');
- set('.mainLink small',d.checked?koreanTime(d.checked)+' 기준':d.day);
+ set('.mainLink small',d.closed?'오늘 휴장':d.checked?koreanTime(d.checked)+' 기준':d.day);
  // The briefing may cover a different date from the selected board.
 const info=window.homeBriefInfo?.()||{};
  const link=hero.querySelector('.briefLink');
