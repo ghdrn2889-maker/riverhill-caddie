@@ -778,7 +778,7 @@
       if (!entry.isIntersecting) continue;
       gateObserver.unobserve(entry.target);
       if(entry.target.id==='mnuDidi'||entry.target.id==='setDidi')mountMenuAgent(entry.target);
-      else mountDidi(entry.target, entry.target.closest('#loginOv') ? 'wave' : 'listen');
+      else mountDidi(entry.target, entry.target.closest('#loginOv,#jPet') ? 'wave' : 'listen');
     }
   });
   document.querySelectorAll('.gate-didi,#mnuDidi,#setDidi').forEach(el => gateObserver.observe(el));

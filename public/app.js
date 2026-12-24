@@ -129,7 +129,7 @@ function showView(name, opts = {}) {
   if (!opts.noHist) syncViewHistory(name);
   if (name !== 'didi') gwSeen(name === 'worklog' ? 'journal' : name);
   // ★근무 기록·라운드 점검도 같은 원칙 — 첫 진입만 그리고, 재진입은 조용히 확인만(바뀌면 갱신).
-  if (name === 'worklog') { if (jCache.year == null) DidiWait.track(loadJournal(), '근무 기록을 보고 있어요'); else loadJournal(jCache.year, { quiet: true }); }
+  if (name === 'worklog') { if (jCache.year == null) DidiWait.track(loadJournal(), '근무 기록을 보고 있어요'); else loadJournal(jViewY, { quiet: true }); }
   if (name === 'cart') { if (!ccDate) DidiWait.track(loadCartCheck(), '점검표를 준비해요'); else loadCartCheck(undefined, { quiet: true }); }
   if (name === 'request') {
     const task = loadRequests();
@@ -153,6 +153,7 @@ function showView(name, opts = {}) {
   document.body.classList.toggle('on-board', name === 'board');
   // 라운드 점검·근무 기록·정산: 상단바(알림·햄버거) 숨겨 공간 확보(오늘·배치표는 유지).
   document.body.classList.toggle('no-top', ['cart','worklog','settle','request','didi'].includes(name));
+  document.body.classList.toggle('on-journal', name === 'worklog');
   document.body.classList.toggle('on-didi', name === 'didi');
   // ★옆 부 순번표는 배치표 탭에 들어올 때만 받아온다(홈·정산엔 불필요). 도착하면 loadBoards가 다시 그린다.
   if (name === 'board') {
@@ -166,7 +167,7 @@ function showView(name, opts = {}) {
   const _sc = document.querySelector('main');
   if (_sc) _sc.scrollTo(0, 0); else window.scrollTo(0, 0);
   // 홈이 허브 — 홈에서는 되돌이 단추를 감춘다.
-  document.body.classList.toggle('has-vback', name !== 'today' && name !== 'didi');
+  document.body.classList.toggle('has-vback', name !== 'today' && name !== 'didi' && name !== 'worklog');
   if (from !== to && (VIEWS[from] === 'didi' || name === 'didi'))
     $('view-didi').dispatchEvent(new Event('didi-view'));
 }
@@ -2163,19 +2164,33 @@ let jEdit = null;                  // { kind, parts }
 const WDX = ['일', '월', '화', '수', '목', '금', '토'];
 
 let jSig = '';   // 마지막으로 화면에 그린 응답의 지문 — 같으면 달력을 다시 안 그린다.
+let jRequest = 0;
 async function loadJournal(year, opts = {}) {
+  const request = ++jRequest;
   const now = new Date();
   if (jViewY == null) { jViewY = now.getFullYear(); jViewM = now.getMonth() + 1; }
   const y = year || jViewY;
   let sig = '';
   try {
     const r = await (await fetch(`/api/journal?year=${y}`)).json();
+    if (request !== jRequest || y !== jViewY) return;
+    if (!r.ok || !Array.isArray(r.days)) throw Error('journal');
     sig = y + '|' + JSON.stringify(r.days || []);
     jCache = { year: y, days: r.days || [] };
     jMap = {}; jCache.days.forEach((d) => { jMap[d.date] = d; });
-  } catch { if (!opts.quiet && $('jTitle')) $('jTitle').textContent = '불러오기 실패'; return; }
+  } catch {
+    if (request !== jRequest || y !== jViewY) return;
+    if (!opts.quiet || jCache.year !== y) {
+      jSig = '';
+      $('jCal').replaceChildren();
+      $('jDetail').innerHTML = '<p>기록을 불러오지 못했어요.</p><button class="jr-action">다시 불러오기</button>';
+      $('jDetail').querySelector('button').onclick = () => loadJournal(jViewY);
+      $('jBack').onclick = () => showView('today');
+    }
+    return;
+  }
   // ★조용한 갱신(재진입): 내용이 그대로면 달력을 다시 그리지 않는다.
-  if (opts.quiet && sig === jSig) return;
+  if (opts.quiet && sig === jSig && $('jCal').childElementCount) return;
   jSig = sig;
   renderJournalCal();
 }
@@ -2241,57 +2256,7 @@ function jFaceSVG(k, size, delay) {
   const st = 'display:block' + (delay ? `;--d:${delay}s` : '');
   return `<svg class="mface mface-${k}" viewBox="0 0 40 40" width="${size}" height="${size}" style="${st}"><circle cx="20" cy="20" r="18.5" fill="${m.t}" stroke="${m.c}" stroke-width="1.5"/>${eyes}${mouth}${extra}</svg>`;
 }
-const JMOOD_COL = { great: '#e8952e', good: '#6fae4a', ok: '#9aa1a8', tired: '#5f92cf', hard: '#c07d7d' };
-
-// ── '이 달의 기록' — 그달 memo/mood 있는 날을 최신순 타임라인으로(접기/모두보기) ──
-let jRecExpanded = false; const J_REC_N = 5; const JWDF = ['일요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일'];
 function jTodayISO() { const n = new Date(); return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`; }
-// compose 바: 오늘 이미 남겼으면 '이어 손보기', 아니면 '한 줄 남기기'
-function jWireWriteBar() {
-  const btn = $('jRecWrite'); if (!btn) return;
-  const iso = jTodayISO();
-  const has = jMap[iso] && (jMap[iso].memo || jMap[iso].mood);
-  const t = $('jRecWriteT'), s = $('jRecWriteS');
-  if (t) t.textContent = has ? '오늘 기록 이어서 손보기' : '오늘 하루, 한 줄 남기기';
-  if (s) s.textContent = has ? '오늘의 기분과 한 줄을 다시 열어요' : '기분을 고르고 그날의 순간을 적어요';
-  btn.onclick = jWriteToday;
-}
-// 오늘 날짜 편집기를 바로 열기(다른 달을 보고 있으면 이번 달로 이동) — 토글 없이 항상 열고 스크롤.
-async function jWriteToday() {
-  const n = new Date(), y = n.getFullYear(), m = n.getMonth() + 1;
-  const iso = jTodayISO();
-  jViewY = y; jViewM = m;
-  if (jCache.year !== y) await loadJournal(y);
-  jSelDate = iso; jEdit = jDayToEdit(jMap[iso]);
-  await renderJournalCal();
-  if ($('jEditor')) $('jEditor').scrollIntoView({ behavior: 'smooth', block: 'center' });
-}
-function renderJournalRecords() {
-  const box = $('jRecs'); if (!box) return;
-  jWireWriteBar();   // ★'오늘 하루, 한 줄 남기기' compose 바 — 처음 쓰는 사람 진입점
-  const pre = `${jViewY}-${String(jViewM).padStart(2, '0')}`;
-  const all = jCache.days.filter((d) => d.date.startsWith(pre) && (d.memo || d.mood)).sort((a, b) => String(b.date).localeCompare(String(a.date)));
-  if ($('jRecCnt')) $('jRecCnt').textContent = all.length;
-  if ($('jRecAff')) $('jRecAff').textContent = all.length ? `한 줄씩, ${jViewM}월의 ${all.length}일을 남겼어요` : '그날의 기분과 한 줄, 여기에 쌓여요';
-  if (!all.length) { box.innerHTML = '<div class="jrec-empty"><div class="t">아직 이 달의 기록이 없어요</div><div class="s">위 <b>‘오늘 하루, 한 줄 남기기’</b>를 누르거나<br>달력의 날짜를 눌러 그날을 남겨보세요.</div></div>'; return; }
-  const overflow = all.length > J_REC_N;
-  const shown = (overflow && !jRecExpanded) ? all.slice(0, J_REC_N) : all;
-  const entries = shown.map((d, i) => {
-    const dow = new Date(`${d.date}T00:00:00`).getDay(); const day = Number(d.date.slice(8, 10));
-    const b = jDayBadge(d);
-    const node = d.mood ? `<span class="fw">${jFaceSVG(d.mood, 34, (i % 6) * 0.45)}</span>` : `<span class="dot" style="background:#0c8f6a"></span>`;
-    const bd = b ? `<span class="jcbd ${b[0]}">${esc(b[1])}</span>` : '';
-    const memo = d.memo ? `<div class="jrec-m"><span class="q">“</span>${esc(d.memo)}<span class="q">”</span></div>` : '';
-    return `<div class="jrec${i === shown.length - 1 ? ' last' : ''}" data-d="${d.date}"><div class="jrec-node">${node}</div><div class="jrec-body"><div class="jrec-top"><span class="jrec-d num">${day}일</span><span class="jrec-w">${JWDF[dow]}</span>${bd}</div>${memo}</div></div>`;
-  }).join('');
-  const chev = (up) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="${up ? 'm18 15-6-6-6 6' : 'm6 9 6 6 6-6'}"/></svg>`;
-  const more = overflow ? `<button class="jrec-more" id="jRecMore">${jRecExpanded ? `접기 ${chev(true)}` : `이 달 기록 ${all.length}개 모두 보기 ${chev(false)}`}</button>` : '';
-  const note = (!overflow || jRecExpanded) ? '<div class="jrec-note">기록은 사라지지 않고 남아, 언젠가 이 계절을 다시 꺼내볼 수 있어요.</div>' : '';
-  box.innerHTML = entries + more + note;
-  box.querySelectorAll('.jrec[data-d]').forEach((r) => { r.onclick = () => openDayEditor(r.dataset.d); });
-  const mb = $('jRecMore'); if (mb) mb.onclick = () => { jRecExpanded = !jRecExpanded; renderJournalRecords(); };
-}
-
 // ── ★연/월 점프 피커 ── 제목을 탭하면 연도(‹ ›)와 월(1~12)을 바로 골라 이동. 일지·정산 공용.
 function injectJumpStyle() {
   if (document.getElementById('mjStyle')) return;
@@ -2306,7 +2271,6 @@ function injectJumpStyle() {
     + '.mj-m{font-family:inherit;padding:12px 0;border-radius:10px;border:1px solid #e3ebe3;background:#fff;color:#3a453d;font-weight:700;font-size:14px;cursor:pointer;font-variant-numeric:tabular-nums}'
     + '.mj-m.on{background:#0c8f6a;border-color:#0c8f6a;color:#fff}'
     + '.mj-m:disabled{opacity:.32;cursor:default}'
-    + '#jTitle{cursor:pointer}#jTitle::after{content:" ▾";font-size:11px;opacity:.5}'
     + '.wl-mlabel{cursor:pointer}.wl-mlabel b::after{content:" ▾";font-size:10px;opacity:.75}';
   document.head.appendChild(s);
 }
@@ -2332,53 +2296,93 @@ function openMonthJump(cur, onPick) {
   render();
 }
 
+function jDateText(key) {
+  const d = new Date(key + 'T12:00:00');
+  return `${d.getMonth() + 1}월 ${d.getDate()}일 (${WDX[d.getDay()]})`;
+}
+
+function jSelectMonth(y, m, date = null) {
+  jViewY = y; jViewM = m; jSelDate = date;
+  return renderJournalCal();
+}
+
+function jPickToday() {
+  const n = new Date();
+  return jSelectMonth(n.getFullYear(), n.getMonth() + 1, jTodayISO());
+}
+
+async function jWriteToday() {
+  await jPickToday();
+  if (curView === 'worklog' && jSelDate === jTodayISO() && jCache.year === jViewY) openDayEditor();
+}
+
+function jBadgeHTML(b, detail = false) {
+  if (!b) return '';
+  const name = b[0] === 'wait' && detail ? b[1] + ' 신청 대기'
+    : b[0] === 'removed' && detail ? '순번 제외'
+    : /^\d·\d$/.test(b[1]) ? b[1] + '부' : b[1] === '54' ? '54홀' : b[1];
+  return `<span class="jcbd ${b[0]}${name.length >= 4 ? ' long' : ''}">${esc(name)}</span>`;
+}
+
+function jShowDetail() {
+  const key = jSelDate, day = jMap[key], box = $('jDetail');
+  const badge = jDayBadge(day), request = rqBadgeOn(key);
+  const mood = jMoodOf(day?.mood);
+  const face = mood ? `<span role="img" aria-label="${mood.l}">${jFaceSVG(mood.k, 29)}</span>`
+    : '<svg width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.7"><path d="M18 3H6q-3 0-3 3v12q0 3 3 3h8l7-7V6q0-3-3-3ZM14 21v-5q0-2 2-2h5M8 8h8M8 12h3"/></svg>';
+  const icon = day ? 'm14 5 5 5m-16 11 5-1L21 7Q23 5 19 2q-1-1-2 0L4 15Z' : 'M5 12h14M12 5v14';
+  box.innerHTML = `<div class="jr-line"><b>${jDateText(key)}</b>${jBadgeHTML(badge || request, true)}
+    ${badge && request?.[0] === 'wait' ? jBadgeHTML(request, true) : ''}
+    ${day?.upcoming ? '<span class="jcbd">근무 예정</span>' : ''}</div>
+    <p>${face}<span>${esc(day?.memo || '아직 남긴 한 줄이 없어요.')}</span></p>
+    <button class="jr-action" id="jModify"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="${icon}"/></svg>${day ? '기록 수정하기' : '근무 기록하기'}</button>
+    ${rqCanAsk(key) ? '<button class="jed-req" id="jedReq">이날 근무·휴무 신청하기</button>' : ''}`;
+  $('jModify').onclick = openDayEditor;
+  if ($('jedReq')) $('jedReq').onclick = () => openRequest(key);
+}
+
 async function renderJournalCal() {
-  if (!$('jCal')) return;
-  if (jCache.year !== jViewY) { await DidiWait.track(loadJournal(jViewY), '근무 기록을 찾아봐요'); return; }  // 연도 바뀌면 로드
-  if ($('jPrev')) $('jPrev').onclick = () => jMonthShift(-1);
-  if ($('jNext')) $('jNext').onclick = () => jMonthShift(1);
+  const cal = $('jCal');
+  if (!cal || !jViewY) return;
+  $('jPrev').onclick = () => jMonthShift(-1);
+  $('jNext').onclick = () => jMonthShift(1);
+  $('jToday').onclick = jPickToday;
+  $('jBack').onclick = () => showView('today');
   $('jTitle').textContent = `${jViewY}년 ${jViewM}월`;
-  $('jTitle').onclick = () => openMonthJump({ y: jViewY, m: jViewM }, (y, m) => { jViewY = y; jViewM = m; jSelDate = null; jEdit = null; renderJournalCal(); });
-
+  $('jTitle').onclick = () => openMonthJump({ y: jViewY, m: jViewM }, jSelectMonth);
+  if (jCache.year !== jViewY) {
+    cal.replaceChildren();
+    $('jDetail').textContent = '근무 기록을 불러오고 있어요.';
+    await DidiWait.track(loadJournal(jViewY), '근무 기록을 찾아봐요');
+    return;
+  }
   const pre = `${jViewY}-${String(jViewM).padStart(2, '0')}`;
-  const md = jCache.days.filter((d) => d.date.startsWith(pre));
-  const cnt = (f) => md.filter(f).length;
-  // ★근무는 서버가 붙여준 표식(settled)을 읽는다 — 여기서 직접 세면 정산·트로피와 숫자가 갈라졌다.
-  //  아직 라운드를 안 마친 날(오늘·내일 배치표)은 '예정'으로 따로 센다.
-  const sub = [`근무 ${cnt((d) => d.settled)}`, `스페어 ${cnt((d) => d.kind === 'spare')}`, `휴무 ${cnt((d) => d.kind === 'off' && !d.excluded && d.offType !== 'vacation' && d.offType !== 'sick' && d.offType !== 'board')}`];
-  const boardOffN = cnt((d) => d.kind === 'off' && !d.excluded && d.offType === 'board');   // 배치 휴무 — 본인 휴무와 따로
-  const upc = cnt((d) => d.upcoming);
-  const vac = cnt((d) => d.kind === 'off' && !d.excluded && d.offType === 'vacation');
-  const sick = cnt((d) => d.kind === 'off' && !d.excluded && d.offType === 'sick');
-  const rem = cnt((d) => d.excluded);
-  if (upc) sub.push(`예정 ${upc}`);
-  if (boardOffN) sub.push(`배치 휴무 ${boardOffN}`);
-  if (vac) sub.push(`휴가 ${vac}`);
-  if (sick) sub.push(`병가 ${sick}`);
-  if (rem) sub.push(`순번제외 ${rem}`);
-  $('jSub').textContent = sub.join('일 · ') + '일';
-
   const first = new Date(jViewY, jViewM - 1, 1).getDay();
   const ndays = new Date(jViewY, jViewM, 0).getDate();
-  const now = new Date();
-  const todayISO = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const today = jTodayISO();
+  if (!jSelDate?.startsWith(pre)) jSelDate = today.startsWith(pre) ? today : pre + '-01';
   let h = WDX.map((w, i) => `<div class="jcal-wd${i === 0 ? ' sun' : i === 6 ? ' sat' : ''}">${w}</div>`).join('');
-  for (let i = 0; i < first; i++) h += '<div class="jcell empty"></div>';
-  for (let d = 1; d <= ndays; d++) {
-    const key = `${pre}-${String(d).padStart(2, '0')}`;
-    const dd = jMap[key];
-    const b = jDayBadge(dd);
-    // ★기록이 없는 날에 신청만 있으면 그걸 보여 준다 — 점선이다.
-    //  꽉 찬 색은 '정해졌다'는 뜻이라, 아직 기다리는 것에 쓰면 거짓말이 된다.
-    const rqb = b ? null : rqBadgeOn(key);
-    const bd = b ? `<span class="jcbd ${b[0]}">${esc(b[1])}</span>`
-      : rqb ? `<span class="jcbd ${rqb[0]}">${esc(rqb[1])}</span>` : '';
-    const dot = (dd && (dd.mood || dd.memo)) ? `<span class="jc-memodot" style="background:${dd.mood ? (JMOOD_COL[dd.mood] || '#0c8f6a') : '#0c8f6a'}"></span>` : '';
-    h += `<div class="jcell${dd ? '' : ' none'}${jSelDate === key ? ' sel' : ''}${key === todayISO ? ' today' : ''}" data-d="${key}">${dot}<span class="jcn">${d}</span>${bd}</div>`;
+  for (let i = 0; i < Math.ceil((first + ndays) / 7) * 7; i++) {
+    const d = i - first + 1, dt = new Date(jViewY, jViewM - 1, d);
+    const key = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+    const outside = d < 1 || d > ndays;
+    const day = outside ? null : jMap[key];
+    const b = outside ? null : jDayBadge(day) || rqBadgeOn(key);
+    const dot = day && (day.memo || day.mood) ? `<span class="jc-memodot" style="background:${jMoodOf(day.mood)?.c || '#89bd97'}"></span>` : '';
+    const cls = (i % 7 === 0 ? ' sun' : i % 7 === 6 ? ' sat' : '') + (outside ? ' outside' : '') + (key === today ? ' today' : '') + (key === jSelDate ? ' sel' : '');
+    const label = jDateText(key) + (b ? ' ' + b[1] : '') + (b?.[0] === 'wait' ? ' 신청 대기' : '') + (dot ? ' 일지 있음' : '');
+    h += `<button class="jcell${cls}" data-d="${key}" aria-label="${esc(label)}" aria-pressed="${key === jSelDate}">${dot}<span class="jcn">${dt.getDate()}</span>${jBadgeHTML(b)}</button>`;
   }
-  const cal = $('jCal');
   cal.innerHTML = h;
-  cal.querySelectorAll('.jcell[data-d]').forEach((c) => { c.onclick = () => openDayEditor(c.dataset.d); });
+  cal.querySelectorAll('.jcell').forEach(c => {
+    c.onclick = async () => {
+      const key = c.dataset.d;
+      await jSelectMonth(Number(key.slice(0,4)), Number(key.slice(5,7)), key);
+      if (curView === 'worklog') $('jDetail').scrollIntoView({ block: 'nearest' });
+    };
+  });
+  jShowDetail();
+
   // 달 넘김 슬라이드(탭·스와이프 공통): 다음달=오른쪽에서, 이전달=왼쪽에서 들어옴.
   if (jSlideDir) { cal.classList.remove('slide-l', 'slide-r'); void cal.offsetWidth; cal.classList.add(jSlideDir > 0 ? 'slide-r' : 'slide-l'); jSlideDir = 0; }
   // 좌우 스와이프로 달 넘기기(왼쪽으로 밀면 다음달, 오른쪽으로 밀면 이전달).
@@ -2391,30 +2395,33 @@ async function renderJournalCal() {
     if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.4) jMonthShift(dx < 0 ? 1 : -1);
   };
 
-  if (jSelDate && jSelDate.startsWith(pre)) drawDayEditor();
-  else { jSelDate = null; if ($('jEditor')) $('jEditor').hidden = true; if ($('jHint')) $('jHint').hidden = false; }
-  renderJournalRecords();   // ★'이 달의 기록'(기분·메모 타임라인) 갱신
 }
 
 let jSlideDir = 0;   // 다음 렌더에서 달력에 적용할 슬라이드 방향(+1 다음달 / -1 이전달)
 function jMonthShift(delta) {
   jViewM += delta;
   if (jViewM < 1) { jViewM = 12; jViewY--; } else if (jViewM > 12) { jViewM = 1; jViewY++; }
-  jSelDate = null; jEdit = null; jSlideDir = delta > 0 ? 1 : -1; jRecExpanded = false;
-  renderJournalCal();
+  jSlideDir = delta > 0 ? 1 : -1;
+  jSelectMonth(jViewY, jViewM);
 }
 
-function openDayEditor(key) {
-  if (jSelDate === key) { jSelDate = null; jEdit = null; renderJournalCal(); return; }  // 같은 날 → 닫기
-  jSelDate = key; jEdit = jDayToEdit(jMap[key]);
-  renderJournalCal();
-  if ($('jEditor')) $('jEditor').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+let jSaving = false;
+function openDayEditor() {
+  const ed = $('jEditor');
+  if (!jSelDate || ed.open) return;
+  jEdit = jDayToEdit(jMap[jSelDate]);
+  const original = JSON.stringify(jEdit);
+  ed.oncancel = (event) => {
+    if (jSaving || (JSON.stringify(jEdit) !== original && !confirm('저장하지 않고 닫을까요?'))) event.preventDefault();
+  };
+  drawDayEditor();
+  ed.showModal();
+  ed.scrollTop = 0;
 }
 
 function drawDayEditor() {
   const key = jSelDate, ed = $('jEditor'); if (!ed || !jEdit) return;
-  const dow = WDX[new Date(key + 'T00:00:00').getDay()];
-  const mdL = `${Number(key.slice(5, 7))}/${Number(key.slice(8, 10))}(${dow})`;
+  const mdL = jDateText(key);
   const isWork = jEdit.kind === 'work';
   const exists = !!jMap[key];
   // ★당번·벌당 — 순번 근무는 아니지만 그날 7·13시간을 일한 날. '휴무'로만 남으면 일한 사실이 사라진다.
@@ -2423,24 +2430,27 @@ function drawDayEditor() {
   const isDuty = jEdit.kind === 'dangbeon' || jEdit.kind === 'beoldang';
   const dutyKo = jEdit.kind === 'beoldang' ? '벌당' : '당번';
   const dutyHrs = jEdit.kind === 'beoldang' ? 13 : 7;
-  const res = jEdit.kind === 'del' ? '이 날 기록을 지웁니다'
-    : isWork ? `${(jEdit.danbu ? '단부제' : jCombo(jEdit.parts)) || '부 선택'} · 캐디피 정산 자동 반영`
+  const res = isWork ? `${(jEdit.danbu ? '단부제' : jCombo(jEdit.parts)) || '부 선택'} · 캐디피 정산 자동 반영`
     : isDuty ? `${jEdit.parts[0] || '부 선택'}${jEdit.parts.length ? '부' : ''} ${dutyKo} · ${dutyHrs}시간 · 무보수(정산 미반영)`
     : ({ spare: '스페어', off: '휴무', vacation: '휴가', sick: '병가', removed: '순번 제외' })[jEdit.kind];
-  const showMood = jEdit.kind !== 'del' && jEdit.kind !== 'removed';
-  const pen = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>';
-  ed.innerHTML = `<div class="jed-h">${mdL} <b>· 이 날 기록</b></div>
-    <div class="jkinds">${KINDS.map(([k, lab, c]) => `<button class="jkbtn ${c}${jEdit.kind === k ? ' on' : ''}" data-k="${k}">${lab}</button>`).join('')}${exists ? `<button class="jkbtn jdel${jEdit.kind === 'del' ? ' on' : ''}" data-k="del">지우기</button>` : ''}</div>
-    ${isWork ? `<div class="jparts"><span class="jplabel">부</span>${jPartList(jEdit.parts[0]).map((p) => `<button class="jpchip${jEdit.parts.includes(p) ? ' on' : ''}" data-p="${p}">${jBu(p)}</button>`).join('')}<div class="jphint">그날 뛴 부를 다 누르세요 · 여러 개 = 복수 근무(2·3부·54)</div></div>` : ''}
-    ${isDuty ? `<div class="jparts"><span class="jplabel">부</span>${jPartList(jEdit.parts[0]).map((p) => `<button class="jpchip${jEdit.parts[0] === p ? ' on' : ''}" data-p="${p}">${jBu(p)}</button>`).join('')}<div class="jphint">${dutyKo}는 부에 따라 출근 시각이 정해져요 · 하나만 고르세요</div></div>` : ''}
-    ${showMood ? `<div class="jmood"><div class="jmood-l">${pen}오늘의 기분과 한 줄</div><div class="jmoods">${JMOODS.map((m) => `<button class="jmoodbtn${jEdit.mood === m.k ? ' on' : ''}" data-m="${m.k}"><span class="fw">${jFaceSVG(m.k, 36)}</span><em>${m.l}</em></button>`).join('')}</div><div class="jmemo-ip"><input id="jMemoIn" maxlength="60" placeholder="그날의 순간을 한 줄로…" value="${esc(jEdit.memo || '')}"><span class="jmemo-cnt" id="jMemoCnt"></span></div></div>` : ''}
+  const showMood = jEdit.kind !== 'removed';
+  ed.innerHTML = `<div class="jed-h"><span id="jEdTitle">${mdL}</span>
+      ${exists ? '<button aria-label="기록 지우기" id="jRemove"><svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6m4-6v6"/></svg></button>' : ''}
+      <button aria-label="닫기" id="jClose"><svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+    <h3>근무 상태</h3>
+    <div class="jkinds">${KINDS.map(([k, lab, c]) => `<button class="jkbtn ${c}${jEdit.kind === k ? ' on' : ''}" aria-pressed="${jEdit.kind === k}" data-k="${k}">${lab}</button>`).join('')}</div>
+    ${isWork || isDuty ? `<div class="jparts"><span class="jplabel">근무 부</span>${jPartList(jEdit.parts[0]).map(p => `<button class="jpchip${jEdit.parts.includes(p) ? ' on' : ''}" aria-pressed="${jEdit.parts.includes(p)}" data-p="${p}">${jBu(p)}</button>`).join('')}
+      ${isWork && !jEdit.danbu ? '<div class="jphint">근무한 부를 모두 선택해 주세요.</div>' : ''}</div>` : ''}
+    ${showMood ? `<div class="jmood"><h3>오늘의 기분</h3><div class="jmoods">${JMOODS.map((m) => `<button class="jmoodbtn${jEdit.mood === m.k ? ' on' : ''}" aria-pressed="${jEdit.mood === m.k}" data-m="${m.k}"><span class="fw">${jFaceSVG(m.k, 36)}</span><em>${m.l}</em></button>`).join('')}</div><div class="jmemo-ip"><input id="jMemoIn" aria-label="한 줄 메모" maxlength="60" placeholder="그날의 순간을 한 줄로…" value="${esc(jEdit.memo || '')}"><span class="jmemo-cnt" id="jMemoCnt"></span></div></div>` : ''}
     <div class="jed-res${isWork && !jEdit.parts.length ? ' muted' : ''}">→ ${res}</div>
-    <button class="jed-save">${exists ? '저장' : '추가'}</button>
-    ${rqCanAsk(key) ? '<button class="jed-req" type="button" id="jedReq">이 날 신청하기 (휴무 · 54 · 조출 …)</button>' : ''}`;
-  ed.hidden = false; if ($('jHint')) $('jHint').hidden = true;
-  // ★기록과 신청은 다른 일이다. 여기는 '지난 일을 적는 곳'이고, 신청은 '앞일을 부탁하는 곳'이다.
-  //  같은 날 칸에서 이어지되 화면은 갈라 둔다 — 섞으면 적은 것이 신청된 줄 안다.
-  if ($('jedReq')) $('jedReq').onclick = () => openRequest(key);
+    <div class="jr-error" role="alert"></div>
+    <button class="jr-action jed-save">기록 저장하기</button>`;
+  $('jClose').onclick = () => {
+    if (ed.dispatchEvent(new Event('cancel', {cancelable:true}))) ed.close();
+  };
+  if ($('jRemove')) $('jRemove').onclick = () => {
+    if (confirm(mdL + ' 기록과 정산 부 보정을 지울까요?')) saveDayEditor(true);
+  };
   ed.querySelectorAll('.jkbtn[data-k]').forEach((b) => { b.onclick = () => { jSyncMemo(); jEdit.kind = b.dataset.k;
     if (jEdit.kind === 'work' && !jEdit.parts.length) jEdit.parts = ['3'];
     // 당번·벌당은 한 부만(부에 따라 출근 시각이 정해짐) — 복수 선택 상태로 넘어왔으면 하나로 줄인다.
@@ -2456,24 +2466,44 @@ function drawDayEditor() {
 }
 function jSyncMemo() { const mi = $('jMemoIn'); if (mi && jEdit) jEdit.memo = mi.value; }
 
-async function saveDayEditor() {
-  const date = jSelDate, e = jEdit; if (!date || !e) return;
+async function saveDayEditor(remove = false) {
+  const date = jSelDate, e = jEdit, ed = $('jEditor');
+  if (!date || !e || jSaving) return;
   jSyncMemo();
+  jSaving = true;
+  ed.querySelectorAll('button,input').forEach(b => { b.disabled = true; });
+  const send = async (url, body) => {
+    const result = await postJSON(url, body);
+    if (!result?.ok) throw Error('journal');
+  };
   try {
-    if (e.kind === 'del') { await postJSON('/api/journal/remove', { date }); }
+    const original = jDayToEdit(jMap[date]);
+    const noteOnly = jDayBadge(jMap[date]) && original.kind === e.kind &&
+      original.parts.slice().sort().join() === e.parts.slice().sort().join() &&
+      (original.memo !== e.memo || original.mood !== e.mood);
+    if (remove) { await send('/api/journal/remove', { date }); }
+    // 메모만 고칠 때 배치휴무 등 서버 판정과 정산 부를 수동 지정으로 덮지 않는다.
+    else if (noteOnly) { await send('/api/journal/note', { date, memo: e.memo, mood: e.mood }); }
     else {
-      if (e.kind === 'work') { await postJSON('/api/journal/kind', { date, kind: 'work' }); await postJSON('/api/ledger/dayparts', { date, parts: e.parts.slice().sort() }); }
+      if (e.kind === 'work') { await send('/api/journal/kind', { date, kind: 'work' }); await send('/api/ledger/dayparts', { date, parts: e.parts.slice().sort() }); }
       // ★당번·벌당 — 순번 근무가 아니므로 kind는 휴무로 두고 duty를 얹는다(무보수라 정산 부는 비운다).
       else if (e.kind === 'dangbeon' || e.kind === 'beoldang') {
-        await postJSON('/api/journal/kind', { date, kind: 'off' });
-        await postJSON('/api/journal/duty', { date, kind: e.kind === 'beoldang' ? '벌당' : '당번', part: e.parts[0] || '3' });
-        await postJSON('/api/ledger/dayparts', { date, parts: [] });
+        await send('/api/journal/kind', { date, kind: 'off' });
+        await send('/api/journal/duty', { date, kind: e.kind === 'beoldang' ? '벌당' : '당번', part: e.parts[0] || '3' });
+        await send('/api/ledger/dayparts', { date, parts: [] });
       }
-      else { await postJSON('/api/journal/kind', { date, kind: e.kind }); await postJSON('/api/journal/duty', { date, kind: '' }); await postJSON('/api/ledger/dayparts', { date, parts: [] }); }
-      if (e.kind !== 'removed') await postJSON('/api/journal/note', { date, memo: e.memo || '', mood: e.mood || '' });   // ★그날 기분·메모(비파괴적)
+      else { await send('/api/journal/kind', { date, kind: e.kind }); await send('/api/journal/duty', { date, kind: '' }); await send('/api/ledger/dayparts', { date, parts: [] }); }
+      if (e.kind !== 'removed') await send('/api/journal/note', { date, memo: e.memo || '', mood: e.mood || '' });   // ★그날 기분·메모(비파괴적)
     }
-  } catch { /* noop */ }
-  jSelDate = null; jEdit = null;
+  } catch {
+    ed.querySelector('.jr-error').textContent = '변경을 완료하지 못했어요. 연결을 확인하고 다시 시도해 주세요.';
+    return;
+  } finally {
+    jSaving = false;
+    ed.querySelectorAll('button,input').forEach(b => { b.disabled = false; });
+  }
+  ed.close();
+  jEdit = null;
   await loadJournal(jViewY);
 }
 
