@@ -50,6 +50,7 @@
     var mine = myOf(day);
     return mine && !mine.off && Number.isFinite(mine.prob) ? mine.prob : null;
   };
+  window.homeBoardDay = function () { return J && J.boardISO || ''; };   // 본배치가 나온 마지막 날
   window.homeClosed = function (iso) { var d = J && Array.isArray(J.days) && J.days.find(function (x) { return x.iso === iso; }); return !!(d && d.closed); };
   window.bpOpen = openBp;
 

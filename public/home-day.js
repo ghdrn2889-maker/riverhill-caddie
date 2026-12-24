@@ -2690,12 +2690,14 @@ function activeBoard(){
  return d;
 }
 function liveCards(d){
- const today=kDate(),posted=d.provisional?.date||window.homeProvisionalDay(today),target=nextPredictionDay(today,posted);
+ const today=kDate(),posted=d.provisional?.date||window.homeProvisionalDay(today);
+ // 본배치가 나온 날은 확률이 아니라 결과가 있는 날 — 그다음 영업일을 본다(12/24 '자료 대기'로 멈춰 있던 것)
+ const boarded=window.homeBoardDay?.()||'',base=[posted||'',boarded,today].sort().pop(),target=nextPredictionDay(today,base);
  forecastDate=target;
  const chance=window.homeForecast(target);
  const cart=String(hwCartNo??'').trim().replace(/번$/,'');
  const pay=hwPay?.owner===meState.user?.id&&hwPay?.valid&&hwPay.month===today.slice(0,7)?hwPay:null;
- const heading=posted?'가배치 다음 날 근무 확률':target===isoDay(today,1)?'내일 근무 확률':'다음 영업일 근무 확률';
+ const heading=target===isoDay(today,1)?'내일 근무 확률':target!==isoDay(base,1)?'다음 영업일 근무 확률':target===isoDay(today,2)?'모레 근무 확률':'가배치 다음 날 근무 확률';
  return [
  ['cart','오늘 카트',cart?safe(cart)+'번':'번호 없음',cart?'라운드 점검':'눌러서 입력하기'],
  ['pay','이번 달 수입',pay?pay.revenueTotal.toLocaleString('ko-KR')+'원':'내역 보기','캐디피와 팁 포함'],
