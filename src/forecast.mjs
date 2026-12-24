@@ -13,7 +13,7 @@ import path from 'node:path';
 import { DATA_DIR, loadJSON, saveJSON, appendJSONL } from './store.mjs';
 import { buildBoardsView } from './boardsview.mjs';
 import { swapsFor } from './selfswap.mjs';
-import { isPartClosed } from './closure.mjs';
+import { isPartClosed, isDayClosed } from './closure.mjs';
 import { loadSnapshot, fixedSlots, holdSlots, flexSlots, frameFor } from './kakaogolf.mjs';
 import { teeHealth } from './teescanner.mjs';
 import { offRateSamples, badgeSamples } from './daystaff.mjs';
@@ -316,6 +316,8 @@ export function buildForecast({ labelToISO = () => '', me = '', now = Date.now()
     const iso = `${ymd.slice(0, 4)}-${ymd.slice(4, 6)}-${ymd.slice(6, 8)}`;
     const snap = loadSnapshot(ymd);
     const d = { ymd, iso, label: `${Number(ymd.slice(4, 6))}/${Number(ymd.slice(6, 8))}(${WEEK[new Date(dayStart(ymd) + KST).getUTCDay()]})`, parts: {} };
+    // ★통째 휴장인 날(12/24 축소 운영 공지) — 예약 사이트에 팀이 남아 있어도 안 센다. 줄도 안 돈다(다음 영업일로 그대로 이어짐).
+    if (isDayClosed(iso)) { d.closedDay = true; d.parts = { 1: { closed: true }, 2: { closed: true } }; days.push(d); continue; }
     if (!snap) { d.none = true; days.push(d); continue; }
     d.seenAt = snap.at || 0;
     // ★고정 시간표 밖 칸이 판매중이면 그날 티오프 틀이 바뀐 날이다 — 찬 칸 숫자가 통째로 거짓이 된다.
@@ -417,7 +419,7 @@ function myDaysAhead({ parts, days, me, apps, boardISO }) {
     workedToday: worked.has(meName), tagged, ringLen: L, rank: rank0, returning: back.filter((n) => ahead.includes(n)), list: [] };
   // ★날마다 팀 수가 흔들리는 걸 다음 날로 끌고 간다 — 지난 날들의 팀 수 중 하나를 날마다 뽑아 1000번 돌린다.
   //  (하루 앞만 보고 0%/100%로 못 박으면, 이틀 뒤부터는 그 흔들림이 다 사라진 거짓 확신이 된다.)
-  const fut = days.filter((d) => d.iso > boardISO);
+  const fut = days.filter((d) => d.iso > boardISO && !d.closedDay);
   const N = 1000;
   let seed = 12345;
   const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
@@ -507,7 +509,7 @@ export function recordForecast({ labelToISO = () => '', now = Date.now(), wx = n
   const f = buildForecast({ labelToISO, now });
   let n = 0;
   for (const d0 of f.days) {
-    if (!f.boardISO || d0.iso <= f.boardISO) continue;      // 배치표가 이미 나온 날은 예상이 아니다
+    if (!f.boardISO || d0.iso <= f.boardISO || d0.closedDay) continue;      // 배치표가 이미 나온 날은 예상이 아니다
     const { d, wxAdj } = weathered(d0, wx, now, f.boardISO);   // 회원 화면이 낸 숫자 그대로(날씨 반영)
     for (const p of ['1', '2']) {
       const x = d.parts && d.parts[p]; if (!x) continue;
@@ -773,9 +775,11 @@ export function forecastFor(me, { labelToISO = () => '', now = Date.now(), wx = 
   const ptr = new Int32Array(N);
   let mp = 0, stopped = linePs.length && !st ? '오늘 조편성표를 못 읽어 앞날 줄을 셀 수 없어요' : !linePs.length && openParts.length ? '3부 팀 수는 아직 셀 수 없어요' : '';
   const days = [];
+  const firstOpen = (days0.find((d) => d.iso > f.boardISO && !d.closedDay) || {}).iso || '';   // 본배치 다음 영업일
   const tallies = {};
   let carryOff = [];
   for (const d0 of days0) {
+    if (d0.closedDay) { days.push({ iso: d0.iso, label: d0.label, closed: 1, danbu: false, frame: '', isBoard: false, seenAt: 0, teams: {}, applies: [], stop: '휴장이에요' }); continue; }
     const { d, wxAdj } = weathered(d0, wx, now, f.boardISO);
     const danbu = /단부제/.test(d.frame || '');
     const teams = {};
@@ -936,7 +940,7 @@ export function forecastFor(me, { labelToISO = () => '', now = Date.now(), wx = 
         let vs = 0;
         for (let k = 0; k < L; k++) { const j = (mp + k) % L, n = st.order[j];
           if (hide && hide[j]) continue;   // 동계휴가 중인 사람은 그날 줄 목록에 안 띄운다(남의 휴가가 화면에 드러나지 않게)
-          const row = { name: n, seq: ++vs, prob: here[j] ? Math.round(work[j] / here[j] * 100) : 0, back: d.iso === nextIso(f.boardISO) && st.back.includes(n) };
+          const row = { name: n, seq: ++vs, prob: here[j] ? Math.round(work[j] / here[j] * 100) : 0, back: d.iso === firstOpen && st.back.includes(n) };
           if (hasB) row.probB = here[j] ? Math.round(workB[j] / here[j] * 100) : 0;
           if (work0) row.prob0 = here[j] ? Math.round(work0[j] / here[j] * 100) : 0;
           if (st.joOf) row.jo = st.joOf[n] || 0;
@@ -973,7 +977,7 @@ export function forecastFor(me, { labelToISO = () => '', now = Date.now(), wx = 
   const mine = f.mine ? { part: f.mine.part, no: f.mine.no, work: !!f.mine.work, tee: f.mine.tee || '', ...(f.mine.teeAlt ? { teeAlt: f.mine.teeAlt } : {}), tag: f.mine.tag || '', cut: f.mine.cut || 0 } : null;
   if (mine) { const g = gaPosFor(f.boardISO, me, mine.part); if (g) mine.ga = g; }   // 가배치 때 내 번호(본배치와 견주기)
   return { ok: true, at: f.at, me, boardISO: f.boardISO, mine, mineOut: f.mineOut || null, why: a.why || '', part: myPart,
-    badges: st ? st.badges : [], board, days, feed: feedOf(H, days0, now),
+    badges: st ? st.badges : [], board, days, feed: feedOf(H, days0.filter((d) => !d.closedDay), now),
     wxHist: (() => { try { return wxHistory(); } catch { return null; } })(),   // 날씨 영향 카드 — 지난 기록(참고)
     // 예상 배치표용 — 본배치 다음 날 아침의 조편성표 차례 줄(화면이 사람마다 정한 휴무·조출 값으로 날마다 이어 짓는다)
     ring: st ? { from: nextIso(f.boardISO), part: st.key, names: st.order, jo: st.joOf || null } : null,

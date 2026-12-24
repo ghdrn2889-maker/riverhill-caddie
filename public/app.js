@@ -1197,6 +1197,9 @@ function renderToday(t) {
       $('heroSub').textContent = lb.onBoard ? `${md} 배치표에서 내 순번을 확인하고 있어요. 확인되면 바로 바뀌어요.`
         : `${md} 배치표에 내 이름이 없어요. 이름이 오르면 바로 알려드려요.`;
       }
+    } else if (t && t.closed) {
+      $('heroTitle').textContent = '오늘은 휴장이에요';
+      $('heroSub').textContent = t.closed.reopen ? `${jDateText(t.closed.reopen)}부터 영업해요.` : '';
     } else if (t && t.stale) {
       $('heroTitle').textContent = '오늘 배치표 확인 중';
       $('heroSub').textContent = t.message || '아직 오늘 배치표를 확보하지 못했어요. 확인되면 바로 갱신됩니다.';
@@ -1962,7 +1965,7 @@ function renderFullBoard() {
   // ★당번·휴무·배치 없음처럼 내 카드가 없어도 전체 배치표(판독 정본)는 볼 수 있어야 한다(12/10 사용자) —
   //  구경용 순번표가 하나라도 있으면 아래 일반 그리기로 간다. 정말 아무 표도 없을 때만 빈 안내.
   if ((!t || t.empty || !t.state) && !boardRounds().length) {
-    host.innerHTML = `<div class="fb-empty">${t && t.stale ? '오늘 배치표를 확인하는 중이에요.<br>확보되면 전체 순번표가 표시됩니다.' : '아직 오늘 배치표가 없어요.<br>배치표가 올라오면 여기에 우리 부 전체 순번표가 표시됩니다.'}</div>`;
+    host.innerHTML = `<div class="fb-empty">${t && t.closed ? '오늘은 휴장이라 배치표가 없어요.' : t && t.stale ? '오늘 배치표를 확인하는 중이에요.<br>확보되면 전체 순번표가 표시됩니다.' : '아직 오늘 배치표가 없어요.<br>배치표가 올라오면 여기에 우리 부 전체 순번표가 표시됩니다.'}</div>`;
     return;
   }
   const rounds = boardRounds();
@@ -2163,6 +2166,7 @@ let jSelDate = null;               // 편집 중 날짜(하나만)
 let jEdit = null;                  // { kind, parts }
 const WDX = ['일', '월', '화', '수', '목', '금', '토'];
 
+let jClosed = new Set();   // 통째 휴장인 날들(서버가 준다)
 let jSig = '';   // 마지막으로 화면에 그린 응답의 지문 — 같으면 달력을 다시 안 그린다.
 let jRequest = 0;
 async function loadJournal(year, opts = {}) {
@@ -2175,7 +2179,8 @@ async function loadJournal(year, opts = {}) {
     const r = await (await fetch(`/api/journal?year=${y}`)).json();
     if (request !== jRequest || y !== jViewY) return;
     if (!r.ok || !Array.isArray(r.days)) throw Error('journal');
-    sig = y + '|' + JSON.stringify(r.days || []);
+    sig = y + '|' + JSON.stringify([r.days || [], r.closed || []]);
+    jClosed = new Set(r.closed || []);
     jCache = { year: y, days: r.days || [] };
     jMap = {}; jCache.days.forEach((d) => { jMap[d.date] = d; });
   } catch {
@@ -2220,6 +2225,12 @@ function jDayBadge(d) {
   if (d.kind === 'spare') return ['spare', '스페어'];
   if (d.kind === 'work') { const eff = (d.effParts && d.effParts.length) ? d.effParts : ['3']; return (d.danbu && eff.length === 1) ? ['jc-p1', '단부제'] : [jComboClass(eff), jCombo(eff)]; }   // ★단부제 날은 '2부'가 아니라 '단부제' — 색은 1부처럼 분홍(12/17 사용자)
   return null;
+}
+// 날짜 → 배지. 휴장인 날은 기록이 없거나 자동 '휴무'로만 남았을 때 '휴장'으로 — 직접 적은 기록·휴가·병가·당번이 이긴다.
+function jBadgeOn(key) {
+  const d = jMap[key], b = jDayBadge(d);
+  const auto = !b || (d.kind === 'off' && (!d.offType || d.offType === 'off') && !d.excluded && !d.userKind && !(d.duty && d.duty.kind));
+  return jClosed.has(key) && auto ? ['shut', '휴장'] : b;
 }
 // 하루 → 편집기 초기 상태.
 function jDayToEdit(d) {
@@ -2326,7 +2337,7 @@ function jBadgeHTML(b, detail = false) {
 
 function jShowDetail() {
   const key = jSelDate, day = jMap[key], box = $('jDetail');
-  const badge = jDayBadge(day), request = rqBadgeOn(key);
+  const badge = jBadgeOn(key), request = rqBadgeOn(key);
   const mood = jMoodOf(day?.mood);
   const face = mood ? `<span role="img" aria-label="${mood.l}">${jFaceSVG(mood.k, 29)}</span>`
     : '<svg width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.7"><path d="M18 3H6q-3 0-3 3v12q0 3 3 3h8l7-7V6q0-3-3-3ZM14 21v-5q0-2 2-2h5M8 8h8M8 12h3"/></svg>';
@@ -2367,7 +2378,7 @@ async function renderJournalCal() {
     const key = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
     const outside = d < 1 || d > ndays;
     const day = outside ? null : jMap[key];
-    const b = outside ? null : jDayBadge(day) || rqBadgeOn(key);
+    const b = outside ? null : jBadgeOn(key) || rqBadgeOn(key);
     const dot = day && (day.memo || day.mood) ? `<span class="jc-memodot" style="background:${jMoodOf(day.mood)?.c || '#89bd97'}"></span>` : '';
     const cls = (i % 7 === 0 ? ' sun' : i % 7 === 6 ? ' sat' : '') + (outside ? ' outside' : '') + (key === today ? ' today' : '') + (key === jSelDate ? ' sel' : '');
     const label = jDateText(key) + (b ? ' ' + b[1] : '') + (b?.[0] === 'wait' ? ' 신청 대기' : '') + (dot ? ' 일지 있음' : '');

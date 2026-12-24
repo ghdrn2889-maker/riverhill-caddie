@@ -59,7 +59,7 @@ import { sendLost, dropLost, lostKey } from './lostreq.mjs';
 import { alertBoardNews } from './boardnews.mjs';
 import { onClaudeAuthLost, claudeBudgetLeft } from './claudereader.mjs';
 import { dabaOn, carryDatesOfArticle, carryArticlesAfter, carryMissing, reapplyCarry } from './daba.mjs';
-import { noteClosures } from './closure.mjs';
+import { noteClosures, isDayClosed, reopenAfter, closedDaysIn } from './closure.mjs';
 import { attachUser, requireAuth, requireAdmin, beginNaverLogin, naverCallback, beginGoogleLogin, googleCallback, logout, soloMode, authConfigured, naverConfigured, googleConfigured, startLoginHandoff, pollLoginHandoffRoute, exchangeLoginHandoff, testerEnter } from './auth.mjs';
 import { noteFromBoard, untilVerdict, withUntil, untilNameIn, loadUntil, saveUntil, posNear, cutOfRaw } from './until.mjs';
 import { setBoardPart, loadBoardPartsStore, saveBoardPartsStore, boardScope } from './boardparts.mjs';
@@ -615,7 +615,10 @@ app.get('/api/journal', (req, res) => {
   const sum = journal.summary({ year, month }, uid);
   sum.work = days.filter((x) => x.settled).length;        // 근무 확정(마친 근무)
   sum.upcomingWork = days.filter((x) => x.upcoming).length; // 아직 안 한 근무 — 같이 세지 않고 따로 알린다
-  res.json({ ok: true, days, summary: sum });
+  // 통째 휴장인 날 — 기록이 없어도 달력에 '휴장'으로. 본인 휴무 수에는 안 섞는다.
+  const closed = year ? closedDaysIn(month ? `${year}-${String(month).padStart(2, '0')}` : `${year}-`) : [];
+  sum.off = Math.max(0, sum.off - days.filter((x) => closed.includes(x.date) && x.kind === 'off' && (!x.offType || x.offType === 'off') && !x.excluded && !x.userKind).length);
+  res.json({ ok: true, days, summary: sum, closed });
 });
 
 // 일일 근무 일지 수동 보정 — 그날 분류 직접 지정(근무/스페어/휴무/휴가/순번 제외, 또는 auto 복귀).
@@ -1337,12 +1340,13 @@ app.get('/api/today', (req, res) => {
       latestBoard = { iso: tgt, dayOffset: Math.round((Date.parse(tgt) - Date.parse(nowISO)) / 86400000), onBoard, ...(lineOut ? { lineOut } : {}) };
     }
   } catch { /* 덧붙임 — 못 구하면 예전 문구 */ }
-  if (!t) return res.json({ ok: true, empty: true, duty, ...(dutyOff != null ? { dayOffset: dutyOff } : {}), latestBoard, message: '아직 오늘 파악된 상황이 없어요.' });
+  const closed = isDayClosed(nowISO) ? { iso: nowISO, reopen: reopenAfter(nowISO) } : null;   // 오늘이 통째 휴장(홈 '휴장')
+  if (!t) return res.json({ ok: true, empty: true, closed, duty, ...(dutyOff != null ? { dayOffset: dutyOff } : {}), latestBoard, message: '아직 오늘 파악된 상황이 없어요.' });
 
   // ── 낡은 상태 가드 ── 오늘 이후로 말하는 카드가 하나도 없고 소속 부 카드가 지난 것일 때(rounds.mjs pickHomeView)
   if (viewStale) {
     return res.json({
-      ok: true, empty: true, stale: true, staleDate: t.date, duty, ...(dutyOff != null ? { dayOffset: dutyOff } : {}), latestBoard,
+      ok: true, empty: true, stale: true, closed, staleDate: t.date, duty, ...(dutyOff != null ? { dayOffset: dutyOff } : {}), latestBoard,
       message: '오늘 배치표를 아직 확보하지 못했어요. (마지막 확인: ' + t.date + ')',
     });
   }
@@ -3725,6 +3729,14 @@ async function observeMinorKakao(dateISO) {
 //  다시 엶: 카드를 억지로 되돌리지 않는다 — 다음 배치표 판독이 제자리로 채운다(알림으로 사람이 알게).
 async function applyClosures(changes, full) {
   const ids = [...new Set([1, ...activeMembers().map((m) => m.id)])];
+  // 기간 공지는 날×부만큼 바뀐다 — 관리자에게는 한 번만 묶어 알린다(카드 반영은 똑같이)
+  const span = changes.filter((c) => c.period);
+  if (span.length) {
+    const shut = [...new Set(span.filter((c) => !c.open).map((c) => c.iso))].sort(), re = [...new Set(span.filter((c) => c.open).map((c) => c.iso))];
+    const md = (x) => `${+x.slice(5, 7)}/${+x.slice(8)}`;
+    console.log(`🚫 [휴장] 기간 공지 — 휴장 ${shut.length}일, 다시 연 날 ${re.length}일`);
+    broadcastOps({ title: '기간 휴장 공지 반영', body: `${shut.length ? `${md(shut[0])}~${md(shut[shut.length - 1])} 사이 ${shut.length}일을 휴장으로 넣었어요.` : ''}${re.length ? ` ${re.length}일은 다시 영업일로 바꿨어요.` : ''} 근무 예측에서 확인해 주세요.`, url: '/', level: 'check', bypassQuiet: true }).catch(() => {});
+  }
   for (const c of changes) {
     const names = [];
     if (!c.open) {
@@ -3735,6 +3747,7 @@ async function applyClosures(changes, full) {
         names.push(String(rec.name || uid));
       }
     }
+    if (c.period) continue;
     const [, mo, d] = c.iso.split('-').map(Number);
     const what = c.open ? '휴장 취소(다시 엶)' : '휴장';
     console.log(`🚫 [휴장] ${mo}/${d} ${c.part}부 ${what} — 카드 ${names.length}명 휴무로 · "${String(full.text || full.subject || '').slice(0, 30)}"`);
@@ -4611,8 +4624,8 @@ function briefPick(out, today, tomorrow, nowMin) {
   const sb = out.boardISO === today && out.mine && out.mine.work && bMin(out.mine.tee) != null ? bMin(briefTimes(out,out.mine.tee).sb) : null;
   if (out.boardISO === tomorrow && dN) return { ed: 'main', d: dN };
   if (dN && dN.line && dN.line.gaOrder) return { ed: 'ga', d: dN, at: dN.line.gaOrder.at };
-  if (dN && nowMin >= (sb != null ? sb : BRIEF_NOON_MIN)) return { ed: 'standby', d: dN };
-  if (dT && nowMin >= BRIEF_DAWN_MIN && nowMin < 9 * 60) return { ed: sb != null && sb - BRIEF_DAWN_MIN <= BRIEF_MERGE_MIN ? 'merge' : 'dawn', d: dT };
+  if (dN && !dN.closed && nowMin >= (sb != null ? sb : BRIEF_NOON_MIN)) return { ed: 'standby', d: dN };
+  if (dT && !dT.closed && nowMin >= BRIEF_DAWN_MIN && nowMin < 9 * 60) return { ed: sb != null && sb - BRIEF_DAWN_MIN <= BRIEF_MERGE_MIN ? 'merge' : 'dawn', d: dT };
   return null;
 }
 function briefMsg(out, P) {

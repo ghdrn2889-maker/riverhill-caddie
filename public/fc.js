@@ -50,12 +50,14 @@
     var mine = myOf(day);
     return mine && !mine.off && Number.isFinite(mine.prob) ? mine.prob : null;
   };
+  window.homeClosed = function (iso) { var d = J && Array.isArray(J.days) && J.days.find(function (x) { return x.iso === iso; }); return !!(d && d.closed); };
   window.bpOpen = openBp;
 
   function hm(ms) { if (!ms) return ''; var d = new Date(ms + 9 * 3600e3); return ('0' + d.getUTCHours()).slice(-2) + ':' + ('0' + d.getUTCMinutes()).slice(-2); }
   function partName(d, p) { return d && d.danbu ? '단부제' : String(p).split('+').join('·') + '부'; }
   // 그날 모양 — 단부제 / 1·2부 / 한 부만(12/19 사용자 "그날이 단부제인지 1부 2부인지 명확하게")
   function kindOf(d) {
+    if (d.closed) return { k: 'none', t: '휴장', s: '이날은 휴장이에요' };
     var ks = Object.keys(d.teams || {}).filter(function (q) { return q === '1' || q === '2'; }).sort();
     if (d.danbu) return { k: 'danbu', t: '단부제', s: '하루에 한 부만 열고, 줄 하나로 나가요' };
     if (ks.length === 2) return { k: 'two', t: '1·2부', s: '1부와 2부로 나뉘고, 줄은 1부에서 2부로 이어져요' };
@@ -123,10 +125,12 @@
       return '<div class="fc-kw"><ul class="fc-tc bd">' + qs.map(function (q) { var x = t[q];
         return '<li><p class="tc-h"><b>' + e(nm(q)) + '</b><span>본배치 기준</span></p><p class="tc-n"><span class="now"><b>' + (x.board != null ? x.board : '—') + '</b><u>팀</u></span></p></li>'; }).join('') + '</ul></div>';
     }
+    // 두 부의 막대는 같은 눈금(12/24 사용자 — 같은 6팀인데 길이가 달라 보였다). 끝 = 그날 부들 가운데 가장 많이 받을 수 있는 팀 수
+    var scale = Math.max.apply(null, qs.map(function (q) { var y = t[q]; return Math.max(y.cap || 0, y.booked || 0, y.pred || 0, 1); }));
     var cards = qs.map(function (q) {
       var x = t[q], bk = x.booked, pr = x.pred, lo = x.lo, hi = x.hi, over = bk != null && pr != null && bk > pr && !(d.wxAdj && d.wxAdj.falling);   // 궂은 날 빠지는 중이면 예상이 지금보다 적은 게 맞다
-      // 막대 끝 = 그 부가 받을 수 있는 최대 팀 수. 지금 예약(진하게) → 예상까지 찰 자리(옅게, 같은 굵기), 그 뒤는 비움
-      var top = Math.max(x.cap || 0, bk || 0, pr || 0, 1), pc = function (v) { return Math.max(0, Math.min(100, v / top * 100)).toFixed(1) + '%'; };
+      // 지금 예약(진하게) → 예상까지 찰 자리(옅게, 같은 굵기), 그 뒤는 비움
+      var top = scale, pc = function (v) { return Math.max(0, Math.min(100, v / top * 100)).toFixed(1) + '%'; };
       var bar = '<span class="tc-bar" aria-hidden="true">'
         + (!over && pr != null && bk != null && pr > bk ? '<i class="can" style="width:' + pc(pr) + '"></i>' : '')
         + (bk != null ? '<i class="bk" style="width:' + pc(bk) + '"></i>' : '')
@@ -249,12 +253,20 @@
     var k = wxKind(w.code), rain = w.pop >= 30;
     return '<span class="wx' + (rain ? ' wet' : '') + '">' + wxIcon(k) + (long ? '<em>' + WXW[k] + '</em>' : '') + '<span class="t">' + w.lo + '° / ' + w.hi + '°</span>' + (rain ? '<span class="p">' + (k === 'snow' ? '눈' : '비') + ' ' + w.pop + '%</span>' : '') + '</span>';
   }
+  // 통째 휴장인 날(12/24 축소 운영 공지) — 확률 대신 '휴장', 순번은 다음 영업일로 그대로 이어진다
+  function nextOpen(d) { return J.days.find(function (x) { return x.iso > d.iso && !x.closed; }); }
+  function closedSay(d) { var n = nextOpen(d); return n ? '다음 영업일은 ' + n.label + '이에요.' : ''; }
+  function closedView(d) {
+    return '<section class="fc-hero"><div class="fc-hl"><span class="lb">' + e(d.label) + '</span></div><div class="fc-hn"><b class="num word">휴장</b></div>'
+      + '<p class="fc-hs">' + e(closedSay(d)) + ' 순번은 멈췄다가 그날 이어져요.</p>' + (wxOf(d) ? '<p class="fc-hw">' + wxLine(d, true) + '<i>골프장 예보</i></p>' : '') + '</section>';
+  }
   // 맨 위 날짜 띠 — 날마다 '내 근무 가능성' 하나만 크게
   function strip() {
     var chips = J.days.map(function (d) {
       var r = rowInfo(d), K = r.K, wd = (d.label.match(/\((.)\)/) || [])[1] || '', md0 = d.label.replace(/\(.\)/, '');
       var m = myOf(d), val, wl;
       if (d.isBoard) { val = outOf(d) ? '0%' : r.cls === 'w' ? '근무' : r.cls === 's' ? '스페어' : '—'; wl = outOf(d) ? '배치 휴무' : '본배치'; }
+      else if (d.closed) { val = '휴장'; wl = ''; }
       else if (m && m.off) { val = m.off; wl = '줄에서 빠짐'; }
       else if (m && m.prob != null) { val = m.prob + '%'; wl = word(m.prob); }
       else { val = '—'; wl = '못 셈'; }
@@ -840,7 +852,7 @@
   function planChain(iso, bk) {
     var R = J.ring; if (!R || !R.names || !R.names.length) return { stop: '차례 줄을 아직 못 받았어요.' };
     var ptr = 0, res = null;
-    for (var i = 0; i < J.days.length; i++) { var d = J.days[i]; if (d.isBoard || d.iso < R.from) continue;
+    for (var i = 0; i < J.days.length; i++) { var d = J.days[i]; if (d.isBoard || d.closed || d.iso < R.from) continue;
       if (d.iso === iso) return planDay(d, ptr, bk);
       res = planDay(d, ptr, false);
       if (res.stop) return { stop: '앞날(' + d.label + ') 팀 수를 몰라서 여기부터는 그릴 수 없어요.' };
@@ -1014,7 +1026,7 @@
     if (!again) PREV = {};
     var sc = root.closest('.mpg-sc'), keep = sc ? sc.scrollTop : 0;
     var s1 = root.querySelector('.fc-days'), sx = s1 ? s1.scrollLeft : 0;
-    root.innerHTML = MODE === 'bp'
+    root.innerHTML = d.closed ? strip() + '<div class="fc-det">' + closedView(d) + '</div>' : MODE === 'bp'
       // 배치표 계산기 — 날짜 띠 + 그날 배치표(본배치 날은 본배치 그대로)만
       ? strip() + checks + '<div class="fc-body">' + (d.isBoard ? boardGrid(d) : planView(d)) + '</div>'
       : strip()
@@ -1318,6 +1330,7 @@
       say = when + '은 ' + B(K.t) + ' 날, ' + (ga ? B('가배치 ' + m.pos + '번') + '이고 근무 가능성은 ' + B(m.prob + '%') + '예요.' : '근무 가능성은 ' + B(m.prob + '%') + '(' + word(m.prob) + ')예요.');
       if (X && !X.A && X.p1 != null && X.p1 < m.prob) extra = '<p class="bv-note">' + e(X.why) + ' 예보대로 오면 ' + X.p1 + '%까지 내려갈 수 있어요.</p>';
       tag = ga ? '가배치' : '예상';
+    } else if (d.closed) { big = '휴장'; sub = closedSay(d); say = when + '은 ' + B('휴장') + '이에요.'; tag = '';
     } else { big = '못 셈'; sub = d.stop || '줄에서 내 이름을 못 찾았어요'; say = when + ' 차례는 아직 셀 수 없어요.'; }
     return '<p class="bv-say">' + say + '</p><section class="bv-card glass"><p class="bv-ch">' + e(when) + ' 근무' + (tag ? '<span>' + tag + '</span>' : '') + '</p><p class="bv-big">' + cnt(big) + '</p><p class="bv-sub">' + e(sub) + '</p>' + track + extra
       + '<div class="bv-btns"><button type="button" class="bv-btn" data-bfgo="fc">배치표 보기</button></div></section>';
@@ -1360,6 +1373,7 @@
       var mm = myOf(x), v = null, top = '—', cls = '', v1 = null;
       if (x.isBoard) { v = mm && mm.work ? 100 : 8; top = mm ? (mm.work ? '근무' : '스페어') : '—'; cls = 'bd'; }
       else if (mm && mm.prob != null) { v = mm.prob; top = v + '%'; var X = wxCalc(x); if (X && !X.A && X.p1 != null && X.p1 < v) { v1 = X.p1; top = X.p1 + '%'; cls = 'cutx'; } }
+      if (x.closed) top = '휴장';
       return { v: v, v1: v1, top: top, cls: cls, day: wk(x), date: md2(x) }; });
     var probs = list.filter(function (x) { return x.cls !== 'bd' && x.v != null; }), good = probs.filter(function (x) { return (x.v1 != null ? x.v1 : x.v) >= 70; }).length,
       shaky = probs.filter(function (x) { var v = x.v1 != null ? x.v1 : x.v; return v >= 30 && v < 70; }).length;
@@ -1497,6 +1511,7 @@
       when = BF_TITLE[P.ed].replace(' 브리핑', '');
       if (d) { var m = myOf(d), w = wxOf(d);
         if (d.isBoard && m) bits.push(m.work ? m.no + '번 근무' + (m.tee ? ' ' + String(m.tee).slice(0, 5) : '') : '스페어 ' + Math.max(1, m.no - m.cut) + '번');
+        else if (d.closed) bits.push('휴장');
         else if (outOf(d)) bits.push('배치 휴무 · 근무 가능성 0%');
         else if (m && m.prob != null) bits.push((d.line && d.line.gaOrder ? '가배치 ' + m.pos + '번, ' : '') + '근무 가능성 ' + m.prob + '%');
         if (w) bits.push(WXW[wxKind(w.code)] + ' ' + w.lo + '°'); }

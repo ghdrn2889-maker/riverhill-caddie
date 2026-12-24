@@ -2442,6 +2442,7 @@ function cardArt(id){
 function nextPredictionDay(today,posted){
  const ref=posted&&posted>=today?posted:today;
  const dt=new Date(ref+'T00:00:00Z');dt.setUTCDate(dt.getUTCDate()+1);
+ for(let i=0;i<12&&window.homeClosed?.(dt.toISOString().slice(0,10));i++)dt.setUTCDate(dt.getUTCDate()+1);
  return dt.toISOString().slice(0,10)
 }
 function shortDay(iso){
@@ -2677,6 +2678,10 @@ function activeBoard(){
   d.hint=liso===today?'오늘은':isoDay(today,1)===liso?'내일은':'이날은';
   const gaveTo=String(s._selfPos&&s._selfPos.placedFor||lb?.lineOut?.gaveTo||'').trim();
   d.value='배치 휴무';d.status='';d.sub=gaveTo?'대바로 '+gaveTo+'님에게 넘김':'대바로 자리를 넘겼어요';d.note='다시 대바로 들어갈 수 있어요.';
+ }else if(t?.empty&&t?.closed&&!t?.latestBoard){
+  const up=t.closed.reopen;
+  d.label='';d.me=0;d.place=['vernal','holiday','amber','snowday'][seasonPick];d.hint='오늘은';d.value='휴장';d.status='';
+  d.sub=up?shortDay(up)+'부터 영업해요':'';
  }else{
   d.value=s.offReason==='removed'?'순번 변경':notOnBoard(s)?'미배치':'확인 중';
   d.sub=$('heroTitle').textContent;d.note=$('heroSub').textContent;
@@ -2689,7 +2694,7 @@ function liveCards(d){
  const chance=window.homeForecast(target);
  const cart=String(hwCartNo??'').trim().replace(/번$/,'');
  const pay=hwPay?.owner===meState.user?.id&&hwPay?.valid&&hwPay.month===today.slice(0,7)?hwPay:null;
- const heading=posted?'가배치 다음 날 근무 확률':'내일 근무 확률';
+ const heading=posted?'가배치 다음 날 근무 확률':target===isoDay(today,1)?'내일 근무 확률':'다음 영업일 근무 확률';
  return [
  ['cart','오늘 카트',cart?safe(cart)+'번':'번호 없음',cart?'라운드 점검':'눌러서 입력하기'],
  ['pay','이번 달 수입',pay?pay.revenueTotal.toLocaleString('ko-KR')+'원':'내역 보기','캐디피와 팁 포함'],

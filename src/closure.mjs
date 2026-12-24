@@ -36,11 +36,56 @@ const ASK_RE = /휴장\s*(?:이|인)?\s*(?:해|하나|하냐|할까|할지|하�
 const DAY_CLOSE_RE = /휴장\s*(?:입니다|합니다|됩니다|이에요|예요|이요|임|하겠습니다|결정)/;
 const REGULAR_RE = /매주|정기\s*휴장|휴장일\s*안내|월요일\s*휴장/;
 
+// ★기간 휴장(12/24 카톡 공지 "기간: 12월 28일(월) ~ 1월 28일(목) 월요일 ~ 목요일: 휴장 금요일, 토요일, 일요일: 영업")
+//  짧은 말만 알아들어 이 공지를 통째로 놓쳤다. 날짜 범위 + 요일별 '휴장'이 함께 있을 때만 읽는다(범위 없는 '월요일 휴장'은 정기 안내라 여전히 거른다).
+const WD = '일월화수목금토';
+const D1 = String.raw`(?:(\d{4})\s*년\s*)?(\d{1,2})\s*월\s*(\d{1,2})\s*일?\s*(?:\([^)]*\))?`;
+const RANGE_RE = new RegExp(D1 + String.raw`\s*(?:[~∼～〜–-]|부터)\s*(?:(\d{4})\s*년\s*)?(?:(\d{1,2})\s*월\s*)?(\d{1,2})\s*일\s*(?:\([^)]*\))?`, 'g');
+const DAYS_RE = /((?:[월화수목금토일]요일)(?:\s*(?:[~∼～〜,·ㆍ–-]|및|와|과)?\s*[월화수목금토일]요일)*)\s*(?:은|는|에는)?\s*:?\s*(휴장|영업|개장|정상)/g;
+const pad2 = (n) => String(n).padStart(2, '0');
+// 연도 없는 날짜 — 글 올린 날과 가장 가까운 해로(1월에 다시 올라온 '12월 28일 ~'이 다음 해로 밀리지 않게)
+function nearYear(mo, d, base) {
+  const y0 = Number(base.slice(0, 4)), b = Date.parse(base);
+  return [y0 - 1, y0, y0 + 1].map((y) => `${y}-${pad2(mo)}-${pad2(d)}`).sort((p, q) => Math.abs(Date.parse(p) - b) - Math.abs(Date.parse(q) - b))[0];
+}
+export function detectPeriod(text, base) {
+  const t = String(text || '').replace(/\s+/g, ' ');
+  if (!/휴장/.test(t) || UNDO_RE.test(t) || ASK_RE.test(t)) return [];
+  const r = [...t.matchAll(RANGE_RE)].map((m) => {
+    const from = m[1] ? `${m[1]}-${pad2(m[2])}-${pad2(m[3])}` : nearYear(+m[2], +m[3], base);
+    let to = `${m[4] || from.slice(0, 4)}-${pad2(m[5] || m[2])}-${pad2(m[6])}`;
+    if (to < from && !m[4]) to = `${+from.slice(0, 4) + 1}${to.slice(4)}`;
+    const days = Math.round((Date.parse(to) - Date.parse(from)) / 864e5) + 1;
+    return { from, to, days, tail: t.slice(m.index + m[0].length, m.index + m[0].length + 8), lead: t.slice(Math.max(0, m.index - 8), m.index) };
+  }).filter((x) => x.days >= 2 && x.days <= 92);
+  if (!r.length) return [];
+  const shut = new Set(), openW = new Set();
+  for (const m of t.matchAll(DAYS_RE)) {
+    const into = m[2] === '휴장' ? shut : openW;
+    for (const seg of m[1].split(/\s*(?:[,·ㆍ]|및|와|과)\s*/)) {
+      const ds = (seg.match(/[월화수목금토일](?=요일)/g) || []).map((c) => WD.indexOf(c));
+      if (ds.length === 2 && /[~∼～〜–-]/.test(seg)) for (let k = ds[0]; ; k = (k + 1) % 7) { into.add(k); if (k === ds[1]) break; }
+      else ds.forEach((k) => into.add(k));
+    }
+  }
+  const out = [], put = (iso, open) => { for (const p of ['1', '2', '3']) out.push({ part: p, iso, open, period: true }); };
+  if (shut.size) {
+    if ([...shut].some((k) => openW.has(k))) return [];   // 같은 요일이 휴장이면서 영업 — 잘못 읽은 것
+    const main = r.find((x) => /기간/.test(x.lead)) || r.slice().sort((a, b) => b.days - a.days)[0];
+    for (let i = 0; i < main.days; i++) { const iso = addDays(main.from, i), k = new Date(`${iso}T00:00:00Z`).getUTCDay(); put(iso, !shut.has(k)); }
+    return out;
+  }
+  for (const x of r) if (/^\s*:?\s*(?:까지\s*)?(?:전체\s*)?휴장/.test(x.tail)) for (let i = 0; i < x.days; i++) put(addDays(x.from, i), false);
+  return out;
+}
+
 // 한 덩어리 글에서 휴장/재개 말을 찾는다 → [{ part, iso, open }]
 export function detectClosure(text, { postedISO, articleISO = '' } = {}) {
   const t = String(text || '');
   if (!/휴장/.test(t)) return [];
   const base = postedISO || isoOf(Date.now());
+  const period = detectPeriod(t, base);
+  if (period.length) return period;
   const isoAt = (i, len) => {
     const around = t.slice(Math.max(0, i - 30), i + len + 20);
     return dateIn(around, base) || (/내일|명일/.test(around) ? addDays(base, 1) : '') || articleISO || base;
@@ -75,6 +120,20 @@ export function isPartClosed(iso, part) {
   return !!(day && day[String(part)]);
 }
 
+// 하루가 통째로 휴장인가(1·2·3부 모두)
+export function isDayClosed(iso) {
+  const day = iso && loadClosed()[iso];
+  return !!(day && day['1'] && day['2'] && day['3']);
+}
+// 그날 뒤 처음 여는 날
+export function reopenAfter(iso) {
+  const all = loadClosed();
+  let d = addDays(iso, 1);
+  for (let i = 0; i < 120; i++, d = addDays(d, 1)) { const x = all[d]; if (!(x && x['1'] && x['2'] && x['3'])) return d; }
+  return '';
+}
+export const closedDaysIn = (prefix) => Object.keys(loadClosed()).filter((d) => d.startsWith(prefix) && isDayClosed(d)).sort();
+
 // 기록 — 바뀌었으면 true
 export function setPartClosed(iso, part, closed, meta = {}) {
   const all = loadClosed();
@@ -106,7 +165,9 @@ export function noteClosures(full, source = '') {
   ];
   for (const pc of pieces) {
     for (const h of detectClosure(pc.text, { postedISO, articleISO: pc.articleISO })) {
-      const did = setPartClosed(h.iso, h.part, !h.open, { source, id: String(full?.id || ''), text: pc.text.slice(0, 80) });
+      // 기간 공지가 '영업'이라고 한 요일은, 앞선 기간 공지가 닫아 둔 날만 다시 연다("3부 휴장입니다"로 따로 닫힌 부는 그대로)
+      if (h.period && h.open && !((loadClosed()[h.iso] || {})[h.part] || {}).period) continue;
+      const did = setPartClosed(h.iso, h.part, !h.open, { source, id: String(full?.id || ''), text: pc.text.slice(0, 80), ...(h.period ? { period: 1 } : {}) });
       if (did) changed.push(h);
     }
   }
