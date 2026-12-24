@@ -92,7 +92,7 @@ function history() {
       for (const k of j.freed || []) s.delete(k);
       const c = { 1: 0, 2: 0, 3: 0 };
       for (const k of s) { const p = partOfKey(k); if (p === '1' && mins(k) < edge) continue; c[p]++; }
-      (series[date] || (series[date] = [])).push({ at: j.at, c, k: [...s] });   // k = 그때 찬 칸들(취소·추가를 따로 채점할 때)
+      (series[date] || (series[date] = [])).push({ at: j.at, c, k: [...s], f: j.fixed || 0 });   // k = 그때 찬 칸들(취소·추가를 따로 채점할 때)
     }
   }
   _cache = { sig, series, truth };
@@ -366,7 +366,8 @@ export function buildForecast({ labelToISO = () => '', me = '', now = Date.now()
     }
     // 이틀 새 는 것·빠진 것(부별) — 이틀 전 기록이 없으면 안 적는다
     const b48 = cur && boardISO !== iso ? bookedAt(H.series, ymd, now - 48 * 3600e3) : null;
-    if (b48) { const by = { 1: cur.c[1] - b48.c[1], 2: cur.c[2] - b48.c[2] }; d.trend = { d48: by[1] + by[2], by }; }
+    if (b48 && b48.f === cur.f) {   // 시간표 틀이 바뀐 날은 찬 칸 수가 통째로 달라져 '늘었다·줄었다'가 아니다
+      const by = { 1: cur.c[1] - b48.c[1], 2: cur.c[2] - b48.c[2] }; d.trend = { d48: by[1] + by[2], by }; }
     if (ymd < todayYmd) continue;
     days.push(d);
   }
@@ -782,7 +783,7 @@ export function forecastFor(me, { labelToISO = () => '', now = Date.now(), wx = 
   const board = {};
   for (const x of openParts) {
     const b = board[x.part] = { cut: x.cut, teams: x.teams, added: x.added || null,
-      rows: x.rows.map((r) => ({ no: r.no, name: r.occ, holder: r.holder || '', tag: r.tag || '', work: !!r.work, tee: r.tee || '', unsure: !!r.unsure })) };
+      rows: x.rows.map((r) => ({ no: r.no, name: r.occ, holder: r.holder || '', tag: r.tag || '', work: !!r.work, tee: r.tee || '', unsure: !!r.unsure, ...(r.prob != null ? { p: r.prob } : {}) })) };
     // 이 회원이 실제 점유한 스페어 자리의 과거 예약 증가 비율만 보낸다.
     const own = me && x.rows.filter(r => r.occ === me);
     if (own?.length === 1 && !own[0].unsure && !own[0].work && x.cut > 0 && x.probDays && Number.isFinite(own[0].prob))

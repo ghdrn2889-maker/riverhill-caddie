@@ -329,6 +329,20 @@ export function realignShifted(slots, seenKeys, cadence = 7, coursesIn = null) {
   return { slots: out, shifted };
 }
 
+// ★파는 도중에 시간표가 한 번 더 바뀐 날(12/24 실측 — 2027-01-01: 07:30·10:37 격자로 팔다가 축소 운영 공지 뒤 09:55 격자로).
+//  '한 번이라도 판 칸'에 옛 격자와 새 격자가 섞여 realignShifted 가 손을 놓았고, 단부제 틀 44칸이 전부 '찼다'가 됐다.
+//  지금 파는 칸이 넉넉하고(시각 8개 이상) 틀과 한 칸도 안 맞고 저희끼리 한 격자면, 지금 격자만 믿고 다시 짠다.
+export function realignNow(slots, openSet, everKeys = [], cadence = 7, coursesIn = null) {
+  const T = (k) => toMin(String(k).split('|')[0]);
+  const ts = [...new Set([...openSet].map(T))].filter((t) => t != null).sort((x, y) => x - y);
+  if (ts.length < 8 || slots.some((s) => openSet.has(key(s.mins, s.course)))) return null;
+  const mod = (x) => ((x % cadence) + cadence) % cadence;
+  if (ts.some((t) => mod(t) !== mod(ts[0]))) return null;
+  const same = [...everKeys].filter((k) => { const t = T(k); return t != null && t >= ts[0] && mod(t) === mod(ts[0]); });
+  const r = realignShifted(slots, new Set([...openSet, ...same]), cadence, coursesIn);
+  return r.shifted.length ? r : null;
+}
+
 //  ★openFrom을 갈아끼우면 다른 판매처의 '판매중 목록'으로 같은 계산을 할 수 있다(티스캐너 대타).
 //   여집합·마감선·비움칸 판정은 소스와 무관하다 — 바뀌는 건 '무엇이 판매중인가' 하나뿐이다.
 //   0칸 고장 검사도 그대로 걸린다: 대타가 0칸을 주면 그것도 똑같이 의심한다.
@@ -361,8 +375,9 @@ export async function bookedFor(dateYYYYMMDD, prevSnap = null, { openFrom = fetc
   const framed = reframeSlots([...base, ...flexAll].filter(inFrame), {
     cadence: Number(_cfg.cadence) || 7, courses: _cfg.courses, frame: dayFrameParts(dateYYYYMMDD),
   });
-  const realign = realignShifted(framed.slots,
-    new Set([...(prevSnap?.everOpenKeys || []), ...openSet]), Number(_cfg.cadence) || 7, _cfg.courses);
+  const cad0 = Number(_cfg.cadence) || 7;
+  let realign = realignShifted(framed.slots, new Set([...(prevSnap?.everOpenKeys || []), ...openSet]), cad0, _cfg.courses);
+  if (!realign.shifted.length) realign = realignNow(framed.slots, openSet, prevSnap?.everOpenKeys || [], cad0, _cfg.courses) || realign;
   const fixed = realign.slots;
   for (const s of realign.shifted) {
     console.warn(`[카카오골프] ${dateYYYYMMDD} ${s.part}부 시간표가 옮겨진 날 — 기본표(${s.was}) 칸은 한 칸도 안 팔리고`
