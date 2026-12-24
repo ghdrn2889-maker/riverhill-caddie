@@ -23,8 +23,8 @@ export function projectBoard(b, rule, slots) {
         rule.post!==b.partArticleId || rule.post!==b.articleId || rule.version!==b.at || b.at!==b.freshAt ||
         !Number.isSafeInteger(b.at) || !b.rosterReliable || b.adminCorrected || b.gridFlaw || b.uncertain ||
         b.internTees?.length || b.internCount || b.leaveGap || b.swaps?.length || b.locked ||
-        !['local','calendar'].includes(rule.basis) || !Array.isArray(rule.proof) ||
-        rule.proof.length<(rule.basis==='calendar'?7:3) || new Set(rule.proof).size!==rule.proof.length ||
+        !['local','calendar','pattern'].includes(rule.basis) || !Array.isArray(rule.proof) ||
+        rule.proof.length<({local:3,calendar:7,pattern:8})[rule.basis] || new Set(rule.proof).size!==rule.proof.length ||
         rule.proof.at(-1)!==rule.post || rule.proof.some(v=>!(/^\d+$/.test(v)))) return b;
     const axis = rule.axis;
     if (!Array.isArray(axis) || axis.length<4 || axis.length>100 ||
