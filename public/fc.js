@@ -1052,7 +1052,7 @@
         out.parts.push({ key: pk, label: partName(d, k), slots: b.rows.map(function (r) {
           var a = String(r.tee || '').split(' '), sp = r.no - (b.cut + ad);
           return { part: pk, no: r.no, name: r.unsure ? '칸 확인 필요' : r.name, tee: r.work ? (a[0] || '') : '', course: r.work ? (a[1] || '') : '',
-            work: !!r.work, p: r.work ? 100 : spareP(b, sp), tag: r.tag || '' };
+            work: !!r.work, p: r.work ? 100 : spareP(b, sp), sp: r.work || sp < 1 ? 0 : sp, tag: r.tag || '' };
         }) });
       });
       if (!out.parts.length) out.stop = '본배치 줄이 없어요.';
@@ -1073,7 +1073,7 @@
         return { part: key, no: no, name: r.name, tee: a[0] || '', course: a[1] || '', work: true, p: r.tag ? Math.max(90, prob[r.name] || 0) : prob[r.name] != null ? prob[r.name] : 80, tag: r.tag || '' }; }) });   // 찾근·조출로 들어간 사람은 순번 확률이 아니라 신청으로 일한다
     });
     var last = out.parts[out.parts.length - 1];
-    if (last) (P.spareAll || P.spare).forEach(function (r, i) { last.slots.push({ part: last.key, no: last.slots.length + 1, name: r.name, tee: '', course: '', work: false, p: prob[r.name] != null ? prob[r.name] : 10, tag: r.tag || '' }); });
+    if (last) (P.spareAll || P.spare).forEach(function (r, i) { last.slots.push({ part: last.key, no: last.slots.length + 1, name: r.name, tee: '', course: '', work: false, sp: i + 1, p: prob[r.name] != null ? prob[r.name] : 10, tag: r.tag || '' }); });
     return swMark(d, out);
   }
   // ★바꿔 줄 만한 사람(12/24) — 휴무를 신청했는데 일하게 된 사람은 쉬고 싶어 했고, 조출·찾근을 신청했는데 못 들어간 스페어는 일하고 싶어 했다.
@@ -1086,13 +1086,16 @@
       s.no2 = swGone(d, s) ? '시각 지남' : sw27(d) && s.part === '1' && /찾근|포찾|당찾/.test(s.tag) ? '찾근' : ''; }); });
     return S;
   }
-  // ★대바 되는 사이(12/21 사용자) — 조출·후출·휴무·휴가·병가는 대바가 안 된다. 조출끼리·후출끼리만 된다.
+  // ★대바 되는 사이(12/21·12/24 사용자) — 휴무·휴가·병가는 대바가 안 된다. 조출끼리·찾근끼리·후출끼리만 된다.
   function swLock(s) { if (s && (s.no2 || s.name === '칸 확인 필요')) return 'off';   // 가배치에서 이름을 못 읽은 칸 — 누군지 몰라 대바 상대로 못 쓴다
-    var t = String((s && s.tag) || ''); return /휴무|휴가|병가|프리/.test(t) ? 'off' : /조출|당조|프조|포조/.test(t) ? '조출' : /후출/.test(t) ? '후출' : ''; }
+    var t = String((s && s.tag) || ''); return /휴무|휴가|병가|프리/.test(t) ? 'off' : /조출|당조|프조|포조/.test(t) ? '조출' : /찾/.test(t) ? '찾근' : /후출/.test(t) ? '후출' : ''; }
   function canSwap(a, b) { var x = swLock(a), y = swLock(b); return x !== 'off' && y !== 'off' && x === y; }
   function swDanbu(d, S) { return !!d.danbu || (S.parts.length === 1 && S.parts[0].key === 'd'); }
   function swAll(S) { var a = []; S.parts.forEach(function (p) { a = a.concat(p.slots); }); return a; }
-  function slotTxt(s) { return (s.part === 'd' ? '단부제' : s.part + '부') + ' ' + s.no + '번' + (s.tee ? ' ' + (s.course ? s.course + ' ' : '') + s.tee : s.work ? '' : ' 스페어'); }
+  // ★스페어 1~5번이라도 받겠다는 사람이 있다(12/24 사용자) — 앞 스페어는 '일이 될 수도 있는 자리'로 따로 다룬다
+  var SP_NEAR = 5;
+  function spNear(s) { return !!s && s.sp > 0 && s.sp <= SP_NEAR; }
+  function slotTxt(s) { return (s.part === 'd' ? '단부제' : s.part + '부') + ' ' + s.no + '번' + (s.tee ? ' ' + (s.course ? s.course + ' ' : '') + s.tee : s.work ? '' : s.sp ? '(스페어 ' + s.sp + '번)' : ' 스페어'); }
   // 연결 판정 — 앞 자리 티오프 + 근무 시간(최소~최대) 과 뒷자리 백대기(티오프-50분)
   function connect(a, b, dur, helpN, r27) {
     if (r27) helpN = 0;   // 2027년부터는 바꾼 자리도 본인이 보고해야 해서 대신 받아 줄 수 없다
@@ -1162,7 +1165,7 @@
   }
   // 지금 어느 날을 짜는지 — 날짜 띠가 위로 밀려 올라가면 안 보여서, 안쪽 화면과 결과에도 적는다(12/24 사용자: 내일 단부제인 줄 알고 26일을 짰다)
   function swWhen(d, S) { return d.label + ' · ' + (swDanbu(d, S) ? '단부제' : '1·2부'); }
-  function swBackQ(d, S, t, sub) { return '<div class="sw-ah"><span class="sw-dd">' + e(swWhen(d, S)) + '</span><button type="button" class="sw-lnk" data-swq="">다시 고르기</button><h2>' + t + '</h2>' + (sub ? '<p class="sw-note">' + sub + '</p>' : '') + '</div>'; }
+  function swBackQ(d, S, t, sub) { return '<div class="sw-ah">' + (SWQ === 'grp' ? '<span class="sw-dd">' + e(swWhen(d, S)) + '</span>' : '') + '<button type="button" class="sw-lnk" data-swq="">다시 고르기</button><h2>' + t + '</h2>' + (sub ? '<p class="sw-note">' + sub + '</p>' : '') + '</div>'; }
   function slotShort(s) { return s.part === 'd' ? s.no + '번' : s.part + '부 ' + s.no; }
   // 추천 3명(크게, 순위·연락) + 나머지는 '더 보기'로 접는다
   function swRec(list, fmt, emptyTxt, moreTxt) {
@@ -1189,7 +1192,14 @@
           big: sure ? '<small>' + e(s.course) + '</small> ' + e(s.tee) : (from != null ? '<small>' + from + '% →</small> ' : '') + s.p + '%',
           small: sure ? '<b class="sw-tt"><small>' + e(s.course) + '</small> ' + e(s.tee) + '</b>' : pBar(s.p, '일이 될 가능성'),
           sub: wh(s) > 0 ? '휴무를 신청했던 분이에요' : wh(s) < 0 ? '일하려고 신청한 분이에요' : '' }; },
-        '내 자리보다 일이 될 자리가 없어요.', '다른 후보 N명 더 보기');
+        '내 자리보다 일이 될 자리가 없어요.', '다른 후보 N명 더 보기') + swNear(S, me, T);
+  }
+  function swNear(S, me, T) {
+    if (me && (me.work || me.sp === 1)) return '';
+    var L = swAll(S).filter(function (s) { return spNear(s) && s.name !== J.me && T.indexOf(s) < 0 && canSwap(me, s) && (!me || !me.sp || s.sp < me.sp); });
+    if (!L.length) return '';
+    return '<p class="sw-rh">스페어 앞번호라도 괜찮다면</p><p class="sw-note">아직 일이 정해진 자리는 아니에요. 팀이 더 들어오면 앞번호부터 일이 돼요. 숫자는 일이 될 가능성이에요.</p><ol class="sw-list">'
+      + L.map(function (s) { return '<li class="sw-r"' + nmAttr(s.name) + '><span class="no">' + slotShort(s) + '</span><span class="nm"><b>' + e(s.name) + '</b><small>스페어 ' + s.sp + '번</small></span>' + pBar(s.p, '일이 될 가능성') + '</li>'; }).join('') + '</ol>';
   }
   function swRest(d, S, me) {
     var A = swAll(S), dn = near(me), W = swWish(d), wh = function (s) { return W[s.name] === 'work' ? 1 : 0; };
@@ -1223,7 +1233,7 @@
     return swHead(d, S, me) + swAsk(d, S, me);
   }
   // ── 순번 짜기 ──
-  var DEM = [['rest', '쉬기'], ['two', '투'], ['work', '근무'], ['any', '상관없음']];
+  var DEM = [['rest', '쉬기'], ['two', '투'], ['work', '근무'], ['near', '앞 스페어도'], ['any', '상관없음']];
   function grpGet(iso) { return swGet('grp', iso, {}); }
   function grpSet(iso, v) { swSet('grp', iso, v); GRES = null; }
   function grpSolve(d, S, G) {
@@ -1258,11 +1268,23 @@
       edges.push({ a: giver, b: n, k: 'two' });
       if (hp) edges.push({ a: hp, b: n, k: 'help' });
     });
+    var wk = function (s) { return !!s && (s.p >= 50 || (S.est && s.work)); };   // 본배치 전에는 예상 팀 수 안쪽이면 일하는 자리로 친다(혼자 찾기와 같은 자)
     // ② 근무 — 일이 유력한 자리부터(제 자리가 충분하면 그대로)
     who.filter(function (n) { return G[n] === 'work' && !res[n]; }).forEach(function (n) {
-      var F = free(n).sort(function (x, y) { return (y.p >= 50) - (x.p >= 50) || bump(n, x) - bump(n, y) || y.p - x.p; }), mine = own[n];
-      var s = !used[key(mine)] && mine.p >= 50 ? mine : F[0];
-      if (s) take(n, s); else miss[n] = '남은 자리가 없어요';
+      var F = free(n).filter(wk).sort(function (x, y) { return (y.p >= 50) - (x.p >= 50) || bump(n, x) - bump(n, y) || y.p - x.p; }), mine = own[n];
+      var s = !used[key(mine)] && wk(mine) ? mine : F[0];
+      if (s) take(n, s);   // 일이 될 자리가 없으면 뒤에서 — 앞 스페어는 그걸 받겠다는 사람이 먼저다
+    });
+    // ②-2 스페어 1~5번이라도 받는 사람 — 일이 될 자리가 남으면 그 자리, 없으면 앞 스페어
+    who.filter(function (n) { return G[n] === 'near' && !res[n]; }).sort(function (a, b) { return own[b].p - own[a].p; }).forEach(function (n) {
+      var F = free(n).filter(function (s) { return wk(s) || spNear(s); }).sort(function (x, y) { return wk(y) - wk(x) || bump(n, x) - bump(n, y) || y.p - x.p || x.no - y.no; }), mine = own[n];
+      var s = !used[key(mine)] && wk(mine) ? mine : F[0];
+      if (s) take(n, s);
+    });
+    // ②-3 일이 될 자리를 못 받은 사람 — 남은 자리 중 가장 앞 스페어(제 자리보다 앞일 때만)
+    who.filter(function (n) { return G[n] === 'work' && !res[n]; }).forEach(function (n) {
+      var F = free(n).filter(function (s) { return spNear(s) && s.p > own[n].p; }).sort(function (x, y) { return bump(n, x) - bump(n, y) || y.p - x.p; });
+      if (F[0]) take(n, F[0]);
     });
     // ③ 쉬기(통째로 넘기지 않은 사람) — 일이 안 될 자리부터
     who.filter(function (n) { return G[n] === 'rest' && !res[n]; }).forEach(function (n) {
@@ -1280,9 +1302,9 @@
     who.forEach(function (n) { (res[n] || []).forEach(function (s) { var o = ownerOf[key(s)];
       if (o && o !== n && !edges.some(function (x) { return (x.a === o && x.b === n) || (x.a === n && x.b === o); })) edges.push({ a: o, b: n, k: 'swap' }); }); });
     var ok = 0; who.forEach(function (n) { var R = res[n] || [], g = G[n];
-      var good = g === 'two' ? R.length === 2 : g === 'rest' ? (!R.length || R[0].p < 50) : g === 'work' ? (R[0] && R[0].p >= 50) : true;
+      var good = g === 'two' ? R.length === 2 : g === 'rest' ? (!R.length || R[0].p < 50) : g === 'work' ? wk(R[0]) : g === 'near' ? (R[0] && (wk(R[0]) || spNear(R[0]))) : true;
       if (good && !miss[n]) ok++; else if (swLock(own[n])) miss[n] = swLock(own[n]) + '은 ' + swLock(own[n]) + '끼리만 바꿀 수 있어요';
-      else if (!miss[n]) miss[n] = g === 'rest' ? '일이 안 될 자리가 모자라요' : '일이 될 자리가 모자라요'; });
+      else if (!miss[n]) miss[n] = g === 'rest' ? '일이 안 될 자리가 모자라요' : g === 'near' ? '일이 될 자리도, 스페어 1~5번도 모자라요' : g === 'work' && spNear(R[0]) && R[0] !== own[n] ? '일이 될 자리는 모자라요. 대신 스페어 ' + R[0].sp + '번으로 앞당겨져요' : '일이 될 자리가 모자라요'; });
     return { who: who, own: own, res: res, give: give, miss: miss, edges: edges, ok: ok };
   }
   // 그물망 — 사람은 점, 자리 바꿈·일 넘김·백대기 도움은 선(옵시디언 그래프처럼). 힘 모의로 한 번 자리 잡는다
@@ -1305,13 +1327,13 @@
   }
   // ★더 쉽게(12/21 사용자) — 한 화면: ① 원하는 것을 먼저 누르고 ② 그 사람 이름을 누르면 ③ 결과가 바로 아래에 나온다(단계 넘김·짜기 단추 없음)
   var SWW = 'rest';
-  var DEMQ = { rest: '쉬고 싶은 사람', work: '일하고 싶은 사람', two: '두 부 다 하고 싶은 사람', any: '아무 자리나 괜찮은 사람' };
-  var DEMS = { rest: '쉬기', work: '근무', two: '투', any: '상관없음' };
+  var DEMQ = { rest: '쉬고 싶은 사람', work: '일하고 싶은 사람', near: '스페어 1~5번이라도 받는 사람', two: '두 부 다 하고 싶은 사람', any: '아무 자리나 괜찮은 사람' };
+  var DEMS = { rest: '쉬기', work: '근무', near: '앞 스페어도', two: '투', any: '상관없음' };
   function swGroup(d, S) {
     var dan = swDanbu(d, S), A = swAll(S), G = grpGet(d.iso);
     if (dan && SWW === 'two') SWW = 'rest';
     var who = Object.keys(G).filter(function (n) { return A.some(function (s) { return s.name === n; }) && !(dan && G[n] === 'two'); });
-    var cnt = { rest: 0, work: 0, two: 0, any: 0 }; who.forEach(function (n) { cnt[G[n]] = (cnt[G[n]] || 0) + 1; });
+    var cnt = { rest: 0, work: 0, near: 0, two: 0, any: 0 }; who.forEach(function (n) { cnt[G[n]] = (cnt[G[n]] || 0) + 1; });
     var wants = '<div class="sw-ws" role="radiogroup" aria-label="원하는 것">' + DEM.map(function (x) { if (dan && x[0] === 'two') return '';
       return '<button type="button" role="radio" aria-checked="' + (SWW === x[0]) + '" data-gw="' + x[0] + '" class="' + x[0] + (SWW === x[0] ? ' on' : '') + '"><b>' + DEMQ[x[0]] + '</b><small>' + (cnt[x[0]] ? cnt[x[0]] + '명' : '아직 없음') + '</small></button>'; }).join('') + '</div>';
     var names = S.parts.map(function (pt) { return '<div class="sw-pg"><b>' + e(pt.label) + '</b><ul>' + pt.slots.map(function (s) {
@@ -1320,7 +1342,7 @@
       return '<li><button type="button" data-gp="' + e(s.name) + '" class="' + (w ? 'on ' + w : '') + (s.work ? '' : ' sp') + '" aria-pressed="' + !!w + '"' + (lk === 'off' ? ' disabled' : '') + '><i>' + s.no + '</i>' + e(s.name) + (lk && (lk !== 'off' || s.no2 || s.tag) ? '<u>' + (lk === 'off' ? e(s.no2 || s.tag) : lk) + '</u>' : '') + (w ? '<em>' + DEMS[w] + '</em>' : '') + '</button></li>'; }).join('') + '</ul></div>'; }).join('');
     var pick = '<section class="sw-card"><div class="sw-ch"><b><i class="sw-n">1</i>원하는 것을 먼저 누르세요</b></div>' + wants
       + '<div class="sw-ch"><b><i class="sw-n">2</i>이름을 누르세요</b><span>' + (who.length ? '<button type="button" class="sw-lnk" data-gclr="1">모두 지우기</button>' : '') + '</span></div>'
-      + '<p class="sw-note">지금 누르는 이름은 <b class="sw-now ' + SWW + '">' + DEMQ[SWW] + '</b>으로 들어가요. 다시 누르면 빠져요. 점선은 스페어 자리예요. 조출·후출은 같은 조출끼리·후출끼리만 바꿔요.</p>'
+      + '<p class="sw-note">지금 누르는 이름은 <b class="sw-now ' + SWW + '">' + DEMQ[SWW] + '</b>으로 들어가요. 다시 누르면 빠져요. 점선은 스페어 자리예요. 조출은 조출끼리, 찾근은 찾근끼리, 후출은 후출끼리만 바꿔요.</p>'
       + (A.length > 40 ? '<label class="sw-find"><span>이름 찾기</span><input type="search" data-gfind autocomplete="off" placeholder="이름 한두 글자"></label>' : '') + names + '</section>';
     var res;
     if (who.length < 2) {
@@ -1332,10 +1354,12 @@
         else if (!to.length) txt = '자리 없음';
         else txt = to.map(function (s) { return e(slotTxt(s)); }).join(' + ');
         var moved = !!R.give[n] || to.length !== 1 || to[0] !== from;
-        if (R.miss[n]) { bad.push('<li class="sw-r"' + nmAttr(n) + '><span class="nm"><b>' + e(n) + '</b><small>' + e(slotTxt(from)) + ' · ' + DEMS[g] + ' 원함</small><small class="s">' + e(R.miss[n]) + '</small></span><span class="sw-k x">못 맞춤</span></li>'); return; }
+        if (R.miss[n]) {   // 원하는 대로는 못 돼도 자리는 옮겨질 수 있다 — 숨기면 짠 순번이 안 맞는다(12/24)
+          var mv = moved && to.length; if (mv) lines.push(n + ' ' + slotTxt(from) + ' → ' + to.map(slotTxt).join(' + '));
+          bad.push('<li class="sw-r"' + nmAttr(n) + '><span class="nm"><b>' + e(n) + '</b><small>' + e(slotTxt(from)) + (mv ? ' → ' + txt : '') + ' · ' + DEMS[g] + ' 원함</small><small class="s">' + e(R.miss[n]) + '</small></span><span class="sw-k x">못 맞춤</span></li>'); return; }
         if (!moved) { same.push(n); return; }
         lines.push(n + ' ' + slotTxt(from) + ' → ' + (R.give[n] ? R.give[n] + '에게 넘김' : to.map(slotTxt).join(' + ')));
-        var sub = g === 'rest' && to[0] ? '쉴 가능성 ' + (100 - to[0].p) + '%' : g === 'rest' ? '확실히 쉼' : g === 'two' && to.v ? e(to.v.t) + (to.help ? ' · 백대기 ' + e(to.help) : '') + ' · ' + e(to.v.end || '') : g === 'work' && to[0] ? '일이 될 가능성 ' + to[0].p + '%' : '';
+        var sub = g === 'rest' && to[0] ? '쉴 가능성 ' + (100 - to[0].p) + '%' : g === 'rest' ? '확실히 쉼' : g === 'two' && to.v ? e(to.v.t) + (to.help ? ' · 백대기 ' + e(to.help) : '') + ' · ' + e(to.v.end || '') : (g === 'work' || g === 'near') && to[0] ? '일이 될 가능성 ' + to[0].p + '%' : '';
         ch.push('<li class="sw-r' + (n === J.me ? ' me' : '') + '"' + nmAttr(n) + '><span class="nm"><b>' + e(n) + '</b><small>' + e(slotTxt(from)) + ' → ' + txt + '</small>' + (sub ? '<small class="s">' + sub + '</small>' : '') + '</span><span class="sw-k ok">' + DEMS[g] + '</span></li>'); });
       var D = swDur(d), H = swGet('help', d.iso, []);
       var set = !dan && cnt.two ? '<button type="button" class="sw-set" data-swset="1" aria-expanded="' + SWSET + '"><span>투 셈 근무 시간 <b>' + durTxt(D[0]) + '~' + durTxt(D[1]) + '</b>' + (H.length ? ' · 백대기 도움 ' + H.length + '명' : '') + '</span><em>' + (SWSET ? '접기' : '바꾸기') + '</em></button>'
