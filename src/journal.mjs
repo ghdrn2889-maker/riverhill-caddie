@@ -48,7 +48,7 @@ export function recordDayStatus(dateISO, info = {}, userId = 1) {
   // ★"2,3 출근" 두 탕: rounds[부]에 부별 결과 보관. 대표 kind = 어느 라운드든 work면 work(둘 다 스페어면 spare).
   const rounds = { ...(prev.rounds || {}) };
   if (swappedOut) delete rounds[part];      // 넘긴 부는 그날의 내 라운드가 아니다
-  else rounds[part] = { part, kind, status: info.status || '', teeTime: info.teeTime || '', course: info.course || '', myPosition: info.myPosition ?? null };
+  else rounds[part] = { part, kind, status: info.status || '', teeTime: info.teeTime || '', course: info.course || '', myPosition: info.myPosition ?? null, ...(info.teeAlt ? { teeAlt: info.teeAlt } : {}) };
   // ★사람이 '오늘 이 사람은 쉰다'고 못 박으면 그날은 통째로 쉬는 날이다.
   //  다른 부에 남아 있던 옛 근무 자국은 그날의 사실이 아니다 — 같이 거둔다.
   //  실측: 카드는 세 부 모두 병가인데 일지만 '근무'였다. 2부 라운드가 옛 값 그대로 남아
@@ -104,6 +104,7 @@ export function recordDayStatus(dateISO, info = {}, userId = 1) {
       : (part === '3' ? (info.myPosition ?? prev.myPosition ?? null) : (prev.myPosition ?? info.myPosition ?? null)),
     cutoffName: info.cutoffName || prev.cutoffName || '',
     rounds,
+    ...(primary?.teeAlt ? { teeAlt: primary.teeAlt } : {}),   // 두 시각 중 하나 — 아직 확인 안 된 티오프
     twoRounds: workCount >= 2,
     updatedAt: Date.now(),
   };

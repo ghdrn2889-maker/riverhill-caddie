@@ -7,6 +7,7 @@ import { loadJSON, appendJSONL, loadUserJSON } from './store.mjs';
 import { activeMembers, getProfile } from './users.mjs';
 import { readCell } from './forecast.mjs';
 import { labelToISO } from './worklog.mjs';
+import { withUntil } from './until.mjs';
 
 const CARD_FILE = { '1': 'today1.json', '2': 'today2.json', '3': 'today.json' };
 const isoOf = (label) => { try { return labelToISO(String(label || '')) || ''; } catch { return ''; } };
@@ -14,7 +15,8 @@ const isWork = (s) => s === 'work' || s === 'assigned' || s === 'your_turn' || s
 
 // 그날 배치표에서 이름이 선 자리 — 나오는 사람(괄호 안) 기준, 없으면 -1
 function truthFor(part, name, store) {
-  const pd = store && store.parts && store.parts[part];
+  const pd0 = store && store.parts && store.parts[part];
+  const pd = pd0 && withUntil(pd0, pd0._targetISO || store.targetISO || '', part);
   if (!pd || !Array.isArray(pd.roster)) return null;
   const iso = pd._targetISO || store.targetISO || '';
   const cut = Number(pd.cutoffPosition) || Number(pd.teamCount) || 0;

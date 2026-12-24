@@ -73,13 +73,14 @@ export function recordWorkDay(dateISO, info = {}, userId = 1) {
   const wasExcluded = !!cur.excluded;
   const part = String(info.part || '3');
   const rounds = { ...(cur.rounds || {}) };
-  if (info.teeTime || info.course) rounds[part] = { part, teeTime: info.teeTime || '', course: info.course || '', articleId: info.articleId || '' };
+  if (info.teeTime || info.course) rounds[part] = { part, teeTime: info.teeTime || '', course: info.course || '', articleId: info.articleId || '', ...(info.teeAlt ? { teeAlt: info.teeAlt } : {}) };
   const primary = rounds['3'] || rounds['2'] || rounds['1'] || null; // 대표(주된 라운드) = 3부 우선
   d.days[dateISO] = {
     ...cur, date: dateISO,
     excluded: false,                              // 재등재 → 제외 해제
     worked: wasExcluded ? null : cur.worked,      // 다시 '확인 대기'로
     teeTime: primary?.teeTime || info.teeTime || cur.teeTime || '',
+    teeAlt: primary?.teeAlt || undefined,
     course: primary?.course || info.course || cur.course || '',
     articleId: info.articleId || cur.articleId || '',
     rounds,

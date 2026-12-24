@@ -382,7 +382,7 @@ export function applyVerdict(prev, verdict, article, opts = {}) {
   if (Array.isArray(verdict.teeGrid) && verdict.teeGrid.length && !_wouldShrink) {
     next.teeGrid = verdict.teeGrid
       .filter((g) => Number(g?.pos) > 0 && /\d{1,2}:\d{2}/.test(String(g?.time || '')))
-      .map((g) => ({ pos: Number(g.pos), time: String(g.time), course: g.course || '' }));
+      .map((g) => ({ pos: Number(g.pos), time: String(g.time), course: g.course || '', ...(g.alt ? { alt: g.alt } : {}) }));
   }
 
   // ── 인턴 캐디(노란칸) — 그날그날 섭외되는 임시 캐디. 정규 순번엔 없지만 팀수엔 포함되기도 함 ──

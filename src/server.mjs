@@ -61,6 +61,7 @@ import { onClaudeAuthLost, claudeBudgetLeft } from './claudereader.mjs';
 import { dabaOn, carryDatesOfArticle, carryArticlesAfter, carryMissing, reapplyCarry } from './daba.mjs';
 import { noteClosures } from './closure.mjs';
 import { attachUser, requireAuth, requireAdmin, beginNaverLogin, naverCallback, beginGoogleLogin, googleCallback, logout, soloMode, authConfigured, naverConfigured, googleConfigured, startLoginHandoff, pollLoginHandoffRoute, exchangeLoginHandoff, testerEnter } from './auth.mjs';
+import { noteFromBoard, untilVerdict, withUntil, untilNameIn, loadUntil, saveUntil, posNear, cutOfRaw } from './until.mjs';
 import { setBoardPart, loadBoardPartsStore, saveBoardPartsStore, boardScope } from './boardparts.mjs';
 import { readPart, readParts } from './partboard.mjs';
 import { parseLooseJSON } from './loosejson.mjs';
@@ -785,6 +786,7 @@ async function recomputeInternPart(part, dateKey, effTees, { by = '' } = {}) {
       cutoffPosition: Number(d.cutLine || d.cutoffPosition) || 0,
       cutoffName: d.cutoffName || '', internTees: tees, internCount: tees.length,
       crewDuty: { ...(d.crewDuty || {}) } };
+    vp = untilVerdict(vp, String(d._targetISO || ''), p);
   }
   const pseudo = { id: 'intern-' + dateKey + '-' + p + '-' + Date.now(),
     subject: p + '부 인턴 정정(' + (by || '관리자') + ')', text: '', writeDate: Date.now(), images: [] };
@@ -3119,24 +3121,63 @@ async function textMoveUpToPart1(full, txt) {
   try { await recomputeInternPart('1', iso.replace(/-/g, ''), d1.internTees || [], { by: '1부 이동' }); } catch (e) { console.error('[1부 추가(글) → 1부 재계산 오류]', e.message); }
   return moved || add.length;
 }
-// ★"24팀 1명조퇴 박선하님까지" — 사진의 줄엔 조퇴한 사람이 그대로 있고 이름도 안 적힌다(12/24 #31152).
-//  누가 빠졌는지 모르면 그 뒤 사람들의 티오프를 당길 수 없으니 지어내지 않고, 운영자에게 한 번 알린다.
+// ★"○○님까지"를 장부에 적는다(src/until.mjs) — 그 사람은 근무다. 조퇴한 사람 이름이 없으면 지어내지 않고 운영자에게 한 번 알린다.
+//  판을 저장하기 '전에' 부른다(앞 판과 견줘야 한다).
 const _leaveTold = new Set();
-function tellUnnamedLeave(vp, full, part, iso) {
+const _postAt = (full) => Number(full?.writeDate) || Date.parse(full?.writeDate || '') || Date.now();
+function noteUntilOnBoard(vp, full, part, iso) {
   try {
-    const txt = `${full?.subject || ''} ${full?.text || ''}`;
-    const m = txt.match(/(\d+|한|두|세|네)\s*명\s*조퇴/), u = txt.match(/([가-힣]{2,4})\s*님\s*까지/);
-    if (!m || !u || !Array.isArray(vp?.part3Roster)) return;
-    const n = _NUMK[m[1]] || Number(m[1]), cut = Number(vp.cutoffPosition) || Number(vp.teamCount) || 0;
-    const bare = (c) => String(c || '').replace(/\(.*?\)/g, '').replace(/\s/g, '');
-    const at = vp.part3Roster.findIndex((c) => bare(c) === u[1] || _occOf(c) === u[1]) + 1;
-    if (!cut || !at || at <= cut) return;   // 이미 줄에 반영된 사진
-    const key = `${full.id}|${part}`; if (_leaveTold.has(key)) return; _leaveTold.add(key);
-    const note = `${n}명 조퇴로 ${u[1]}님(${at}번)까지 근무인데, 조퇴한 사람이 글에 없어 순번을 당기지 못했습니다. 지금 앱은 ${cut}번까지로 보입니다.`;
-    console.warn(`⚠ [조퇴] ${iso} ${part}부 #${full.id} — ${note}`);
-    raiseBoardIssue({ kind: 'unnamed_leave', part: Number(part), articleId: String(full.id || ''), note });
-    broadcastOps({ title: '조퇴한 사람 확인이 필요합니다', body: note, url: '/', level: 'check', bypassQuiet: true }).catch(() => {});
-  } catch (e) { console.error('[조퇴 안내 오류]', e.message); }
+    if (!iso || !Array.isArray(vp?.part3Roster) || !vp.part3Roster.length) return;
+    const p = String(part), st = loadBoardPartsStore()?.parts?.[p];
+    const newer = st && String(st._targetISO || '') === iso && /^\d+$/.test(String(st._articleId || '')) && Number(st._articleId) > Number(full.id);
+    if (newer) return;                       // 더 나중 글이 이미 이 부의 판이다
+    const r = noteFromBoard({ iso, part: p, id: String(full.id || ''), at: _postAt(full),
+      text: partSegment(`${full?.subject || ''} ${full?.text || ''}`, p), vp, prev: st && String(st._targetISO || '') === iso ? st : null });
+    if (!r || !r.gap) return;
+    const key = `${full.id}|${p}`; if (_leaveTold.has(key)) return; _leaveTold.add(key);
+    if (!r.far && !r.fresh) return;
+    const note = r.far
+      ? `글은 ${r.name}님(${r.pos}번)까지 근무인데 사진은 ${r.cut}팀입니다. 차이가 커서 반영하지 않았습니다. 배치표를 확인해 주세요.`
+      : `${r.name}님(${r.pos}번)까지 근무로 맞췄습니다. 사진은 ${r.cut}팀이라 앞 순번 중 ${r.gap}명이 빠졌는데 이름이 없습니다. 확인될 때까지 티오프를 두 시각으로 보여줍니다. 빠진 분을 배치표 검수에서 명단에서 빼면 바로 맞춰집니다.`;
+    console.warn(`⚠ [님까지] ${iso} ${p}부 #${full.id} — ${note}`);
+    raiseBoardIssue({ kind: 'unnamed_leave', part: Number(p), articleId: String(full.id || ''), note });
+    broadcastOps({ title: '빠진 사람 확인이 필요합니다', body: note, url: '/', level: 'check', bypassQuiet: true }).catch(() => {});
+  } catch (e) { console.error('[님까지 적기 오류]', e.message); }
+}
+// 사진 없이 글로만 온 "○○님까지 근무" — 지금 근무선보다 뒤 사람이면 근무로 넣는다. 넣었으면 true.
+async function noteUntilText(full, txt) {
+  const iso = revisionDay(full, txt), at = _postAt(full);
+  if (iso < _kstISO(Date.now()) || /캔슬|취소/.test(txt)) return false;
+  const parts = loadBoardPartsStore()?.parts || {};
+  const named = [...new Set([...txt.matchAll(/([1-3])\s*부/g)].map((m) => m[1]))];
+  const hits = [];
+  for (const p of ['1', '2']) {
+    const d = parts[p];
+    if (!d || String(d._targetISO || '') !== iso || (named.length && !named.includes(p))) continue;
+    const old = loadUntil(iso, p);
+    if (old && at < old.at) continue;
+    const name = untilNameIn(partSegment(txt, p), d.roster);
+    if (!name) continue;
+    const cut = cutOfRaw(d), pos = posNear(d.roster, name, cut);
+    if (pos > cut) hits.push({ p, d, name, cut, pos, old });
+  }
+  const near = hits.filter((h) => h.pos - h.cut <= 4);
+  if (near.length !== 1 && !named.length) {
+    if (near.length > 1) console.warn(`⚠ [님까지] 어느 부인지 몰라 반영 안 함: ${txt.slice(0, 40)}`);
+    return false;
+  }
+  let done = false;
+  for (const h of near) {
+    const m = txt.match(/(\d+|한|두|세|네)\s*명\s*조퇴/);
+    const n = Math.min(h.pos - h.cut, m ? (_NUMK[m[1]] || Number(m[1])) : (Number(h.old?.n) || 0));
+    if (h.old && h.old.name === h.name && Number(h.old.n) === n) { done = true; continue; }
+    saveUntil(iso, h.p, { name: h.name, n, at, src: String(full.id || '') });
+    console.log(`·  [님까지] 글 공지 — ${iso} ${h.p}부 ${h.name}님(${h.pos}번)까지 근무로 반영(사진 ${h.cut}팀)`);
+    const src = String(h.d._articleId || '');
+    if (/^\d+$/.test(src)) runDabaFor({ id: src }).catch((e) => console.error('[님까지 반영 오류]', e.message));
+    done = true;
+  }
+  return done;
 }
 // 공지의 변동을 같은 사진에 몇 번 얹어도 결과는 같아야 한다.
 // 대바와 교정까지 반영한 판에서 후보만 만든 뒤, 통과한 판만 저장·회원 처리로 넘긴다.
@@ -3337,8 +3378,9 @@ async function noteTeeEdit(full, ed, txt) {
   if (!adds.length && !drops.length) return;
   if (part === '2' && all[dayISO + '|1']?.events?.some(e => e.fromNext))
     return tell('1부로 옮긴 인원이 있습니다. 두 부를 함께 확인해 주세요.');
+  const slack = withUntil(d, dayISO, part)?.leaveGap?.n || 0;   // 줄에 남아 있는 '빠진 사람' 수만큼 '님까지'가 뒤에 있다
   const result = queueEdit(prev, d, {
-    source: String(full.id || ''), at: t, articleId: srcId, keys: adds, drops, until: ed.until || '',
+    source: String(full.id || ''), at: t, articleId: srcId, keys: adds, drops, until: ed.until || '', slack,
     msg: txt.replace(/\s+/g, ' ').slice(0, 80)
   }, second?.roster, swapsFor(dayISO, part));
   if (result.reason) return tell(result.reason + ' — 기존 배치표를 유지합니다.');
@@ -3350,8 +3392,10 @@ async function noteTeeEdit(full, ed, txt) {
   }
   all[key] = result.log;
   saveJSON(REL_ADDS_FILE, all);
+  if (ed.until && slack) saveUntil(dayISO, part, { name: ed.until, n: slack, at: t, src: String(full.id || '') });
   await tell('팀 변동을 접수했습니다. ' + cut + '팀 → ' + result.value.teamCount + '팀. 최종 명단과 대조 후 반영합니다.');
   runDabaFor({ id: srcId }).catch((e) => console.error('[팀 변동 반영 오류]', e.message));
+  return true;
 }
 
 function partFrozen(part, iso, opts) {
@@ -3425,9 +3469,9 @@ async function handleStandalonePartBoard(full, part, opts = {}) {
   }
   const editDay = worklog.labelToISO(vp.dateLabel || '') || '';
   if (okRoster && !keepRoster) keepCarryOn(vp, full, String(part), editDay);
-  tellUnnamedLeave(vp, full, String(part), editDay);
   if (!applyRelAdds(editDay, String(part), vp, full, null, opts))
     return { pushed: false, push: 'low', relevant: true, adminOnly: true, editHeld: true, standalonePart: part };
+  if (okRoster && !keepRoster) noteUntilOnBoard(vp, full, String(part), editDay);
   if (okRoster) {
     try {
       const partData = {
@@ -3479,10 +3523,11 @@ async function handleStandalonePartBoard(full, part, opts = {}) {
       const _ms = activeMembers();
       if (!_ms.some((m) => m.id === 1)) _ms.unshift({ id: 1, board_name: primary.name, commute_min: primary.commuteMin });
       const _nh = await runNameCheck(full);   // ★이름별 1대1 확인(12/8)
+      const cardV = untilVerdict(vp, editDay, part);   // ★'○○님까지'를 얹은 판(12/24)
       for (const m of _ms) {
         if (_nh?.hold?.has(`${m.id}|${part}`)) { console.log(`·  [이름 확인] ${m.board_name} ${part}부 카드 보류 — 본 판독과 이름 확인이 다름`); continue; }
         const memberP = { name: m.board_name, part, home: String(m.part || '3'), commuteMin: Number(m.commute_min), teeMin: win.min, teeMax: win.max };
-        const moutP = interpretForMember(full, vp, memberP, loadToday(m.id, part));
+        const moutP = interpretForMember(full, cardV, memberP, loadToday(m.id, part));
         await processMemberRound(m.id, memberP, moutP, full, { ...opts, crewDuty, crossPart: null });
       }
       reconcileCrossPartConsistency(vp.dateLabel || '');   // ★대바 점유자의 다른 부 스페어 잔재 정리(전 부 store 기준)
@@ -4036,7 +4081,12 @@ async function notifyForArticle(full, result = {}, opts = {}) {
       if (ed && until) ed.until = until;
       if (ed) {
         chgKw = false;   // 판독(글 해석)으로는 보내지 않는다 — 위 이유
-        try { await noteTeeEdit(full, ed, txt); } catch (e) { console.error('[팀 추가 소식 오류]', e.message); }
+        let took = false;
+        try { took = (await noteTeeEdit(full, ed, txt)) === true; } catch (e) { console.error('[팀 추가 소식 오류]', e.message); }
+        //  칸을 못 맞췄어도 '○○님까지'에 적힌 사람은 근무다(12/24 사용자).
+        if (!took && until) { try { await noteUntilText(full, txt); } catch (e) { console.error('[님까지 글 오류]', e.message); } }
+      } else {
+        try { if (await noteUntilText(full, txt)) chgKw = false; } catch (e) { console.error('[님까지 글 오류]', e.message); }
       }
     }
     const boardTables = Array.isArray(out.rawVerdict?.boardTables) ? out.rawVerdict.boardTables : [];
@@ -4121,11 +4171,11 @@ async function notifyForArticle(full, result = {}, opts = {}) {
       //  순번·가용/비가용 인원은 사진에만 있다. 베이스는 사진이 만들고, 그 뒤 변동만 카카오가 맡는다.
       const editDay = worklog.labelToISO(vp.dateLabel || out.rawVerdict?.dateLabel || '') || '';
       keepCarryOn(vp, full, p, editDay);
-      tellUnnamedLeave(vp, full, p, editDay);
       if (!applyRelAdds(editDay, p, vp, full, _fresh12, opts)) {
         if (primaryRet) primaryRet.editHeld = true;
         continue;
       }
+      noteUntilOnBoard(vp, full, p, editDay);
       if (Array.isArray(vp.part3Roster) && vp.part3Roster.length) {
         try {
           const savedPart = setBoardPart(full.id, { at: Date.now(), dateLabel: vp.dateLabel || out.rawVerdict?.dateLabel || '',
@@ -4160,11 +4210,12 @@ async function notifyForArticle(full, result = {}, opts = {}) {
       // ★회원 전원(1번 포함) 같은 절차·같은 줄에서(12/8).
       const _ms = activeMembers();
       if (!_ms.some((m) => m.id === 1)) _ms.unshift({ id: 1, board_name: primary.name, commute_min: primary.commuteMin });
+      const cardV = untilVerdict(outP.rawVerdict, editDay, p);   // ★'○○님까지'를 얹은 판(12/24)
       for (const m of _ms) {
         if (isBoardImg && _nameHold?.hold?.has(`${m.id}|${p}`)) { console.log(`·  [이름 확인] ${m.board_name} ${p}부 카드 보류 — 본 판독과 이름 확인이 다름`); continue; }
         try {
           const memberP = { name: m.board_name, part: p, home: String(m.part || '3'), commuteMin: Number(m.commute_min), teeMin: win.min, teeMax: win.max };
-          const moutP = interpretForMember(full, outP.rawVerdict, memberP, loadToday(m.id, p), { readerRan: outP.readerRan !== false });
+          const moutP = interpretForMember(full, cardV, memberP, loadToday(m.id, p), { readerRan: outP.readerRan !== false });
           await processMemberRound(m.id, memberP, moutP, full, { ...opts, crewDuty: crewDutyP, crossPart });
         } catch (e) { console.error(`[회원 ${m.id} ${p}부 처리 오류]`, e.message); }
       }

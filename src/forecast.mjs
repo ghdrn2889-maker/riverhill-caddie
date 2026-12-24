@@ -277,7 +277,7 @@ export function buildForecast({ labelToISO = () => '', me = '', now = Date.now()
       const no = i + 1, r = readCell(c);
       const row = { no, occ: r.occ, holder: r.holder, tag: r.tag };
       if (sw.unsure.includes(no)) row.unsure = true;   // 회원 대바로 누가 섰는지 모르게 된 칸
-      if (no <= cut) { row.work = true; row.tee = teeAt(no); }
+      if (no <= cut) { row.work = true; row.tee = teeAt(no); const al = tees.find((x) => Number(x && x.pos) === no && x.alt); if (al && al.alt.time !== al.time) row.teeAlt = al.alt.time; }
       else if (p !== '3') { const k = no - cut; row.ahead = k - 1; const pr = probOf(p, k); row.prob = pr == null ? null : +(pr * 100).toFixed(1); }
       return row;
     });
@@ -330,7 +330,7 @@ export function buildForecast({ labelToISO = () => '', me = '', now = Date.now()
     if (snap.frame) d.frame = snap.frame;
     for (const p of ['1', '2']) {
       const onBoard = boardISO === iso ? views.find((x) => x.part === p) : null;
-      if (onBoard) { d.parts[p] = { board: Number(onBoard.cut) || Number(onBoard.teamCount) || 0 }; continue; }
+      if (onBoard) { d.parts[p] = { board: (onBoard.leaveGap ? Number(onBoard.teamCount) : 0) || Number(onBoard.cut) || Number(onBoard.teamCount) || 0 }; continue; }
       if (boardISO === iso && !views.find((x) => x.part === p)) { d.parts[p] = { closed: true }; continue; }
       if (framedParts.size && !framedParts.has(p)) { d.parts[p] = { closed: true, noFrame: true }; continue; }
       if (!cur) { d.parts[p] = { skip: true }; continue; }

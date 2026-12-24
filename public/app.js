@@ -2082,7 +2082,7 @@ function boardListHTML(r) {
   const { roster, teeMap, cut, myPos } = r;
   const entries = withInterns(roster.map((nm, i) => {
     const p = i + 1; const g = teeMap[p] || null;
-    return { p, nm, tee: g && g.time ? g.time : '', crs: g && g.course ? g.course : '', work: cut ? p <= cut : !!(g && g.time), me: p === myPos };
+    return { p, nm, tee: g && g.time ? g.time : '', alt: g && g.alt ? [g.alt.time !== g.time ? g.alt.time : '', g.alt.course !== g.course ? g.alt.course : ''].filter(Boolean).join(' ') : '', crs: g && g.course ? g.course : '', work: cut ? p <= cut : !!(g && g.time), me: p === myPos };
   }), r.interns);
   if (boardOrder === 'time') {
     // 타임라인 레일 — 티오프 시각별 그룹(스페어는 '대기' 밴드로 맨 뒤).
@@ -2103,7 +2103,7 @@ function boardListHTML(r) {
     }
     const cls = e.me ? 'me' : e.work ? 'work' : 'wait';
     const crs = e.crs ? `<span class="fb-crs ${e.crs === 'IN' ? 'in' : e.crs === 'OUT' ? 'out' : ''}">${esc(e.crs)}</span>` : '';
-    const big = e.tee ? `<span class="fb-big">${esc(e.tee)}</span>` : '<span class="fb-big dim">—</span>';
+    const big = e.tee ? `<span class="fb-big">${esc(e.tee)}${e.alt ? `<small style="display:block;font-size:12px;font-weight:600;line-height:1.2;opacity:.7">또는 ${esc(e.alt)}</small>` : ''}</span>` : '<span class="fb-big dim">—</span>';
     return `<div class="fb-row ${cls}"><span class="fb-nb">${e.p}</span><span class="fb-nm">${esc(e.nm || '—')}</span>${crs}${big}</div>`;
   };
   // ★확정선은 '순번 몇 번'이 아니라 '어디까지 근무하는가'의 선이다. 인턴도 티오프를 받아
@@ -2605,7 +2605,7 @@ function wlCard(d, roundKm) {
     ? (d.prevPosition ? `순번 ${d.prevPosition}번 → 배치표에서 제외` : '순번 제외 · 근무 없음')
     : teeLegs.length
       ? teeLegs.map((p) => `${p}부 ${d.rounds[p].teeTime}`).join(' · ') + tripBadge
-      : d.teeTime ? `${d.teeTime}${d.course ? ' ' + d.course : ''}` : (d.worked === false ? '—' : (d.source === 'manual' ? '수동 입력' : ''));
+      : d.teeTime ? `${d.teeTime}${d.teeAlt ? ` 또는 ${d.teeAlt} · 확인 필요` : ''}${d.course ? ' ' + d.course : ''}` : (d.worked === false ? '—' : (d.source === 'manual' ? '수동 입력' : ''));
   const expandable = d.worked !== false && !d.excluded;
   let panel = '';
   if (expandable) {

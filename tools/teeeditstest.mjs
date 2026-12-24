@@ -25,7 +25,7 @@ const stored = ({ part3Roster, ...d }) => ({ ...d, roster: part3Roster, _targetI
 const setup = (d = base(), initial = {}, edits = swaps) => {
   const issues = [], notices = [], reads = [], store = { articleId: full.id, parts: { 2: stored(d) } };
   let logs = structuredClone(initial);
-  const env = { missingAssigned, _occOf: occupant, queueEdit, giveCells, replayEdits, verifyEdit,
+  const env = { withUntil: d => d, saveUntil() {}, missingAssigned, _occOf: occupant, queueEdit, giveCells, replayEdits, verifyEdit,
     REL_ADDS_FILE: '', _kstISO: () => iso, revisionDay: () => iso, _pad5: x => x,
     _NUMK: { 한: 1, 두: 2, 세: 3 }, _relAddTold: new Set(), isAuthoritativeBoard: v => v.rosterReliable,
     loadJSON: () => structuredClone(logs), saveJSON: (_, x) => { logs = structuredClone(x); },

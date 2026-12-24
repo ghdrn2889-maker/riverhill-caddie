@@ -7,6 +7,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { loadEnv, ROOT_DIR } from './env.mjs';
 import { computeStats, computeBoardParts, effectivePart3Verdict } from './analytics.mjs';
+import { untilVerdict } from './until.mjs';
 import { readPart } from './partboard.mjs';
 import { listMembersForAdmin, setUserStatus, setUserRole, getUser, getProfile, activeMembers, deleteUser } from './users.mjs';
 import { seedTesterData } from './testerseed.mjs';
@@ -418,7 +419,7 @@ app.get('/api/board-review', gate, (req, res) => {
     ].filter(Boolean))].sort((a, b) => _mn(a) - _mn(b));
     // ★부 차별 없는 읽기 문(12/8) — 예전엔 3부와 1·2부가 갈래가 따로였다(커트 식·인턴 날짜 열쇠·원본 이미지·
     //  티오프표 자가검산이 부마다 달랐다). 이제 한 갈래로 같은 검수 뷰를 만든다.
-    const b = readPart(part);
+    const b = readPart(part, { raw: true });   // 사람이 고치는 판 — 사진 그대로
     if (!b || !b.roster.length) return res.json({ ok: true, part, board: null });
     const roster = b.roster;
     const grid = b.teeGrid;
@@ -554,7 +555,7 @@ const autoBrief = (a) => (a ? { on: a.ok, held: a.held, reason: a.reason,
 //   시스템이 스스로 명단에서 사람을 빼면 그게 더 위험하다.
 function partRowsFromStore(part) {
   // ★한 문(12/8) — 세 부 같은 커트 식(확정선 우선).
-  const b = readPart(part);
+  const b = readPart(part, { raw: true });
   if (!b) return null;
   const roster = b.roster.slice(), cut = b.cut, grid = b.teeGrid;
   const slot = {};
@@ -733,9 +734,9 @@ app.post('/api/board-correct', gate, async (req, res) => {
     // 그 부 회원 today{part}.json 재계산(3부 경로와 동일 구조, 부 창·부 슬롯).
     const win = partWindow(part);
     const article = bp.article || { id: bp.articleId, subject: bp.subject || '', images: bp.image ? [bp.image] : [], comments: [] };
-    const vpart = { part3Roster: roster, teeGrid: grid, crewDuty: crew, teamCount: Number(pd.teamCount) || 0,
+    const vpart = untilVerdict({ part3Roster: roster, teeGrid: grid, crewDuty: crew, teamCount: Number(pd.teamCount) || 0,
       cutoffPosition: cutLine || null, cutoffName: pd.cutoffName || '', rosterReliable: true,
-      dateLabel: pd.dateLabel || bp.dateLabel || '', internTees: iTees, internCount: iTees.length };
+      dateLabel: pd.dateLabel || bp.dateLabel || '', internTees: iTees, internCount: iTees.length }, String(pd._targetISO || ''), part);
     const rosterNk = new Set(roster.map(nkey).filter(Boolean));
     const diffPositions = new Set(cellDiffs.map((d) => Number(d.pos)));   // 관리자가 실제 손댄 순번(이름·티오프·근태)
     const dk = dayKey(vpart.dateLabel);
@@ -1320,7 +1321,7 @@ function _autoInternTees(dateKey, part = '3') {
   // ★한 문(12/8) — 세 부 같은 규칙: 그 날짜 배치표가 아니면 빈 목록.
   //  (예전엔 3부만 날짜가 달라도 판독 기록의 인턴을 돌려줘, 다른 날 인턴이 섞일 수 있었다.)
   try {
-    const b = readPart(part);
+    const b = readPart(part, { raw: true });   // 사람이 고치는 판 — 사진 그대로
     if (!b) return [];
     const iso = String(b.targetISO || '').replace(/\D/g, '').slice(0, 8);
     if (iso && iso !== dateKey) return [];

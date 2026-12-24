@@ -94,7 +94,7 @@
       if (m) { pre = K.k === 'two' && m.part ? m.part + '부' : ''; num = m.no; unit = '번';
         pill = m.work ? '<span class="fc-pill w">본배치 근무</span>' : '<span class="fc-pill s">스페어 ' + Math.max(1, m.no - m.cut) + '번</span>';
         var bp = J.board && J.board[m.part];
-        said = m.work ? (m.tee ? m.tee + ' 티오프예요.' : '근무예요.') : (pre ? pre + '는 ' : '') + (bp ? bp.cut + '팀' : '') + '까지 근무라 스페어예요.'; }
+        said = m.work ? (m.tee ? m.tee + (m.teeAlt ? ' 또는 ' + m.teeAlt : '') + ' 티오프예요.' : '근무예요.') : (pre ? pre + '는 ' : '') + (bp ? bp.cut + '팀' : '') + '까지 근무라 스페어예요.'; }
       else if (outOf(d)) { var O = outOf(d); num = 0; unit = '%'; pill = '<span class="fc-pill ' + band(0) + '">배치 휴무</span>';
         said = ''; }
       else { num = '없음'; said = '본배치에 내 이름이 없어요.'; }
@@ -300,7 +300,7 @@
     }).join('');
     var m = myOf(d), me = '';
     var bAd = d.isBoard && m && J.board && J.board[m.part] && J.board[m.part].added ? J.board[m.part].added.n : 0;
-    if (d.isBoard && m) me = '내 자리 <b>' + m.no + '번</b>' + (m.work ? (m.tee ? ' · ' + e(m.tee) + ' 근무' : ' · 근무') : ' · 스페어 ' + Math.max(1, m.no - m.cut) + '번' + (bAd && m.no - m.cut <= bAd ? ' · 늘어난 예약으로 <b>근무 유력</b>' : ''));
+    if (d.isBoard && m) me = '내 자리 <b>' + m.no + '번</b>' + (m.work ? (m.tee ? ' · ' + e(m.tee) + (m.teeAlt ? ' 또는 ' + e(m.teeAlt) : '') + ' 근무' : ' · 근무') : ' · 스페어 ' + Math.max(1, m.no - m.cut) + '번' + (bAd && m.no - m.cut <= bAd ? ' · 늘어난 예약으로 <b>근무 유력</b>' : ''));
     else if (d.isBoard && outOf(d)) me = e(outSay(outOf(d))) + ' · 근무 가능성 <b>0%</b> · 배치 휴무';
     else if (d.isBoard) me = '본배치에 내 이름이 없어요';
     else if (m && m.off) me = '가배치 근무표에 내가 <b>' + e(m.off) + '</b> — 줄에서 빠져요';

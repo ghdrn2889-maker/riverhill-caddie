@@ -19,6 +19,7 @@ import { loadJSON } from './store.mjs';
 import { loadBoardPartsStore } from './boardparts.mjs';
 import { effectivePart3Verdict } from './analytics.mjs';
 import { labelToISO } from './worklog.mjs';
+import { withUntil } from './until.mjs';
 
 const arr = (x) => (Array.isArray(x) ? x : []);
 
@@ -72,11 +73,15 @@ function fromLastboard(lb, snapshot) {
 }
 
 // 한 부. opts.snapshot: 3부를 '판독 순간 기록'으로(1·2부는 저장소가 곧 기록이라 같다).
-export function readPart(part, { snapshot = false, store = null, lastboard = null } = {}) {
+//  raw: '○○님까지' 공지를 얹기 전 사진 그대로(검수 화면 — 사람이 고치는 판). snapshot 도 사진 그대로다.
+export function readPart(part, { snapshot = false, raw = false, store = null, lastboard = null } = {}) {
   const p = String(part);
   try {
     if (p === '3') return fromLastboard(lastboard || loadJSON('lastboard.json', null), snapshot);
-    return fromStore(p, store || loadBoardPartsStore());
+    const b = fromStore(p, store || loadBoardPartsStore());
+    if (!b || snapshot || raw) return b;
+    const v = withUntil(b, b.targetISO, p);
+    return v === b ? b : { ...v, cut: v.cutoffPosition };
   } catch (e) { console.error(`[배치표 읽기 ${p}부 오류]`, e.message); return null; }
 }
 

@@ -96,7 +96,7 @@ export function buildBoardsView({ labelToISO = () => '' } = {}) {
       const label = b.targetISO ? isoToLabel(b.targetISO) : (b.dateLabel || '');
       push(p, b.roster, b.teeGrid, cutOf(b), b.cutoffName, teamsOf(b), label, b.at, b.internTees);
     }
-    for (const panel of out) panel.teeTimes = timesOf(all[panel.part]);
+    for (const panel of out) { panel.teeTimes = timesOf(all[panel.part]); if (all[panel.part].leaveGap) panel.leaveGap = all[panel.part].leaveGap; }
   } catch (e) { console.error('[boards 오류]', e.message); }
   out.sort((a, b) => Number(a.part) - Number(b.part));
   markStaleParts(out);

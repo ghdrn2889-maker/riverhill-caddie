@@ -2613,6 +2613,9 @@ function activeBoard(){
  const isWork=['work','assigned','your_turn'].includes(s.status);
  const times=[c.leave,c.arrive,c.standby,c.tee||s.teeTime],points=times.map(minutes);
  const grid=Array.isArray(s.teeGrid)?s.teeGrid:[],list=Array.isArray(s.roster3)?s.roster3:[];
+ // 앞 순번에서 빠진 사람을 아직 몰라 티오프가 둘 중 하나인 날 — 빠른 시각에 맞춰 준비한다.
+ const mineTee=isWork?grid.find(v=>+v.pos===me):null,alt=mineTee&&mineTee.time===s.teeTime?mineTee.alt:null;
+ const unsure=alt?(alt.time!==s.teeTime?'티오프 '+s.teeTime+' '+(s.course||'')+' 또는 '+alt.time+' '+alt.course+'. 앞 순번을 확인 중이라 빠른 시각에 맞췄어요.':'코스 '+(s.course||'')+' 또는 '+alt.course+'. 앞 순번을 확인 중이에요.'):'';
  const course=String(s.course||grid.find(v=>+v.pos===me)?.course||'').trim().replace(/\s*코스$/,'');
  const partId=iso+'-'+bd?.part;
  const sub=[me?me+'번':'',course?course+' 코스':''].filter(Boolean).join(' · ');
@@ -2667,6 +2670,7 @@ function activeBoard(){
     if(phase===3&&minutesNow>=minutes(c.bagEnd))d.status=points[3]-minutesNow>15?'광장 이동 준비':'티오프 준비';
   }
   if(c.fixed&&phase<4)d.note=c.note||'고정 시간표 · 출석 확인';
+  if(unsure&&phase<4&&!c.fixed)d.note=unsure+(d.note?' '+d.note:'');
  }else if((s._swappedOut&&s.offReason!=='removed')||(t?.empty&&t?.latestBoard?.lineOut)){
   const lb=t?.latestBoard,liso=t?.empty&&lb?.iso?lb.iso:iso;if(liso!==iso)d.day=weekday(liso);
   d.label='';d.me=0;d.place=['vernal','holiday','amber','snowday'][seasonPick];
@@ -2815,7 +2819,7 @@ function nearLine(d){
   const gap=i>0&&n>items[i-1]+1;
   const tee=d.grid.find(v=>+v.pos===n)||(n===d.me?{time:d.times[3],course:d.course}:null);
   const person=n===d.me?boardOwnerName():d.spare?.nm(n)||occName(d.list[n-1]);
-  return `<button class="nearRow${gap?' skipped':''}" data-act="board" ${n===d.me?'aria-current="true"':''}><span>${n}</span><span>${safe(person||'—')}${n===d.me?'<em>나</em>':''}</span><span>${safe(tee?.time||'—')}</span><span>${d.spare&&n>d.spare.cut?'스페어 '+(n-d.spare.cut):safe(tee?.course?tee.course+' 코스':'—')}</span></button>`
+  return `<button class="nearRow${gap?' skipped':''}" data-act="board" ${n===d.me?'aria-current="true"':''}><span>${n}</span><span>${safe(person||'—')}${n===d.me?'<em>나</em>':''}</span><span>${safe(tee?.time||'—')}${tee?.alt?`<small style="display:block;font-size:11px;font-weight:600;opacity:.75">또는 ${safe([tee.alt.time!==tee.time?tee.alt.time:'',tee.alt.course!==tee.course?tee.alt.course:''].filter(Boolean).join(' '))}</small>`:''}</span><span>${d.spare&&n>d.spare.cut?'스페어 '+(n-d.spare.cut):safe(tee?.course?tee.course+' 코스':'—')}</span></button>`
  }).join('');
  return `<section class="near"><header><strong>${d.spare?'배정과 대기 순번':'앞뒤 순번'}</strong></header><div class="nearRow headings"><span>순번</span><span>이름</span><span>티오프</span><span>코스·대기</span></div>${rows}</section>`
 }

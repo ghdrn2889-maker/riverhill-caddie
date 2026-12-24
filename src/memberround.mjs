@@ -92,9 +92,11 @@ function homePartOf(userId, member) {
   return '3';
 }
 
+// 앞 순번 누가 빠졌는지 몰라 티오프가 둘 중 하나인 날의 늦은 쪽 시각(없으면 '')
+const altOf = (n) => { const g = (n.teeGrid || []).find((x) => Number(x.pos) === Number(n.myPosition)); return isWork(n.status) && g && g.alt && g.time === n.teeTime && g.alt.time !== g.time ? g.alt.time : ''; };
 function journalOf(n, part) {
   return { status: n.status, teeTime: n.teeTime, course: n.course, myPosition: n.myPosition, cutoffName: n.cutoffName,
-    offReason: n.offReason, prevPosition: n.prevPosition, offType: n.offType, part };
+    offReason: n.offReason, prevPosition: n.prevPosition, offType: n.offType, teeAlt: altOf(n), part };
 }
 
 // 출발·백대기 한 줄 — 새벽 1부일수록 '몇 시에 나가야 하나'가 핵심이다. 모든 부 같은 형식.
@@ -366,7 +368,7 @@ export async function processMemberRound(userId, member, out, full, opts = {}) {
   if (merged && v && !v._uncertain) {
     const iso = worklog.labelToISO(merged.next.date) || kstISO();
     const n = merged.next;
-    if (isWork(n.status)) worklog.recordWorkDay(iso, { teeTime: n.teeTime || '', course: n.course || '', articleId: full.id, part }, userId);
+    if (isWork(n.status)) worklog.recordWorkDay(iso, { teeTime: n.teeTime || '', teeAlt: altOf(n), course: n.course || '', articleId: full.id, part }, userId);
     else if (n.status === 'off' && n.offReason === 'removed') worklog.markExcludedDay(iso, userId, { prevPosition: n.prevPosition, articleId: full.id });
     else if ([...WAIT, 'off', 'cancelled', 'canceled'].includes(n.status)) worklog.unrecordWorkDay(iso, part, userId);
   }

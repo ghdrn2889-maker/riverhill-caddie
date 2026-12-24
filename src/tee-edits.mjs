@@ -108,9 +108,10 @@ export function planEdit(before, edit, next, swaps) {
   const { value, last } = result;
   const error = checkSwaps(before, value, swaps);
   if (error) return bad(error);
-  if (edit.until && !untilMatches(rosterOf(value)[last - 1], edit.until)) return bad('공지의 ‘님까지’와 새 근무자가 다릅니다');
+  const untilPos = last + (Number(edit.slack) || 0);   // 조퇴한 사람이 줄에 남아 있으면 그만큼 뒤
+  if (edit.until && !untilMatches(rosterOf(value)[untilPos - 1], edit.until)) return bad('공지의 ‘님까지’와 새 근무자가 다릅니다');
   return { ...result, event: { ...edit, before: keysOf(before), after: keysOf(value),
-    beforeOrder: order(before), afterOrder: order(value), fromNext: result.moved.length, untilPos: edit.until ? last : 0 } };
+    beforeOrder: order(before), afterOrder: order(value), fromNext: result.moved.length, untilPos: edit.until ? untilPos : 0 } };
 }
 
 function checkEvent(d, event) {
@@ -176,7 +177,7 @@ export function replayEdits(d, log, next = []) {
 
 // 같은 글 재전송, 뒤늦게 도착한 옛 공지, 직전 변동을 반영하기 전의 다음 공지를 구분한다.
 export function queueEdit(prev, d, change, next, swaps) {
-  const { source, at, articleId, msg, keys, drops, until } = change;
+  const { source, at, articleId, msg, keys, drops, until, slack } = change;
   if (prev && source && prev.events?.some(e => e.source === source)) return bad('이미 처리한 공지입니다');
   if (prev && prev.at > at) return bad('더 최근 팀 변동이 먼저 등록되었습니다');
   if (prev && prev.articleId && prev.articleId !== articleId) return bad('앞선 변동의 기준 배치표가 다릅니다');
@@ -188,7 +189,7 @@ export function queueEdit(prev, d, change, next, swaps) {
   }
   if (keys.some(k => keysOf(base).includes(k)) || drops.some(k => !keysOf(base).includes(k)))
     return bad('앞선 공지와 칸이 겹칩니다');
-  const result = planEdit(base, { source, at, keys, drops, until }, next, swaps);
+  const result = planEdit(base, { source, at, keys, drops, until, ...(slack ? { slack } : {}) }, next, swaps);
   if (result.reason) return result;
   const legacy = prev?.events?.length ? prev.legacy : prev && { keys: prev.keys || [], drops: prev.drops || [] };
   const add = [...new Set([...(prev?.keys || []), ...keys])].filter(k => !drops.includes(k));
