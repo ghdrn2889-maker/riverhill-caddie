@@ -280,7 +280,7 @@
       return '<button type="button" role="tab" class="fc-day fc-chip k-' + K.k + (dn ? ' wxd' : '') + (d.iso === SEL ? ' on' : '') + '" data-iso="' + d.iso + '" aria-selected="' + (d.iso === SEL) + '" aria-label="' + e(lab) + '">'
         + '<span class="c-d">' + e(md0) + ' <i>' + e(wd) + '</i></span>'
         + '<b class="c-v ' + r.cls + '">' + e(val) + '</b>'
-        + (dn ? '<span class="c-dn" aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M2 6h8M6.5 2.5L10 6l-3.5 3.5"/></svg>' + X.p1 + '%</span>' : '')
+        + (dn ? '<span class="c-dn" aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M6 2v8M2.5 6.5L6 10l3.5-3.5"/></svg>' + X.p1 + '%</span>' : '')
         + '<span class="c-x">' + (w ? '<span class="c-x1">' + wxIcon(wxKind(w.code)) + (w.pop >= 30 ? '<em>' + w.pop + '%</em>' : '') + '</span><span class="c-x2">' + w.lo + '° / ' + w.hi + '°</span>' : '<span class="c-x1"></span><span class="c-x2">예보 없음</span>') + '</span>'
         + '</button>';
     }).join('');
