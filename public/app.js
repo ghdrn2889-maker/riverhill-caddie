@@ -197,7 +197,7 @@ function onViewPop(e) {
   const st = e.state || null;
   // ★성장 공간이 열려 있으면 뒤로가기는 그것부터 닫는다 — 안 그러면 뒤에서 탭만 바뀌고 화면은 덮인 채 남는다.
   { const g = document.getElementById('growOv'); if (g && g.classList.contains('on')) { gwPushed = false; gwCloseUI(); return; } }
-  if (st && (st.ov || st.mnu || st.mpg || st.rcgal || st.didi)) return;        // 팝업이 쌓은 칸 — 각자의 리스너가 닫는다
+  if (st && (st.ov || st.mnu || st.mpg || st.set || st.rcgal || st.didi)) return;        // 팝업이 쌓은 칸 — 각자의 리스너가 닫는다
   if (_homeBack) {                                                  // 홈 탭이 회수하려던 칸이 이제 돌아왔다
     _homeBack = false;
     if (curView !== 'today') { syncViewHistory(curView); return; }  // 그새 다른 탭을 눌렀다면 그 탭을 다시 쌓는다
@@ -6069,79 +6069,127 @@ function initMenu() {
       $('txConfirm').hidden = true; txSlideOut($('txEdOv')); return;
     }
     if (!$('txOv').hidden && $('txOv').classList.contains('on')) { txSlideOut($('txOv')); return; }
+    if ($('setPanel').open) { $('setPanel').close(); return; }
     if (!$('setOv').hidden) { setPushed = false; closeSettingsUI(); return; }
     if (!$('mpgOv').hidden) { mpgPushed = false; closeMenuPageUI(); return; }
     if (!$('menuOv').hidden) { menuPushed = false; menuCloseUI(); }
   });
 }
 
-/* ══ 설정 — 내 정보 · 알림 · 계정 ══
-   ★예전 입구는 메뉴 맨 위 이름줄 하나였다. 인사말처럼 보여 눌리는 자리인 줄 몰랐다.
-    그래서 '설정'(톱니바퀴)을 입구로 세우고, 이름줄도 같은 곳으로 보낸다.
-   ★저장하는 곳은 예전과 같은 /api/profile 하나다. 화면만 바뀐다.
-   ★캐디 구분(하우스/3부반)은 여기서 고치지 않는다 — 기존 프로필 값을 유지한다.
-    이름 밑에 보여 주기만 한다. 서버는 caddieType이 안 오면 있던 값을 그대로 둔다.
-   ★배치표 이름만 한 번 더 묻는다 — 이 이름으로 배치표에서 나를 찾으므로 한 글자만 틀려도 순번·알림이 끊긴다. */
-let setPushed = false, _setBase = null, _setOkT = 0;
+/* 설정에서 쓰는 예시 시각은 실배치와 분리한다. 알림 문구 예시도 같은 시각을 쓴다. */
+let setPushed = false, _setBase = null, setSaving = false;
+const SET_EXAMPLE = { tee: 485, arrive: 425, standby: 435 };
+const SET_PREF_DEF = { leaveBefore: 10, teeBefore: 15 };
+function setPrefs() { return Object.assign({}, SET_PREF_DEF, meState?.prefs || {}); }
+function exampleClock(min) {
+  return [Math.floor(min / 60), min % 60].map(n => String(n).padStart(2,'0')).join(':');
+}
+function exampleDeparture() {
+  const commute = Number(meState?.profile?.commuteMin);
+  return commute > 0 ? SET_EXAMPLE.arrive - commute : null;
+}
+function alarmGap(min) { return min ? min + '분 전' : '안 받음'; }
+const reminderTypes = {
+  leave: { label:'출발', key:'leaveBefore', times:[0,10,20,30], host:'setLeave' },
+  tee: { label:'티오프', key:'teeBefore', times:[0,10,15,30], host:'setTee' }
+};
 function setFormVals() {
-  return { boardName: $('setName').value.trim(),
-    commuteMin: Number($('setCommute').value) || 0 };
-}
-function setDirty() {
-  if (!_setBase) return false;
-  const v = setFormVals();
-  return Object.keys(v).some((k) => String(v[k]) !== String(_setBase[k]));
-}
-function setRefreshSave() {
-  const bar = $('setBar'), b = $('setSave');
-  clearTimeout(_setOkT);
-  bar.classList.remove('ok'); b.textContent = '저장'; b.disabled = false;
-  bar.hidden = !setDirty();
+  return { boardName:$('setName').value.trim(), commuteMin:Number($('setCommute').value) || 0 };
 }
 function fillSettings() {
-  const p = (meState && meState.profile) || {};
+  const p = meState?.profile || {};
   $('setName').value = p.boardName || '';
-  $('setCommute').value = p.commuteMin ? p.commuteMin : '';
+  $('setCommute').value = p.commuteMin || '';
   _setBase = setFormVals();
-  const nm = p.boardName || '회원';
-  $('setWho').textContent = nm;
-  $('setAv').textContent = nm.charAt(0);
-  $('setTag').textContent = '리버힐 캐디';
-  $('setVer').textContent = APP_BUILD ? '버전 ' + String(APP_BUILD).slice(0, 7) : '';
+  $('setWho').textContent = p.boardName || '이름 등록';
+  $('stCommute').textContent = p.commuteMin ? p.commuteMin+'분' : '시간 설정';
 }
-/* ── 알림 고르기 — 출발·티오프 미리 알림 ──
-   ★예전엔 모두가 똑같이 '출발 10분 전'·'티오프 15분 전'·'밤 10시~아침 8시 모아 보내기'였다.
-    준비 시간은 사람마다 달라서 각자 고르게 한다. 누르면 곧바로 서버에 저장된다.
-   ★'안 받음'은 그 미리 알림만 끈다 — 출발 시각 정각 알림·도착 알림은 그대로 온다.
-   ★밤 알림은 회원이 고르지 않는다 — 몇 시부터 몇 시까지 울리는지 알 수 없어서 뺐다(2026-12-15). */
-const SET_PREF_DEF = { leaveBefore: 10, teeBefore: 15 };
-function setPrefs() { return Object.assign({}, SET_PREF_DEF, (meState && meState.prefs) || {}); }
-function setSegPaint(id, v) {
-  $(id).querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', String(Number(b.dataset.v) === Number(v))));
+function setRefreshSave() {
+  const v = setFormVals();
+  const dirty = v.boardName !== _setBase.boardName || v.commuteMin !== _setBase.commuteMin;
+  $('setSave').disabled = $('setUndo').disabled = !dirty || setSaving;
+  const d = SET_EXAMPLE.arrive - v.commuteMin, gap=Number(setPrefs().leaveBefore);
+  $('stPreview').textContent = !$('stCommuteField').hidden && Number.isInteger(v.commuteMin) && v.commuteMin > 0 && v.commuteMin <= 300
+    ? '예시 · '+exampleClock(d)+' 출발'+(gap?' / '+exampleClock(d-gap)+' 알림':'') : '';
 }
 function renderSetPrefs() {
-  const p = setPrefs();
-  setSegPaint('setLeave', p.leaveBefore); setSegPaint('setTee', p.teeBefore);
-  if (!$('txOv').hidden) renderTxList();     // 분 수가 문구에 들어가므로
+  const p=setPrefs(), depart=exampleDeparture();
+  const leave=Number(p.leaveBefore), tee=Number(p.teeBefore);
+  $('stDepart').textContent=depart==null?'출근 시간 필요':'출발 '+exampleClock(depart);
+  $('stLeaveAt').textContent=!leave?'꺼짐':depart==null?'—':exampleClock(depart-leave);
+  $('stLeaveGap').textContent=alarmGap(leave);
+  $('stTeeAt').textContent=tee?exampleClock(SET_EXAMPLE.tee-tee):'꺼짐';
+  $('stTeeGap').textContent=alarmGap(tee);
+  if (!$('txOv').hidden) renderTxList();
 }
-async function saveSetPref(seg, key, v) {
-  const before = setPrefs()[key];
-  if (Number(before) === Number(v)) return;
-  meState.prefs = Object.assign({}, meState.prefs || {}, { [key]: v });
-  renderSetPrefs();                                    // 누른 것이 바로 보이게 먼저 칠한다
-  $('setErr2').textContent = '';
-  $(seg).classList.add('busy');
-  try {
-    const r = await postJSON('/api/prefs', { [key]: v });
-    if (!r || !r.ok) throw new Error((r && r.error) || '');
-    meState.prefs = r.prefs || meState.prefs;
-    if (key === 'leaveBefore' && lastToday) renderToday(lastToday);   // 홈의 '몇 분 전에 출발 알림' 글도 따라 바뀐다
-  } catch (e) {
-    meState.prefs = Object.assign({}, meState.prefs || {}, { [key]: before });
-    $('setErr2').textContent = e.message || '저장하지 못했어요. 잠시 뒤 다시 눌러 주세요.';
-  }
-  $(seg).classList.remove('busy');
+function settingsMessage(title,hint,block) {
+  $('stTitle').textContent=title;
+  $('stHint').textContent=hint;
+  $('setErr').textContent='';
+  for (const id of ['setLeave','setTee','stForm','setConfirm','stDone','stReload','stExit']) $(id).hidden=id!==block;
+}
+function showSettingsPanel(mode) {
+  const el=$('setPanel');
+  if (el.open || setSaving) return;
+  if (mode==='name'||mode==='commute') {
+    if(isTesterRole())return;
+    fillSettings();
+    $('stNameField').hidden=mode!=='name' && !!_setBase.boardName;
+    $('stCommuteField').hidden=mode!=='commute' && !!_setBase.commuteMin;
+    settingsMessage(mode==='name'?'배치표 이름':'출근 소요 시간',
+      mode==='name'?'배치표와 이름이 같아야 내 순번을 찾을 수 있어요.':'집에서 골프장까지 걸리는 시간을 입력해 주세요.','stForm');
+    setRefreshSave();
+  } else if (mode==='leave'||mode==='tee') {
+    const item=reminderTypes[mode], target=mode==='leave'?exampleDeparture():SET_EXAMPLE.tee;
+    const current=Number(setPrefs()[item.key]);
+    const hint=target==null?'출근 소요 시간을 등록하면 예시 시각을 볼 수 있어요.':'예시 · '+exampleClock(target)+' '+item.label;
+    settingsMessage(item.label+' 미리 알림',hint,item.host);
+    $(item.host).innerHTML=item.times.map(min=>{
+      const at=min && target!=null?exampleClock(target-min)+' 알림':'';
+      return '<button type="button" class="st-choice" data-v="'+min+'" aria-pressed="'+(min===current)+'">'+alarmGap(min)+'<small>'+at+'</small><svg aria-hidden="true" class="st-icon st-tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" aria-hidden="true"><path d="m5 12 5 5 10-11"/></svg></button>';
+    }).join('');
+  } else if (mode==='status') {
+    settingsMessage('근무 알림 · '+$('setNotiPill').textContent,$('setNotiMsg').textContent ||
+      ($('setNotiPill').classList.contains('on')?'‘안 받음’을 선택해도 출발 시각과 도착 알림은 계속 받아요.':'이 기기에서는 근무 알림을 받을 수 없어요.'),'stDone');
+  } else if (mode==='reload') {
+    settingsMessage('앱을 새로 받을까요?',(APP_BUILD?'현재 버전 '+String(APP_BUILD).slice(0,7)+' · ':'')+'화면 파일을 다시 받아 앱을 새로고침해요.','stReload');
+  } else if (mode==='exit') {
+    settingsMessage('로그아웃할까요?','이 기기에서 다시 이용하려면 로그인해야 해요.','stExit');
+  } else return;
+  el.showModal();
+  el.scrollTop=0;
+  history.pushState({set:1,setPanel:1},'');
+  if(mode==='name'||mode==='commute') $(mode==='name'?'setName':'setCommute').focus();
+  else el.querySelector('.st-options:not([hidden]) [aria-pressed="true"]')?.focus();
+}
+function dismissSettingsPanel() {
+  if(!$('setPanel').open || setSaving)return;
+  if(history.state?.setPanel)history.back();
+  else $('setPanel').close();
+}
+async function saveSetPref(key,v) {
+  const before=setPrefs()[key];
+  if(Number(before)===v)return;
+  const member=meState;
+  member.prefs={...member.prefs,[key]:v};
   renderSetPrefs();
+  $('setErr2').textContent='';
+  $('setLeaveBtn').disabled=$('setTeeBtn').disabled=true;
+  try {
+    const r=await postJSON('/api/prefs',{[key]:v});
+    if(!r?.ok)throw new Error(r?.error || '');
+    if(member!==meState)return;
+    // Only merge this choice. Other preferences can be edited independently.
+    member.prefs[key]=r.prefs?.[key] ?? v;
+  } catch(e) {
+    if(member!==meState)return;
+    member.prefs[key]=before;
+    $('setErr2').textContent=e.message || '저장하지 못했어요. 잠시 뒤 다시 눌러 주세요.';
+  } finally {
+    $('setLeaveBtn').disabled=$('setTeeBtn').disabled=false;
+    if(member===meState)renderSetPrefs();
+  }
+  if(key==='leaveBefore' && lastToday)renderToday(lastToday);
 }
 /* ── 알림 문구 수정 — 근무 날 시간 맞춰 오는 네 가지(곧 출발·출발 시간·도착·곧 티오프)와 배치표 소식 둘을 내 말로 ──
    ★배치표 소식은 근무 배정·티오프 변경 둘만(12/17 사용자). 첫 줄만 바뀌고, 그 밑 티오프·백대기·도착·출발 줄은
@@ -6180,14 +6228,17 @@ const SET_TX = [
     ['부드럽게', '[이름]님, 오늘도 수고했어요. [부] [금액] 기록했어요. 맞는지 한 번 봐 주세요.'] ] },
 ];
 // 배치표 소식 밑에 늘 붙는 시간 줄 — 고른 문구와 상관없이 그대로 온다(보기용 시각).
-const SET_TX_LINE = '티오프 08:05 (OUT코스) · 백대기 07:15 · 도착 07:05 · 집에서 06:25 출발';
+function settingsExampleLine() {
+  const depart=exampleDeparture();
+  return '티오프 08:05 (OUT코스) · 백대기 07:15 · 도착 07:05'+(depart==null?'':' · 집에서 '+exampleClock(depart)+' 출발');
+}
 const SET_TX_RE = /\[(이름|몇 분|출발 시각|도착 시각|백대기 시각|티오프 시각|날짜|부|이전 티오프|코스|금액)\]/g;
 let _txCur = null, _txSel = 0, _txBase = '', _txOkT = 0;
 function setTxMine(k) { const t = (setPrefs().texts || {})[k]; return typeof t === 'string' && t.trim() ? t : null; }
 function setTxText(it) { return setTxMine(it.k) || it.pre[0][1]; }
 function setTxFill(t, it) {
   const p = setPrefs(), nm = ((meState && meState.profile) || {}).boardName || '회원';
-  const v = { '이름': nm, '몇 분': it.min ? String(p[it.min] || 10) : '', '출발 시각': '06:50', '도착 시각': '07:30', '백대기 시각': '07:40', '티오프 시각': '08:05',
+  const v = { '이름': nm, '몇 분': it.min ? String(p[it.min] || SET_PREF_DEF[it.min]) : '', '출발 시각': exampleDeparture()==null?'[출발 시각]':exampleClock(exampleDeparture()), '도착 시각': exampleClock(SET_EXAMPLE.arrive), '백대기 시각': exampleClock(SET_EXAMPLE.standby), '티오프 시각': exampleClock(SET_EXAMPLE.tee),
     '날짜': it.k === 'work' ? '내일' : '오늘', '부': setTxPart().trim() || '3부', '이전 티오프': '07:58', '코스': 'OUT', '금액': '14만원' };
   return String(t).replace(SET_TX_RE, (m, x) => v[x]);
 }
@@ -6235,7 +6286,7 @@ function renderTxEd() {
   $('txOpts').querySelectorAll('.tx-op').forEach((b) => b.setAttribute('aria-checked', String(Number(b.dataset.j) === _txSel)));
   const t = txNow();
   $('txPvT').textContent = it.ptitle ? it.title : setTxPart() + it.title;   // 정산 알림 제목엔 부가 안 붙는다   // 실제 폰에는 '3부 곧 출발'처럼 부가 앞에 붙는다
-  $('txPvB').textContent = setTxFill(t, it) + (it.line ? '\n' + SET_TX_LINE : '');
+  $('txPvB').textContent = setTxFill(t, it) + (it.line ? '\n' + settingsExampleLine() : '');
   const bar = $('txBar'), b = $('txSave');
   clearTimeout(_txOkT); bar.classList.remove('ok'); b.textContent = '저장'; b.disabled = false;
   bar.hidden = t === _txBase;
@@ -6325,33 +6376,46 @@ function closeSettings() {
   if (setPushed && history.state && history.state.set) { setPushed = false; history.back(); }
 }
 async function saveSettings() {
-  const v = setFormVals();
-  if (!v.boardName) { $('setErr').textContent = '배치표에 뜨는 이름을 적어 주세요.'; $('setName').focus(); return; }
-  if (!v.commuteMin) { $('setErr').textContent = '출근 걸리는 시간을 분으로 적어 주세요.'; $('setCommute').focus(); return; }
-  $('setErr').textContent = '';
-  const bar = $('setBar'), b = $('setSave');
-  b.disabled = true; b.textContent = '저장하는 중';
-  try {
-    const r = await postJSON('/api/profile', v);
-    if (!r || !r.ok) throw new Error((r && r.error) || '저장하지 못했어요. 잠시 뒤 다시 눌러 주세요.');
-    await loadMe();
-    fillSettings();
-    if (!$('menuOv').hidden) renderMenu();   // 뒤에 깔린 메뉴 맨 위 이름도 새 이름으로
-    bar.classList.add('ok'); b.textContent = '저장했어요';
-    _setOkT = setTimeout(() => { if (!setDirty()) bar.hidden = true; bar.classList.remove('ok'); }, 1600);
-    loadToday();
-  } catch (e) { $('setErr').textContent = e.message || '저장하지 못했어요.'; b.disabled = false; b.textContent = '저장'; }
-}
-function trySaveSettings() {
-  if (!setDirty()) return;
-  const before = (_setBase && _setBase.boardName) || '', after = $('setName').value.trim();
-  if (before && after && before !== after) {
-    $('setCfOld').textContent = before; $('setCfNew').textContent = after;
-    $('setConfirm').hidden = false;
-    $('setCfYes').focus();
+  if(setSaving || isTesterRole())return;
+  const v=setFormVals();
+  if(!v.boardName){$('setErr').textContent='배치표에 뜨는 이름을 적어 주세요.'; $('setName').focus();return}
+  if(!Number.isInteger(v.commuteMin)||v.commuteMin<1||v.commuteMin>300){
+    $('setErr').textContent='출근 시간은 1~300분 사이의 정수로 적어 주세요.';
+    $('setCommute').focus();return;
+  }
+  if(_setBase.boardName && v.boardName!==_setBase.boardName && $('setConfirm').hidden) {
+    $('setCfOld').textContent=_setBase.boardName;
+    $('setCfNew').textContent=v.boardName;
+    settingsMessage('배치표 이름을 바꿀까요?','배치표와 이름이 다르면 순번을 찾지 못하고 근무 알림도 오지 않아요.','setConfirm');
+    $('setCfNo').focus();
     return;
   }
-  saveSettings();
+  const b=$('setConfirm').hidden?$('setSave'):$('setCfYes'), label=b.textContent;
+  const member=meState;
+  setSaving=true;
+  $('setErr').textContent='';
+  b.textContent='저장하는 중';
+  const controls=$('setPanel').querySelectorAll('button,input');
+  controls.forEach(el=>{el.disabled=true});
+  try {
+    const r=await postJSON('/api/profile',v);
+    if(!r?.ok)throw new Error(r?.error || '저장하지 못했어요. 잠시 뒤 다시 눌러 주세요.');
+    if(member!==meState)return;
+    await loadMe();
+    if(!meState?.authed)return;
+    fillSettings();
+    renderSetPrefs();
+    if(!$('menuOv').hidden)renderMenu();
+    loadToday();
+  } catch(e) {
+    $('setErr').textContent=e.message || '저장하지 못했어요.';
+    return;
+  } finally {
+    setSaving=false;
+    b.textContent=label;
+    controls.forEach(el=>{el.disabled=false});
+  }
+  dismissSettingsPanel();
 }
 // 알림 줄 — 켜짐 / 꺼짐(켜기 단추) / 막힘 / 설치해야 됨
 async function renderSetNotify() {
@@ -6373,27 +6437,42 @@ async function renderSetNotify() {
 }
 function initSettings() {
   $('setBack').onclick = closeSettings;
-  ['setName', 'setCommute'].forEach((id) => $(id).addEventListener('input', () => { $('setErr').textContent = ''; setRefreshSave(); }));
-  // 키보드의 '완료'(엔터)로도 저장
-  ['setName', 'setCommute'].forEach((id) => $(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); trySaveSettings(); } }));
-  $('setSave').onclick = trySaveSettings;
-  $('setUndo').onclick = () => { fillSettings(); $('setErr').textContent = ''; setRefreshSave(); };
-  $('setCfNo').onclick = () => { $('setConfirm').hidden = true; $('setName').focus(); };
-  $('setCfYes').onclick = () => { $('setConfirm').hidden = true; saveSettings(); };
-  $('setConfirm').onclick = (e) => { if (e.target === $('setConfirm')) $('setConfirm').hidden = true; };
+const panel=$('setPanel');
+  $('setOv').querySelectorAll('[data-panel]').forEach(btn=>{
+    btn.onclick=()=>showSettingsPanel(btn.dataset.panel);
+  });
+  panel.addEventListener('cancel',e=>{e.preventDefault();dismissSettingsPanel()});
+  panel.addEventListener('click',e=>{
+    if(e.target.closest('[data-dismiss]'))return dismissSettingsPanel();
+    if(e.target===panel && e.clientY<panel.getBoundingClientRect().top)dismissSettingsPanel();
+  });
+  $('stForm').onsubmit=e=>{e.preventDefault();saveSettings()};
+  ['setName','setCommute'].forEach(id=>$(id).oninput=()=>{$('setErr').textContent='';setRefreshSave()});
+  $('setUndo').onclick=()=>{fillSettings();$('setErr').textContent='';setRefreshSave()};
+  $('setCfNo').onclick=()=>{
+    settingsMessage('배치표 이름','배치표와 이름이 같아야 내 순번을 찾을 수 있어요.','stForm');
+    $('setName').focus();
+  };
+  $('setCfYes').onclick=saveSettings;
+  for(const item of Object.values(reminderTypes)){
+    $(item.host).onclick=e=>{
+      const b=e.target.closest('button[data-v]');
+      if(!b)return;
+      dismissSettingsPanel();
+      saveSetPref(item.key,Number(b.dataset.v));
+    };
+  }
   $('setNotiBtn').onclick = async () => {
     await enableNotifications('setNotiBtn', 'setNotiMsg');
     // 허락·거절이 정해졌으면 줄을 다시 그린다. 아직 못 정했으면(오류) 오류 글을 그대로 남긴다
     if ('Notification' in window && Notification.permission !== 'default') renderSetNotify();
     else $('setNotiBtn').textContent = '켜기';
   };
-  [['setLeave', 'leaveBefore'], ['setTee', 'teeBefore']].forEach(([id, key]) => {
-    $(id).onclick = (e) => { const b = e.target.closest('button'); if (b) saveSetPref(id, key, Number(b.dataset.v)); };
-  });
   $('setReload').onclick = setReloadApp;
   initSetTx();
   // 로그아웃 — 설정과 메뉴를 함께 닫고 로그인 화면으로
   $('setLogout').onclick = () => {
+    $('setPanel').close();
     setPushed = false; menuPushed = false;
     ['txEdOv', 'txOv', 'setOv', 'menuOv'].forEach((id) => { const e = $(id); e.classList.remove('on'); e.hidden = true; });
     doLogout();

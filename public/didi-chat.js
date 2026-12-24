@@ -777,11 +777,11 @@
     for (const entry of entries) {
       if (!entry.isIntersecting) continue;
       gateObserver.unobserve(entry.target);
-      if(entry.target.id==='mnuDidi')mountMenuAgent(entry.target);
+      if(entry.target.id==='mnuDidi'||entry.target.id==='setDidi')mountMenuAgent(entry.target);
       else mountDidi(entry.target, entry.target.closest('#loginOv') ? 'wave' : 'listen');
     }
   });
-  document.querySelectorAll('.gate-didi,#mnuDidi').forEach(el => gateObserver.observe(el));
+  document.querySelectorAll('.gate-didi,#mnuDidi,#setDidi').forEach(el => gateObserver.observe(el));
   const launch=document.createElement('button');
   launch.id='didi-launch'; launch.type='button';
   launch.setAttribute('aria-label','AI 비서 디디에게 물어보기');
@@ -869,9 +869,10 @@ const agentArtwork="<svg width=\"100%\" height=\"100%\" xmlns=\"http://www.w3.or
 suited.innerHTML=agentArtwork;
 // Keep SVG references local to each copy, including when the chat is hidden.
 function mountMenuAgent(node){
-  node.innerHTML=agentArtwork.replaceAll('BAgent','BMenu');
-  const animate=researchRig(node,'welcome');
-  animate.speed(.78);
+  const settings=node.id==='setDidi';
+  node.innerHTML=agentArtwork.replaceAll('BAgent',settings?'BSettings':'BMenu');
+  const animate=researchRig(node,settings?'write':'welcome');
+  animate.speed(settings ? .85 : .78);
 }
 function researchRig(node,initial='welcome',manual=false){
  const els={}, $=key=>els[key]||(els[key]=node.querySelector('.'+key+'B'));
