@@ -91,7 +91,7 @@ function history() {
       for (const k of j.freed || []) s.delete(k);
       const c = { 1: 0, 2: 0, 3: 0 };
       for (const k of s) { const p = partOfKey(k); if (p === '1' && mins(k) < edge) continue; c[p]++; }
-      (series[date] || (series[date] = [])).push({ at: j.at, c });
+      (series[date] || (series[date] = [])).push({ at: j.at, c, k: [...s] });   // k = 그때 찬 칸들(취소·추가를 따로 채점할 때)
     }
   }
   _cache = { sig, series, truth };
@@ -341,6 +341,9 @@ export function buildForecast({ labelToISO = () => '', me = '', now = Date.now()
       Object.defineProperty(d.parts[p], 'raw', { value: o, enumerable: false });
       Object.defineProperty(d.parts[p], 'rawYmd', { value: gr.rawYmd, enumerable: false });
     }
+    // 이틀 새 는 것·빠진 것(부별) — 이틀 전 기록이 없으면 안 적는다
+    const b48 = cur && boardISO !== iso ? bookedAt(H.series, ymd, now - 48 * 3600e3) : null;
+    if (b48) { const by = { 1: cur.c[1] - b48.c[1], 2: cur.c[2] - b48.c[2] }; d.trend = { d48: by[1] + by[2], by }; }
     if (ymd < todayYmd) continue;
     days.push(d);
   }
@@ -357,6 +360,7 @@ export function buildForecast({ labelToISO = () => '', me = '', now = Date.now()
     days, ahead,
     growth: { 1: g('1'), 2: g('2') },
     score: scoreTable(H),
+    split: splitScore(),                     // 취소와 추가를 따로 얼마나 맞혔나(12/24부터 쌓임)
     live: predScore(),                       // 실제로 그때 낸 예상이 배치표와 얼마나 맞았나(12/17부터 쌓임)
     truthDays: Object.keys(H.truth).length,
     source: { name: '티스캐너', lastOk: h.lastOk || 0, streak: h.streak || 0, lastErr: h.lastErr || '' },
@@ -493,7 +497,7 @@ function selfCheck(boardISO, pt, ring, out) {
 //  (내 이름에 배지가 붙은 날에도 줄 기억·맞았나 기록이 끊기지 않게 — 11/23 뒤로 멈춰 있었다).
 const PRED_FILE = 'forecast-preds.jsonl', PRED_STATE = 'forecast-preds-state.json';
 const PRED_HOURS = [12, 20];
-export function recordForecast({ labelToISO = () => '', now = Date.now() } = {}) {
+export function recordForecast({ labelToISO = () => '', now = Date.now(), wx = null } = {}) {
   const h = new Date(now + KST).getUTCHours();
   if (!PRED_HOURS.includes(h)) return 0;
   const todayYmd = ymdOfISO(isoOfMs(now));
@@ -502,13 +506,15 @@ export function recordForecast({ labelToISO = () => '', now = Date.now() } = {})
   if (st.last === slot) return 0;
   const f = buildForecast({ labelToISO, now });
   let n = 0;
-  for (const d of f.days) {
-    if (!f.boardISO || d.iso <= f.boardISO) continue;      // 배치표가 이미 나온 날은 예상이 아니다
+  for (const d0 of f.days) {
+    if (!f.boardISO || d0.iso <= f.boardISO) continue;      // 배치표가 이미 나온 날은 예상이 아니다
+    const { d, wxAdj } = weathered(d0, wx, now, f.boardISO);   // 회원 화면이 낸 숫자 그대로(날씨 반영)
     for (const p of ['1', '2']) {
       const x = d.parts && d.parts[p]; if (!x) continue;
       appendJSONL(PRED_FILE, { at: now, slot, ymd: d.ymd, part: p, lead: Math.round((dayStart(d.ymd) - dayStart(todayYmd)) / 86400e3), hour: h,
         booked: x.booked ?? null, pred: x.pred ?? null, lo: x.lo ?? null, hi: x.hi ?? null, skip: x.skip ? 1 : 0, thin: x.thin ? 1 : 0,
-        frame: (loadSnapshot(d.ymd) || {}).frame || '' });
+        frame: (loadSnapshot(d.ymd) || {}).frame || '', ...splitOf(x),
+        ...(d.trend ? { d48: d.trend.by[p] } : {}), ...(wxAdj ? { wx: wxAdj.why, fall: wxAdj.falling ? 1 : 0, pred0: d0.parts[p].pred ?? null } : {}) });
       n++;
     }
   }
@@ -519,6 +525,33 @@ export function recordForecast({ labelToISO = () => '', now = Date.now() } = {})
   }
   st.last = slot; saveJSON(PRED_STATE, st);
   return n;
+}
+// 예상 속의 '더 들어올 팀'과 '빠질 팀' — 표본 평균(따로 채점하려고 따로 적는다)
+function splitOf(x) {
+  if (!x || !x.raw || !x.raw.length || x.booked == null) return {};
+  const m = (f) => +(x.raw.reduce((a, v) => a + Math.max(0, f(v)), 0) / x.raw.length).toFixed(1);
+  return { up: m((v) => v - x.booked), dn: m((v) => x.booked - v) };
+}
+// ★취소·추가 따로 채점(12/24 사용자 승인) — 적은 때와 배치표 때의 찬 칸을 맞대 새로 찬 칸·빈 칸을 센다.
+//  시각만 옮긴 팀은 양쪽에 하나씩 세어진다. 예약에 끝내 안 보인 팀(전화·단체)은 out 으로 따로 둔다 — 추가 맞힘에 섞지 않는다.
+export function splitScore() {
+  const H = history(), acc = {};
+  readLines(PRED_FILE, (j) => {
+    if (j.up == null || j.lead > WX_LEAD) return;
+    const t = H.truth[j.ymd] && H.truth[j.ymd][j.part];
+    if (!t || j.at > t.boardAt) return;
+    const a = bookedAt(H.series, j.ymd, j.at), b = bookedAt(H.series, j.ymd, t.boardAt);
+    if (!a || !b) return;
+    const of = (e) => new Set(e.k.filter((k) => partOfKey(k) === j.part)), A = of(a), B = of(b);
+    const add = [...B].filter((k) => !A.has(k)).length, drop = [...A].filter((k) => !B.has(k)).length;
+    const key = j.wx || '보통', o = acc[key] || (acc[key] = { kind: key, days: new Set(), n: 0, up: 0, add: 0, upErr: 0, dn: 0, drop: 0, dnErr: 0, out: 0 });
+    o.days.add(j.ymd); o.n++; o.up += j.up; o.add += add; o.upErr += Math.abs(j.up - add);
+    o.dn += j.dn; o.drop += drop; o.dnErr += Math.abs(j.dn - drop); o.out += t.board - b.c[j.part];
+  });
+  const r = (v, n) => +(v / n).toFixed(1);
+  return Object.values(acc).map((o) => ({ kind: o.kind, days: o.days.size, n: o.n,
+    add: { pred: r(o.up, o.n), real: r(o.add, o.n), err: r(o.upErr, o.n) },
+    drop: { pred: r(o.dn, o.n), real: r(o.drop, o.n), err: r(o.dnErr, o.n) }, out: r(o.out, o.n) }));
 }
 export function predScore() {
   const H = history();
@@ -668,14 +701,42 @@ function wxFactor(w) {
   if (w.hi < 0 || w.lo <= -10) return { g: 0.7, why: '한파' };
   return null;
 }
-function wxParts(parts, g) {
+// ★취소도 센다(12/24 사용자 승인) — 예전엔 '더 붙을 팀'만 줄여, 26일이 35→15팀으로 빠지는데도 가장 적게 잡은 게 18팀이었다.
+//  궂은 날 예보 + 이틀 새 3팀 이상 빠지는 중일 때만: 표본마다 '더 붙는 길'과 '계속 빠지는 길'을 반반 섞는다.
+//  빠지는 길 = 이틀 새 빠진 빠르기로 배치표(전날 16시쯤) 때까지, 그 절반~전부. 지금 예약의 4할까지만.
+//  날씨가 멀쩡하면 안 섞는다 — 지난 8일은 이틀 새 크게 빠지고도 배치표까지 평균 5팀이 붙었다. 반반·4할은 첫 어림(채점표 split 을 보고 맞춘다).
+const DROP_MIN = 3, DROP_CAP = 0.4;
+function dropsAhead(d, now) {
+  const t = d.trend; if (!t || t.d48 > -DROP_MIN) return null;
+  const left = Math.min(48, Math.max(6, (dayStart(d.ymd) - 8 * 3600e3 - now) / 3600e3)), out = {};
+  for (const p of ['1', '2']) {
+    const x = d.parts && d.parts[p]; if (!x || x.booked == null || x.board != null) continue;
+    out[p] = Math.min(x.booked * DROP_CAP, Math.max(0, -(t.by[p] || 0)) / 48 * left);
+  }
+  return Object.values(out).some((v) => v >= 0.5) ? out : null;
+}
+function wxParts(parts, g, drops = null) {
   const out = {};
   for (const [p, x] of Object.entries(parts || {})) {
     if (!x || x.pred == null || x.booked == null || x.board != null) { out[p] = x; continue; }
     const cut = (v) => (v == null ? v : v > x.booked ? x.booked + Math.round((v - x.booked) * g) : v);
-    out[p] = { ...x, pred: cut(x.pred), lo: cut(x.lo), hi: cut(x.hi), raw: x.raw ? x.raw.map(cut) : x.raw };
+    if (!drops || !x.raw) { out[p] = { ...x, pred: cut(x.pred), lo: cut(x.lo), hi: cut(x.hi), raw: x.raw ? x.raw.map(cut) : x.raw, rawYmd: x.rawYmd }; continue; }
+    // 날짜 꼬리표도 같이 늘려야 1·2부가 같은 날·같은 길을 함께 뽑는다(jointDraw)
+    const n = x.raw.length, ys = x.rawYmd || x.raw.map((_, i) => String(i));
+    const down = x.raw.map((_, i) => Math.max(0, x.booked - Math.round((drops[p] || 0) * (n > 1 ? 0.5 + 0.5 * i / (n - 1) : 1))));
+    const raw = [...x.raw.map(cut), ...down];
+    // 두 길이 반반이라 가운데값은 경계에서 튄다 → 평균
+    out[p] = { ...x, pred: Math.round(raw.reduce((a, v) => a + v, 0) / raw.length), lo: quant(raw, 0.2), hi: quant(raw, 0.8), raw, rawYmd: [...ys.map((y) => y + '+'), ...ys.map((y) => y + '-')] };
   }
   return out;
+}
+// 그날에 날씨를 반영한 셈 한 벌 — 화면(forecastFor)과 채점 기록(recordForecast)이 같은 것을 쓴다
+function weathered(d0, wx, now, boardISO) {
+  const lead = Math.round((Date.parse(`${d0.iso}T12:00:00+09:00`) - Date.parse(`${isoOfMs(now)}T12:00:00+09:00`)) / 864e5);
+  const k = d0.iso !== boardISO && lead >= 0 && lead <= WX_LEAD ? wxFactor(wx && wx[d0.iso]) : null;
+  if (!k) return { d: d0, wxAdj: null };
+  const drops = dropsAhead(d0, now);
+  return { d: { ...d0, parts: wxParts(d0.parts, k.g, drops) }, wxAdj: { ...k, w: wx[d0.iso], ...(drops ? { falling: 1 } : {}) } };
 }
 import {rulesFor,rainGuide,myChecks,markConflicts} from './rules2027.mjs';
 import {OFFICIAL_ROSTER as activeRoster} from './roster-official.mjs';
@@ -715,12 +776,7 @@ export function forecastFor(me, { labelToISO = () => '', now = Date.now(), wx = 
   const tallies = {};
   let carryOff = [];
   for (const d0 of days0) {
-    let d = d0, wxAdj = null;
-    {
-      const lead = Math.round((Date.parse(`${d0.iso}T12:00:00+09:00`) - Date.parse(`${isoOfMs(now)}T12:00:00+09:00`)) / 864e5);
-      const k = d0.iso !== f.boardISO && lead >= 0 && lead <= WX_LEAD ? wxFactor(wx && wx[d0.iso]) : null;
-      if (k) { d = { ...d0, parts: wxParts(d0.parts, k.g) }; wxAdj = { ...k, w: wx[d0.iso] }; }
-    }
+    const { d, wxAdj } = weathered(d0, wx, now, f.boardISO);
     const danbu = /단부제/.test(d.frame || '');
     const teams = {};
     for (const p of ['1', '2']) {
@@ -749,6 +805,7 @@ export function forecastFor(me, { labelToISO = () => '', now = Date.now(), wx = 
       } catch { /* 시각 없이도 배치표는 그린다 */ }
     }
     if (d.shifted && !day.isBoard) day.shifted = d.shifted;
+    if (d.trend && !day.isBoard) day.trend = d.trend.d48;   // 이틀 새 는(+) 빠진(-) 팀
     if (wxAdj) { day.wxAdj = wxAdj; const l0 = lineDay(d0); if (!l0.why) wxAdj.pred0 = l0.pred; }   // 화면 '날씨 반영' 표시 + 날씨 없이 본 예상
     // 예약 흐름(12/20 사용자) — 그날 찬 칸 수가 바뀐 순간들 [시각, 1부, 2부]. 겨울 틀로 바꾼 뒤부터(그 전은 여름표로 센 숫자).
     {

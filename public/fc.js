@@ -124,7 +124,7 @@
         return '<li><p class="tc-h"><b>' + e(nm(q)) + '</b><span>본배치 기준</span></p><p class="tc-n"><span class="now"><b>' + (x.board != null ? x.board : '—') + '</b><u>팀</u></span></p></li>'; }).join('') + '</ul></div>';
     }
     var cards = qs.map(function (q) {
-      var x = t[q], bk = x.booked, pr = x.pred, lo = x.lo, hi = x.hi, over = bk != null && pr != null && bk > pr;
+      var x = t[q], bk = x.booked, pr = x.pred, lo = x.lo, hi = x.hi, over = bk != null && pr != null && bk > pr && !(d.wxAdj && d.wxAdj.falling);   // 궂은 날 빠지는 중이면 예상이 지금보다 적은 게 맞다
       // 막대 끝 = 그 부가 받을 수 있는 최대 팀 수. 지금 예약(진하게) → 예상까지 찰 자리(옅게, 같은 굵기), 그 뒤는 비움
       var top = Math.max(x.cap || 0, bk || 0, pr || 0, 1), pc = function (v) { return Math.max(0, Math.min(100, v / top * 100)).toFixed(1) + '%'; };
       var bar = '<span class="tc-bar" aria-hidden="true">'
@@ -141,7 +141,13 @@
         + right + '</p>'
         + bar + refLine(d, q) + '</li>';
     }).join('');
-    return '<div class="fc-kw"><ul class="fc-tc">' + cards + '</ul></div>';
+    return '<div class="fc-kw"><ul class="fc-tc">' + cards + '</ul>' + trendLine(d) + '</div>';
+  }
+  // 예약이 느는 중인지 빠지는 중인지 한 줄(12/24 사용자 승인) — 이틀 새 1팀은 흔한 흔들림이라 2팀부터
+  function trendLine(d) {
+    var n = d.trend, bk = d.line && d.line.all && d.line.all.booked != null ? d.line.all.booked : sumTeams(d, 'booked');
+    if (n == null || bk == null || Math.abs(n) < 2) return '';
+    return '<p class="tc-ref"><span>지금 ' + bk + '팀, 이틀 새 ' + Math.abs(n) + '팀 ' + (n < 0 ? '줄었어요' : '늘었어요') + '</span></p>';
   }
   // 지난 두 겨울 그 요일 보통 팀 수(12/20 사용자 조사) — 5일 뒤부터, 참고값
   function refLine(d, q) {

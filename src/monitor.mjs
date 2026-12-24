@@ -38,6 +38,7 @@ import { keyFromLabel } from './boardpending.mjs';   // 수동 인턴은 날짜�
 import { renderDaejo } from '../tools/gen-daejo.mjs';
 import { renderBooking } from '../tools/gen-booking.mjs';
 import { buildForecast, recordForecast } from './forecast.mjs';
+import { getDaily } from './weather.mjs';
 import { recordDayStaff, applyTallyReady } from './daystaff.mjs';   // 그날 휴무·배지 인원을 날마다 쌓는다(순번 계산기 어림 재료)
 import { internTeesFor, manualFor as internManualFor, setManual as setInternTees, clearManual as clearInternTees, toggle as toggleInternTee } from './interns.mjs';
 
@@ -1374,8 +1375,9 @@ app.get('/api/forecast', gate, (req, res) => {
 });
 
 // 2단계 채점 — 낮 12시·저녁 8시에 그때의 예상을 적어 둔다(배치표가 오면 /api/forecast 의 live 가 맞대 본다)
-setInterval(() => {
-  try { const n = recordForecast({ labelToISO: worklog.labelToISO }); if (n) console.log(`📈 순번 계산기 예상 ${n}건 기록(채점용)`); }
+setInterval(async () => {
+  const wx = await getDaily().catch(() => null);   // 회원 화면과 같은 날씨 반영 숫자를 적는다
+  try { const n = recordForecast({ labelToISO: worklog.labelToISO, wx }); if (n) console.log(`📈 순번 계산기 예상 ${n}건 기록(채점용)`); }
   catch (e) { console.error('순번 계산기 예상 기록 오류:', e.message); }
   try { if (recordDayStaff({ labelToISO: worklog.labelToISO })) console.log('📋 그날 휴무·배지 인원 기록'); }
   catch (e) { console.error('그날 인원 기록 오류:', e.message); }
