@@ -913,7 +913,7 @@ export function forecastFor(me, { labelToISO = () => '', now = Date.now(), wx = 
     }
     days.push(day);
   }
-  const mine = f.mine ? { part: f.mine.part, no: f.mine.no, work: !!f.mine.work, tee: f.mine.tee || '', tag: f.mine.tag || '', cut: f.mine.cut || 0 } : null;
+  const mine = f.mine ? { part: f.mine.part, no: f.mine.no, work: !!f.mine.work, tee: f.mine.tee || '', ...(f.mine.teeAlt ? { teeAlt: f.mine.teeAlt } : {}), tag: f.mine.tag || '', cut: f.mine.cut || 0 } : null;
   if (mine) { const g = gaPosFor(f.boardISO, me, mine.part); if (g) mine.ga = g; }   // 가배치 때 내 번호(본배치와 견주기)
   return { ok: true, at: f.at, me, boardISO: f.boardISO, mine, mineOut: f.mineOut || null, why: a.why || '', part: myPart,
     badges: st ? st.badges : [], board, days, feed: feedOf(H, days0, now),

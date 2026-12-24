@@ -2605,7 +2605,7 @@ function wlCard(d, roundKm) {
     ? (d.prevPosition ? `순번 ${d.prevPosition}번 → 배치표에서 제외` : '순번 제외 · 근무 없음')
     : teeLegs.length
       ? teeLegs.map((p) => `${p}부 ${d.rounds[p].teeTime}`).join(' · ') + tripBadge
-      : d.teeTime ? `${d.teeTime}${d.teeAlt ? ` 또는 ${d.teeAlt} · 확인 필요` : ''}${d.course ? ' ' + d.course : ''}` : (d.worked === false ? '—' : (d.source === 'manual' ? '수동 입력' : ''));
+      : d.teeTime ? `${d.teeTime}${d.teeAlt ? ` 또는 ${d.teeAlt}` : ''}${d.course ? ' ' + d.course : ''}` : (d.worked === false ? '—' : (d.source === 'manual' ? '수동 입력' : ''));
   const expandable = d.worked !== false && !d.excluded;
   let panel = '';
   if (expandable) {

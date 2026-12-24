@@ -3121,7 +3121,7 @@ async function textMoveUpToPart1(full, txt) {
   try { await recomputeInternPart('1', iso.replace(/-/g, ''), d1.internTees || [], { by: '1부 이동' }); } catch (e) { console.error('[1부 추가(글) → 1부 재계산 오류]', e.message); }
   return moved || add.length;
 }
-// ★"○○님까지"를 장부에 적는다(src/until.mjs) — 그 사람은 근무다. 조퇴한 사람 이름이 없으면 지어내지 않고 운영자에게 한 번 알린다.
+// ★"○○님까지"를 장부에 적는다(src/until.mjs) — 그 사람은 근무다. 조퇴한 사람 이름이 없으면 지어내지 않는다. 차이가 너무 클 때만 운영자에게 알린다.
 //  판을 저장하기 '전에' 부른다(앞 판과 견줘야 한다).
 const _leaveTold = new Set();
 const _postAt = (full) => Number(full?.writeDate) || Date.parse(full?.writeDate || '') || Date.now();
@@ -3136,12 +3136,12 @@ function noteUntilOnBoard(vp, full, part, iso) {
     if (!r || !r.gap) return;
     const key = `${full.id}|${p}`; if (_leaveTold.has(key)) return; _leaveTold.add(key);
     if (!r.far && !r.fresh) return;
-    const note = r.far
-      ? `글은 ${r.name}님(${r.pos}번)까지 근무인데 사진은 ${r.cut}팀입니다. 차이가 커서 반영하지 않았습니다. 배치표를 확인해 주세요.`
-      : `${r.name}님(${r.pos}번)까지 근무로 맞췄습니다. 사진은 ${r.cut}팀이라 앞 순번 중 ${r.gap}명이 빠졌는데 이름이 없습니다. 확인될 때까지 티오프를 두 시각으로 보여줍니다. 빠진 분을 배치표 검수에서 명단에서 빼면 바로 맞춰집니다.`;
+    // ★조퇴한 사람 이름은 알 길이 없다(12/24 사용자) — 묻지 않는다. 그 사람도 근무한 것으로 치고, 티오프는 두 시각 예측으로 둔다.
+    if (!r.far) { console.log(`·  [님까지] ${iso} ${p}부 #${full.id} — ${r.name}님(${r.pos}번)까지 근무(사진 ${r.cut}팀, 빠진 ${r.gap}명도 근무로 침)`); return; }
+    const note = `글은 ${r.name}님(${r.pos}번)까지 근무인데 사진은 ${r.cut}팀입니다. 차이가 커서 반영하지 않았습니다. 배치표를 확인해 주세요.`;
     console.warn(`⚠ [님까지] ${iso} ${p}부 #${full.id} — ${note}`);
     raiseBoardIssue({ kind: 'unnamed_leave', part: Number(p), articleId: String(full.id || ''), note });
-    broadcastOps({ title: '빠진 사람 확인이 필요합니다', body: note, url: '/', level: 'check', bypassQuiet: true }).catch(() => {});
+    broadcastOps({ title: '마지막 근무자 확인이 필요합니다', body: note, url: '/', level: 'check', bypassQuiet: true }).catch(() => {});
   } catch (e) { console.error('[님까지 적기 오류]', e.message); }
 }
 // 사진 없이 글로만 온 "○○님까지 근무" — 지금 근무선보다 뒤 사람이면 근무로 넣는다. 넣었으면 true.

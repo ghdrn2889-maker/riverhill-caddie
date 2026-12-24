@@ -2615,7 +2615,7 @@ function activeBoard(){
  const grid=Array.isArray(s.teeGrid)?s.teeGrid:[],list=Array.isArray(s.roster3)?s.roster3:[];
  // 앞 순번에서 빠진 사람을 아직 몰라 티오프가 둘 중 하나인 날 — 빠른 시각에 맞춰 준비한다.
  const mineTee=isWork?grid.find(v=>+v.pos===me):null,alt=mineTee&&mineTee.time===s.teeTime?mineTee.alt:null;
- const unsure=alt?(alt.time!==s.teeTime?'티오프 '+s.teeTime+' '+(s.course||'')+' 또는 '+alt.time+' '+alt.course+'. 앞 순번을 확인 중이라 빠른 시각에 맞췄어요.':'코스 '+(s.course||'')+' 또는 '+alt.course+'. 앞 순번을 확인 중이에요.'):'';
+ const unsure=alt?(alt.time!==s.teeTime?'티오프 '+s.teeTime+' '+(s.course||'')+' 또는 '+alt.time+' '+alt.course+' 예상. 앞 순번에 빠진 분이 있어 빠른 시각에 맞췄어요.':'코스 '+(s.course||'')+' 또는 '+alt.course+' 예상. 앞 순번에 빠진 분이 있어요.'):'';
  const course=String(s.course||grid.find(v=>+v.pos===me)?.course||'').trim().replace(/\s*코스$/,'');
  const partId=iso+'-'+bd?.part;
  const sub=[me?me+'번':'',course?course+' 코스':''].filter(Boolean).join(' · ');
