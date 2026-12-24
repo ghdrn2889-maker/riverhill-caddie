@@ -1048,10 +1048,10 @@
     var out = { parts: [], est: !d.isBoard, stop: '' };
     if (d.isBoard) {
       Object.keys(J.board || {}).sort().forEach(function (k) {
-        var b = J.board[k], ad = b.added && b.added.n > 0 ? b.added.n : 0;
-        out.parts.push({ key: k, label: partName(d, k), slots: b.rows.map(function (r) {
+        var b = J.board[k], pk = d.danbu ? 'd' : k, ad = b.added && b.added.n > 0 ? b.added.n : 0;
+        out.parts.push({ key: pk, label: partName(d, k), slots: b.rows.map(function (r) {
           var a = String(r.tee || '').split(' '), sp = r.no - (b.cut + ad);
-          return { part: k, no: r.no, name: r.unsure ? '칸 확인 필요' : r.name, tee: r.work ? (a[0] || '') : '', course: r.work ? (a[1] || '') : '',
+          return { part: pk, no: r.no, name: r.unsure ? '칸 확인 필요' : r.name, tee: r.work ? (a[0] || '') : '', course: r.work ? (a[1] || '') : '',
             work: !!r.work, p: r.work ? 100 : spareP(b, sp), tag: r.tag || '' };
         }) });
       });
@@ -1161,7 +1161,7 @@
       + '</ul><p class="sw-note">고른 뒤 이름을 누르면 전화나 문자를 할 수 있어요. ' + swTell(d) + '</p>';
   }
   function swBackQ(t, sub) { return '<div class="sw-ah"><button type="button" class="sw-lnk" data-swq="">다시 고르기</button><h2>' + t + '</h2>' + (sub ? '<p class="sw-note">' + sub + '</p>' : '') + '</div>'; }
-  function slotShort(s) { return (s.part === 'd' ? '단' : s.part + '부') + ' ' + s.no; }
+  function slotShort(s) { return s.part === 'd' ? s.no + '번' : s.part + '부 ' + s.no; }
   // 추천 3명(크게, 순위·연락) + 나머지는 '더 보기'로 접는다
   function swRec(list, fmt, emptyTxt, moreTxt) {
     if (!list.length) return '<p class="fc-empty">' + emptyTxt + '</p>';

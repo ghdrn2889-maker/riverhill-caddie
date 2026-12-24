@@ -2,7 +2,7 @@
 // 공지를 받을 때 직전 표로 계산한 예상값과 저장 직전 결과를 각각 검증한다.
 import { createHash } from 'node:crypto';
 
-const TAG = /^(찾근|조출|프조|포조|당조|포찾|후출|정출|선발|당번|프리|벌당|배치|콜|정근|휴무|휴가|병가|연차|월차|반차|격리|마감|54h?|[\d,.]+)$/;
+const TAG = /^(찾근|조출|프조|포조|당조|포찾|당찾|후출|정출|선발|당번|프리|벌당|배치|콜|정근|휴무|휴가|병가|연차|월차|반차|격리|마감|54h?|[\d,.]+)$/;
 const owner = c => String(c || '').replace(/\(.*$/, '').replace(/\s/g, '');
 export function occupant(c) {
   const tag = String(c || '').match(/\(([^)]*)\)/)?.[1].trim();
