@@ -1166,7 +1166,7 @@
   function swRec(list, fmt, emptyTxt, moreTxt) {
     if (!list.length) return '<p class="fc-empty">' + emptyTxt + '</p>';
     var rc = function (x, i) { var f = fmt(x), ct = nmAttr(f.s.name);
-      return '<li class="sw-rc"' + ct + '><span class="rk">' + (i + 1) + '</span><span class="nm"><b>' + e(f.s.name) + '</b><small>' + e(slotTxt(f.s)) + '</small>' + (f.sub ? '<small class="s">' + f.sub + '</small>' : '') + '</span>'
+      return '<li class="sw-rc"' + ct + '><span class="rk">' + (i + 1) + '</span><span class="nm"><b>' + e(f.s.name) + '</b><small>' + e(f.st || slotTxt(f.s)) + '</small>' + (f.sub ? '<small class="s">' + f.sub + '</small>' : '') + '</span>'
         + '<span class="v">' + f.big + '</span>' + (ct ? '<span class="sw-ct">연락</span>' : '') + '</li>'; };
     var rw = function (x) { var f = fmt(x);
       return '<li class="sw-r"' + nmAttr(f.s.name) + '><span class="no">' + slotShort(f.s) + '</span><span class="nm"><b>' + e(f.s.name) + '</b>' + (f.sub ? '<small>' + f.sub + '</small>' : '') + '</span>' + f.small + '</li>'; };
@@ -1181,8 +1181,12 @@
     var T = A.filter(function (s) { return s.name !== J.me && canSwap(me, s) && (s.p >= 50 || (S.est && s.work)) && (!me || s.p > me.p); })
       .sort(function (x, y) { return wh(y) - wh(x) || y.p - x.p || dn(x) - dn(y) || x.no - y.no; });
     var from = me ? me.p : null;
-    return swBackQ('이 사람과 바꾸면 일이 돼요', '숫자는 그 자리가 일이 될 가능성이에요. 휴무를 신청했는데 일하게 된 분이 있으면 먼저 보여요. 그다음은 내 자리와 가까운 순서예요.')
-      + swRec(T, function (s) { return { s: s, big: (from != null ? '<small>' + from + '% →</small> ' : '') + s.p + '%', small: pBar(s.p, '일이 될 가능성'), sub: wh(s) > 0 ? '휴무를 신청했던 분이에요' : wh(s) < 0 ? '일하려고 신청한 분이에요' : '' }; },
+    return swBackQ('이 사람과 바꾸면 일이 돼요', (S.est ? '숫자는 그 자리가 일이 될 가능성이에요. ' : '모두 본배치에서 근무로 정해진 자리예요. 시각은 그 자리의 티오프예요. ') + '휴무를 신청했는데 일하게 된 분이 있으면 먼저 보여요. 그다음은 내 자리와 가까운 순서예요.')
+      + swRec(T, function (s) { var sure = !S.est && s.p >= 100 && s.tee;   // 본배치로 정해진 근무 — 다 100%라 막대 대신 티오프 시각(12/24 사용자)
+        return { s: s, st: sure ? (s.part === 'd' ? '단부제' : s.part + '부') + ' ' + s.no + '번' : '',
+          big: sure ? '<small>' + e(s.course) + '</small> ' + e(s.tee) : (from != null ? '<small>' + from + '% →</small> ' : '') + s.p + '%',
+          small: sure ? '<b class="sw-tt"><small>' + e(s.course) + '</small> ' + e(s.tee) + '</b>' : pBar(s.p, '일이 될 가능성'),
+          sub: wh(s) > 0 ? '휴무를 신청했던 분이에요' : wh(s) < 0 ? '일하려고 신청한 분이에요' : '' }; },
         '내 자리보다 일이 될 자리가 없어요.', '다른 후보 N명 더 보기');
   }
   function swRest(d, S, me) {

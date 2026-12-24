@@ -1248,3 +1248,4 @@ body.bf-under > main { visibility:hidden; }
 .sw-jump:focus-visible { outline:2px solid var(--txt); outline-offset:2px; }
 .sw-pg button u { text-decoration:none; font-size:11px; font-weight:700; color:var(--mut); } .sw-pg button.on u { color:rgba(255,255,255,.85); } .sw-pg button:disabled { opacity:.4; cursor:default; }
 .sw-me .sw-note, .sw-me .sw-warn { margin-top:6px; }
+.sw-tt { flex:0 0 auto; font-size:16px; font-weight:700; color:var(--txt); font-variant-numeric:tabular-nums; white-space:nowrap; } .sw-tt small { font-size:13px; font-weight:600; color:var(--mut); }
