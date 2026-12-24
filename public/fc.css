@@ -563,11 +563,11 @@
 .fc-chip .c-x { margin-top:6px; }
 /* 날씨로 근무 가능성이 내려가는 날(12/22 사용자) — 칸을 빨갛게, 떨어질 만큼 */
 .fc-chip.wxd { background:#fff5f5; box-shadow:inset 0 0 0 1.5px #ffc9c9; }
-.fc-chip.wxd .c-v, .fc-chip.wxd .c-v.w, .fc-chip.wxd .c-v.h, .fc-chip.wxd .c-v.s, .fc-chip.wxd .c-v.n { color:#e03131; }
-.fc-chip .c-dn { display:inline-flex; align-items:center; gap:2px; font-size:12px; font-weight:700; color:#e03131; white-space:nowrap; font-variant-numeric:tabular-nums; }
-.fc-chip .c-dn svg { width:11px; height:11px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+.fc-chip.wxd .c-v, .fc-chip.wxd .c-v.w, .fc-chip.wxd .c-v.h, .fc-chip.wxd .c-v.s, .fc-chip.wxd .c-v.n { color:#8b95a1; font-size:17px; line-height:1.3; }   /* 날씨 전 값은 흐리게, 반영 뒤 값이 주인공(12/24 사용자) */
+.fc-chip .c-dn { display:inline-flex; align-items:center; gap:3px; font-size:20px; font-weight:700; color:#e03131; letter-spacing:-.03em; line-height:1.2; white-space:nowrap; font-variant-numeric:tabular-nums; }
+.fc-chip .c-dn svg { width:13px; height:13px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
 .fc-chip.on.wxd { background:var(--txt); box-shadow:inset 0 0 0 2px #ff8787; }
-.fc-chip.on.wxd .c-v { color:#ff8787 !important; } .fc-chip.on .c-dn { color:#ffa8a8; }
+.fc-chip.on.wxd .c-v { color:#aeb7c6 !important; } .fc-chip.on .c-dn { color:#ff9c9c; }
 .wx { display:inline-flex; align-items:center; gap:4px; font-size:12px; font-weight:600; color:var(--mut); white-space:nowrap; font-variant-numeric:tabular-nums; }
 .wx-i { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; flex:0 0 auto; }
 .wx-i.sun, .wx-i.part { color:#f59f00; }

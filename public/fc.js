@@ -101,7 +101,7 @@
         said = ''; }
       else { num = '없음'; said = '본배치에 내 이름이 없어요.'; }
     } else if (m && m.off) { num = m.off; said = '가배치 근무표에 ' + m.off + '(으)로 올라 있어 줄에서 빠져요.'; }
-    else if (m) { num = m.prob; unit = '%'; var bd = band(m.prob);
+    else if (m) { var X0 = wxCalc(d); num = X0 && X0.A && X0.p0 != null && X0.p1 < X0.p0 ? X0.p0 : m.prob; unit = '%'; var bd = band(m.prob);
       pill = '<span class="fc-pill ' + bd + '">' + word(m.prob) + '</span>';
       said = ''; }
     else { num = '못 셈'; said = d.stop || '줄에서 내 이름을 못 찾았어요.'; }
@@ -274,11 +274,13 @@
       // ★날씨로 내 근무 가능성이 내려가는 날 — 칸을 빨갛게, 떨어질 만큼(−N%)을 적는다(12/22 사용자). 값은 날씨 영향 카드와 같은 wxCalc.
       var X = !d.isBoard && m && !m.off && m.prob != null ? wxCalc(d) : null;
       var dn = X && X.p0 != null && X.p1 != null && X.p1 < X.p0 ? X.p0 - X.p1 : 0;
-      var lab = d.label + ', ' + (d.isBoard ? '본배치 ' + val : '내 근무 가능성 ' + val + ' ' + wl) + (dn ? ', ' + X.why + (X.A ? ' 예보로 ' + dn + '% 낮춰 셈' : (X.why === '눈' ? '이면 ' : '면 ') + X.p1 + '%로 ' + dn + '% 낮아질 수 있음') : '') + (w ? ', 예보 ' + WXW[wxKind(w.code)] + ' 최저 ' + w.lo + '도 최고 ' + w.hi + '도' + (w.pop >= 30 ? ' 비나 눈 ' + w.pop + '%' : '') : '');
+      // ★큰 값 = 날씨 전, 아래 화살표 = 날씨 반영 뒤 값(12/24 사용자 — '1% ↓17%'가 1%에서 더 내려간다로 읽혔다)
+      if (dn) val = X.p0 + '%';
+      var lab = d.label + ', ' + (d.isBoard ? '본배치 ' + val : '내 근무 가능성 ' + val + ' ' + wl) + (dn ? ', ' + X.why + (X.A ? ' 예보를 넣으면 ' : (X.why === '눈' ? '이면 ' : '면 ')) + X.p1 + '%' : '') + (w ? ', 예보 ' + WXW[wxKind(w.code)] + ' 최저 ' + w.lo + '도 최고 ' + w.hi + '도' + (w.pop >= 30 ? ' 비나 눈 ' + w.pop + '%' : '') : '');
       return '<button type="button" role="tab" class="fc-day fc-chip k-' + K.k + (dn ? ' wxd' : '') + (d.iso === SEL ? ' on' : '') + '" data-iso="' + d.iso + '" aria-selected="' + (d.iso === SEL) + '" aria-label="' + e(lab) + '">'
         + '<span class="c-d">' + e(md0) + ' <i>' + e(wd) + '</i></span>'
         + '<b class="c-v ' + r.cls + '">' + e(val) + '</b>'
-        + (dn ? '<span class="c-dn" aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M6 2v8M2.5 6.5L6 10l3.5-3.5"/></svg>' + dn + '%</span>' : '')
+        + (dn ? '<span class="c-dn" aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M2 6h8M6.5 2.5L10 6l-3.5 3.5"/></svg>' + X.p1 + '%</span>' : '')
         + '<span class="c-x">' + (w ? '<span class="c-x1">' + wxIcon(wxKind(w.code)) + (w.pop >= 30 ? '<em>' + w.pop + '%</em>' : '') + '</span><span class="c-x2">' + w.lo + '° / ' + w.hi + '°</span>' : '<span class="c-x1"></span><span class="c-x2">예보 없음</span>') + '</span>'
         + '</button>';
     }).join('');
@@ -400,8 +402,8 @@
   function wxSide(d) {
     var X = wxCalc(d); if (!X || X.p0 == null || X.p1 == null || X.p0 === X.p1) return '';
     // 12/20 사용자: 같은 큰 퍼센트 모양에 색만 빨강, 앞에 > > > 가 차례로 켜졌다 꺼졌다(이렇게 바뀔 수 있다는 암시)
-    //  3일 안(이미 계산에 넣은 날)은 큰 숫자가 벌써 날씨 넣은 값이라 붙이지 않는다
-    if (X.A) return '';
+    //  ★12/24 사용자: 3일 안(계산에 넣은 날)도 똑같이 '날씨 전 > 날씨 뒤'로 — 앞 큰 숫자를 날씨 전 값으로 바꿔 적는다(hero)
+    if (X.A && X.p1 >= X.p0) return '';
     var nm = X.why, say = nm + (nm === '눈' ? '이면' : '면') + ' ' + X.p1 + '%';
     var ch = '<svg viewBox="0 0 10 16" aria-hidden="true"><path d="M2 2l6 6-6 6"/></svg>';
     return '<span class="fc-hwx" role="img" aria-label="' + e(say) + '" title="' + e(say) + '"><span class="ch" aria-hidden="true">' + ch + ch + ch + '</span>'
