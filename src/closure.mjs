@@ -132,6 +132,17 @@ export function reopenAfter(iso) {
   for (let i = 0; i < 120; i++, d = addDays(d, 1)) { const x = all[d]; if (!(x && x['1'] && x['2'] && x['3'])) return d; }
   return '';
 }
+// 내일이 통째 휴장이고 오늘 볼일이 끝났으면 { iso, reopen } — 휴장일엔 배치표가 안 올라와서, 이게 없으면 홈이 끝난 오늘 카드에 머문다(12/25 사용자).
+//  lastTees: 오늘 배치표의 티오프들, myTees: 오늘 내 근무 티오프들. 오늘 표가 없으면 저녁 6시부터.
+export function nextClosedView({ todayISO, nowMin, lastTees = [], myTees = [] }) {
+  if (isDayClosed(todayISO)) return null;   // 오늘이 휴장이면 '오늘은 휴장'이 먼저
+  const iso = addDays(todayISO, 1);
+  if (!isDayClosed(iso)) return null;
+  const min = (x) => { const m = String(x || '').match(/^(\d{1,2}):(\d{2})/); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
+  const board = lastTees.map(min).filter((v) => v != null), mine = myTees.map(min).filter((v) => v != null);
+  const doneAt = Math.max(board.length ? Math.max(...board) : 18 * 60, ...mine.map((v) => v + 270));
+  return nowMin >= doneAt ? { iso, reopen: reopenAfter(iso) } : null;
+}
 export const closedDaysIn = (prefix) => Object.keys(loadClosed()).filter((d) => d.startsWith(prefix) && isDayClosed(d)).sort();
 
 // 기록 — 바뀌었으면 true

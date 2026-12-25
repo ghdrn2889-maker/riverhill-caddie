@@ -59,7 +59,7 @@ import { sendLost, dropLost, lostKey } from './lostreq.mjs';
 import { alertBoardNews } from './boardnews.mjs';
 import { onClaudeAuthLost, claudeBudgetLeft } from './claudereader.mjs';
 import { dabaOn, carryDatesOfArticle, carryArticlesAfter, carryMissing, reapplyCarry } from './daba.mjs';
-import { noteClosures, isPartClosed, isDayClosed, reopenAfter, closedDaysIn } from './closure.mjs';
+import { noteClosures, isPartClosed, isDayClosed, reopenAfter, closedDaysIn, nextClosedView } from './closure.mjs';
 import { attachUser, requireAuth, requireAdmin, beginNaverLogin, naverCallback, beginGoogleLogin, googleCallback, logout, soloMode, authConfigured, naverConfigured, googleConfigured, startLoginHandoff, pollLoginHandoffRoute, exchangeLoginHandoff, testerEnter } from './auth.mjs';
 import { noteFromBoard, untilVerdict, withUntil, untilNameIn, loadUntil, saveUntil, posNear, cutOfRaw } from './until.mjs';
 import { setBoardPart, loadBoardPartsStore, saveBoardPartsStore, boardScope } from './boardparts.mjs';
@@ -1344,12 +1344,24 @@ app.get('/api/today', (req, res) => {
     }
   } catch { /* 덧붙임 — 못 구하면 예전 문구 */ }
   const closed = isDayClosed(nowISO) ? { iso: nowISO, reopen: reopenAfter(nowISO) } : null;   // 오늘이 통째 휴장(홈 '휴장')
-  if (!t) return res.json({ ok: true, empty: true, closed, duty, ...(dutyOff != null ? { dayOffset: dutyOff } : {}), latestBoard, message: '아직 오늘 파악된 상황이 없어요.' });
+  // ★내일이 휴장 — 오늘 일이 끝나면 홈이 내일 휴장 화면으로 넘어간다. 이미 앞날 배치표를 보고 있으면 그대로 둔다.
+  let nextClosed = null;
+  try {
+    if (!(tISO && tISO > nowISO) && !(latestBoard && latestBoard.iso > nowISO) && dutyOff == null) {
+      const k = new Date(Date.now() + 9 * 3600000);
+      const lastTees = Object.values(loadBoardPartsStore()?.parts || {}).filter((p) => String(p?._targetISO || '') === nowISO)
+        .flatMap((p) => (Array.isArray(p.teeGrid) ? p.teeGrid : []).map((g) => g && g.time));
+      const myTees = ['1', '2', '3'].map((q) => loadToday(uid, q))
+        .filter((c) => c && ['work', 'assigned', 'your_turn'].includes(c.status) && worklog.labelToISO(c.date || '') === nowISO).map((c) => c.teeTime);
+      nextClosed = nextClosedView({ todayISO: nowISO, nowMin: k.getUTCHours() * 60 + k.getUTCMinutes(), lastTees: duty ? [...lastTees, '18:00'] : lastTees, myTees });
+    }
+  } catch { /* 덧붙임 — 못 구하면 예전 화면 */ }
+  if (!t) return res.json({ ok: true, empty: true, closed, nextClosed, duty, ...(dutyOff != null ? { dayOffset: dutyOff } : {}), latestBoard, message: '아직 오늘 파악된 상황이 없어요.' });
 
   // ── 낡은 상태 가드 ── 오늘 이후로 말하는 카드가 하나도 없고 소속 부 카드가 지난 것일 때(rounds.mjs pickHomeView)
   if (viewStale) {
     return res.json({
-      ok: true, empty: true, stale: true, closed, staleDate: t.date, duty, ...(dutyOff != null ? { dayOffset: dutyOff } : {}), latestBoard,
+      ok: true, empty: true, stale: true, closed, nextClosed, staleDate: t.date, duty, ...(dutyOff != null ? { dayOffset: dutyOff } : {}), latestBoard,
       message: '오늘 배치표를 아직 확보하지 못했어요. (마지막 확인: ' + t.date + ')',
     });
   }
@@ -1379,7 +1391,7 @@ app.get('/api/today', (req, res) => {
   const r2 = rounds.find((r) => r.part === '2' && r.kind === 'work');
   const round2 = r2 ? { status: r2.status, teeTime: r2.teeTime, course: r2.course, myPosition: r2.myPosition, commute: r2.commute } : null;
   // (앞날 당번은 화면이 그날을 못 볼 때만 — 오늘 카드가 살아 있으면 오늘 화면이 먼저다)
-  res.json({ ok: true, date: t.date, dayOffset, primaryPart, danbu: !!(tISO && danbuPartOn(tISO)), swaps: tISO ? swapsOfDay(tISO) : {}, duty: dutyOff != null ? null : duty, summary: `${tv.name || ''} — ${p.join(' · ')}`, state: tv, commute, rounds, roundsSummary, round2,
+  res.json({ ok: true, date: t.date, dayOffset, nextClosed, primaryPart, danbu: !!(tISO && danbuPartOn(tISO)), swaps: tISO ? swapsOfDay(tISO) : {}, duty: dutyOff != null ? null : duty, summary: `${tv.name || ''} — ${p.join(' · ')}`, state: tv, commute, rounds, roundsSummary, round2,
     dayPlan: primaryPlan ? { part: primaryPlan.part, kind: primaryPlan.kind, note: primaryPlan.note || '' } : null,
     ownerName: prof.board_name || '' });
 });

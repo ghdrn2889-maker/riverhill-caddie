@@ -2628,6 +2628,12 @@ function activeBoard(){
   d.place='evening';d.status='가배치';d.hint=waiting?'예상 스페어':'예상 순번';d.value=(waiting?rank:me)||'미정';d.unit=Number(d.value)?'번':'';
   d.sub=[course&&course+' 코스',s.teeTime,waiting&&me?me+'번':''].filter(Boolean).join(' · ');
   d.note='본배치에서 시간과 순번이 바뀔 수 있어요.';
+ }else if(t?.nextClosed?.iso>=today){
+  // 내일이 휴장이고 오늘 일은 끝남 — 휴장일엔 배치표가 안 오니 여기서 넘긴다. 오늘 배치표는 '전체 배치표 보기'에 그대로.
+  const nc=t.nextClosed;
+  d.day=weekday(nc.iso);d.label='';d.me=0;d.spare=null;d.parts=[];d.duty='';d.original=false;if(!t.empty)d.boardDay=weekday(iso);
+  d.place=['vernal','holiday','amber','snowday'][seasonPick];
+  d.hint=nc.iso===today?'오늘은':'내일은';d.value='휴장';d.status='';d.sub=nc.reopen?shortDay(nc.reopen)+'부터 영업해요':'편히 쉬세요';
  }else if(leave){
   d.label='';d.me=0;
   d.place=s.offType==='sick'?'recovery':s.offType==='vacation'?'vacation':['vernal','holiday','amber','snowday'][seasonPick];
@@ -2780,7 +2786,7 @@ function syncLinks(d){
   if(node.textContent!==text)node.textContent=text;
  };
  set('.mainLink b',d.draft?'가배치 보기':'전체 배치표 보기');
- set('.mainLink small',d.closed?'오늘 휴장':d.checked?koreanTime(d.checked)+' 기준':d.day);
+ set('.mainLink small',d.closed?'오늘 휴장':d.boardDay?d.boardDay:d.checked?koreanTime(d.checked)+' 기준':d.day);
  // The briefing may cover a different date from the selected board.
 const info=window.homeBriefInfo?.()||{};
  const link=hero.querySelector('.briefLink');
