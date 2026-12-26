@@ -1004,7 +1004,7 @@
     var key2 = bd
       ? '<div class="fc-flk"><span class="g bd"><i></i>지금 <b>' + goal + '팀</b> 본배치</span><span class="c"><i></i>예약 사이트 <b>' + cur + '팀</b></span></div>'
         + (gap ? '<p class="fc-fln">' + (gap > 0 ? '예약 사이트엔 ' + cur + '팀만 잡혔어요. ' + gap + '팀은 전화·단체처럼 사이트 밖에서 잡힌 팀이에요.'
-          : '예약 사이트보다 ' + (-gap) + '팀 적어요. 사이트에 안 지워진 취소예요.') + ' 그날 기준은 본배치예요.</p>' : '')
+          : '예약 사이트보다 ' + (-gap) + '팀 적어요.') + ' 그날 기준은 본배치예요.</p>' : '')
       : '<div class="fc-flk"><span class="c"><i></i>지금 <b>' + cur + '팀</b></span>' + (goal != null ? '<span class="g"><i></i>예상 약 <b>' + goal + '팀</b></span>' : '') + '</div>';
     return '<section class="fc-flw" aria-label="' + e(d.label) + ' 예약 흐름, ' + (bd ? '본배치 ' + goal : '지금 ' + cur) + '팀">'
       + '<div class="fc-pch"><b>예약 흐름</b><span>' + (net ? '이틀 <em class="' + (net > 0 ? 'up' : 'dn') + '">' + (net > 0 ? '+' : '−') + Math.abs(net) + '팀</em>' : '이틀 그대로') + '</span></div>'

@@ -86,9 +86,11 @@ function history() {
     const ever = new Set(fixed1.filter((k) => !first.has(k)));
     for (const r of recs) for (const k of r.freed || []) if (partOfKey(k) === '1') ever.add(k);
     const edge = ever.size ? Math.min(...[...ever].map(mins)) : 0;
+    // 단부제 날 판 적 없는 맨 앞 칸은 지난 기록에서도 뺀다 — 안 빼면 늘었다가 취소된 것처럼 그려진다(12/27)
+    const off = new Set((loadSnapshot(String(date)) || {}).frontOff || []);
     const s = new Set();
     for (const j of recs) {
-      for (const k of j.newBooked || []) s.add(k);
+      for (const k of j.newBooked || []) if (!off.has(k)) s.add(k);
       for (const k of j.freed || []) s.delete(k);
       const c = { 1: 0, 2: 0, 3: 0 };
       for (const k of s) { const p = partOfKey(k); if (p === '1' && mins(k) < edge) continue; c[p]++; }

@@ -277,6 +277,18 @@ export function blindSlots(sell, fixed, mature = SELL_MATURE) {
   return blind;
 }
 
+// ── 단부제 날, 판 적 없는 맨 앞 시각 ────────────────────────────────────
+//  단부제는 그날 팀 수에 따라 첫 칸이 뒤로 밀린다. 표는 10:06부터인데 실제 판매는 10:20부터였던 날(12/27),
+//  10:06·10:13 네 칸이 '찼다'로 세져 본배치 7팀이 11팀으로 보였다.
+//  그 틀 안에서 한 번이라도 판매중이던 가장 이른 시각보다 앞선 칸은 '없는 칸'으로 본다(1부 해 뜨기 전 칸과 같은 원리).
+//  판매중인 걸 하나도 못 본 날은 근거가 없으니 건드리지 않는다. 나중에 팔리면 저절로 풀린다.
+export function neverSoldFront(fixed, everKeys) {
+  const seen = fixed.filter((f) => everKeys.has(key(f.mins, f.course))).map((f) => f.mins);
+  if (!seen.length) return new Set();
+  const edge = Math.min(...seen);
+  return new Set(fixed.filter((f) => f.mins < edge).map((f) => key(f.mins, f.course)));
+}
+
 // ── 그날 시간표가 통째로 옮겨진 부 ─────────────────────────────────────
 //  ★여집합 엔진의 전제: '기본표에 있는데 판매에 한 번도 안 뜬 칸 = 열리자마자 팔린 칸'.
 //   그 전제는 그날 시간표가 기본표 격자 위에 있을 때만 맞는다. 2027-01-01(신정)은 1부가 07:30부터,
@@ -583,6 +595,8 @@ export async function bookedFor(dateYYYYMMDD, prevSnap = null, { openFrom = fetc
   const grownSkip = new Set([...frameGrown].filter(neverSold));
   if (grownSkip.size) console.log(`[카카오골프] ${dateYYYYMMDD} 선언으로 늘어난 칸 ${grownSkip.size}개 — 카카오가 판 적 없어 판정하지 않음(${[...grownSkip].join(', ')})`);
 
+  const frontOff = fr.variant === '단부제' ? neverSoldFront(fixed, everOpenKeys) : new Set();
+
   const prevConfirmed = new Set(prevSnap?.confirmedKeys || []);
   const confirmed = new Set();
   const booked = [], skipped = [];
@@ -591,6 +605,7 @@ export async function bookedFor(dateYYYYMMDD, prevSnap = null, { openFrom = fetc
     const ck = `${f.part}|${f.course}`;
     if (openSet.has(k)) continue;                                          // 아직 팔리는 중 = 안 참(취소도 여기로 돌아온다)
     if (grownSkip.has(k)) { skipped.push(f); continue; }                    // 선언이 늘려 만든 칸 — 카카오에 없던 칸이라 못 판정
+    if (frontOff.has(k)) { skipped.push(f); continue; }                     // 단부제 첫 판매 시각보다 앞 — 그날 없는 칸
     if (blind.has(k)) { skipped.push(f); continue; }                        // 카카오가 안 파는 칸 — 찼는지 영영 모른다
     if (idle.has(ck) || unsure.has(ck)) { skipped.push(f); continue; }      // 안 도는 코스·판단보류
     if (pulled.has(k)) { skipped.push(f); continue; }                       // 캐디가 동나 내려간 칸 — 팀이 없다
@@ -610,7 +625,7 @@ export async function bookedFor(dateYYYYMMDD, prevSnap = null, { openFrom = fetc
     if (Array.isArray(peakByPart[p])) peakByPart[p] = peakByPart[p].filter((x) => x.course !== c);
   }
   // 선언이 늘려 만든 칸도 걷어낸다 — 규칙이 생기기 전에 쌓인 허위 팀이 최대치에 그대로 남아 있다.
-  for (const k of grownSkip) {
+  for (const k of [...grownSkip, ...frontOff]) {
     const [t, c] = k.split('|');
     for (const p of Object.keys(peakByPart)) {
       if (Array.isArray(peakByPart[p])) peakByPart[p] = peakByPart[p].filter((x) => !(x.time === t && x.course === c));
@@ -658,6 +673,7 @@ export async function bookedFor(dateYYYYMMDD, prevSnap = null, { openFrom = fetc
     blind: [...blind].sort(),
     blindSeen: [...blindSeen].sort(),
     blindOn: BLIND_ON,
+    frontOff: [...frontOff],                         // 단부제 날 판 적 없는 맨 앞 칸(예약 흐름도 이걸 뺀다)
     grownSkipped: [...grownSkip],                    // 선언이 늘려 만들어 판정에서 뺀 칸(계측을 가르는 근거)
     closeLead,                                     // 관측으로 배운 판매 마감선(분). 안 봤으면 0.
     everOpenCount: Math.max(Number(prevSnap?.everOpenCount || 0), open.length),   // 이 날짜에서 본 최대 판매중 칸 수(고장 감지용)
