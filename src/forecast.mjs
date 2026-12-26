@@ -322,6 +322,15 @@ export function buildForecast({ labelToISO = () => '', me = '', now = Date.now()
     }
   }
 
+  // ★줄에 없는 까닭이 근태칸에 있으면(휴무·휴가·병가·당번) 그 말을 싣는다 — '못 셈'이 아니라 '휴무'(12/26 사용자). 본인 것만.
+  let mineOff = '';
+  if (me && !mine && !mineOut && boardISO) {
+    try {
+      const v = String(((loadJSON('rollcall-crew.json', {}) || {})[ymdOfISO(boardISO)] || {})[me] || '');
+      mineOff = /휴가/.test(v) ? '휴가' : /병가/.test(v) ? '병가' : /휴무/.test(v) ? '휴무' : /당번|벌당/.test(v) ? '당번' : '';
+    } catch { /* 못 읽으면 '이름 없음' */ }
+  }
+
   // 대바(자리 주인과 나오는 사람이 다른 칸)
   const daba = [];
   for (const pt of parts) for (const r of pt.rows || []) if (r.holder) daba.push({ part: pt.part, no: r.no, holder: r.holder, occ: r.occ });
@@ -379,7 +388,7 @@ export function buildForecast({ labelToISO = () => '', me = '', now = Date.now()
   const g = (p) => { const a = (grow[p] || []).map((x) => x.grow); return { n: a.length, max: a.length ? Math.max(...a) : 0, atLeast: [1, 2, 3, 4, 6].map((k) => ({ k, days: a.filter((x) => x >= k).length })) }; };
   return {
     ok: true, at: now, boardISO, me,
-    parts, mine, mineOut, daba,
+    parts, mine, mineOut, mineOff, daba,
     apps,
     days, ahead,
     growth: { 1: g('1'), 2: g('2') },
@@ -998,7 +1007,7 @@ export function forecastFor(me, { labelToISO = () => '', now = Date.now(), wx = 
   }
   const mine = f.mine ? { part: f.mine.part, no: f.mine.no, work: !!f.mine.work, tee: f.mine.tee || '', ...(f.mine.teeAlt ? { teeAlt: f.mine.teeAlt } : {}), tag: f.mine.tag || '', cut: f.mine.cut || 0 } : null;
   if (mine) { const g = gaPosFor(f.boardISO, me, mine.part); if (g) mine.ga = g; }   // 가배치 때 내 번호(본배치와 견주기)
-  return { ok: true, at: f.at, me, boardISO: f.boardISO, mine, mineOut: f.mineOut || null, why: a.why || '', part: myPart,
+  return { ok: true, at: f.at, me, boardISO: f.boardISO, mine, mineOut: f.mineOut || null, mineOff: f.mineOff || '', why: a.why || '', part: myPart,
     badges: st ? st.badges : [], board, days, feed: feedOf(H, days0.filter((d) => !d.closedDay), now),
     wxHist: (() => { try { return wxHistory(); } catch { return null; } })(),   // 날씨 영향 카드 — 지난 기록(참고)
     // 예상 배치표용 — 본배치 다음 날 아침의 조편성표 차례 줄(화면이 사람마다 정한 휴무·조출 값으로 날마다 이어 짓는다)

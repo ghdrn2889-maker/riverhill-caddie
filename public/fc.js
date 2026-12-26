@@ -86,6 +86,7 @@
     if (FOCUS && d.isBoard && J.board?.[FOCUS]) {
       var selected = J.board[FOCUS];
       var own = selected.rows.find(row => row.name === J.me && !row.unsure);
+      if (!own && offOf(d)) return '<p class="fc-empty">본배치 근무표에 ' + e(offRo(d)) + ' 올라 있어요.</p>' + kindTiles(d, K);
       if (!own) {
         var unclear = !J.me || selected.rows.some(row => row.unsure && (row.name === J.me || row.holder === J.me));
         return '<p class="fc-empty">' + e(partName(d, FOCUS)) + ' · ' + (unclear ? '순번 확인 필요' : '순번 제외') + '</p>' + kindTiles(d, K);
@@ -101,6 +102,7 @@
         said = m.work ? (m.tee ? m.tee + (m.teeAlt ? ' 또는 ' + m.teeAlt : '') + ' 티오프예요.' : '근무예요.') : (pre ? pre + '는 ' : '') + (bp ? bp.cut + '팀' : '') + '까지 근무라 스페어예요.'; }
       else if (outOf(d)) { var O = outOf(d); num = 0; unit = '%'; pill = '<span class="fc-pill ' + band(0) + '">배치 휴무</span>';
         said = ''; }
+      else if (offOf(d)) { num = offOf(d); said = '본배치 근무표에 ' + offRo(d) + ' 올라 있어요.'; }
       else { num = '없음'; said = '본배치에 내 이름이 없어요.'; }
     } else if (m && m.off) { num = m.off; said = '가배치 근무표에 ' + m.off + '(으)로 올라 있어 줄에서 빠져요.'; }
     else if (m) { var X0 = wxCalc(d); num = X0 && X0.A && X0.p0 != null && X0.p1 < X0.p0 ? X0.p0 : m.prob; unit = '%'; var bd = band(m.prob);
@@ -174,6 +176,9 @@
 
   // 본배치 날 줄 밖 — 대바로 내 칸을 넘겼거나 순번 밖(배치 휴무). 근무 가능성 0%로 센다.
   function outOf(d) { return J && d && d.isBoard && !J.mine && J.mineOut ? J.mineOut : null; }
+  // 본배치 근태칸에 휴무·휴가·병가·당번으로 올라 줄에 없는 날(12/26)
+  function offOf(d) { return J && d && d.isBoard && !J.mine && !J.mineOut ? J.mineOff || '' : ''; }
+  function offRo(d) { var o = offOf(d); return o + (o === '당번' ? '으로' : '로'); }
   function outSay(o) { return (o.gaveNo ? o.gaveNo + '번을 대바로 ' + (o.gaveTo ? o.gaveTo + '님에게 ' : '') + '넘겨 ' : '') + '순번 밖이에요'; }
   function myOf(d) {
     if (!J) return null;
@@ -198,6 +203,7 @@
       if (m) { r.cut = bp ? bp.cut : m.cut; r.me = m.no; r.big = (K.k === 'two' ? m.part + '부 ' : '') + m.no + '번';
         r.small = m.work ? (m.tee ? m.tee + ' 근무' : '근무') : '스페어 ' + Math.max(1, m.no - m.cut) + '번'; r.cls = m.work ? 'w' : 's'; }
       else if (outOf(d)) { r.big = '순번 밖'; r.small = '배치 휴무 · 0%'; r.cls = band(0); }
+      else if (offOf(d)) { r.big = offOf(d); r.small = '줄에서 빠짐'; }
       else { r.big = '이름 없음'; }
       r.tag = '본배치';
     } else if (d.line) {
@@ -231,7 +237,7 @@
   // 그날 골프장 예보(WMO 코드) — 선 그림 + 말. 못 받으면 빈 칸.
   // 본배치 날 당일 변동 귀띔(12/20 사용자) — 지난 기록: 배치표 뒤 보통 1~2팀 더 붙고, 비 5mm 넘는 날은 대개 줄었다. 귀띔일 뿐, 본배치 판정은 그대로
   function dayHint(d) {
-    if (outOf(d)) return '';
+    if (outOf(d) || offOf(d)) return '';
     if (!d.isBoard) return '';
     var w = wxOf(d), k = w ? wxKind(w.code) : '', wet = w && w.pop >= 60 && (k === 'rain' || k === 'storm' || k === 'snow');
     return wet ? '<p class="fc-dh wet">' + (k === 'snow' ? '눈' : '비') + ' 예보 · 당일 취소로 팀이 줄 수 있어요</p>'
@@ -267,7 +273,7 @@
     var chips = J.days.map(function (d) {
       var r = rowInfo(d), K = r.K, wd = (d.label.match(/\((.)\)/) || [])[1] || '', md0 = d.label.replace(/\(.\)/, '');
       var m = myOf(d), val, wl;
-      if (d.isBoard) { val = outOf(d) ? '0%' : r.cls === 'w' ? '근무' : r.cls === 's' ? '스페어' : '—'; wl = outOf(d) ? '배치 휴무' : '본배치'; }
+      if (d.isBoard) { val = outOf(d) ? '0%' : r.cls === 'w' ? '근무' : r.cls === 's' ? '스페어' : offOf(d) || '—'; wl = outOf(d) ? '배치 휴무' : '본배치'; }
       else if (d.closed) { val = '휴장'; wl = ''; }
       else if (m && m.off) { val = m.off; wl = '줄에서 빠짐'; }
       else if (m && m.prob != null) { val = m.prob + '%'; wl = word(m.prob); }
@@ -324,6 +330,7 @@
     var bAd = d.isBoard && m && J.board && J.board[m.part] && J.board[m.part].added ? J.board[m.part].added.n : 0;
     if (d.isBoard && m) me = '내 자리 <b>' + m.no + '번</b>' + (m.work ? (m.tee ? ' · ' + e(m.tee) + (m.teeAlt ? ' 또는 ' + e(m.teeAlt) : '') + ' 근무' : ' · 근무') : ' · 스페어 ' + Math.max(1, m.no - m.cut) + '번' + (bAd && m.no - m.cut <= bAd ? ' · 늘어난 예약으로 <b>근무 유력</b>' : ''));
     else if (d.isBoard && outOf(d)) me = e(outSay(outOf(d))) + ' · 근무 가능성 <b>0%</b> · 배치 휴무';
+    else if (offOf(d)) me = '본배치 근무표에 내가 <b>' + e(offOf(d)) + '</b> — 줄에서 빠져요';
     else if (d.isBoard) me = '본배치에 내 이름이 없어요';
     else if (m && m.off) me = '가배치 근무표에 내가 <b>' + e(m.off) + '</b> — 줄에서 빠져요';
     else if (m) me = '내 차례 <b>' + m.pos + '번째</b> · 근무 가능성 <b>' + m.prob + '%</b> · ' + word(m.prob);
@@ -1585,6 +1592,7 @@
     var K = kindOf(d), m = myOf(d), kn = K.k === 'danbu' ? '단부제' : K.t;
     if (d.isBoard) {
       if (!m && outOf(d)) return when + ' ' + B(dayName(d)) + '은 ' + kn + ' 날이고, ' + e(outSay(outOf(d))) + '. ' + B('배치 휴무') + '라 근무 가능성은 0%예요.';
+      if (!m && offOf(d)) return when + ' ' + B(dayName(d)) + '은 본배치 근무표에 ' + B(offRo(d)) + ' 올라 있어요.';
       if (!m) return when + ' ' + B(dayName(d)) + ' 본배치에 홍구님 이름이 안 보여요. 배치표를 한 번 확인해 보세요.';
       if (m.work) return when + ' ' + B(dayName(d)) + '은 ' + kn + ' 날이고, ' + B((K.k === 'two' && m.part ? m.part + '부 ' : '') + m.no + '번 근무') + '예요.' + (m.tee ? ' 티오프는 ' + B(m.tee) + '이에요.' : '');
       var bp = J.board && J.board[m.part];
@@ -1764,6 +1772,9 @@
       say = when + '은 ' + B(K.t) + ' 날, ' + (ga ? B('가배치 ' + m.pos + '번') + '이고 근무 가능성은 ' + B(m.prob + '%') + '예요.' : '근무 가능성은 ' + B(m.prob + '%') + '(' + word(m.prob) + ')예요.');
       if (X && !X.A && X.p1 != null && X.p1 < m.prob) extra = '<p class="bv-note">' + e(X.why) + ' 예보대로 오면 ' + X.p1 + '%까지 내려갈 수 있어요.</p>';
       tag = ga ? '가배치' : '예상';
+    } else if (outOf(d)) { big = '배치 휴무'; sub = outSay(outOf(d)); say = when + '은 ' + B('배치 휴무') + '예요. 대바로 다시 들어갈 수 있어요.'; tag = '본배치';
+    } else if (offOf(d)) { big = offOf(d); sub = '본배치 근무표'; say = when + '은 본배치 근무표에 ' + B(offRo(d)) + ' 올라 있어요.'; tag = '본배치';
+    } else if (d.isBoard) { big = '이름 없음'; sub = '배치표를 한 번 확인해 보세요'; say = when + ' 본배치에 내 이름이 없어요.'; tag = '본배치';
     } else if (d.closed) { big = '휴장'; sub = closedSay(d); say = when + '은 ' + B('휴장') + '이에요.'; tag = '';
     } else { big = '못 셈'; sub = d.stop || '줄에서 내 이름을 못 찾았어요'; say = when + ' 차례는 아직 셀 수 없어요.'; }
     return '<p class="bv-say">' + say + '</p><section class="bv-card glass"><p class="bv-ch">' + e(when) + ' 근무' + (tag ? '<span>' + tag + '</span>' : '') + '</p><p class="bv-big">' + cnt(big) + '</p><p class="bv-sub">' + e(sub) + '</p>' + track + extra
@@ -1805,7 +1816,7 @@
   function weekCard(i) {
     var list = J.days.slice(i, i + 7).map(function (x) {
       var mm = myOf(x), v = null, top = '—', cls = '', v1 = null;
-      if (x.isBoard) { v = mm && mm.work ? 100 : 8; top = mm ? (mm.work ? '근무' : '스페어') : '—'; cls = 'bd'; }
+      if (x.isBoard) { v = mm && mm.work ? 100 : 8; top = mm ? (mm.work ? '근무' : '스페어') : offOf(x) || (outOf(x) ? '순번 밖' : '—'); cls = 'bd'; }
       else if (mm && mm.prob != null) { v = mm.prob; top = v + '%'; var X = wxCalc(x); if (X && !X.A && X.p1 != null && X.p1 < v) { v1 = X.p1; top = X.p1 + '%'; cls = 'cutx'; } }
       if (x.closed) top = '휴장';
       return { v: v, v1: v1, top: top, cls: cls, day: wk(x), date: md2(x) }; });
@@ -1854,7 +1865,8 @@
         if (t && t.tee && !t.fixed) facts.push('티오프 ' + t.tee);
         if (m.no) facts.push('근무 순번 ' + m.no + '번');
       } else if (m.no > m.cut) facts.push('스페어 ' + (m.no - m.cut) + '번째');
-    } else if (outOf(d) || (m && m.off)) facts.push('순번 제외');
+    } else if (offOf(d) || (m && m.off)) facts.push(offOf(d) || m.off);
+    else if (outOf(d)) facts.push('순번 제외');
     else if (m && m.prob != null) {
       facts.push('근무 가능성 ' + m.prob + '%');
       if (d.line.gaOrder && m.pos) facts.push('가배치 ' + m.pos + '번');
@@ -1947,6 +1959,7 @@
       if (d) { var m = myOf(d), w = wxOf(d);
         if (d.isBoard && m) bits.push(m.work ? m.no + '번 근무' + (m.tee ? ' ' + String(m.tee).slice(0, 5) : '') : '스페어 ' + Math.max(1, m.no - m.cut) + '번');
         else if (d.closed) bits.push('휴장');
+        else if (offOf(d)) bits.push(offOf(d));
         else if (outOf(d)) bits.push('배치 휴무 · 근무 가능성 0%');
         else if (m && m.prob != null) bits.push((d.line && d.line.gaOrder ? '가배치 ' + m.pos + '번, ' : '') + '근무 가능성 ' + m.prob + '%');
         if (w) bits.push(WXW[wxKind(w.code)] + ' ' + w.lo + '°'); }
