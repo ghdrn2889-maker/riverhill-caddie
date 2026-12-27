@@ -458,7 +458,7 @@
     else ['1', '2'].forEach(function (q) { if (t[q] && t[q][key] != null) now = (now || 0) + t[q][key]; });
     var ago = ['', '작년', '재작년'], A = P.avg;
     var cols = P.same.slice().sort(function (a, b) { return b.ago - a.ago; }).map(function (s) {
-      return { v: s.teams, top: ago[s.ago], sub: s.label, rain: s.rain > 0 }; });
+      return { v: s.teams, top: ago[s.ago], sub: s.label, rain: s.rain > 0, shut: s.closed }; });
     cols.push({ v: now, top: d.isBoard ? '올해 본배치' : '올해 예상', sub: d.label, cur: true });
     var mx = Math.max.apply(null, cols.map(function (c) { return c.v || 0; }).concat([A ? A.hi : 0, 1])) * 1.15;
     var pc = function (v) { return (Math.max(0, Math.min(100, v / mx * 100))).toFixed(1) + '%'; };
@@ -466,7 +466,7 @@
     var drop = '<svg class="rn" viewBox="0 0 24 24" aria-label="비 온 날"><path d="M12 3.5c3 4 5.5 7 5.5 10a5.5 5.5 0 0 1-11 0c0-3 2.5-6 5.5-10z"/></svg>';
     var bars = cols.map(function (c) {
       return '<li class="' + (c.cur ? 'cur' + (d.isBoard ? ' bd' : '') : '') + (c.v == null ? ' nil' : '') + '">'
-        + '<span class="pv">' + (c.v == null ? '기록 없음' : (c.cur && !d.isBoard ? '약 ' : '') + c.v + '<small>팀</small>') + '</span>'
+        + '<span class="pv">' + (c.v == null ? (c.shut ? '휴장' : '기록 없음') : (c.cur && !d.isBoard ? '약 ' : '') + c.v + '<small>팀</small>') + '</span>'
         + '<span class="pbar"><i style="height:' + (c.v == null ? '0' : pc(c.v)) + '"></i></span>'
         + '<b>' + e(c.top) + '</b><span class="pd">' + e(c.sub) + (c.rain ? drop : '') + '</span></li>'; }).join('');
     return '<section class="fc-pc2" aria-label="작년 이맘때 하루 팀 수">'

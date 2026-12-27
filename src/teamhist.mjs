@@ -89,7 +89,7 @@ export function pastYears(ymd) {
       if (cs.length) p = cs.find((c) => teamsOf(D[c]) != null) || cs[0];   // 기록 있는 날 먼저
     }
     const t = teamsOf(D[p]);
-    same.push({ ago: k, ymd: p, label: label(p), teams: t, rain: D[p] && D[p].r != null ? D[p].r : null });
+    same.push({ ago: k, ymd: p, label: label(p), teams: t, rain: D[p] && D[p].r != null ? D[p].r : null, closed: !!(D[p] && D[p].x === '전체 휴장') });
   }
   const near = [], years = new Set();
   for (const k of [1, 2]) {
