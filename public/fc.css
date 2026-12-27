@@ -1252,3 +1252,9 @@ body.bf-under > main { visibility:hidden; }
 .sw-pg button u { text-decoration:none; font-size:11px; font-weight:700; color:var(--mut); } .sw-pg button.on u { color:rgba(255,255,255,.85); } .sw-pg button:disabled { opacity:.4; cursor:default; }
 .sw-me .sw-note, .sw-me .sw-warn { margin-top:6px; }
 .sw-tt { flex:0 0 auto; font-size:16px; font-weight:700; color:var(--txt); font-variant-numeric:tabular-nums; white-space:nowrap; } .sw-tt small { font-size:13px; font-weight:600; color:var(--mut); }
+
+/* 범위로 보이는 예상(12/27) — 진한 데까지가 적게 볼 때, 옅은 데까지가 많게 볼 때 */
+.fc-pcc .pbar.rg i { position:absolute; left:0; bottom:0; border-radius:2px; }
+.fc-pcc li.cur .pbar.rg i.up { background:#c9d7f5; border-radius:6px 6px 2px 2px; }
+.fc-flc rect.rg { fill:#3d6fd8; fill-opacity:.11; }
+.fc-flk .g.rg i { height:10px; border:0; border-radius:3px; background:#d3dff7; }

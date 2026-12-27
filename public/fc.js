@@ -66,10 +66,19 @@
     if (ks.length === 1) return { k: 'one', t: ks[0] + '부만', s: ks[0] + '부 하나만 열어요' };
     return { k: 'none', t: '모름', s: '이날 열리는 부를 아직 몰라요' };
   }
+  // 예상 팀 수 글자 — 근거가 적거나 많이 벌어진 날(서버 wide)은 하나로 못 박지 않고 범위로(12/27 사용자 승인)
+  function predN(x) { return x.wide ? x.lo + '~' + x.hi : '약 ' + x.pred; }
+  function predDay(d) {   // 그날 하루(부가 둘이면 더해서)
+    if (d.isBoard) return null;
+    var t = d.teams || {}, o = null;
+    ['1', '2'].forEach(function (q) { var x = t[q]; if (!x || x.pred == null) return; o = o || { pred: 0, lo: 0, hi: 0, wide: 0 };
+      o.pred += x.pred; o.lo += x.lo != null ? x.lo : x.pred; o.hi += x.hi != null ? x.hi : x.pred; if (x.wide) o.wide = 1; });
+    return o;
+  }
   function kindBand(d) {
     var K = kindOf(d), t = d.teams || {};
     var nOf = function (x) { return !x ? null : x.board != null ? x.board : x.pred != null ? x.pred : null; };
-    var txt = function (x) { return !x ? '못 셈' : x.board != null ? '본배치 ' + x.board + '팀' : x.pred != null ? '약 ' + x.pred + '팀' : '못 셈'; };
+    var txt = function (x) { return !x ? '못 셈' : x.board != null ? '본배치 ' + x.board + '팀' : x.pred != null ? predN(x) + '팀' : '못 셈'; };
     var parts = K.k === 'danbu' ? [{ p: '단부제', x: t['2'] || t['1'] }]
       : ['1', '2'].filter(function (q) { return t[q]; }).map(function (q) { return { p: q + '부', x: t[q] }; });
     var cells = parts.map(function (q, i) { var n = nOf(q.x);
@@ -132,18 +141,18 @@
     // 두 부의 막대는 같은 눈금(12/24 사용자 — 같은 6팀인데 길이가 달라 보였다). 끝 = 그날 부들 가운데 가장 많이 받을 수 있는 팀 수
     var scale = Math.max.apply(null, qs.map(function (q) { var y = t[q]; return Math.max(y.cap || 0, y.booked || 0, y.pred || 0, 1); }));
     var cards = qs.map(function (q) {
-      var x = t[q], bk = x.booked, pr = x.pred, lo = x.lo, hi = x.hi, over = bk != null && pr != null && bk > pr && !(d.wxAdj && d.wxAdj.falling);   // 궂은 날 빠지는 중이면 예상이 지금보다 적은 게 맞다
+      var x = t[q], bk = x.booked, pr = x.pred, lo = x.lo, hi = x.hi, over = !x.wide && bk != null && pr != null && bk > pr && !(d.wxAdj && d.wxAdj.falling);   // 궂은 날 빠지는 중이면 예상이 지금보다 적은 게 맞다
       // 지금 예약(진하게) → 예상까지 찰 자리(옅게, 같은 굵기), 그 뒤는 비움
       var top = scale, pc = function (v) { return Math.max(0, Math.min(100, v / top * 100)).toFixed(1) + '%'; };
       var bar = '<span class="tc-bar" aria-hidden="true">'
-        + (!over && pr != null && bk != null && pr > bk ? '<i class="can" style="width:' + pc(pr) + '"></i>' : '')
+        + (!over && pr != null && bk != null && (x.wide ? hi : pr) > bk ? '<i class="can" style="width:' + pc(x.wide ? hi : pr) + '"></i>' : '')
         + (bk != null ? '<i class="bk" style="width:' + pc(bk) + '"></i>' : '')
-        + (!over && pr != null ? '<i class="pr" style="left:' + pc(pr) + '"></i>' : '') + '</span>';
+        + (!over && !x.wide && pr != null ? '<i class="pr" style="left:' + pc(pr) + '"></i>' : '') + '</span>';
       var right = over
         ? '<span class="pre tc-over"><small>예상보다</small><b>' + (bk - pr) + '</b><u>팀 많아요</u></span>'
-        : '<span class="pre"><small>그날 예상</small><b>' + (pr != null ? '약 ' + pr : '—') + '</b><u>팀</u></span>';
+        : '<span class="pre"><small>그날 예상</small><b>' + (pr != null ? predN(x) : '—') + '</b><u>팀</u></span>';
       var note = pr == null ? '예상을 못 셌어요' : over ? '벌써 예상을 넘었어요. 그날 팀이 더 많을 수 있어요' : bk != null && pr > bk ? '그날까지 ' + (pr - bk) + '팀쯤 더 들어올 걸로 봐요' : '지금 예약 그대로 갈 걸로 봐요';
-      return '<li><p class="tc-h"><b>' + e(nm(q)) + '</b>' + (x.extra ? '<em class="tc-sh">시간표 바뀐 날</em>' : '') + (!over && lo != null && hi != null ? '<span>예상 ' + (lo === hi ? lo + '팀 안팎' : lo + '~' + hi + '팀 사이') + '</span>' : '') + '</p>'
+      return '<li><p class="tc-h"><b>' + e(nm(q)) + '</b>' + (x.extra ? '<em class="tc-sh">시간표 바뀐 날</em>' : '') + (x.wide ? '<span>아직 어림이 커요</span>' : !over && lo != null && hi != null ? '<span>예상 ' + (lo === hi ? lo + '팀 안팎' : lo + '~' + hi + '팀 사이') + '</span>' : '') + '</p>'
         + '<p class="tc-n"><span class="now"><small>지금 예약</small><b>' + (bk != null ? bk : '—') + '</b><u>팀</u></span>'
         + '<svg class="tc-ar" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"/></svg>'
         + right + '</p>'
@@ -195,8 +204,8 @@
   //  막대 = 그날 줄. 초록 칠 = 근무로 나가는 자리(마감선까지), 점 = 나. 길이는 일주일 같은 눈금.
   function rowInfo(d) {
     var K = kindOf(d), m = myOf(d), t = d.teams || {}, r = { K: K, cut: null, me: null, big: '', small: '', cls: 'n', teams: '' };
-    var tv = function (x) { return !x ? '?' : x.board != null ? x.board : x.pred != null ? '약 ' + x.pred : '?'; };
-    var tn = function (x) { return !x ? '?' : x.board != null ? x.board : x.pred != null ? x.pred : '?'; };
+    var tv = function (x) { return !x ? '?' : x.board != null ? x.board : x.pred != null ? predN(x) : '?'; };
+    var tn = function (x) { return !x ? '?' : x.board != null ? x.board : x.pred != null ? (x.wide ? predN(x) : x.pred) : '?'; };
     r.teams = K.k === 'two' ? '1부 ' + tn(t['1']) + ' · 2부 ' + tn(t['2']) + '팀' : K.k === 'danbu' ? tv(t['2'] || t['1']) + '팀' : K.k === 'one' ? tv(t['1'] || t['2']) + '팀' : '';
     if (d.isBoard) {
       var bp = m && J.board && J.board[m.part];
@@ -324,7 +333,7 @@
     else { big = '<div class="fc-big"><span class="fc-none">못 셈</span></div>'; sub = x.why || ''; }
     var others = (LA ? keys : keys.slice(1)).map(function (q) {
       var y = d.teams[q];
-      return '<span>' + e(partName(d, q)) + ' ' + (y.board != null ? '본배치 ' + y.board + '팀' : y.pred != null ? '약 ' + y.pred + '팀' : '못 셈') + '</span>';
+      return '<span>' + e(partName(d, q)) + ' ' + (y.board != null ? '본배치 ' + y.board + '팀' : y.pred != null ? predN(y) + '팀' : '못 셈') + '</span>';
     }).join('');
     var m = myOf(d), me = '';
     var bAd = d.isBoard && m && J.board && J.board[m.part] && J.board[m.part].added ? J.board[m.part].added.n : 0;
@@ -440,7 +449,7 @@
     if (cut != null) {
       var p0 = X.p0, p1 = X.p1;
       var big = cut > 0 ? '<b>약 ' + cut + '팀</b> 취소될 수 있어요' : '취소는 <b>거의 없을</b> 걸로 봐요';
-      var sub = cut > 0 && ref ? '<span>' + (A || early ? '예상 ' : '본배치 ') + ref + '팀 → 약 ' + Math.max(0, ref - cut) + '팀</span>' : '';
+      var sub = cut > 0 && ref && !(predDay(d) || {}).wide ? '<span>' + (A || early ? '예상 ' : '본배치 ') + ref + '팀 → 약 ' + Math.max(0, ref - cut) + '팀</span>' : '';
       var me = '';
       if (p0 != null && p1 != null) {
         me = '<p class="wm"><span>내 근무 가능성</span><s>' + p0 + '%</s><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"/></svg><b class="' + band(p1) + '">' + p1 + '%</b><em>' + word(p1) + '</em></p>';
@@ -459,15 +468,15 @@
     var ago = ['', '작년', '재작년'], A = P.avg;
     var cols = P.same.slice().sort(function (a, b) { return b.ago - a.ago; }).map(function (s) {
       return { v: s.teams, top: ago[s.ago], sub: s.label, rain: s.rain > 0, shut: s.closed }; });
-    cols.push({ v: now, top: d.isBoard ? '올해 본배치' : '올해 예상', sub: d.label, cur: true });
-    var mx = Math.max.apply(null, cols.map(function (c) { return c.v || 0; }).concat([A ? A.hi : 0, 1])) * 1.15;
+    cols.push({ v: now, top: d.isBoard ? '올해 본배치' : '올해 예상', sub: d.label, cur: true, rg: now != null && (predDay(d) || {}).wide ? predDay(d) : null });
+    var mx = Math.max.apply(null, cols.map(function (c) { return c.rg ? c.rg.hi : c.v || 0; }).concat([A ? A.hi : 0, 1])) * 1.15;
     var pc = function (v) { return (Math.max(0, Math.min(100, v / mx * 100))).toFixed(1) + '%'; };
     var BH = 96, band = A ? '<i class="pb" style="top:' + (22 + BH * (1 - Math.min(A.hi, mx) / mx)).toFixed(1) + 'px;height:' + (BH * (Math.min(A.hi, mx) - A.lo) / mx).toFixed(1) + 'px" aria-hidden="true"><em>보통</em></i>' : '';
     var drop = '<svg class="rn" viewBox="0 0 24 24" aria-label="비 온 날"><path d="M12 3.5c3 4 5.5 7 5.5 10a5.5 5.5 0 0 1-11 0c0-3 2.5-6 5.5-10z"/></svg>';
     var bars = cols.map(function (c) {
       return '<li class="' + (c.cur ? 'cur' + (d.isBoard ? ' bd' : '') : '') + (c.v == null ? ' nil' : '') + '">'
-        + '<span class="pv">' + (c.v == null ? (c.shut ? '휴장' : '기록 없음') : (c.cur && !d.isBoard ? '약 ' : '') + c.v + '<small>팀</small>') + '</span>'
-        + '<span class="pbar"><i style="height:' + (c.v == null ? '0' : pc(c.v)) + '"></i></span>'
+        + '<span class="pv">' + (c.v == null ? (c.shut ? '휴장' : '기록 없음') : (c.rg ? predN(c.rg) : (c.cur && !d.isBoard ? '약 ' : '') + c.v) + '<small>팀</small>') + '</span>'
+        + '<span class="pbar' + (c.rg ? ' rg' : '') + '">' + (c.rg ? '<i class="up" style="height:' + pc(c.rg.hi) + '"></i>' : '') + '<i style="height:' + (c.v == null ? '0' : pc(c.rg ? c.rg.lo : c.v)) + '"></i></span>'
         + '<b>' + e(c.top) + '</b><span class="pd">' + e(c.sub) + (c.rain ? drop : '') + '</span></li>'; }).join('');
     return '<section class="fc-pc2" aria-label="작년 이맘때 하루 팀 수">'
       + '<div class="fc-pch"><b>작년 이맘때</b>' + (A ? '<span>' + e(A.kind) + ' 보통 ' + A.lo + '~' + A.hi + '팀</span>' : '') + '</div>'
@@ -620,7 +629,7 @@
     // 색 안내는 뺐다 — 사람마다 단계 말 배지가 붙어서 따로 풀 필요가 없다(12/19)
     return '<div class="fc-lh"><b>캐디 근무 예측</b>' + (hasSeq ? sortBar() : '') + '</div>'
       + (hasB ? '<div class="fc-lm" role="tablist">'
-        + '<button type="button" role="tab" data-lm="pred" aria-selected="' + !bk + '" class="' + (bk ? '' : 'on') + '"><b>예상 팀 수로</b><span>약 ' + L0.all.pred + '팀</span></button>'
+        + '<button type="button" role="tab" data-lm="pred" aria-selected="' + !bk + '" class="' + (bk ? '' : 'on') + '"><b>예상 팀 수로</b><span>' + predN(L0.all) + '팀</span></button>'
         + '<button type="button" role="tab" data-lm="book" aria-selected="' + bk + '" class="' + (bk ? 'on' : '') + '"><b>지금 예약으로</b><span>' + L0.all.booked + '팀</span></button></div>' : '')
       // 가배치로 줄에서 뺀 사람 이름 나열 문구는 지웠다(12/21 사용자)
       + '<ol class="fc-grid">' + h + '</ol>';
@@ -883,7 +892,7 @@
     var tt = d.teams || {}, sumOf = function (f) { var v = null; ['1', '2'].forEach(function (q) { if (tt[q] && tt[q][f] != null) v = (v || 0) + tt[q][f]; }); return v; };
     var sP = sumOf('pred'), sB = sumOf('booked'), hasB = sP != null && sB != null, bk = hasB && LM === 'book';
     var lmBar = hasB ? '<div class="fc-lm" role="tablist">'
-      + '<button type="button" role="tab" data-lm="pred" aria-selected="' + !bk + '" class="' + (bk ? '' : 'on') + '"><b>예상 팀 수로</b><span>약 ' + sP + '팀</span></button>'
+      + '<button type="button" role="tab" data-lm="pred" aria-selected="' + !bk + '" class="' + (bk ? '' : 'on') + '"><b>예상 팀 수로</b><span>' + predN(predDay(d) || { pred: sP }) + '팀</span></button>'
       + '<button type="button" role="tab" data-lm="book" aria-selected="' + bk + '" class="' + (bk ? 'on' : '') + '"><b>지금 예약으로</b><span>' + sB + '팀</span></button></div>' : '';
     var P = planChain(d.iso, bk);
     if (P.stop) return lmBar + '<p class="fc-empty">' + e(P.stop) + '</p>';
@@ -967,7 +976,8 @@
     var net = cur - tot(base);
     // 그림엔 최근 바뀐 6번까지(12/20 사용자 "꺾이는 데가 언제인지") — 점마다 그때 팀 수(위)와 시각(아래)
     var G = F.slice(-6), n = G.length;
-    var vs = G.map(tot).concat(goal != null ? [goal] : []), vmin = Math.min.apply(null, vs), vmax = Math.max.apply(null, vs);
+    var pd = predDay(d), rg = goal != null && pd && pd.wide ? pd : null;   // 범위로 보이는 날은 점선 하나 대신 옅은 띠
+    var vs = G.map(tot).concat(rg ? [rg.lo, rg.hi] : goal != null ? [goal] : []), vmin = Math.min.apply(null, vs), vmax = Math.max.apply(null, vs);
     var pad = Math.max(2, Math.round((vmax - vmin) * 0.3)), lo = Math.max(0, vmin - pad), mx = vmax + pad;
     var W = 320, H = 110, PX = 18;
     var X = function (i) { return PX + i / n * (W - 2 * PX); }, Y = function (v) { return 8 + (H - 16) - (v - lo) / Math.max(1, mx - lo) * (H - 16); };
@@ -980,8 +990,9 @@
     for (i = 0; i < N - 1; i++) { var h3 = (P[i + 1][0] - P[i][0]) / 3;
       dd += ' C' + (P[i][0] + h3).toFixed(1) + ' ' + (P[i][1] + m[i] * h3).toFixed(1) + ' ' + (P[i + 1][0] - h3).toFixed(1) + ' ' + (P[i + 1][1] - m[i + 1] * h3).toFixed(1) + ' ' + P[i + 1][0].toFixed(1) + ' ' + P[i + 1][1].toFixed(1); }
     var area = dd + ' L' + P[N - 1][0].toFixed(1) + ' ' + H + ' L' + P[0][0].toFixed(1) + ' ' + H + ' Z';
-    var gy = goal != null ? Y(goal) : null;
+    var gy = goal != null && !rg ? Y(goal) : null;
     var gl = gy != null ? '<line class="g' + (d.isBoard ? ' bd' : '') + '" x1="0" x2="' + W + '" y1="' + gy.toFixed(1) + '" y2="' + gy.toFixed(1) + '"/>' : '';
+    if (rg) gl = '<rect class="rg" x="0" width="' + W + '" y="' + Y(rg.hi).toFixed(1) + '" height="' + (Y(rg.lo) - Y(rg.hi)).toFixed(1) + '" rx="4"/>';
     var vl = []; for (i = 0; i <= n; i++) vl.push('<line class="v" x1="' + P[i][0].toFixed(1) + '" x2="' + P[i][0].toFixed(1) + '" y1="' + P[i][1].toFixed(1) + '" y2="' + H + '"/>');
     var pc = function (v, tot0) { return (v / tot0 * 100).toFixed(2) + '%'; };
     var today = md(now).split(' ')[0];
@@ -998,14 +1009,14 @@
     ticks += '<span class="now" style="left:' + pc(P[n][0], W) + '"><b>지금</b><small>' + hm(now) + '</small></span>';
     var svg = '<svg class="fl" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" aria-hidden="true">'
       + '<defs><linearGradient id="flg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4c7be0" stop-opacity=".18"/><stop offset="1" stop-color="#4c7be0" stop-opacity="0"/></linearGradient></defs>'
-      + '<path class="ar" d="' + area + '"/>' + vl.join('') + gl + '<path class="ln" d="' + dd + '"/></svg>';
+      + (rg ? gl : '') + '<path class="ar" d="' + area + '"/>' + vl.join('') + (rg ? '' : gl) + '<path class="ln" d="' + dd + '"/></svg>';
     // ★본배치가 나온 날은 그날 숫자 = 본배치(12/22 사용자 (가)). 예약 사이트 숫자는 작게 — 사이트는 전화·단체 같은 밖 예약을 못 본다.
     var bd = d.isBoard && goal != null, gap = bd ? goal - cur : 0;
     var key2 = bd
       ? '<div class="fc-flk"><span class="g bd"><i></i>지금 <b>' + goal + '팀</b> 본배치</span><span class="c"><i></i>예약 사이트 <b>' + cur + '팀</b></span></div>'
         + (gap ? '<p class="fc-fln">' + (gap > 0 ? '예약 사이트엔 ' + cur + '팀만 잡혔어요. ' + gap + '팀은 전화·단체처럼 사이트 밖에서 잡힌 팀이에요.'
           : '예약 사이트보다 ' + (-gap) + '팀 적어요.') + ' 그날 기준은 본배치예요.</p>' : '')
-      : '<div class="fc-flk"><span class="c"><i></i>지금 <b>' + cur + '팀</b></span>' + (goal != null ? '<span class="g"><i></i>예상 약 <b>' + goal + '팀</b></span>' : '') + '</div>';
+      : '<div class="fc-flk"><span class="c"><i></i>지금 <b>' + cur + '팀</b></span>' + (goal != null ? '<span class="g' + (rg ? ' rg' : '') + '"><i></i>예상 ' + (rg ? '<b>' + predN(rg) : '약 <b>' + goal) + '팀</b></span>' : '') + '</div>';
     return '<section class="fc-flw" aria-label="' + e(d.label) + ' 예약 흐름, ' + (bd ? '본배치 ' + goal : '지금 ' + cur) + '팀">'
       + '<div class="fc-pch"><b>예약 흐름</b><span>' + (net ? '이틀 <em class="' + (net > 0 ? 'up' : 'dn') + '">' + (net > 0 ? '+' : '−') + Math.abs(net) + '팀</em>' : '이틀 그대로') + '</span></div>'
       + key2
@@ -1731,7 +1742,7 @@
   }
   function kv(rows) { return '<ul class="bv-kv">' + rows.filter(Boolean).map(function (r, k) { return '<li style="--k:' + k + '"><span>' + e(r[0]) + '</span><b>' + e(r[1]) + '</b></li>'; }).join('') + '</ul>'; }
   function teamsTxt(d) {
-    var K = kindOf(d), t = d.teams || {}, one = function (x) { return !x ? '' : x.board != null ? x.board + '팀' : x.pred != null ? '약 ' + x.pred + '팀' + (x.lo != null && x.hi != null && x.hi > x.lo ? ' (' + x.lo + '~' + x.hi + ')' : '') : ''; };
+    var K = kindOf(d), t = d.teams || {}, one = function (x) { return !x ? '' : x.board != null ? x.board + '팀' : x.pred != null ? predN(x) + '팀' + (!x.wide && x.lo != null && x.hi != null && x.hi > x.lo ? ' (' + x.lo + '~' + x.hi + ')' : '') : ''; };
     if (K.k === 'danbu') return one(t['2'] || t['1']);
     return ['1', '2'].filter(function (q) { return t[q]; }).map(function (q) { return q + '부 ' + one(t[q]); }).join(' · ');
   }

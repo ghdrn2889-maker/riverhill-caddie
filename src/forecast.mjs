@@ -34,6 +34,12 @@ const isoOfMs = (ms) => new Date(ms + KST).toISOString().slice(0, 10);
 const ymdOfISO = (iso) => String(iso || '').replace(/-/g, '');
 const dayStart = (ymd) => Date.parse(`${ymd.slice(0, 4)}-${ymd.slice(4, 6)}-${ymd.slice(6, 8)}T00:00:00+09:00`);
 const partOfKey = (k) => { const [h, m] = String(k).split('|')[0].split(':').map(Number); const t = h * 60 + m; return t < 600 ? '1' : t < 900 ? '2' : '3'; };
+// 단부제 날은 첫 칸이 10시보다 이를 수 있다(1/1 09:55) — 9시 30분부터는 그 하나뿐인 부로 센다. 안 그러면 1팀이 1부로 새어 빠진다.
+const isDanbuYmd = (ymd) => { try { return frameFor(String(ymd)).variant === '단부제'; } catch { return false; } };
+const partOn = (k, danbu) => { const p = partOfKey(k); if (p !== '1' || !danbu) return p;
+  const [h, m] = String(k).split('|')[0].split(':').map(Number); return h * 60 + m >= 570 ? '2' : '1'; };
+// 예상을 숫자 하나로 말해도 되는가(12/27 사용자 승인) — 견준 지난 날이 5일이 안 되거나 위아래가 크게 벌어지면 범위로 보여 준다
+const isWide = (x) => x.pred != null && x.lo != null && x.hi > x.lo && ((x.n != null && x.n < 5) || x.hi - x.lo >= Math.max(6, x.pred * 0.4));
 const PART_START = { 1: '06:00', 2: '10:30' };
 const WEEK = ['일', '월', '화', '수', '목', '금', '토'];
 // 평일 공휴일은 주말만큼 붐빈다(지난 자료 중간값 94팀 대 주말 95·보통 평일 61) — 주말 묶음으로 본다(12/20)
@@ -88,12 +94,14 @@ function history() {
     const edge = ever.size ? Math.min(...[...ever].map(mins)) : 0;
     // 단부제 날 판 적 없는 맨 앞 칸은 지난 기록에서도 뺀다 — 안 빼면 늘었다가 취소된 것처럼 그려진다(12/27)
     const off = new Set((loadSnapshot(String(date)) || {}).frontOff || []);
-    const s = new Set();
+    const s = new Set(), danbu = isDanbuYmd(date);
     for (const j of recs) {
       for (const k of j.newBooked || []) if (!off.has(k)) s.add(k);
       for (const k of j.freed || []) s.delete(k);
+      // 시간표가 막 바뀐 순간 — 팔리는 칸이 있는데도 표의 모든 칸이 '찼다'면 표가 안 맞은 것이다(1/1이 잠깐 44팀으로 뛴 원인)
+      if (j.fixed && j.booked >= j.fixed && j.open > 0) continue;
       const c = { 1: 0, 2: 0, 3: 0 };
-      for (const k of s) { const p = partOfKey(k); if (p === '1' && mins(k) < edge) continue; c[p]++; }
+      for (const k of s) { const p = partOn(k, danbu); if (p === '1' && mins(k) < edge) continue; c[p]++; }
       (series[date] || (series[date] = [])).push({ at: j.at, c, k: [...s], f: j.fixed || 0 });   // k = 그때 찬 칸들(취소·추가를 따로 채점할 때)
     }
   }
@@ -354,7 +362,7 @@ export function buildForecast({ labelToISO = () => '', me = '', now = Date.now()
     const unknown = (snap.unknown || []).length;
     // ★12/20 사용자: 틀 밖 칸이 있어도 센다 — 찬 칸 기록엔 틀 밖 칸이 시각대로 부에 들어가 있고(10시 전=1부, 15시 전=2부),
     //  아직 팔리는 칸은 '자리'로만 더한다. 그날은 화면에 '시간표 바뀐 날'을 붙인다(그 칸이 어느 부인지는 배치표가 나와야 확실).
-    if (unknown) { d.shifted = unknown; d.extra = { 1: 0, 2: 0, 3: 0 }; for (const k of snap.unknown) d.extra[partOfKey(k)]++; }
+    if (unknown) { d.shifted = unknown; d.extra = { 1: 0, 2: 0, 3: 0 }; const dan = isDanbuYmd(ymd); for (const k of snap.unknown) d.extra[partOn(k, dan)]++; }
     const cur = bookedAt(H.series, ymd, now);
     const leadH = (now - dayStart(ymd)) / 3600e3;
     // 그날 틀에 없는 부(단부제 날의 1부 등)는 예상하지 않는다 — 안 하면 지난 날들의 늘어난 수만큼 없는 팀이 생긴다
@@ -577,7 +585,7 @@ export function splitScore() {
     if (!t || j.at > t.boardAt) return;
     const a = bookedAt(H.series, j.ymd, j.at), b = bookedAt(H.series, j.ymd, t.boardAt);
     if (!a || !b) return;
-    const of = (e) => new Set(e.k.filter((k) => partOfKey(k) === j.part)), A = of(a), B = of(b);
+    const dan = isDanbuYmd(j.ymd), of = (e) => new Set(e.k.filter((k) => partOn(k, dan) === j.part)), A = of(a), B = of(b);
     const add = [...B].filter((k) => !A.has(k)).length, drop = [...A].filter((k) => !B.has(k)).length;
     const key = j.wx || '보통', o = acc[key] || (acc[key] = { kind: key, days: new Set(), n: 0, up: 0, add: 0, upErr: 0, dn: 0, drop: 0, dnErr: 0, out: 0 });
     o.days.add(j.ymd); o.n++; o.up += j.up; o.add += add; o.upErr += Math.abs(j.up - add);
@@ -676,7 +684,7 @@ function lineDay(d) {
   const bad = ps.find(([, x]) => x.pred == null || !x.raw);
   if (bad) return { why: bad[1].skip ? 'skip' : bad[1].thin ? 'thin' : 'none' };
   const sum = (k) => ps.reduce((a, [, x]) => a + (Number(x[k]) || 0), 0);
-  return { parts: ps.map((a) => a[0]), pred: sum('pred'), lo: sum('lo'), hi: sum('hi'), booked: sum('booked'),
+  return { parts: ps.map((a) => a[0]), pred: sum('pred'), lo: sum('lo'), hi: sum('hi'), booked: sum('booked'), wide: ps.some((a) => isWide(a[1])),
     draw: jointDraw(ps.map((a) => a[1])) };
 }
 // ★1·2부를 같은 지난 날 하나에서 함께 뽑는다(12/19 — 예상이 지금 예약보다 적게 나오던 원인).
@@ -820,7 +828,7 @@ export function forecastFor(me, { labelToISO = () => '', now = Date.now(), wx = 
       const x = d.parts && d.parts[p]; if (!x) continue;
       if (x.board != null) teams[p] = { board: x.board };
       else if (x.closed) continue;
-      else if (x.pred != null) teams[p] = { pred: x.pred, lo: x.lo, hi: x.hi, booked: x.booked, cap: capacityOf(d.ymd, p) + ((d.extra && d.extra[p]) || 0) };
+      else if (x.pred != null) teams[p] = { pred: x.pred, lo: x.lo, hi: x.hi, booked: x.booked, cap: capacityOf(d.ymd, p) + ((d.extra && d.extra[p]) || 0), ...(isWide(x) ? { wide: 1 } : {}) };
       if (teams[p] && d.extra && d.extra[p]) teams[p].extra = d.extra[p];   // 이 부에 시간표 밖 칸이 몇 개 끼었나
       else if (x.skip) teams[p] = { why: '시간표가 바뀐 날이라 못 셈' };
       else if (x.thin) teams[p] = { booked: x.booked, why: '견줄 지난 날이 모자람' };
@@ -993,7 +1001,7 @@ export function forecastFor(me, { labelToISO = () => '', now = Date.now(), wx = 
           for (let i = 0; i < N; i++) if (gaR.next[i] >= 0) ptr[i] = gaR.next[i];
         }
         rows.sort((p, q) => q.prob - p.prob);
-        day.line = { part: x.parts.join('+'), parts: x.parts, all: { pred: x.pred, lo: x.lo, hi: x.hi, booked: x.booked }, tagged: gB != null ? gB : bS ? st.tagged : Math.round(tR.mean * 10) / 10, tagGa: gB != null ? 1 : 0, tagJo: tR.jo, tagCh: tR.ch, tagFar: tR.far ? 1 : 0, badgeHist: !!bS, cut: visCut(reach(x.pred)), lo: visCut(reach(x.lo)), hi: visCut(reach(x.hi)), teams: usedOf(x.pred), cutB: hasB ? visCut(reach(x.booked)) : null,
+        day.line = { part: x.parts.join('+'), parts: x.parts, all: { pred: x.pred, lo: x.lo, hi: x.hi, booked: x.booked, ...(x.wide ? { wide: 1 } : {}) }, tagged: gB != null ? gB : bS ? st.tagged : Math.round(tR.mean * 10) / 10, tagGa: gB != null ? 1 : 0, tagJo: tR.jo, tagCh: tR.ch, tagFar: tR.far ? 1 : 0, badgeHist: !!bS, cut: visCut(reach(x.pred)), lo: visCut(reach(x.lo)), hi: visCut(reach(x.hi)), teams: usedOf(x.pred), cutB: hasB ? visCut(reach(x.booked)) : null,
           offPct: Math.round(qOff * 100), leaveN: lvE ? Math.round(lvE * L) : 0, offBy: offS.by, offN: offS.n, gaOff: rows.filter((r) => r.gaOff).length, gaCarry: day.ga && day.ga.carry ? 1 : 0, rows };
         if (gaR) Object.assign(day.line, { cut: gaR.cut, lo: gaR.lo, hi: gaR.hi, cutB: hasB ? gaR.cutB : null, offPct: 0, leaveN: 0, gaCarry: 0, gaOrder: { at: gaR.at } });
         mp = gaR && gaR.nextPred >= 0 ? gaR.nextPred : (mp + reach(x.pred)) % L;
