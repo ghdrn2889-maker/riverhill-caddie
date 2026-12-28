@@ -205,7 +205,7 @@ function admin(){
     (info.started?'<small>'+new Date(info.started).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})+' · 한국 시간</small>':'')+
     '<p>'+e(info.message||'첫 수집을 기다리고 있어요.')+'</p>'+
     pressInfo+(stats?'<small>목록 '+stats.lists+'개 · 후보 '+stats.found+'건 · 중복 제외 '+stats.duplicates+'건 · 작성 도구 '+info.calls+'회</small>':'')+'</section>':'';
-  return report+manual+btn('new','직접 작성'+svg('plus'),'','cn-primary')+
+  return report+videoPanel(true)+manual+btn('new','직접 작성'+svg('plus'),'','cn-primary')+
     (data.enabled?`<details><summary>직접 요청으로 초안 만들기 · 오늘 ${data.left}회 남음</summary>
     <form id="cn-auto"><label>기사 주제<input required name="q" maxlength="300"></label><label>참고 주소 (한 줄에 하나씩)<textarea name="links"></textarea></label>
     <p class="cn-note">직접 요청은 배치표 판독과 같은 계정의 사용량을 씁니다. 공개 자료만 입력해 주세요.</p><button class="cn-primary" ${data.writing||!data.left?'disabled':''}>작성 요청</button></form></details>`:'')+
@@ -317,7 +317,7 @@ async function change(action,body,form){
     if(target!==dialog)return;
     if(view===active&&['edit','new','photo'].includes(view.page))history.back();
     await load();
-    toast(({photo:'대표 사진을 저장했어요',draft:'요청을 저장했어요',drop:'초안을 삭제했어요',remove:'게시를 내렸어요',delete:'기사를 삭제했어요',publish:'게시했어요'})[action]);
+    toast(({photo:'대표 사진을 저장했어요',draft:'요청을 저장했어요',drop:'초안을 삭제했어요',remove:'게시를 내렸어요',deleteVideo:'영상 브리핑을 삭제했어요',delete:'기사를 삭제했어요',publish:'게시했어요'})[action]);
   }catch(err){
     const warning=form?.querySelector('[role=alert]');
     if(warning){warning.textContent=err.message;warning.scrollIntoView({block:'nearest'});}
@@ -419,6 +419,11 @@ function handle(ev){
     copy.querySelector('a')?.remove();
     copy.querySelectorAll('input').forEach(i=>{i.value='';i.required=false;});
     refs.append(copy);copy.querySelector('input').focus();return;
+  }
+  if(act==='deleteVideo'){
+    const v=data?.admin&&data.videos?.find(x=>x.id===id);
+    if(v&&confirm('「'+v.title+'」 브리핑을 광장에서 삭제할까요? 같은 영상은 다시 게시되지 않아요.'))change(act,{id,confirmed:true});
+    return;
   }
   if(act==='delete'){
     const post=data?.admin&&data.posts.find(p=>p.id===id);
@@ -583,6 +588,23 @@ function showManual(){
   releaseManual=window.WorkRules.mount(host);
   main.scrollTop=0;
 }
+function videoPanel(manage=false){
+  const videos=(data?.videos||[]).filter(v=>/^[\w-]{11}$/.test(v.id));
+  if(!videos.length&&!(manage&&data?.videoStatus))return '';
+  const info=data?.videoStatus;
+  const stamp=at=>new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',year:'numeric',month:'short',day:'numeric'}).format(at);
+  const item=(v,i)=>{
+    const link='<a href="https://www.youtube.com/watch?v='+v.id+'" target="_blank" rel="noopener noreferrer" aria-label="'+e(v.title)+' 유튜브에서 보기">유튜브에서 보기'+svg('out')+'</a>';
+    const body='<p>'+e(v.summary)+'</p><div class="cn-field-note"><b>캐디의 시선</b>'+e(v.tip)+'</div>'+
+      '<div class="cn-video-source"><span>제작자 설명 기반 요약</span>'+link+'</div>';
+    const heading=v.title.replace(/(?:\s+#[^\s#]+)+$/u,'').trim()||v.title;
+    const title='<span class="cn-channel">'+e(v.by)+' · '+stamp(v.published)+'</span><strong>'+e(heading)+'</strong>';
+    if(manage)return '<section class="cn-published">'+title+'<div>'+link+btn('deleteVideo:'+v.id,'브리핑 삭제',v.title+' 브리핑 삭제','cn-quiet cn-delete')+'</div></section>';
+    return i?'<details><summary><span>'+title+'</span>'+svg('down')+'</summary>'+body+'</details>':'<article>'+title+body+'</article>';
+  };
+  return '<section class="cn-videos" aria-label="유튜브 브리핑"><h2><svg aria-hidden="true" width="24" height="18" viewBox="0 0 24 18"><rect width="24" height="18" rx="5" fill="#d13732"/><path fill="white" d="M10 5v8l6-4z"/></svg>유튜브 브리핑</h2>'+
+    (manage&&info?'<p class="cn-note">'+(info.at?since(info.at)+' 확인 · ':'')+e(info.message||'수집 대기 중')+'</p>':'')+videos.map(item).join('')+'</section>';
+}
 function edition(){
   const now=Date.now();
   const title='<div class="cn-edition-title"><h1>캐디 광장</h1><span>'+date(now)+' '+day(now)+'</span></div>';
@@ -592,11 +614,11 @@ function edition(){
   const item=p=>'<article>'+btn('read:'+p.id,'<div><small>'+e(p.topic)+' · '+since(p.at)+'</small><h3>'+e(p.title)+'</h3></div>'+cover(p),'','cn-mini')+'</article>';
   const stories=lead?'<article class="cn-feature">'+
     btn('read:'+lead.id,cover(lead)+meta(lead)+'<h2>'+headline(lead.title)+'</h2><p>'+e(lead.short)+'</p>','','cn-front')+
-    '<div class="cn-edition-actions">'+btn('read:'+lead.id,'기사 읽기'+svg('next'))+bookmark(lead)+'</div></article>'+
-    (more.length?'<section class="cn-more"><h2>이어서 볼 소식</h2>'+more.map(item).join('')+'</section>':'')+
-    btn('feed','전체 뉴스 보기'+svg('next'),'','cn-all'):
+    '<div class="cn-edition-actions">'+btn('read:'+lead.id,'기사 읽기'+svg('next'))+bookmark(lead)+'</div></article>':
     !data?empty('뉴스를 불러오는 중이에요'):data.error?empty('뉴스를 불러오지 못했어요','연결 상태를 확인해 주세요.',btn('reload','다시 시도','','cn-quiet')):empty('현재 표시할 뉴스가 없어요');
-  sections.push('<section>'+news+stories+'</section>');
+  sections.push('<section>'+news+stories+'</section>',videoPanel());
+  if(more.length)sections.push('<section class="cn-more"><h2>이어서 볼 뉴스</h2>'+more.map(item).join('')+'</section>');
+  if(lead)sections.push(btn('feed','전체 뉴스 보기'+svg('next'),'','cn-all'));
   return title+sections.join('');
 }
 window.addEventListener('home:forecast',()=>{

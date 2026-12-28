@@ -1,3 +1,4 @@
+import {videoDesk} from './video-briefs.mjs';
 import {composeBrief,canBrief} from './news-brief.mjs';
 // 뉴스는 근무·정산 데이터와 분리한다. 예약 수집 결과만 원문 검사를 거쳐 자동 게시할 수 있다.
 import {withNewsCPU} from './news-local.mjs';
@@ -366,10 +367,24 @@ export function registerNews(app,{requireAuth,requireAdmin,idle,localIdle=idle,c
       finish(retry?'retry':'held',msg+(retry?' 잠시 후 한 번 더 시도해요.':''));
     }finally{writing='';}
   }
+  // 영상도 로컬 전용으로만 실행하며, 기사 작성기와 동시에 모델을 띄우지 않는다.
+  const videoOn=!!localMax&&process.env.NEWS_VIDEOS!=='0';
+  const videos=videoDesk({cpu,idle:localIdle,clock,save:saveJSON,
+    read:f=>existsSync(join(DATA_DIR,f))?loadJSON(f,null):{posts:[],deleted:[]}});
+  async function videoTick(){
+    if(!videoOn||writing||!localIdle())return;
+    writing='영상 브리핑';
+    try{return await videos.tick();}finally{writing='';}
+  }
   if(autoEnabled&&schedule){
     const check=()=>tick().catch(()=>console.warn('[뉴스] 예약 작업 상태를 확인하세요.'));
     setInterval(check,5*60000).unref();
     setTimeout(check,60000).unref();
+    if(videoOn){
+      const checkVideos=()=>videoTick().catch(()=>console.warn('[광장] 영상 검토 상태를 확인하세요.'));
+      setInterval(checkVideos,10*60000).unref();
+      setTimeout(checkVideos,25000).unref();
+    }
   }
 
   app.get('/api/news/photo/:key',requireAuth,(req,res)=>{
@@ -381,6 +396,7 @@ export function registerNews(app,{requireAuth,requireAdmin,idle,localIdle=idle,c
     const brief=req.query?.brief==='1';
     const list=posts();
     const data={ok:true,posts:brief?list.filter(p=>p.at<=Date.now() && Date.now()-p.at<=7*864e5).slice(0,1):list};
+    if(!brief&&videoOn)Object.assign(data,videos.list(req.user.role==='admin'));
     if(!brief && req.user.role==='admin') Object.assign(data,{admin:true,automation:status(),drafts:drafts(),writing,err,left:left(),enabled,hosts:[...publishers]});
     res.set('Cache-Control','no-store').json(data);
   });
@@ -439,6 +455,7 @@ export function registerNews(app,{requireAuth,requireAdmin,idle,localIdle=idle,c
     exclude(draft);
     saveJSON(DRAFTS,drafts().filter(x=>x.id!==id));prune();
   });
+  route('deleteVideo',({id,confirmed})=>videos.remove(id,confirmed));
   route('delete',({id,confirmed})=>{
     if(confirmed!==true)throw Error('기사 삭제를 확인해 주세요.');
     const all=posts(),p=all.find(x=>x.id===id);
@@ -454,5 +471,5 @@ export function registerNews(app,{requireAuth,requireAdmin,idle,localIdle=idle,c
     saveJSON(DRAFTS,[{id:randomUUID(),at:Date.now(),...clean(p),digest:digestFor(p),...keepPhoto(p,p),notes:[]},...drafts()]);
     saveJSON(POSTS,all.filter(x=>x.id!==id));
   });
-  return {tick};
+  return {tick,videoTick};
 }

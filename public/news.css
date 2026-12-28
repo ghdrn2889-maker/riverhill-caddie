@@ -285,3 +285,21 @@ body:has(#cn-page[open]){overflow:hidden}
  #cn-page .cn-board i{background:#422f23;color:#ffcd92}
  #cn-page .cn-manual-link i{background:#22364e;color:#b7d4ff}
 }
+
+/* 캐디 광장 · 영상 브리핑 */
+#cn-page .cn-videos{border-top:1px solid var(--ink);padding:19px 0 22px}
+#cn-page .cn-videos h2{display:flex;align-items:center;gap:8px;font-size:20px;font-weight:790;letter-spacing:-.04em;margin-bottom:16px}
+#cn-page .cn-videos .cn-channel{display:block;color:var(--muted);font-size:13px;font-weight:540;line-height:1.5}
+#cn-page .cn-videos strong{display:block;font-size:18px;font-weight:720;line-height:1.42;margin-top:4px;text-wrap:pretty}
+#cn-page .cn-videos p{margin-top:10px;font-size:16px;font-weight:460;line-height:1.6}
+#cn-page .cn-field-note{background:var(--soft);border-radius:9px;padding:12px 14px;font-size:15.5px;font-weight:500;margin:14px 0 6px;line-height:1.6}
+#cn-page .cn-field-note b{display:block;margin-bottom:2px;color:var(--accent);font-size:14px;font-weight:750}
+#cn-page .cn-video-source{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0 6px;font-size:13px;color:var(--muted);font-weight:500}
+#cn-page .cn-videos a{display:inline-flex;align-items:center;gap:3px;min-height:44px;text-decoration:none;color:var(--accent);font-size:15px;font-weight:710}
+#cn-page .cn-videos a svg{width:18px;height:18px}
+#cn-page .cn-videos details{margin:8px 0 0;border-top:1px solid var(--line)}
+#cn-page .cn-videos summary{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 0 4px;list-style:none}
+#cn-page .cn-videos summary::-webkit-details-marker{display:none}
+#cn-page .cn-videos details[open] summary svg{transform:rotate(180deg)}
+#cn-page .cn-videos summary strong{font-size:16px}
+@media(max-width:355px){#cn-page .cn-video-source{flex-direction:column;align-items:flex-start;gap:3px;margin-top:12px}}

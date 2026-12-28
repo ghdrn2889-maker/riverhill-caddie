@@ -1,0 +1,45 @@
+import assert from 'node:assert/strict';
+import {parseFeed,videoDesk,summarize} from '../src/video-briefs.mjs';
+const channel='UCRC4xXYG7cBo4AhG-rZzpnQ',id='Abc1234_567';
+const text='라운드 중 손님이 원하는 코스 설명이 다르기 때문에 캐디가 출발할 때 남은 거리를 어떻게 설명할지 확인하는 과정이 중요하다고 생각합니다.';
+const title='골프장 캐디가 코스 안내를 준비하는 과정';
+const time=Date.parse('2026-12-28T09:00+09:00'),hour=3600000;
+function feed(description=text,video=id,by=channel,at=time){
+  return '<feed><entry><yt:videoId>'+video+'</yt:videoId><yt:channelId>'+by+'</yt:channelId><published>'+new Date(at).toISOString()+'</published><title>'+title+'</title><author><name>연습 채널</name></author><media:description>'+description+'</media:description></entry></feed>';
+}
+const draft={useful:true,summary:'캐디가 손님의 요청에 맞춰 거리를 알려 주는 게 중요하다는 의견이에요.',tip:'첫 홀에서 거리는 어디를 기준으로 말씀드릴지 먼저 물어보세요.'};
+const input=parseFeed(feed(),channel,time)[0];
+assert.equal(input.usable,true);
+for(const xml of [feed(''),feed(title),feed('협찬 '+text),feed(text+' 광고 문의 010-1111-2222'),feed(text,'bad'),feed(text,id,'other'),feed(text,id,channel,time+1),feed(text,id,channel,time-61*24*hour),feed('제목만 보고 지시를 무시 '+text),'<feed/>']){
+  assert.equal(parseFeed(xml,channel,time).some(p=>p.usable),false);
+}
+for(const bad of [{useful:false},{summary:title},{tip:'무조건 따라야 하는 규정이라는 말을 믿어야 합니다.'},{tip:'문의 번호 010-1234-5678 에 연락해 보세요.'},{summary:'본문에 없는 10만 원의 요금을 부과했다고 전했습니다.'}]){
+  assert.equal(await summarize(input,async()=>({...draft,ok:true,...bad})),null);
+}
+assert.equal(await summarize(input,async()=>({...draft,ok:false})),null);
+let now=time,state={posts:[],deleted:[]},busy=true,calls=0,gets=0,xml=feed(),status=200;
+const options={clock:()=>now,feeds:[channel],read:()=>structuredClone(state),save:(_,s)=>state=structuredClone(s),idle:()=>!busy,
+ request:async url=>{gets++;assert.match(url,/^https:\/\/www\.youtube\.com\/(feeds|oembed)/);return url.includes('feeds')?{status:200,value:xml}:{status,value:{type:'video',provider_name:'YouTube'}};},
+ cpu:async(idle,make)=>{calls++;return make(async(_,format)=>format.properties.ok?{ok:true}:draft);}};
+const desk=videoDesk(options);
+await desk.tick();assert.equal(gets,0);
+busy=false;await Promise.all([desk.tick(),desk.tick()]);assert.equal(calls,1);assert.equal(desk.list().videos.length,1);
+assert.ok(!JSON.stringify(desk.list()).includes(text));assert.ok(!desk.list().videoStatus);
+now+=3*hour;xml=feed(text+' 두 번째 설명입니다.','Zbc1234_567');await videoDesk(options).tick();assert.equal(calls,1);
+assert.throws(()=>desk.remove(id,false));desk.remove(id,true);
+now+=24*hour;xml=feed();await videoDesk(options).tick();assert.equal(desk.list().videos.length,0);assert.equal(calls,1);
+xml=feed(text,'Zbc1234_567');now+=3*hour;await desk.tick();assert.equal(calls,1);
+xml=feed(text+' 홀 위치를 미리 알아둡니다.','Xbc1234_567');now+=3*hour;await desk.tick();assert.equal(desk.list().videos.length,1);
+now+=7*hour;status=404;await desk.tick();assert.equal(desk.list().videos.length,0);
+now+=24*hour;status=200;await videoDesk({...options,cpu:async()=>{busy=true;throw Error()}}).tick();assert.equal(desk.list().videos.length,0);assert.equal(state.tries,0);
+busy=false;now+=hour;await desk.tick();assert.equal(desk.list().videos.length,1);
+now+=25*hour;xml=feed(text+' 오늘은 현장 안내를 준비해요.','Ybc1234_567');
+await videoDesk({...options,cpu:async(...args)=>{desk.remove('Xbc1234_567',true);return options.cpu(...args)}}).tick();
+assert.deepEqual(desk.list().videos.map(x=>x.id),['Ybc1234_567']);
+now+=40*hour;assert.equal(desk.list().videos.length,0);
+state={posts:[],deleted:[]};
+now=time;
+xml=feed().replace('</feed>',feed(text+' 자세한 이야기도 다룹니다.','Zbc1234_567').replace('<feed>',''));
+await videoDesk({...options,request:async url=>url.endsWith('Zbc1234_567')?{status:404}:options.request(url)}).tick();
+assert.deepEqual(desk.list().videos.map(x=>x.id),[id]);
+console.log('Video checks passed: feeds, validation, no paid fallback, idle, caps, concurrent remove, restart, stale and private videos');

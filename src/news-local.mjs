@@ -53,8 +53,8 @@ export async function withNewsCPU(idle,work){
     await generate('',undefined,1);
     const running=(await (await api('ps')).json()).models;
     if(!running?.length||running.some(m=>m.size_vram!==0))throw Error('CPU 전용 실행을 확인할 수 없어요.');
-    return await work(async (prompt,format)=>{
-      const result=await generate(prompt,format,40);
+    return await work(async (prompt,format,limit=40)=>{
+      const result=await generate(prompt,format,Math.min(220,limit));
       if(result.done_reason==='length'||result.prompt_eval_count>7150)throw Error('기사 길이를 확인해 주세요.');
       return JSON.parse(result.response);
     });
