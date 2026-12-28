@@ -816,7 +816,7 @@ function widePlayer(v,list,index,bar,screen,title,step){
 }
 
 // 영상 위에서 시작한 스크롤도 브라우저가 상위 목록으로 전달한다.
-// 앞뒤에는 썸네일만 두고 사용자가 이동을 마친 뒤에만 전환한다.
+// 앞뒤는 미리보기만 준비한다. 전환을 결정한 순간 한 플레이어에서 불러온다.
 function shortFeed(player,list,i){
   if(list.length<2)return player;
   const neighbor=dir=>{
@@ -828,40 +828,80 @@ function shortFeed(player,list,i){
 let releaseReels;
 function bindReels(rail){
   const track=rail.firstElementChild;
-  let height=rail.clientHeight,timer,motion,disposed=false;
-  const center=()=>{rail.scrollTop=height;};
+  let height=rail.clientHeight,timer,motion,disposed=false,locked=false,target=null;
+  const center=()=>{rail.scrollTop=height;track.style.transform='';};
+  const end='onscrollend' in rail;
+  const reduced=()=>!track.animate||matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function finish(){
+    if(disposed)return;
+    motion?.cancel();motion=null;
+    const next=target;
+    target=null;
+    if(next)selectClip(next.id,true,next.loaded);
+    else center();
+  }
+  function start(offset){
+    locked=true;
+    const step=Math.sign(offset);
+    const {list,i}=queue(view.id,true);
+    const id=list[(i+step+list.length)%list.length].id;
+    // 요청과 슬라이드를 겹쳐 유튜브 준비 시간을 줄인다. 준비 전에는 기본 재생 경로 사용.
+    let loaded=false;
+    if(clipSession?.ready&&clipSession.frame.isConnected){
+      try{clipSession.player.loadVideoById(id);loaded=true;}catch{}
+    }
+    target={id,loaded};
+    const distance=step*height-offset;
+    if(Math.abs(distance)<2||reduced())return finish();
+    motion=track.animate([{translate:'0 '+(-offset)+'px'},{translate:'0 '+(-step*height)+'px'}],
+      {duration:145,easing:'cubic-bezier(.2,.74,.18,1)',fill:'forwards'});
+    motion.onfinish=finish;
+  }
+  function scroll(){
+    if(disposed||!height||!rail.isConnected)return;
+    const offset=rail.scrollTop-height;
+    if(!locked&&Math.abs(offset)<1)return;
+    if(!end){clearTimeout(timer);timer=setTimeout(settle,95);}
+    if(!locked&&Math.abs(offset)>=14){
+      // 다음 스와이프가 직전 애니메이션보다 빠르면 먼저 현재 순서를 확정한다.
+      if(target)finish();
+      if(disposed)return;
+      motion?.cancel();motion=null;
+      start(offset);
+    }
+    // 손가락이 계속 움직이거나 관성 스크롤이 남아도 한 번만 넘긴다.
+    if(locked&&!disposed)track.style.transform='translateY('+offset+'px)';
+  }
+  function settle(){
+    if(disposed||!height||!rail.isConnected)return;
+    clearTimeout(timer);
+    const offset=rail.scrollTop-height;
+    if(!locked&&Math.abs(offset)>=14)scroll();
+    if(locked){
+      locked=false;center();
+      return;
+    }
+    if(Math.abs(offset)<1||motion)return;
+    center();
+    if(reduced())return;
+    motion=track.animate([{translate:'0 '+(-offset)+'px'},{translate:'0 0'}],{duration:85,easing:'ease-out'});
+    motion.onfinish=()=>{motion=null;};
+  }
   center();
   const resize=new ResizeObserver(()=>{
     if(disposed||height===rail.clientHeight)return;
-    motion?.cancel();motion=null;
     height=rail.clientHeight;
-    center();
+    locked=false;center();finish();
   });
   resize.observe(rail);
-  function settle(){
-    if(disposed||motion||!height||!rail.isConnected)return;
-    const offset=rail.scrollTop-height;
-    if(Math.abs(offset)<1)return;
-    const step=Math.abs(offset)>=Math.min(48,height*.09)?Math.sign(offset):0;
-    const finish=()=>{
-      if(disposed)return;
-      if(step)cycleClip(step);
-      else{center();motion?.cancel();motion=null;}
-    };
-    const distance=offset-step*height;
-    if(Math.abs(distance)<2||!track.animate||matchMedia('(prefers-reduced-motion: reduce)').matches)return finish();
-    motion=track.animate([{transform:'none'},{transform:'translateY('+distance+'px)'}],
-      {duration:step?185:125,easing:'cubic-bezier(.2,.7,.2,1)',fill:'forwards'});
-    motion.onfinish=finish;
-  }
-  const end='onscrollend' in rail;
-  const event=end?'scrollend':'scroll';
-  const listener=end?settle:()=>{clearTimeout(timer);timer=setTimeout(settle,145);};
-  rail.addEventListener(event,listener,{passive:true});
+  rail.addEventListener('scroll',scroll,{passive:true});
+  if(end)rail.addEventListener('scrollend',settle);
   return ()=>{
     disposed=true;
-    rail.removeEventListener(event,listener);
+    rail.removeEventListener('scroll',scroll);
+    if(end)rail.removeEventListener('scrollend',settle);
     clearTimeout(timer);resize.disconnect();motion?.cancel();
+    track.style.transform='';
   };
 }
 
@@ -1000,7 +1040,7 @@ function attachPlayer(frame){
     }});
   }).catch(()=>{session.ready=false;});
 }
-function selectClip(id){
+function selectClip(id,swiped=false,loaded=false){
   const session=clipSession;
   view.id=id;
   if(view.page!=='play'||!session?.ready||!session.frame.isConnected){
@@ -1012,16 +1052,18 @@ function selectClip(id){
     const next=template.content;
     const rail=main.querySelector('.cn-reels');
     const parts=rail?['.cn-clip-bar','.cn-caption','.cn-neighbor']:['.cn-clip-bar','.cn-view-info'];
-    releaseReels?.();releaseReels=null;
+    if(!swiped){releaseReels?.();releaseReels=null;}
     for(const selector of parts){
       const nodes=next.querySelectorAll(selector);
       main.querySelectorAll(selector).forEach((node,i)=>node.replaceWith(nodes[i]));
     }
     main.scrollTop=0;
-    if(rail)releaseReels=bindReels(rail);
+    if(rail&&!swiped)releaseReels=bindReels(rail);
     session.frame.title=next.querySelector('iframe').title;
-    try{session.player.loadVideoById(id);}
-    catch{render();}
+    if(!loaded){
+      try{session.player.loadVideoById(id);}
+      catch{render();}
+    }
   }
   main.focus({preventScroll:true});
 }

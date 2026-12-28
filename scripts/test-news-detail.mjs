@@ -104,26 +104,49 @@ for(const video of [playing,wide]){
 assert.equal(playing.match(/class="cn-neighbor"/g).length,2);
 assert.doesNotMatch(clips([first],first.id,true),/cn-reels/);
 assert.doesNotMatch(wide,/cn-reels/);
-const moves=[];
-let resize;
-const mount=vm.runInNewContext(src.replace(/\}\)\(\);\s*$/, 'cycleClip=move;return bindReels;})();'),{
-  window:events,document:events,move:dir=>moves.push(dir),clearTimeout,
+// 짧게 밀어도 손을 떼기 전에 다음 영상을 요청하고, 같은 동작의 관성은 한 번만 처리한다.
+const moves=[],requests=[];
+let resize,animation;
+const mount=vm.runInNewContext(src.replace(/\}\)\(\);\s*$/, `
+  return (rail,videos)=>{
+    data={videos};view={id:videos[0].id,page:'play'};
+    clipSession={ready:true,frame:{isConnected:true},player:{loadVideoById:request}};
+    selectClip=(id,swiped,loaded)=>{view.id=id;move(id,swiped,loaded);};
+    return bindReels(rail);
+  };
+})();`),{
+  window:events,document:events,request:id=>requests.push(id),move:(...args)=>moves.push(args),clearTimeout,setTimeout,
+  matchMedia:()=>({matches:false}),
   ResizeObserver:class{constructor(fn){resize=fn}observe(){}disconnect(){resize=null;}}
 });
-const rail={clientHeight:760,isConnected:true,firstElementChild:{},onscrollend:null,addEventListener(k,f){this[k]=f;},removeEventListener(k,f){assert.equal(this[k],f);delete this[k];}};
-const unmount=mount(rail);
+const track={style:{},animate(){return animation={cancel(){}};}};
+const rail={clientHeight:760,isConnected:true,firstElementChild:track,onscrollend:null,addEventListener(k,f){this[k]=f;},removeEventListener(k,f){assert.equal(this[k],f);delete this[k];}};
+const unmount=mount(rail,all);
 assert.equal(rail.scrollTop,760);
-rail.scrollTop+=20;rail.scrollend();
+rail.scrollTop+=9;rail.scroll();rail.scrollend();animation.onfinish();
 assert.equal(rail.scrollTop,760);
+assert.deepEqual(requests,[]);
+rail.scrollTop+=15;rail.scroll();
+assert.deepEqual(requests,[all[2].id]);
 assert.deepEqual(moves,[]);
+animation.onfinish();
+rail.scrollTop+=380;rail.scroll();rail.scrollend();
+assert.deepEqual(moves,[[all[2].id,true,true]]);
+assert.equal(rail.scrollTop,760);
+assert.equal(track.style.transform,'');
 rail.clientHeight=680;resize();rail.scrollend();
 assert.equal(rail.scrollTop,680);
-rail.scrollTop=820;rail.scrollend();
-rail.scrollTop=560;rail.scrollend();
-assert.deepEqual(moves,[1,-1]);
-const staleListener=rail.scrollend;unmount();assert.equal(rail.scrollend,undefined);staleListener();
+rail.scrollTop-=16;rail.scroll();rail.scrollend();animation.onfinish();
+assert.deepEqual(requests,[all[2].id,first.id]);
+assert.deepEqual(moves[1],[first.id,true,true]);
+// 손을 두 번 연속으로 밀면 애니메이션이 겹쳐도 두 칸 이동해야 한다.
+rail.scrollTop+=35;rail.scroll();rail.scrollend();
+rail.scrollTop+=37;rail.scroll();rail.scrollend();animation.onfinish();
+assert.deepEqual(moves.slice(2),[[all[2].id,true,true],[first.id,true,true]]);
+rail.scrollTop+=130;rail.scroll();
+const staleListener=rail.scrollend;unmount();assert.equal(rail.scrollend,undefined);staleListener();animation.onfinish();
 assert.equal(resize,null);
-assert.deepEqual(moves,[1,-1]);
+assert.equal(moves.length,4);
 console.log('Direct audible playback, single player, native scroll, rotation and cleanup passed.');
 
 // 재생 화면 전환 시 iframe을 유지하고, 늦게 도착한 API는 닫힌 화면을 다시 열지 않는다.
