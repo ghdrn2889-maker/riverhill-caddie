@@ -226,6 +226,32 @@ assert.equal(plaza.ids(),other.id);
 assert.equal(all.map(v=>v.id).join(','),raw);
 console.log('Plaza shuffle passed: stable playback, different first cards, original admin order.');
 
+// 광장 자동 넘김은 숨긴 기사와 백그라운드를 건너뛰며, 돌아온 기사에서 이어진다.
+{
+  let tick,visibility;
+  const doc={...events,hidden:false,addEventListener(k,fn){if(k==='visibilitychange')visibility=fn;},removeEventListener(){visibility=null;}};
+  const rotation=vm.runInNewContext(src.replace(/\}\)\(\);\s*$/, `
+    return (posts,front)=>{
+      view={page:'edition',heroId:'p2'};data={posts};prefs={hide:new Set(['p1'])};
+      main={querySelector:()=>front};
+      return {html:edition(),syncHeadlines,stopHeadlines};
+    };
+  })();`),{window:events,document:doc,setInterval(fn,ms){assert.equal(ms,5000);tick=fn;},clearInterval(){tick=null;}});
+  const panels=['p0','p2'].map((story,i)=>({dataset:{story},hidden:String(!i),querySelector:()=>null,
+    getAttribute(){return this.hidden;},setAttribute(k,v){this.hidden=v;}}));
+  const front={children:panels,dataset:{},matches:()=>false};
+  const posts=Array.from({length:7},(_,i)=>({id:'p'+i,title:'기사 '+i,topic:'보험',at:Date.now()}));
+  const r=rotation(posts,front);
+  assert.match(r.html,/data-cn="read:p2"/);
+  assert.doesNotMatch(r.html,/data-story="p[16]"/);
+  assert.equal((r.html.match(/data-story=/g)||[]).length,5);
+  r.syncHeadlines();tick();assert.equal(front.dataset.cn,'read:p0');
+  doc.hidden=true;visibility();assert.equal(tick,null);
+  doc.hidden=false;visibility();tick();assert.equal(front.dataset.cn,'read:p2');
+  r.stopHeadlines();assert.equal(tick,null);assert.equal(visibility,null);
+  assert.doesNotMatch(rotation(posts.slice(0,2),front).html,/rotateNews/);
+}
+
 // 상단에서 새로 당긴 경우만 요청한다. 응답 대기 중 중복 요청과 화면 이탈도 확인한다.
 {
   const handlers={},scroll={scrollTop:80},label={},pill={classList:{add(){},remove(){}},style:{setProperty(){}},querySelector:()=>label};

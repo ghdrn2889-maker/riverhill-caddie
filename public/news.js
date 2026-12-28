@@ -273,6 +273,7 @@ function editor(d){
 }
 function render(y=0){
   clearTimeout(poll);
+  stopHeadlines();
   releasePlayer();
   releaseReels?.();releaseReels=null;
   const {page,id}=view;
@@ -414,6 +415,13 @@ function sendForm(f,amend=false){
 function handle(ev){
   const b=ev.target.closest('[data-cn]');if(!b)return;
   const [act,id]=b.dataset.cn.split(':');
+  if(act==='rotateNews'){
+    view.newsPaused=!view.newsPaused;
+    b.setAttribute('aria-label',rotationLabel(view.newsPaused));
+    b.innerHTML=rotationIcon(view.newsPaused);
+    syncHeadlines();
+    return;
+  }
   if(act.startsWith('short'))return shortAction(act,id,b);
   if(act==='expandWide')return clipSession?.expand?.();
   if(act==='shrinkWide')return clipSession?.shrink?.();
@@ -1258,13 +1266,61 @@ function cycleClip(delta){
 const gateIcon='<svg viewBox="0 0 40 12" aria-hidden="true" width="40" height="12"><path d="M3 9L20 3L37 9" stroke="currentColor" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const stories=()=> (data?.posts||[]).filter(p=>!prefs.hide.has(p.id));
 const saveButton=()=>btn('saved',svg('save'),'저장한 뉴스');
+const rotationLabel=paused=>paused?'뉴스 자동 전환 재생':'뉴스 자동 전환 일시정지';
+const rotationIcon=paused=>'<svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16" fill="currentColor"><path d="'+
+  (paused?'M4 2v12l10-6Z':'M3 2h3.5v12H3zm6.5 0H13v12H9.5z')+'"/></svg>';
+let headlineTimer;
+function stopHeadlines(){
+  clearInterval(headlineTimer);
+  document.removeEventListener('visibilitychange',syncHeadlines);
+}
+function syncHeadlines(){
+  stopHeadlines();
+  const front=main.querySelector('.cn-hero .cn-front');
+  if(!front||front.children.length<2||view.newsPaused)return;
+  document.addEventListener('visibilitychange',syncHeadlines);
+  if(document.hidden)return;
+  const panels=[...front.children];
+  headlineTimer=setInterval(()=>{
+    if(front.matches(':active,:focus-visible'))return;
+    const i=panels.findIndex(p=>p.getAttribute('aria-hidden')==='false');
+    const next=panels[(i+1)%panels.length];
+    const image=next.querySelector('img');
+    if(image&&!image.complete)return;
+    panels[i].setAttribute('aria-hidden','true');
+    next.setAttribute('aria-hidden','false');
+    view.heroId=next.dataset.story;
+    front.dataset.cn='read:'+view.heroId;
+  },5000);
+}
+function bindHeadlines(){
+  const front=main.querySelector('.cn-hero .cn-front');
+  if(!front||front.children.length<2)return;
+  // 전환 도중 눌렀다면 손을 대는 순간 더 선명했던 기사를 열고 돌아올 때도 유지한다.
+  let pressed;
+  front.addEventListener('pointerdown',()=>{
+    pressed=[...front.children].reduce((a,b)=>Number(getComputedStyle(a).opacity)>Number(getComputedStyle(b).opacity)?a:b);
+  });
+  front.addEventListener('pointercancel',()=>{pressed=null;});
+  front.addEventListener('click',ev=>{
+    if(pressed&&ev.detail){
+      view.heroId=pressed.dataset.story;
+      front.dataset.cn='read:'+view.heroId;
+    }
+    pressed=null;
+  });
+  syncHeadlines();
+}
 function edition(){
-  const now=Date.now(),[lead,next]=stories();
+  const now=Date.now(),items=stories().slice(0,5),next=items[1];
+  const lead=items.find(p=>p.id===view?.heroId)||items[0];
   const mast='<div class="cn-masthead">'+btn('back','<h1>광장</h1>','홈으로 돌아가기','cn-up')+
     '<span>'+date(now)+' '+day(now)+'</span>'+saveButton()+'</div>';
-  const news='<div class="cn-news-heading"><h2>오늘의 뉴스</h2>'+btn('feed','전체 뉴스'+svg('next'))+'</div>';
-  const feature=lead?btn('read:'+lead.id,cover(lead)+'<div><small><b>'+e(lead.topic)+'</b> · '+date(lead.at)+
-    '</small><h2>'+headline(lead.title)+'</h2></div>','','cn-front'):
+  const toggle=next?btn('rotateNews',rotationIcon(view?.newsPaused),rotationLabel(view?.newsPaused)):'';
+  const news='<div class="cn-news-heading"><h2>오늘의 뉴스</h2>'+toggle+btn('feed','전체 뉴스'+svg('next'))+'</div>';
+  const feature=lead?btn('read:'+lead.id,items.map(p=>'<div class="cn-feature" data-story="'+e(p.id)+'" aria-hidden="'+(p!==lead)+'">'+
+    cover(p)+'<div><small><b>'+e(p.topic)+'</b> · '+date(p.at)+
+    '</small><h2>'+headline(p.title)+'</h2></div></div>').join(''),'','cn-front'):
     !data?empty('뉴스를 불러오는 중이에요'):data.error?empty('뉴스를 불러오지 못했어요','연결 상태를 확인해 주세요.',btn('reload','다시 시도','','cn-quiet')):empty('현재 표시할 뉴스가 없어요');
   return '<div class="cn-plaza">'+mast+plazaBoard()+'<section class="cn-hero">'+news+feature+'</section>'+highlights()+
     (next?btn('continueNews','이어서 볼 소식'+gateIcon,'','cn-gate'):'')+'</div>';
@@ -1283,6 +1339,7 @@ function plazaRender(page,id,y,previous){
   head.innerHTML='';
   dialog.classList.remove('cn-large');
   main.innerHTML=page==='edition'?edition():page==='continued'?continuation():clipPage(id,page==='play');
+  if(page==='edition')bindHeadlines();
   if(page==='clip'&&id!=='search')bindLibraryPull(main.firstElementChild);
   const reels=main.querySelector('.cn-reels');
   if(reels)releaseReels=bindReels(reels);
@@ -1381,7 +1438,7 @@ function openNews(id,manage,fromHome){
       view=stack.pop();render(view.y);return;
     }
     window.removeEventListener('popstate',pop);
-    sizing.disconnect();releaseReels?.();releaseReels=null;
+    sizing.disconnect();stopHeadlines();releaseReels?.();releaseReels=null;
     seq++;clearTimeout(poll);releaseManual?.();releaseManual=null;
     releasePlayer();
     sheet.querySelector('iframe')?.remove();
