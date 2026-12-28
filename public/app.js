@@ -102,6 +102,8 @@ function showView(name, opts = {}) {
   if (!VIEWS.includes(name)) name = 'today';
   // 정산을 떠나기 전에 팁을 보낸다 — 안 보내고 나가면 다시 들어올 때 서버값이 화면을 덮는다.
   if (curView === 'settle' && name !== 'settle') {
+    if ($('lgModal')?.open) $('lgModal').close();
+    if (lgDocPeriod==='year') lgChoosePeriod('month');
     if ($('lbBook')?.open) $('lbBook').close();
     ++lbMove; ++lbRequest; lbPending=null;
     if (lbPreview!==null) { lbPreview=null; refreshLgHero(); }
@@ -3036,6 +3038,7 @@ async function loadLedger(opts = {}) {
     }
     lgData = r.summary; lgProfile = r.profile || { name: '', workplace: '리버힐CC' };
     lgSig = sig;
+    if (lgDocPeriod==='year') lgChoosePeriod(changed?'month':'year');
     lgGoal=Number(lgData.goal)||0;
     lgPageInNext=lgEnterNext; lgEnterNext=false;
     if (opts.reset || lbEnd == null || opts.quiet || lbIndex(year,month)>lbEnd || lbIndex(year,month)<lbEnd-5 || !lbHistory.has(lbIndex(year,month))) lbLoadHistory(!!opts.reset);
@@ -3088,7 +3091,6 @@ function renderLedger() {
   if (!lgData) return;
   refreshLgHero();
   renderLgList();
-  updateDocDesc();
   // ★등장 모션은 '탭에 들어올 때' 한 번만. 예전엔 renderLedger가 불릴 때마다(팁 수정·지출 추가·
   //  월 이동 등 데이터가 바뀔 때마다) 페이지 전체가 다시 페이드인해, 조작할 때마다 화면이 출렁였다.
   if (lgPageInNext) {
@@ -3106,11 +3108,15 @@ const lbYear = i => Math.floor(i / 12);
 const lbMonth = i => i % 12 + 1;
 
 // The six-month graph and yearly selector share the same per-member sums.
-async function lbYearTotals(year,signal) {
+async function lbReadYear(year,signal) {
   const res=await fetch('/api/ledger?year='+year,{cache:'no-store',signal});
   if(!res.ok) throw Error('ledger');
-  const {summary}=await res.json();
+  const data=await res.json(), {summary}=data;
   if(!Array.isArray(summary?.rows) || !Array.isArray(summary.expenses)) throw Error('ledger');
+  return data;
+}
+async function lbYearTotals(year,signal) {
+  const {summary}=await lbReadYear(year,signal);
   const totals=new Map();
   for(let m=1;m<=12;m++) totals.set(lbIndex(year,m),{income:0,expense:0});
   const monthOf=r=>totals.get(lbIndex(r.date.slice(0,4),r.date.slice(5,7)));
@@ -3218,6 +3224,7 @@ function refreshLgHero() {
   const income=lgIncome(), expense=lgExpTotal(), amounts={income,expense,net:income-expense};
   lbDates();
   if (lbPreview!==null) return;
+  updateDocDesc();
   const shown=fmtN(amounts[lbMetric]);
   lbRefreshTotals(income,expense);
   $('lgInc').textContent=shown;
@@ -4092,13 +4099,25 @@ function initLedgerButtons() {
   // 라이트박스
   $('lgLb').onclick = () => $('lgLb').classList.remove('on');
   // 정산서
-  $('lgDocSeg').querySelectorAll('button').forEach((b) => b.onclick = () => { lgDocPeriod = b.dataset.per; $('lgDocSeg').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); updateDocDesc(); });
-  $('lgDocOpts').querySelectorAll('.optbtn').forEach((b) => b.onclick = () => { b.classList.toggle('on'); updateDocDesc(); });
-  $('lgPdf').onclick = (e) => { e.preventDefault(); lgOpenDoc('pdf'); };
-  $('lgWord').onclick = (e) => { e.preventDefault(); lgOpenDoc('word'); };
-  $('lgMPrint').onclick = lgPrintDoc;
-  $('lgMClose').onclick = () => { $('lgModal').hidden = true; };
-  $('lgModal').onclick = (e) => { if (e.target.id === 'lgModal') $('lgModal').hidden = true; };
+  $('lgDocSeg').querySelectorAll('button').forEach(b => b.onclick = () => {
+    if (b.dataset.per !== lgDocPeriod) lgChoosePeriod(b.dataset.per);
+  });
+  $('lgDocOpts').querySelectorAll('button').forEach(b => b.onclick = () => {
+    const k=b.dataset.opt;
+    lgIncluded[k]=!lgIncluded[k];
+    if (!lgIncluded.rev && !lgIncluded.exp) lgIncluded[k==='rev'?'exp':'rev']=true;
+    updateDocDesc();
+  });
+  $('lgPreview').onclick = () => lgOpenDoc();
+  $('lgPdf').onclick = () => lgOpenDoc('pdf');
+  $('lgWord').onclick = () => lgOpenDoc('word');
+  $('lgMPdf').onclick = () => lgExport(lgDocCtx,'pdf',$('lgMPdf'));
+  $('lgMWord').onclick = () => lgExport(lgDocCtx,'word',$('lgMWord'));
+  $('lgMPrint').onclick = () => lgPrintDoc(lgDocCtx);
+  $('lgMClose').onclick = () => $('lgModal').close();
+  $('lgModal').onclose = () => { $('lgMFrame').replaceChildren(); lgDocCtx=null; };
+  $('lgZoom').onclick = () => lgScalePreview($('lgZoom').getAttribute('aria-pressed')!=='true');
+  $('lgMFrame').onclick = (e) => { if (e.target.closest('.lgdoc-wrap')) $('lgZoom').click(); };
 }
 
 function lgRenderAnalysis() {
@@ -4133,15 +4152,88 @@ function lgAItem(k, v, mx, isExp) {
 }
 function lgAEmpty(t) { return `<div class="aempty">${t}</div>`; }
 
-function lgDocOpts() { const on = (o) => $('lgDocOpts').querySelector('[data-opt="' + o + '"]').classList.contains('on'); return { rev: on('rev'), tip: on('tip'), exp: on('exp') }; }
-function updateDocDesc() {
-  const o = lgDocOpts();
-  $('lgDocTitle').textContent = lgDocPeriod === 'year' ? lgYear+'년 정산서' : lgYear+'년 '+lgMonth+'월 정산서';
-  $('lgDocSeg').querySelector('[data-per="month"]').textContent=lgMonth+'월만';
-  $('lgDocSeg').querySelector('[data-per="year"]').textContent=lgYear+'년 전체';
-  const name = o.rev && o.exp ? '수입·지출 · 순이익 포함' : o.rev ? '수입만 (부별 수익' + (o.tip ? '+팁)' : ')') : o.exp ? '지출만' : '항목을 하나 이상 선택';
-  $('lgDocDesc').textContent = name;
+const lgIncluded = { rev:true, tip:true, exp:true };
+let lgAnnual = null, lgYearRequest = null, lgExporting = false;
+function lgDocOpts() {
+  return { ...lgIncluded, tip:lgIncluded.rev && lgIncluded.tip };
 }
+
+// 연간 조회는 연간 탭에서만 시작하고 이전 기간의 응답은 폐기한다.
+async function lgChoosePeriod(period) {
+  lgYearRequest?.abort();
+  lgYearRequest = null;
+  lgDocPeriod = period;
+  lgAnnual = null;
+  if (period === 'month') return updateDocDesc();
+  const req = lgYearRequest = new AbortController();
+  updateDocDesc();
+  try {
+    const result = await lbReadYear(lgYear, req.signal);
+    if (lgYearRequest !== req) return;
+    lgAnnual = result;
+  } catch {
+    if (lgYearRequest !== req) return;
+    lgDocPeriod = 'month';
+    alert('연간 자료를 불러오지 못해 월별 정산서로 돌아왔어요. 다시 시도해 주세요.');
+  } finally {
+    if (lgYearRequest === req) {
+      lgYearRequest = null;
+      updateDocDesc();
+    }
+  }
+}
+
+function lgReportSource() {
+  if (lgDocPeriod === 'month') return lgData;
+  if (!lgAnnual) return null;
+  // 현재 화면에서 바로 고친 팁·홀 정산은 서버가 저장 중이어도 같은 값으로 표시한다.
+  const S = lgAnnual.summary;
+  const initial = new Map((lgSig ? JSON.parse(lgSig).rows : []).map(r=>[r.date,r]));
+  const rows = S.rows.map(r => {
+    const current=lgWorkByDate(r.date), before=initial.get(r.date);
+    if (!current || !before) return r;
+    const row={ ...r };
+    if (current.tip!==before.tip) row.tip=current.tip;
+    if (current.revenue!==before.revenue || JSON.stringify(current.hole)!==JSON.stringify(before.hole)) {
+      row.revenue=current.revenue;
+      row.hole=current.hole;
+    }
+    return row;
+  });
+  return {...S, rows};
+}
+function lgReportPeriod() {
+  return lgYear+'년 '+(lgDocPeriod==='year'?'전체':lgMonth+'월');
+}
+function updateDocDesc() {
+  const o=lgDocOpts(), S=lgReportSource();
+  for (const b of $('lgDocSeg').querySelectorAll('button')) {
+    b.textContent=b.dataset.per==='month'?lgMonth+'월만':lgYear+'년 전체';
+    b.setAttribute('aria-pressed',String(b.dataset.per===lgDocPeriod));
+  }
+  const sums = lgReportSums(S);
+  const income=sums.rev+(o.tip?sums.tip:0);
+  const amount=o.rev?income-(o.exp?sums.exp:0):sums.exp;
+  const kind=o.exp && o.rev?'순이익':o.rev?'수입':'지출';
+  $('lgDocTitle').textContent=lgReportPeriod()+' '+kind;
+  const value=$('lgDocAmount'), text=fmtN(amount);
+  value.classList.toggle('long',text.length>9);
+  value.classList.toggle('wide',text.length>11);
+  value.textContent=S?text:'불러오는 중…';
+  if(S) value.append(Object.assign(document.createElement('em'),{textContent:'원'}));
+  for(const b of $('lgDocOpts').querySelectorAll('button')) {
+    const k=b.dataset.opt;
+    b.disabled=k==='tip'&&!o.rev;
+    b.setAttribute('aria-pressed',String(o[k]));
+    b.querySelector('small').textContent=!o[k]?'제외':S?wonKo(sums[k]):'—';
+  }
+  for(const id of ['lgPreview','lgPdf','lgWord']) $(id).disabled=!S||lgExporting;
+}
+function lgReportSums(S) {
+  const sum=(rows,k)=>(rows||[]).reduce((s,r)=>s+(Number(r[k])||0),0);
+  return {rev:sum(S?.rows,'revenue'),tip:sum(S?.rows,'tip'),exp:sum(S?.expenses,'amount')};
+}
+
 /* ── 수익계산서 문서 ── */
 // 문서 본문(head/style 제외) — 미리보기·PDF·Word 공용
 function lgReportInner(o, S, opts) {
@@ -4165,7 +4257,7 @@ function lgReportInner(o, S, opts) {
     byPart[p].units.sort((a, b) => a - b);
     byPart[p].fee = byPart[p].units.length ? byPart[p].units[byPart[p].units.length - 1] : (F[p] || 0);
   }
-  const workRev = rows.reduce((s, r) => s + r.revenue, 0), tipTot = rows.reduce((s, r) => s + (r.tip || 0), 0);
+  const {rev:workRev, tip:tipTot, exp:expTot} = lgReportSums(S);
   const w = (n) => wonKo(n), tk = (parts) => parts.length >= 3 ? '54(1·2·3부)' : parts.map((p) => p + '부').join('·');
 
   let revBlock = '';
@@ -4200,7 +4292,6 @@ function lgReportInner(o, S, opts) {
   if (o.exp) {
     const exps = (S.expenses || []).slice().sort((a, b) => (a.date < b.date ? -1 : 1));
     const byCat = {}; exps.forEach((e) => { const c = e.category || '기타'; byCat[c] = (byCat[c] || 0) + (Number(e.amount) || 0); });
-    const expTot = exps.reduce((s, e) => s + (Number(e.amount) || 0), 0);
     const catRows = Object.keys(byCat).length ? Object.entries(byCat).map(([c, a]) => `<tr><td>${esc(c)}</td><td class="num st">${w(a)}</td></tr>`).join('') : `<tr><td colspan="2" class="mid">등록된 지출이 없습니다.</td></tr>`;
     const detRows = exps.length ? exps.map((e, i) => `<tr><td>${i + 1}</td><td>${e.date}(${lgDow(e.date)})</td><td>${esc(e.category)}</td><td>${esc(e.vendor || '')}</td><td>${esc(e.method || '')}</td><td class="num st">${w(e.amount)}</td></tr>`).join('') : `<tr><td colspan="6" class="mid">—</td></tr>`;
     // 지출 내역이 있을 때만 '지출 상세(증빙)' 표를 넣는다(없으면 빈 표가 페이지를 넘겨 순이익이 다음 장으로 밀림).
@@ -4213,7 +4304,7 @@ function lgReportInner(o, S, opts) {
   let netBlock = '';
   // 순이익 표 — 수입·지출 둘 다 선택 시 항상(지출 페이지에 함께 표시).
   if (o.rev && o.exp) {
-    const inc = o.tip ? workRev + tipTot : workRev, expTot = (S.expenses || []).reduce((s, e) => s + (Number(e.amount) || 0), 0);
+    const inc = o.tip ? workRev + tipTot : workRev;
     netBlock = `<table class="net"><tbody><tr><td>수입 합계</td><td class="num">${w(inc)}</td></tr><tr><td>지출 합계</td><td class="num">− ${w(expTot)}</td></tr><tr class="tot"><td>순이익</td><td class="num">${w(inc - expTot)}</td></tr></tbody></table>`;
   }
   return `<h1>${title}</h1><div class="sub">대상 기간: ${period} · 사업소득(캐디) 종합소득세 참고자료</div>
@@ -4238,56 +4329,69 @@ table.net{width:64%;} table.net td{border:1px solid #bbb;padding:8px 10px;font-s
 .bar{position:sticky;top:0;background:#0c8f6a;padding:10px;text-align:center;margin:-24px -24px 18px;} .bar button{font-size:14px;font-weight:700;padding:9px 18px;border:0;border-radius:8px;background:#fff;color:#0c8f6a;}
 @media print{.bar{display:none;}}`;
 
-function lgFullDoc(forWord) {
-  const { o, S, period, isYear, profile } = lgDocCtx;
+function lgFullDoc(forWord,ctx) {
+  const { o, S, period, isYear, profile } = ctx;
   const title = o.rev && o.exp ? '수입·지출 정산서' : o.rev ? '수입 정산서' : '지출 정산서';
   const mso = forWord ? '<!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View></w:WordDocument></xml><![endif]-->' : '';
   const bar = forWord ? '' : '<div class="bar"><button onclick="window.print()">인쇄 / PDF로 저장</button></div>';
   return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>${title} ${period}</title>${mso}<style>${LG_WORD_CSS}</style></head><body>${bar}${lgReportInner(o, S, { period, isYear, profile })}</body></html>`;
 }
 
-async function lgOpenDoc(kind) {
-  if (!lgData) return;
-  const o = lgDocOpts();
-  if (!o.rev && !o.exp) { alert('수익 또는 지출 중 하나는 선택하세요.'); return; }
-  let S = lgData, period = `${lgYear}년 ${lgMonth}월`, isYear = false, profile = lgProfile;
-  if (lgDocPeriod === 'year') {
-    try { const r = await (await fetch(`/api/ledger?year=${lgYear}`)).json(); S = r.summary; profile = r.profile || lgProfile; }
-    catch { alert('연 자료를 불러오지 못했어요.'); return; }
-    period = `${lgYear}년 전체`; isYear = true;
+const LG_PAPER_WIDTH = 718; // A4, 양쪽 10mm 여백 (96dpi)
+function lgOpenDoc(kind) {
+  const S=lgReportSource();
+  if (!S || lbPreview!==null || lgExporting) return;
+  const isYear=lgDocPeriod==='year';
+  const ctx={o:lgDocOpts(),S,period:lgReportPeriod(),isYear,profile:lgAnnual?.profile||lgProfile,
+    stamp:isYear?String(lgYear):lgYear+'-'+String(lgMonth).padStart(2,'0')};
+  // 같은 시점의 데이터를 미리보기·인쇄·저장에 함께 쓴다.
+  const snapshot=JSON.parse(JSON.stringify(ctx));
+  if(kind) return lgExport(snapshot,kind,$(kind==='pdf'?'lgPdf':'lgWord'));
+  lgDocCtx=snapshot;
+  $('lgMFrame').innerHTML='<div class="lgdoc-wrap"><div class="lgdoc" id="lgDocEl" style="width:'+LG_PAPER_WIDTH+'px;max-width:none;margin:0;padding:24px;box-sizing:border-box;">'+lgReportInner(snapshot.o,snapshot.S,snapshot)+'</div></div>';
+  $('lgModal').showModal();
+  lgScalePreview(false);
+}
+function lgScalePreview(large) {
+  if (!$('lgModal')?.open) return;
+  const frame=$('lgMFrame'), page=$('lgDocEl'), wrap=page.parentElement;
+  const scale=large?1:Math.min(1,Math.max(120,frame.clientWidth-30)/LG_PAPER_WIDTH);
+  page.style.transform='scale('+scale+')';
+  wrap.style.width=Math.ceil(LG_PAPER_WIDTH*scale)+'px';
+  wrap.style.height=Math.ceil(page.offsetHeight*scale)+'px';
+  wrap.style.cursor=large?'zoom-out':'zoom-in';
+  $('lgZoom').setAttribute('aria-pressed',String(large));
+  $('lgZoom').querySelector('span').textContent=large?'폭에 맞추기':'크게 보기';
+  $('lgZoom').querySelector('path').setAttribute('d','M7 10h6'+(large?'':'M10 7v6')+'M21 21l-6-6M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0');
+  frame.scrollTo(0,0);
+}
+window.addEventListener('resize', () => {
+  if ($('lgModal')?.open) lgScalePreview($('lgZoom').getAttribute('aria-pressed')==='true');
+});
+async function lgExport(ctx,kind,button) {
+  if (!ctx || lgExporting) return;
+  const pdf=kind==='pdf', name='정산서_'+ctx.stamp+(pdf?'.pdf':'.doc');
+  const label=button.innerHTML;
+  lgExporting=true;
+  $('lgMPdf').disabled=$('lgMWord').disabled=true;
+  updateDocDesc();
+  button.textContent='준비 중…';
+  try {
+    const mime=pdf?'application/pdf':'application/msword';
+    const blob=pdf?await lgMakePdf(ctx,name):new Blob(['\uFEFF'+lgFullDoc(true,ctx)],{type:mime});
+    if (blob) await lgDeliver(blob,name,mime);
+    else lgPrintDoc(ctx);
+  } catch {
+    alert('파일을 만들지 못했어요. 잠시 후 다시 시도해 주세요.');
+  } finally {
+    lgExporting=false;
+    button.innerHTML=label;
+    $('lgMPdf').disabled=$('lgMWord').disabled=false;
+    updateDocDesc();
   }
-  lgDocCtx = { o, S, period, isYear, profile, kind };
-  // ★미리보기 = 출력(WYSIWYG): PDF 캡처와 동일한 A4 문서 폭(760px)으로 렌더한 뒤 화면 폭에 맞게 축소.
-  //  (예전엔 .lgdoc가 폰 좁은 폭에 눌려 표가 세로로 쭈그러들어 실제 PDF와 딴판이었음)
-  $('lgMFrame').innerHTML = '<div class="lgdoc-wrap"><div class="lgdoc" id="lgDocEl" style="width:760px;max-width:none;margin:0;padding:24px;box-sizing:border-box;">' + lgReportInner(o, S, { period, isYear, profile }) + '</div></div>';
-  $('lgMTitle').textContent = (kind === 'pdf' ? 'PDF 미리보기 · ' : 'Word 미리보기 · ') + period;
-  $('lgMNote').textContent = '인쇄 = 등록 프린터로 출력(그 창에서 "PDF로 저장"도 가능). 저장·공유 = 파일로 저장하거나 카톡 등으로 공유.';
-  $('lgMSaveLbl').textContent = kind === 'word' ? 'Word(.doc) 저장·공유' : 'PDF 저장·공유';
-  $('lgMSave').onclick = kind === 'word' ? lgSaveWord : lgSavePdf;
-  $('lgModal').hidden = false;
-  $('lgMFrame').scrollTop = 0;
-  requestAnimationFrame(lgScalePreview);   // 모달 표시 후 프레임 폭이 잡히면 축소 계산
 }
-
-// 미리보기 = 출력: 760px 문서를 프레임 폭에 맞춰 transform:scale로 축소(비율 유지 → PDF와 동일 모습).
-function lgScalePreview() {
-  const frame = $('lgMFrame'), docEl = $('lgDocEl');
-  if (!frame || !docEl) return;
-  const wrap = frame.querySelector('.lgdoc-wrap'); if (!wrap) return;
-  const avail = Math.max(120, frame.clientWidth - 24);   // 프레임 좌우 패딩(12*2) 제외
-  const scale = Math.min(1, avail / 760);
-  docEl.style.transformOrigin = 'top left';
-  docEl.style.transform = `scale(${scale})`;
-  wrap.style.width = (760 * scale) + 'px';
-  wrap.style.height = (docEl.offsetHeight * scale) + 'px';   // 축소분만큼 래퍼 높이 축소(빈공간 방지)
-  wrap.style.margin = '0 auto';
-}
-if (typeof window !== 'undefined') {
-  window.addEventListener('resize', () => { if (!$('lgModal')?.hidden) lgScalePreview(); });
-}
-
-function lgPrintDoc() {
-  const html = lgFullDoc(false);
+function lgPrintDoc(ctx) {
+  const html = lgFullDoc(false,ctx);
   const f = document.createElement('iframe');
   f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;';
   document.body.appendChild(f);
@@ -4306,27 +4410,17 @@ async function lgDeliver(blob, name, mime) {
     setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 600);
   } catch (e) { alert('이 환경에선 저장이 지원되지 않아요.'); }
 }
-function lgDocName(ext) { return `정산서_${lgDocCtx.isYear ? lgYear : (lgYear + '-' + String(lgMonth).padStart(2, '0'))}.${ext}`; }
-async function lgSaveWord() {
-  const blob = new Blob(['﻿' + lgFullDoc(true)], { type: 'application/msword' });
-  await lgDeliver(blob, lgDocName('doc'), 'application/msword');
-}
-async function lgSavePdf() {
-  const name = lgDocName('pdf');
-  const blob = await lgMakePdf(lgDocCtx, name);
-  if (blob) await lgDeliver(blob, name, 'application/pdf');
-  else lgPrintDoc();
-}
+
 // 디디와 정산 탭이 같은 양식으로 파일을 만든다. 공유는 별도 버튼에서만 실행한다.
 async function lgMakePdf(ctx, name) {
   if (typeof html2pdf === 'undefined') return null;
   // ★캡처 컨테이너 = 0×0 overflow:hidden(fixed·left0·top0)로 감싸 화면엔 전혀 안 보이게 한다.
-  //  - 760px 문서가 화면 밖으로 삐져나와 '뒤 배경이 확대돼 보이던' 현상 제거(0×0가 클리핑).
+  //  - 문서가 화면 밖으로 삐져나와 '뒤 배경이 확대돼 보이던' 현상 제거(0×0가 클리핑).
   //  - left:0/top:0 + html2canvas scrollX/scrollY:0 → x 치우침·상단 여백(스크롤 오프셋) 둘 다 방지.
   const { o, S, period, isYear, profile } = ctx;
   const holder = document.createElement('div');
   holder.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;overflow:hidden;z-index:-1;';
-  holder.innerHTML = '<div class="lgdoc" style="width:760px;max-width:none;margin:0;box-shadow:none;padding:24px;box-sizing:border-box;background:#fff;">' + lgReportInner(o, S, { period, isYear, profile }) + '</div>';
+  holder.innerHTML = '<div class="lgdoc" style="width:'+LG_PAPER_WIDTH+'px;max-width:none;margin:0;box-shadow:none;padding:24px;box-sizing:border-box;background:#fff;">' + lgReportInner(o, S, { period, isYear, profile }) + '</div>';
   document.body.appendChild(holder);
   const el = holder.querySelector('.lgdoc');
   const opt = {
