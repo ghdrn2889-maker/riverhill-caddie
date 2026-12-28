@@ -268,6 +268,7 @@ function editor(d){
 }
 function render(y=0){
   clearTimeout(poll);
+  releaseReels?.();releaseReels=null;
   const {page,id}=view;
   releaseManual?.();releaseManual=null;
   const previous=dialog.dataset.section;
@@ -641,7 +642,7 @@ function clipThumb(v,showPick=true){
     '<span aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15"><path d="M4 2v12l10-6z" fill="currentColor"/></svg></span></span>';
 }
 function clipRail(list){
-  return '<div class="cn-strip">'+list.map(v=>btn('clip:'+v.id,clipThumb(v)+'<span><b>'+e(clipTitle(v))+'</b>'+
+  return '<div class="cn-strip">'+list.map(v=>btn('play:'+v.id,clipThumb(v)+'<span><b>'+e(clipTitle(v))+'</b>'+
     (list.length===1?clipBy(v):'')+'</span>','','cn-tile'+(v.short?' portrait':''))).join('')+'</div>';
 }
 function highlights(){
@@ -654,7 +655,7 @@ function highlights(){
 }
 function related(list){
   if(!list.length)return '';
-  const wide=list.filter(v=>!v.short).map(v=>btn('clip:'+v.id,clipThumb(v)+'<b>'+e(clipTitle(v))+'</b>'+clipBy(v),'','cn-wide'));
+  const wide=list.filter(v=>!v.short).map(v=>btn('play:'+v.id,clipThumb(v)+'<b>'+e(clipTitle(v))+'</b>'+clipBy(v),'','cn-wide'));
   const shorts=list.filter(v=>v.short);
   // 가로 영상 두 편마다 쇼츠를 한 줄씩 배치하고 남은 영상도 마지막 줄에서 모두 접근할 수 있게 한다.
   const rows=Math.min(Math.max(1,Math.floor(wide.length/2)),Math.ceil(shorts.length/6));
@@ -681,6 +682,52 @@ function widePlayer(v,list,index,bar,screen,title,step){
     '</div></div>';
 }
 
+// 영상 위에서 시작한 스크롤도 브라우저가 상위 목록으로 전달한다.
+// 앞뒤에는 썸네일만 두고, 사용자가 이동을 마친 뒤에만 재생기를 교체한다.
+function shortFeed(player,list,i){
+  if(list.length<2)return player;
+  const neighbor=dir=>{
+    const v=list[(i+dir+list.length)%list.length];
+    return '<div class="cn-neighbor" aria-hidden="true">'+clipThumb(v,false)+'<b>'+e(clipTitle(v))+'</b></div>';
+  };
+  return '<div class="cn-reels"><div class="cn-track">'+neighbor(-1)+player+neighbor(1)+'</div></div>';
+}
+let releaseReels;
+function bindReels(rail){
+  const track=rail.firstElementChild;
+  let height=rail.clientHeight,timer,motion,disposed=false;
+  const center=()=>{rail.scrollTop=height;};
+  center();
+  const resize=new ResizeObserver(()=>{
+    if(disposed||height===rail.clientHeight)return;
+    motion?.cancel();motion=null;
+    height=rail.clientHeight;
+    center();
+  });
+  resize.observe(rail);
+  function settle(){
+    if(disposed||motion||!height||!rail.isConnected)return;
+    const offset=rail.scrollTop-height;
+    if(Math.abs(offset)<1)return;
+    const step=Math.abs(offset)>=Math.min(48,height*.09)?Math.sign(offset):0;
+    const finish=()=>{
+      if(disposed)return;
+      if(step)cycleClip(step);
+      else{center();motion?.cancel();motion=null;}
+    };
+    const distance=offset-step*height;
+    if(Math.abs(distance)<2||!track.animate||matchMedia('(prefers-reduced-motion: reduce)').matches)return finish();
+    motion=track.animate([{transform:'none'},{transform:'translateY('+distance+'px)'}],
+      {duration:step?185:125,easing:'cubic-bezier(.2,.7,.2,1)',fill:'forwards'});
+    motion.onfinish=finish;
+  }
+  if('onscrollend' in rail)rail.addEventListener('scrollend',settle);
+  else rail.addEventListener('scroll',()=>{
+    clearTimeout(timer);timer=setTimeout(settle,145);
+  },{passive:true});
+  return ()=>{disposed=true;clearTimeout(timer);resize.disconnect();motion?.cancel();};
+}
+
 function clipPage(id,playing){
   const {v,list,i}=queue(id,playing);
   if(!v)return empty('현재 볼 수 없는 클립이에요','',btn('back','돌아가기','','cn-quiet'));
@@ -693,10 +740,11 @@ function clipPage(id,playing){
   // 실제로 재생을 누른 뒤 한 개만 마운트한다. 화면 교체 시 iframe도 함께 제거된다.
   if(playing){
     const screen='<div class="cn-screen"><iframe title="'+e(clipTitle(v))+
-      '" src="https://www.youtube.com/embed/'+v.id+'?playsinline=1&amp;autoplay=1&amp;mute=1&amp;rel=0" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>';
+      '" src="https://www.youtube.com/embed/'+v.id+'?playsinline=1&amp;autoplay=1&amp;mute=0&amp;rel=0" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>';
     if(!v.short)return widePlayer(v,list,i,bar,screen,title,step);
-    return '<div class="cn-player">'+bar+screen+
-      '<div class="cn-caption"><div>'+clipBy(v)+title+'<div>'+(n>1?'<span>여기를 위아래로 넘겨 보세요</span>':'')+clipLink(v)+'</div></div><div>'+step(-1)+step(1)+'</div></div></div>';
+    const player='<div class="cn-player">'+bar+screen+
+      '<div class="cn-caption"><div>'+clipBy(v)+title+'<div>'+(n>1?'<span>위아래로 넘겨 보세요</span>':'')+clipLink(v)+'</div></div><div>'+step(-1)+step(1)+'</div></div></div>';
+    return shortFeed(player,list,i);
   }
 
   const brief=hasBrief(v);
@@ -712,9 +760,6 @@ function cycleClip(delta){
   view.id=list[(i+delta+list.length)%list.length].id;
   render();
   main.focus({preventScroll:true});
-  const screen=main.querySelector('.cn-player');
-  if(screen&&!matchMedia('(prefers-reduced-motion: reduce)').matches)
-    screen.animate([{transform:'translateY('+delta*60+'px)',opacity:.65},{transform:'none',opacity:1}],{duration:210});
 }
 const gateIcon='<svg viewBox="0 0 40 12" aria-hidden="true" width="40" height="12"><path d="M3 9L20 3L37 9" stroke="currentColor" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const stories=()=> (data?.posts||[]).filter(p=>!prefs.hide.has(p.id));
@@ -744,6 +789,8 @@ function plazaRender(page,id,y,previous){
   head.innerHTML='';
   dialog.classList.remove('cn-large');
   main.innerHTML=page==='edition'?edition():page==='continued'?continuation():clipPage(id,page==='play');
+  const reels=main.querySelector('.cn-reels');
+  if(reels)releaseReels=bindReels(reels);
   main.scrollTop=y;
   main.classList.toggle('cn-fits',main.scrollHeight<=main.clientHeight+1);
   const rail=main.querySelector('.cn-strip');
@@ -795,7 +842,6 @@ function openNews(id,manage,fromHome){
     const atEnd=()=>main.scrollHeight-main.clientHeight-main.scrollTop<=2;
     bindScrollGate(sheet,-1,()=>!closing&&view.page==='edition'&&atEnd()&&!!main.querySelector('.cn-gate'),()=>navigate('continued'));
     bindScrollGate(sheet,1,()=>!closing&&view.page==='continued'&&main.scrollTop<=0,()=>history.back());
-    for(const dir of [-1,1])bindScrollGate(sheet,dir,()=>!closing&&view.page==='play'&&!!main.querySelector('.cn-player .cn-step')&&(dir<0?atEnd():main.scrollTop<=0),()=>cycleClip(-dir));
     bindScrollGate(sheet,1,()=>!closing&&view.page==='edition'&&main.scrollTop<=0,()=>{
       closing=true;history.back();
     });
@@ -819,7 +865,7 @@ function openNews(id,manage,fromHome){
       view=stack.pop();render(view.y);return;
     }
     window.removeEventListener('popstate',pop);
-    sizing.disconnect();
+    sizing.disconnect();releaseReels?.();releaseReels=null;
     seq++;clearTimeout(poll);releaseManual?.();releaseManual=null;
     sheet.querySelector('iframe')?.remove();
     const finish=()=>{

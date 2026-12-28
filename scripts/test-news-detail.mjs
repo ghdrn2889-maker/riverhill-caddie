@@ -76,3 +76,38 @@ assert.doesNotMatch(wide,/cn-caption|cn-player|위아래|watchWide:Abc1234_567/)
 assert.equal(wide.match(/<iframe/g).length,1);
 assert.match(playing,/cn-player/);
 assert.doesNotMatch(playing,/cn-cinema/);
+
+// 첫 탭은 재생으로, 모두 보기는 상세 목록으로 연결한다.
+assert.match(mixed,/data-cn="clip:Def1234_567"/);
+assert.match(mixed,/data-cn="play:Abc1234_567"/);
+assert.match(htmlClip,/data-cn="play:Def1234_567"/);
+assert.match(htmlClip,/data-cn="play:Ghi1234_567"/);
+for(const video of [playing,wide]){
+  assert.match(video,/autoplay=1&amp;mute=0/);
+  assert.match(video,/allow="autoplay;/);
+  assert.equal(video.match(/<iframe/g).length,1);
+}
+assert.equal(playing.match(/class="cn-neighbor"/g).length,2);
+assert.doesNotMatch(clips([first],first.id,true),/cn-reels/);
+assert.doesNotMatch(wide,/cn-reels/);
+const moves=[];
+let resize;
+const mount=vm.runInNewContext(src.replace(/\}\)\(\);\s*$/, 'cycleClip=move;return bindReels;})();'),{
+  window:events,document:events,move:dir=>moves.push(dir),clearTimeout,
+  ResizeObserver:class{constructor(fn){resize=fn}observe(){}disconnect(){resize=null;}}
+});
+const rail={clientHeight:760,isConnected:true,firstElementChild:{},onscrollend:null,addEventListener(k,f){this[k]=f;}};
+const unmount=mount(rail);
+assert.equal(rail.scrollTop,760);
+rail.scrollTop+=20;rail.scrollend();
+assert.equal(rail.scrollTop,760);
+assert.deepEqual(moves,[]);
+rail.clientHeight=680;resize();rail.scrollend();
+assert.equal(rail.scrollTop,680);
+rail.scrollTop=820;rail.scrollend();
+rail.scrollTop=560;rail.scrollend();
+assert.deepEqual(moves,[1,-1]);
+unmount();rail.scrollend();
+assert.equal(resize,null);
+assert.deepEqual(moves,[1,-1]);
+console.log('Direct audible playback, single player, native scroll, rotation and cleanup passed.');
