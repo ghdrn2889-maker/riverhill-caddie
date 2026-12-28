@@ -141,9 +141,28 @@ function briefRows(p){
     .map((part,i)=>i%2?'<strong>'+e(part)+'</strong>':e(part)).join('');
   return rows.map(([k,v])=>'<li><b>'+e(k)+'</b><span>'+highlight(v)+'</span></li>').join('');
 }
+// 핵심 요약과 전문은 별도 화면이다. 전문은 인용문과 출처를 우선하고
+// 보조 항목에서 같은 문장만 제외한다. 소수점, 부호, 금액과 단위는 보존한다.
+function fullText(p){
+  const key=x=>x.normalize('NFC').replace(/\s+/g,'').replace(/[“”‘’"']/g,'').replace(/[.。]+$/,'');
+  const seen=new Set(p.body.flatMap(b=>b.p.map(key)));
+  function take(x){
+    if(!x)return false;
+    const k=key(x);
+    if(!k||seen.has(k))return false;
+    seen.add(k);
+    return true;
+  }
+  const short=take(p.short)?p.short:'';
+  const lead=!p.cmp.length&&take(p.sum)?p.sum:'';
+  const todo=p.todo.filter(take);
+  const why=p.why.filter(take);
+  return {short,lead,todo,why};
+}
 function article(p){
-  const impact='<span>캐디가 확인할 점</span><span>'+e(p.link)+(p.why.length?svg('down'):'')+'</span>';
-  const top=p.why.length?'<details><summary>'+impact+'</summary>'+p.why.map(x=>'<p>'+e(x)+'</p>').join('')+'</details>':'<div class="cn-plain">'+impact+'</div>';
+  const {short,lead,todo,why}=fullText(p);
+  const impact='<span>캐디가 확인할 점</span><span>'+e(p.link)+(why.length?svg('down'):'')+'</span>';
+  const top=why.length?'<details><summary>'+impact+'</summary>'+why.map(x=>'<p>'+e(x)+'</p>').join('')+'</details>':'<div class="cn-plain">'+impact+'</div>';
   const pub=new Date(p.at+32400000);
   return `<article class="cn-detail">
     <div class="cn-rubric"><b>${e(p.topic)}</b><span>${e(p.status)}</span>
@@ -157,12 +176,12 @@ function article(p){
       ${btn('full','기사 전문 읽기'+svg('next'))}
     </section>
     <div id="cn-full" class="cn-full">
-    <div class="cn-check">${top}<strong>${e(p.short)}</strong></div>
-    ${p.sum&&!p.cmp.length?'<p>'+e(p.sum)+'</p>':''}
+    <div class="cn-check">${top}${short?'<strong>'+e(short)+'</strong>':''}</div>
+    ${lead?'<p>'+e(lead)+'</p>':''}
     ${p.me.map(([k,v])=>'<p><b>'+e(k)+'</b> · '+e(v)+'</p>').join('')}
     ${p.steps.length?'<ol>'+p.steps.map(x=>'<li class="'+x.s+'">'+e(x.t)+' · '+e(x.d)+'</li>').join('')+'</ol>':''}
     ${p.body.map((b,i)=>'<section class="cn-copy">'+(b.h?'<h3>'+e(b.h)+'</h3>':'')+(!i?comparison(p):'')+b.p.map(x=>'<p>'+e(x)+'</p>').join('')+'</section>').join('')}
-    ${p.todo.length?'<section class="cn-todo"><h3>근무 전 확인 사항</h3>'+p.todo.map(x=>'<p>'+svg('check')+'<span>'+e(x)+'</span></p>').join('')+'</section>':''}
+    ${todo.length?'<section class="cn-todo"><h3>근무 전 확인 사항</h3>'+todo.map(x=>'<p>'+svg('check')+'<span>'+e(x)+'</span></p>').join('')+'</section>':''}
     </div>${sources(p)}${p.topic==='업계 소식'?'':'<p class="cn-note">적용 조건은 원문과 담당 기관에서 확인해 주세요.</p>'}
     </article>`;
 }
