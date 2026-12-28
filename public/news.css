@@ -258,3 +258,30 @@ body:has(#cn-page[open]){overflow:hidden}
 #cn-page .cn-mini h3{margin:0;font-size:17px;font-weight:690;line-height:1.38;letter-spacing:-.035em}
 #cn-page .cn-mini .cn-art{width:23%;max-width:106px;flex:none;height:auto;aspect-ratio:1.14;border-radius:8px}
 #cn-page .cn-all{background:var(--soft);border-radius:10px;width:100%;margin-top:20px;color:var(--accent);font-size:16px;min-height:50px;font-weight:680}
+
+/* 캐디 광장 */
+#cn-page.cn-edition header button:last-child{justify-self:end;gap:5px;font-size:14px}
+#cn-page .cn-board{border-bottom:1px solid var(--line);padding-bottom:5px;margin-top:-8px}
+#cn-page .cn-bulletin,#cn-page .cn-manual-link{display:flex;align-items:flex-start;width:100%;gap:13px;padding:12px 0;justify-content:flex-start}
+#cn-page .cn-board i{background:#fbefdf;color:#9c5126;border-radius:12px;width:43px;height:43px;flex:none;display:grid;place-items:center;margin-top:1px}
+#cn-page .cn-manual-link i{background:#e9eff9;color:#385a8b}
+#cn-page .cn-board b{display:block;font-size:14px;line-height:1.5;font-weight:710;color:var(--muted);margin-bottom:2px}
+#cn-page .cn-board strong{text-wrap:balance;font-size:16.5px;line-height:1.42;letter-spacing:-.035em;font-weight:680}
+#cn-page .cn-manual-link>svg,#cn-page .cn-club summary svg{color:var(--muted);width:18px;margin:auto 0 auto auto}
+#cn-page .cn-bulletin>div{flex:1}
+#cn-page .cn-club details{margin:0;font-weight:500}
+#cn-page .cn-club summary{padding:0;display:flex;gap:8px;align-items:center;cursor:pointer;list-style:none}
+#cn-page .cn-club summary::-webkit-details-marker{display:none}
+#cn-page .cn-club details[open] svg{transform:rotate(180deg)}
+#cn-page .cn-club p{font-size:14px;color:var(--muted);margin-top:12px}
+#cn-page .cn-club span{font-size:15px}
+#cn-page .cn-news-heading{display:flex;align-items:center;justify-content:space-between;margin:11px 0 8px}
+#cn-page .cn-news-heading h2{font-size:21px;font-weight:790;letter-spacing:-.05em}
+#cn-page .cn-news-heading button{font-size:14px;font-weight:620;color:var(--accent);gap:2px}
+#cn-page .cn-news-heading button svg{width:16px}
+#cn-page.cn-manual,#cn-page.cn-manual header{background:#fbfcfa;color:#17372e;color-scheme:light}
+#cn-page.cn-manual main{padding:8px 16px calc(32px + env(safe-area-inset-bottom))}
+@media(prefers-color-scheme:dark){
+ #cn-page .cn-board i{background:#422f23;color:#ffcd92}
+ #cn-page .cn-manual-link i{background:#22364e;color:#b7d4ff}
+}

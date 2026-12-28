@@ -2227,6 +2227,11 @@
     J = null; checked = 0; checking = failed = false;
     if ($('bfStrip')) briefStrip();
   });
+  // 광장에는 휴장 일정만 제공한다. 개인별 순번과 출근 자료는 제외한다.
+  window.plazaClosures = function () {
+    if (!checked || failed || Date.now()-checked>360000 || !J?.days) return [];
+    return J.days.filter(d=>d.closed===true||d.closed===1).map(d=>d.iso);
+  };
   window.homeBriefInfo = function () {
     var facts = [], info = { facts: facts, checked: checked, checking: checking, failed: failed };
     if (!J || !Array.isArray(J.days)) return info;

@@ -3,6 +3,8 @@
 const topics=['법과 제도','보험','세금','업계 소식'], statuses=['논의 중','확정','시행 중','조사 자료','소식'];
 const links=['바로 적용','조건에 따라','아직 아님','대상 아님','간접 영향'];
 const icons={
+ flag:'M5 21V4m0 1c5-5 9 4 15 0v10c-6 4-10-5-15 0',
+ book:'M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14',
  down:'m6 9 6 6 6-6',
  back:'M20 12H4m7-7-7 7 7 7', next:'m9 5 7 7-7 7',
  search:'M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0ZM16 16l5 5',
@@ -182,6 +184,7 @@ function feed(){
     (prefs.hide.size?btn('reset','숨긴 기사 다시 보기','','cn-quiet'):'');
 }
 function searchResults(){
+ if(!data?.posts)return '';
  const q=view.q.trim().toLowerCase();
  return (q?data.posts.filter(p=>[p.topic,p.title,p.short,p.sum,...p.src.map(s=>s.by)].join(' ').toLowerCase().includes(q)):data.posts)
     .map(p=>row(p)).join('')||empty('일치하는 소식이 없어요','다른 검색어로 찾아보세요.');
@@ -241,13 +244,17 @@ function editor(d){
 function render(y=0){
   clearTimeout(poll);
   const {page,id}=view;
+  releaseManual?.();releaseManual=null;
   const isEdition=page==='edition';
   dialog.classList.toggle('cn-edition',isEdition);
+  dialog.setAttribute('aria-label',isEdition?'캐디 광장':page==='manual'?'근무 수칙':'캐디 뉴스');
+  dialog.classList.toggle('cn-manual',page==='manual');
+  if(page==='manual'){showManual();return;}
   if(isEdition){
     head.classList.remove('cn-mast');
-    head.innerHTML=btn('back',svg('down')+'홈으로','홈으로 돌아가기','cn-up')+'<i aria-hidden="true"></i>'+btn('feed','전체 뉴스'+svg('next'));
+    head.innerHTML=btn('back',svg('down')+'홈으로','홈으로 돌아가기','cn-up')+'<i aria-hidden="true"></i>'+btn('saved',svg('save')+'저장한 뉴스');
     nav.hidden=true;
-    main.innerHTML=!data?empty('소식을 불러오는 중이에요'):data.error?empty('뉴스를 불러오지 못했어요','',btn('reload','다시 시도','','cn-quiet')):edition();
+    main.innerHTML=edition();
     main.scrollTop=y;
     return;
   }
@@ -298,8 +305,8 @@ async function api(action,body){
 }
 async function load(){
   const token=++seq, startView=view;
-  try{const next=await api();if(token===seq){data=next;if(startView===view||!['edit','new','photo'].includes(view.page))render(view.page==='edition'?main.scrollTop:0);}}
-  catch{if(token===seq&&startView===view){data={error:true};render();}}
+  try{const next=await api();if(token===seq){data=next;if(startView===view||!['edit','new','photo','manual'].includes(view.page))render(view.page==='edition'?main.scrollTop:0);}}
+  catch{if(token===seq){data={error:true};if(view.page!=='manual')render();}}
 }
 async function change(action,body,form){
   if(dialog.hasAttribute('aria-busy'))return;
@@ -532,18 +539,72 @@ window.newsBindHome=(element,preview,onReturn)=>{
   bindScrollGate(home,-1,ready,open,remaining);
   element.addEventListener('click',open);
 };
+// 광장에는 홈에서 확인된 운영 정보만 표시한다. 미확인 일자를 영업일로 간주하지 않는다.
+function clubUpdate(){
+  const now=Date.now();
+  const iso=n=>new Date(now+32400000+n*86400000).toISOString().slice(0,10);
+  const today=iso(0), end=iso(6);
+  const t=typeof lastToday==='object'?lastToday:null;
+  const short=s=>date(Date.parse(s+'T00:00:00Z'));
+  const valid=s=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&Number.isFinite(Date.parse(s));
+  const days=new Set((window.plazaClosures?.()||[]).filter(s=>valid(s)&&s>=today&&s<=end));
+  const closed=[t?.closed,t?.nextClosed].find(c=>valid(c?.iso)&&c.iso>=today&&c.iso<=end);
+  if(closed)days.add(closed.iso);
+  const ordered=[...days].sort();
+  if(ordered.length){
+    const first=ordered[0],when=first===today?'오늘':first===iso(1)?'내일':short(first);
+    const reopen=closed?.reopen;
+    const up=closed?.iso===first&&valid(reopen)&&reopen>first&&!days.has(reopen)?' · '+short(reopen)+' 영업 재개 예정':'';
+    const title=when+' 휴장'+up;
+    if(ordered.length===1)return '<strong>'+title+'</strong>';
+    return '<details><summary><strong>'+title+'</strong>'+svg('down')+'</summary><p>앞으로 7일간 휴장일</p><span>'+ordered.map(short).join(' · ')+'</span></details>';
+  }
+  const board=t?.latestBoard?.iso||(!t?.empty&&!t?.stale&&typeof isoOfLabel==='function'?isoOfLabel(t?.date):'');
+  if(valid(board)&&board>=today&&board<=end)return '<strong>'+short(board)+' 배치표가 올라왔어요</strong>';
+  return '<span>현재 표시할 운영 소식이 없어요</span>';
+}
+function plazaBoard(){
+  return '<section class="cn-board" aria-label="골프장 소식과 근무 수칙">'+
+    '<div class="cn-bulletin"><i>'+svg('flag')+'</i><div><b>골프장 소식</b><div class="cn-club">'+clubUpdate()+'</div></div></div>'+
+    btn('manual','<i>'+svg('book')+'</i><span><b>근무 수칙</b><strong>개정안 검색 · 원본 보기</strong></span>'+svg('next'),'근무 수칙 열기','cn-manual-link')+
+    '</section>';
+}
+let releaseManual;
+function showManual(){
+  head.classList.remove('cn-mast');
+  head.innerHTML=btn('back',svg('back'),'광장으로 돌아가기')+'<h1>근무 수칙</h1>';
+  nav.hidden=true;
+  main.innerHTML='<div class="cn-reader"></div>';
+  const shell=main.firstElementChild,style=document.querySelector('link[href^="/work-rules.css"]');
+  if(!window.WorkRules||!style){shell.textContent='수칙 화면을 불러오지 못했어요. 앱을 새로고침해 주세요.';return;}
+  // 기존 수칙 검색과 원본 뷰어를 그대로 사용하고 뉴스 페이지의 버튼 스타일만 격리한다.
+  const root=shell.attachShadow({mode:'open'}),host=document.createElement('div');
+  root.append(style.cloneNode(),host);
+  releaseManual=window.WorkRules.mount(host);
+  main.scrollTop=0;
+}
 function edition(){
   const now=Date.now();
-  const [lead,...more]=data.posts.filter(p=>!prefs.hide.has(p.id)).slice(0,5);
-  const title='<div class="cn-edition-title"><h1>캐디 뉴스</h1><span>'+date(now)+' '+day(now)+'</span></div>';
-  if(!lead)return title+empty('지금 볼 수 있는 소식이 없어요','',btn('feed','전체 뉴스 보기','','cn-quiet'));
+  const title='<div class="cn-edition-title"><h1>캐디 광장</h1><span>'+date(now)+' '+day(now)+'</span></div>';
+  const sections=[plazaBoard()];
+  const news='<div class="cn-news-heading"><h2>캐디 뉴스</h2>'+btn('feed','전체 뉴스'+svg('next'))+'</div>';
+  const [lead,...more]=(data?.posts||[]).filter(p=>!prefs.hide.has(p.id)).slice(0,5);
   const item=p=>'<article>'+btn('read:'+p.id,'<div><small>'+e(p.topic)+' · '+since(p.at)+'</small><h3>'+e(p.title)+'</h3></div>'+cover(p),'','cn-mini')+'</article>';
-  return title+'<article class="cn-feature">'+
+  const stories=lead?'<article class="cn-feature">'+
     btn('read:'+lead.id,cover(lead)+meta(lead)+'<h2>'+headline(lead.title)+'</h2><p>'+e(lead.short)+'</p>','','cn-front')+
     '<div class="cn-edition-actions">'+btn('read:'+lead.id,'기사 읽기'+svg('next'))+bookmark(lead)+'</div></article>'+
     (more.length?'<section class="cn-more"><h2>이어서 볼 소식</h2>'+more.map(item).join('')+'</section>':'')+
-    btn('feed','전체 뉴스 보기'+svg('next'),'','cn-all');
+    btn('feed','전체 뉴스 보기'+svg('next'),'','cn-all'):
+    !data?empty('뉴스를 불러오는 중이에요'):data.error?empty('뉴스를 불러오지 못했어요','연결 상태를 확인해 주세요.',btn('reload','다시 시도','','cn-quiet')):empty('현재 표시할 뉴스가 없어요');
+  sections.push('<section>'+news+stories+'</section>');
+  return title+sections.join('');
 }
+window.addEventListener('home:forecast',()=>{
+  if(dialog?.open&&view.page==='edition'){
+    const club=main.querySelector('.cn-club');
+    if(club&&!club.querySelector('details[open]'))club.innerHTML=clubUpdate();
+  }
+});
 
 window.newsOpen=(id,manage=false)=>openNews(id,manage,null);
 function openNews(id,manage,fromHome){
@@ -580,7 +641,7 @@ function openNews(id,manage,fromHome){
       view=stack.pop();render(view.y);return;
     }
     window.removeEventListener('popstate',pop);
-    seq++;clearTimeout(poll);
+    seq++;clearTimeout(poll);releaseManual?.();releaseManual=null;
     const finish=()=>{
       sheet.close();sheet.remove();data=null;
       fromHome?.onReturn();
