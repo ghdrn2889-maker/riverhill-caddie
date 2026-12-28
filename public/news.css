@@ -361,8 +361,13 @@ body:has(#cn-page[open]){overflow:hidden}
 #cn-page .cn-cinema .cn-screen{aspect-ratio:16/9;width:100%;min-height:200px;background:#000;position:relative}
 #cn-page .cn-cinema .cn-stage{position:absolute;inset:0;display:flex;align-items:center}
 #cn-page .cn-cinema .cn-stage iframe{flex:1;min-width:0}
-#cn-page .cn-clip-bar .cn-expand{justify-self:end;gap:4px;padding:0 6px;color:var(--accent);font-size:14px;font-weight:680}
-#cn-page .cn-expand svg{width:19px}
+#cn-page .cn-stage .cn-pan{flex:1;min-width:0;align-self:stretch;overflow:auto;overscroll-behavior-y:contain;scrollbar-width:none;overflow-anchor:none}
+#cn-page .cn-pan::-webkit-scrollbar{display:none}
+#cn-page .cn-stage .cn-pan iframe{position:sticky;top:0}
+#cn-page .cn-pan::after{content:"";display:block;height:160px}
+#cn-page .cn-channel-line>div{display:flex;align-items:center;flex:none;gap:4px}
+#cn-page .cn-channel-line .cn-expand{color:var(--accent)}
+#cn-page .cn-channel-line .cn-expand svg{width:21px}
 #cn-page .cn-cinema .cn-shrink{display:none}
 #cn-page .cn-cinema .cn-screen.cn-expanded{
   position:fixed;inset:0;z-index:10;width:100vw;height:100vh;width:100dvw;height:100dvh;

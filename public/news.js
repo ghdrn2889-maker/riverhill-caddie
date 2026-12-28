@@ -705,12 +705,14 @@ function queue(id,playing){
   const list=playing&&v?all.filter(x=>!!x.short===!!v.short):all;
   return {v,list,i:list.indexOf(v)};
 }
+const touchVideo=()=>!!window.matchMedia?.('(any-pointer: coarse)').matches;
 function widePlayer(v,list,index,bar,screen,title,step){
   const more=list.slice(index+1).concat(list.slice(0,index));
   const row=x=>btn('watchWide:'+x.id,clipThumb(x,false)+'<span><b>'+e(clipTitle(x))+'</b>'+clipBy(x)+'</span>','','cn-up-next');
   const controls=more.length?'<div class="cn-skip">'+step(-1)+step(1)+'</div>':'';
   return '<div class="cn-cinema">'+bar+screen+'<div class="cn-view-info">'+title+
-    '<div class="cn-channel-line">'+clipBy(v)+clipLink(v)+'</div>'+
+    '<div class="cn-channel-line">'+clipBy(v)+'<div>'+clipLink(v)+
+    (touchVideo()?btn('expandWide',svg('expand'),'가로 전체화면','cn-expand'):'')+'</div></div>'+
     (hasBrief(v)?'<p>'+e(v.summary)+'</p><div class="cn-field-note"><b>'+svg('chat')+'현장의 시선</b>'+e(v.tip)+'</div>':'')+
     (more.length?'<div class="cn-next-header"><h3>다음 영상</h3>'+controls+'</div>'+more.map(row).join(''):'')+
     '</div></div>';
@@ -790,12 +792,54 @@ function releasePlayer(){
   session?.disposeWide?.();
   try{session?.player?.destroy();}catch{session.frame.remove();}
 }
-// 유튜브 자체 전체화면과 앱 버튼 모두 가로 잠금을 시도한다.
-// 전체화면 API가 없는 기기에서는 같은 iframe을 유지하고 앱 안에서만 확대한다.
+// iframe 안의 터치 이벤트는 바깥 문서로 전달되지 않는다. 쇼츠와 같이
+// 브라우저가 부모로 넘기는 세로 스크롤만 읽고, 영상과 기본 조작부는 그대로 둔다.
+function bindWideSwipe(session,pan){
+  let full=false,timeout;
+  const rest=()=>full?pan.scrollHeight-pan.clientHeight:0;
+  function reset(expanded){
+    clearTimeout(timeout);
+    full=expanded;
+    pan.scrollTop=rest();
+  }
+  function settle(){
+    clearTimeout(timeout);
+    if(session!==clipSession||!pan.isConnected)return;
+    const distance=(pan.scrollTop-rest())*(full?-1:1);
+    reset(full);
+    if(distance<55)return;
+    if(full)session.shrink();
+    else session.expand();
+  }
+  function scroll(){
+    clearTimeout(timeout);
+    if(Math.abs(pan.scrollTop-rest())>1)timeout=setTimeout(settle,160);
+  }
+  pan.addEventListener('scroll',scroll,{passive:true});
+  pan.addEventListener('scrollend',settle);
+  return {reset,dispose(){
+    clearTimeout(timeout);
+    pan.removeEventListener('scroll',scroll);
+    pan.removeEventListener('scrollend',settle);
+  }};
+}
+
+// 가로 잠금이 거절되면 CSS가 화면을 돌리고, 전체화면이 막히면 앱 안에서 확대한다.
 function bindWideScreen(session,box){
   const orientation=window.screen?.orientation;
   const current=()=>document.fullscreenElement||document.webkitFullscreenElement;
-  let locking=false;
+  const pan=box.querySelector('.cn-pan');
+  const swipe=pan&&bindWideSwipe(session,pan);
+  let locking=false,opening=false;
+  function display(expanded){
+    const changed=box.classList.contains('cn-expanded')!==expanded;
+    if(!changed)return;
+    box.classList.toggle('cn-expanded',expanded);
+    swipe?.reset(expanded);
+    if(box.animate&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches){
+      box.animate([{scale:expanded?'.96':'1.04'},{scale:'1'}],{duration:170,easing:'ease-out'});
+    }
+  }
   function unlock(){
     if(!locking)return;
     locking=false;
@@ -804,13 +848,13 @@ function bindWideScreen(session,box){
   function restore(){
     unlock();
     session.inlineFull=false;
-    box.classList.remove('cn-expanded');
-    if(session===clipSession)main.querySelector('.cn-expand')?.focus({preventScroll:true});
+    display(false);
+    if(session===clipSession)main.focus({preventScroll:true});
   }
   function sync(){
     const full=current();
     if(full===box||full===session.frame){
-      if(full===box)box.classList.add('cn-expanded');
+      if(full===box)display(true);
       if(!locking&&orientation?.lock){
         locking=true;
         try{orientation.lock('landscape').catch(()=>{});}catch{}
@@ -821,7 +865,8 @@ function bindWideScreen(session,box){
     }
   }
   session.expand=async()=>{
-    if(current()||session.inlineFull)return;
+    if(current()||session.inlineFull||opening)return;
+    opening=true;
     try{
       await box.requestFullscreen({navigationUI:'hide'});
       if(session===clipSession)sync();
@@ -829,9 +874,9 @@ function bindWideScreen(session,box){
       if(session!==clipSession||current())return;
       history.pushState({cn:stack.length+1,full:true},'');
       session.inlineFull=true;
-      box.classList.add('cn-expanded');
+      display(true);
       box.querySelector('.cn-shrink').focus({preventScroll:true});
-    }
+    }finally{opening=false;}
   };
   session.shrink=()=>{
     if(session.inlineFull)history.back();
@@ -841,6 +886,7 @@ function bindWideScreen(session,box){
   document.addEventListener('fullscreenchange',sync);
   document.addEventListener('webkitfullscreenchange',sync);
   session.disposeWide=()=>{
+    swipe?.dispose();
     document.removeEventListener('fullscreenchange',sync);
     document.removeEventListener('webkitfullscreenchange',sync);
     unlock();
@@ -987,7 +1033,7 @@ function clipPage(id,playing){
   const {v,list,i}=queue(id,playing);
   if(!v)return empty('현재 볼 수 없는 클립이에요','',btn('back','돌아가기','','cn-quiet'));
   const n=list.length;
-  const end=playing&&!v.short?btn('expandWide',svg('expand')+'전체화면','가로 전체화면','cn-expand'):
+  const end=playing&&!v.short?'':
     '<span>'+(i+1)+' <span>/ '+n+'</span></span>';
   const bar=playing&&v.short?shortBar():'<div class="cn-clip-bar">'+btn('back',svg('back'),'뒤로')+'<h1>'+clipLogo+'캐디 클립'+
     '</h1>'+end+'</div>';
@@ -998,9 +1044,11 @@ function clipPage(id,playing){
   if(playing){
     const origin=window.location?.origin;
     const control=origin&&/^https?:/.test(origin)?'&amp;enablejsapi=1&amp;origin='+encodeURIComponent(origin):'';
+    const swipe=!v.short&&touchVideo();
     const embed='<iframe title="'+e(clipTitle(v))+
-      '" src="https://www.youtube.com/embed/'+v.id+'?playsinline=1&amp;autoplay=1&amp;mute=0&amp;rel=0'+control+'" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>';
-    const screen='<div class="cn-screen">'+(v.short?embed:'<div class="cn-stage">'+embed+
+      '" src="https://www.youtube.com/embed/'+v.id+'?playsinline=1&amp;autoplay=1&amp;mute=0&amp;rel=0'+(swipe?'&amp;fs=0':'')+control+'" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>';
+    const screen='<div class="cn-screen">'+(v.short?embed:'<div class="cn-stage">'+
+      (swipe?'<div class="cn-pan">'+embed+'</div>':embed)+
       btn('shrinkWide',svg('shrink'),'전체화면 닫기','cn-shrink')+'</div>')+'</div>';
     if(!v.short)return widePlayer(v,list,i,bar,screen,title,step);
     const player='<div class="cn-player">'+bar+screen+shortCaption(v)+

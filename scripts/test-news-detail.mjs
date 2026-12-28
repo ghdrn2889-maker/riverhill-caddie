@@ -150,7 +150,15 @@ controls.step(1);controls.step(-1);controls.close();controls.close();
 assert.deepEqual(steps,['ready',all[3].id,other.id,'destroy']);
 console.log('Clip reuse passed: delayed attach, two replacements, single cleanup.');
 
-assert.match(wide,/data-cn="expandWide"/);
+assert.doesNotMatch(wide,/expandWide|cn-pan|fs=0/);
+const touchClip=vm.runInNewContext(src.replace(/\}\)\(\);\s*$/, 'return (videos,id)=>{data={videos};return clipPage(id,true);};})();'),{
+  window:{...events,matchMedia:()=>({matches:true})},document:events
+});
+const touchWide=touchClip(all,other.id);
+assert.doesNotMatch(touchWide.split('class="cn-screen"')[0],/expandWide|전체화면/);
+assert.match(touchWide,/cn-pan.*<iframe.*&amp;fs=0/);
+assert.match(touchWide,/cn-channel-line.*data-cn="expandWide"/);
+assert.doesNotMatch(touchClip(all,first.id),/cn-pan|fs=0|expandWide|shrinkWide/);
 assert.match(wide,/data-cn="shrinkWide"/);
 assert.doesNotMatch(playing,/expandWide|shrinkWide|cn-stage/);
 const plaza=vm.runInNewContext(src.replace(/\}\)\(\);\s*$/, `
@@ -192,12 +200,19 @@ const screenDoc={
   async exitFullscreen(){this.fullscreenElement=null;handlers.get('fullscreenchange')();}
 };
 const orientation={async lock(type){rotation.push(type);},unlock(){rotation.push('unlock');}};
-const bindScreen=vm.runInNewContext(src.replace(/\}\)\(\);\s*$/, 'return (session,box)=>{clipSession=session;main={querySelector:()=>null};bindWideScreen(session,box);};})();'),{
-  window:{...events,screen:{orientation}},document:screenDoc
+const bindScreen=vm.runInNewContext(src.replace(/\}\)\(\);\s*$/, 'return (session,box)=>{clipSession=session;main={focus(){}};bindWideScreen(session,box);};})();'),{
+  window:{...events,screen:{orientation}},document:screenDoc,clearTimeout,setTimeout
 });
 const flags=new Set();
+const panEvents=new Map();
+const pan={
+  isConnected:true,scrollTop:0,clientHeight:220,scrollHeight:380,
+  addEventListener(k,f){panEvents.set(k,f);},
+  removeEventListener(k,f){assert.equal(panEvents.get(k),f);panEvents.delete(k);}
+};
 const box={
-  classList:{add:k=>flags.add(k),remove:k=>flags.delete(k),contains:k=>flags.has(k)},
+  querySelector:k=>k==='.cn-pan'?pan:null,
+  classList:{toggle:(k,on)=>on?flags.add(k):flags.delete(k),contains:k=>flags.has(k)},
   async requestFullscreen(){screenDoc.fullscreenElement=this;handlers.get('fullscreenchange')();}
 };
 const wideSession={frame};
@@ -210,7 +225,24 @@ screenDoc.fullscreenElement=frame;
 handlers.get('fullscreenchange')();
 handlers.get('webkitfullscreenchange')();
 await screenDoc.exitFullscreen();
+const drag=async dy=>{
+  pan.scrollTop+=dy;
+  panEvents.get('scroll')();panEvents.get('scrollend')();
+  await new Promise(resolve=>setImmediate(resolve));
+};
+await drag(22);
+assert.equal(pan.scrollTop,0);
+assert.equal(flags.size,0);
+await drag(98);
+assert.ok(flags.has('cn-expanded'));
+assert.equal(pan.scrollTop,160);
+await drag(-12);
+assert.equal(pan.scrollTop,160);
+await drag(-105);
+assert.equal(flags.size,0);
+assert.equal(pan.scrollTop,0);
 wideSession.disposeWide();
-assert.deepEqual(rotation,['landscape','unlock','landscape','unlock']);
+assert.equal(panEvents.size,0);
+assert.deepEqual(rotation,['landscape','unlock','landscape','unlock','landscape','unlock']);
 assert.equal(handlers.has('fullscreenchange'),false);
-console.log('Wide screen passed: app and embedded fullscreen, unlock, listener cleanup.');
+console.log('Wide screen passed: up/down, jitter, app and embedded fullscreen, unlock, cleanup.');
