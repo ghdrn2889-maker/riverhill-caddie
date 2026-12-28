@@ -1,12 +1,16 @@
 // 캐디 광장. 공식 Atom 피드의 저자 설명만 사용. 응답 속 URL이나 미디어는 요청하지 않는다.
 import {createHash} from 'node:crypto';
-const channels=[
+const golfChannels=[
+  'UCl0l9qu4TLIELa_MCkYwgnQ', // 캐디딸
+  'UCFxiS4Q8-l0DuvqJMrXSQDA', // 골피스TV
   'UCRC4xXYG7cBo4AhG-rZzpnQ', // 떼떼골프
   'UCtrr-cxjXcyZc1Fj8RJDT6g', // 캐딜로그
   'UCB1rhha4WhKF8g97q0vDRsQ', // 서원골프TV
   'UC1MMOlREKlmcHr7dLpRMf-w', // 알달팡
   'UCwN6tPTO4-S3ObRNbIF012g', // 잔디밥TV
   'UC9kIz9jewNwuN3gzxdfit3Q', // 몬구골프
+];
+const channels=[...golfChannels,
   'UChlgI3UHCOnwUGzWzbJ3H5w', // YTN
   'UCcQTRi69dsVYHN3exePtZ1A', // KBS
   'UCfq4V1DAuaojnr2ryvWNysw'  // 채널A
@@ -37,10 +41,13 @@ export function parseFeed(xml,channel,now){
       !/^(?:[#▶✅📌]|구독|촬영|제작|출연|문의|BGM|채널|음악|SNS|댓글|광고|비즈니스)/i.test(x))
       .map(s=>s.replace(/#\S+/g,'').trim()).filter(x=>x.length>=12&&compact(x)!==compact(title)).join(' ').slice(0,1800);
     const text=title+' '+info;
-    const usable=now-published<=60*day&&topic.test(text)&&practical.test(info)&&
+    const short=block.includes('href="https://www.youtube.com/shorts/'+id+'"');
+    const eligible=topic.test(text)&&practical.test(info)&&
       !reject.test(text+' '+raw.slice(0,700))&&(info.match(/[가-힣]/g)||[]).length>=52&&
       !/^[\s\d.,~:/-]+$/.test(info);
-    result.push({id,by,title,published,info,usable,key:hash(compact(info)),score:(/캐디|경기보조원/.test(info)?60:0)+
+    // 신규 후보의 게시일 기준은 이미 검토를 마친 보관 영상에 적용하지 않는다.
+    const usable=eligible&&now-published<=60*day;
+    result.push({id,by,title,published,short,channel,info,eligible,usable,key:hash(compact(info)),score:(/캐디|경기보조원/.test(info)?60:0)+
       (/고객|업무|경기\s*진행|코스\s*관리|에티켓|잔디|응대|신입|노캐디/.test(info)?40:0)+Math.min(20,info.length/28)-(now-published)/day});
   }
   return result;
@@ -79,6 +86,13 @@ export async function summarize(v,ask){
   return judge?.ok===true?{summary,tip}:null;
 }
 
+// 시의성이 낮은 현장 경험만 지난 자료에서 선별한다. 뉴스와 가격·정책·시즌 정보에는 적용하지 않는다.
+function archiveCandidate(v,now){
+  if(!v.eligible||!golfChannels.includes(v.channel)||now-v.published>3*365*day)return false;
+  const text=v.title+' '+v.info;
+  return /캐디|에티켓|매너|코스\s*공략|경기\s*진행/.test(v.title)&&
+    !/요금|인상|캐디피|가격|시세|[0-9]만\s*원|변경|규칙|규정|최근|뉴스|속보|금지|제품|필수템|폭염|한파|올해|내년|이번\s*달/.test(text);
+}
 const kst=now=>new Date(now+9*hour).toISOString().slice(0,10);
 const filename='plaza-videos.json';
 export function videoDesk({read,save,cpu,idle,clock=Date.now,request=get,feeds=channels}){
@@ -87,12 +101,13 @@ export function videoDesk({read,save,cpu,idle,clock=Date.now,request=get,feeds=c
     if(!s||!Array.isArray(s.posts)||!Array.isArray(s.deleted))throw Error('영상 기록 확인 필요');
     return s;
   };
-  const recent=(s,now)=>s.posts.filter(v=>now-v.at<14*day&&now-v.checked<36*hour);
+  const target=100;
+  const recent=(s,now)=>s.posts.filter(v=>now-v.checked<36*hour);
   function list(admin=false){
     try{
       const state=load(),now=clock();
-      const posts=(admin?state.posts:recent(state,now)).map(({id,title,by,published,summary,tip})=>({id,title,by,published,summary,tip}));
-      return {videos:posts,...(admin?{videoStatus:{at:state.last,count:state.count||0,message:state.message}}:{})};
+      const posts=(admin?state.posts:recent(state,now)).map(({id,title,by,published,summary,tip,short=true})=>({id,title,by,published,summary,tip,short}));
+      return {videos:posts,...(admin?{videoStatus:{target,at:state.last,count:state.count||0,message:state.message}}:{})};
     }catch{return {videos:[]};}
   }
   function remove(id,confirmed){
@@ -109,7 +124,8 @@ export function videoDesk({read,save,cpu,idle,clock=Date.now,request=get,feeds=c
     if(running||!idle())return;
     const now=clock(),today=kst(now),s=load();
     const count=today===s.date?s.count||0:0,tries=today===s.date?s.tries||0:0;
-    if(now-(s.last||0)<2*hour||now-(s.attempt||0)<20*60000)return;
+    const interval=s.found>1&&count<5&&tries<10?hour:2*hour;
+    if(now-(s.last||0)<interval||now-(s.attempt||0)<20*60000)return;
     running=true;
     const update=patch=>save(filename,{...load(),...patch});
     try{
@@ -125,27 +141,40 @@ export function videoDesk({read,save,cpu,idle,clock=Date.now,request=get,feeds=c
           for(const v of parseFeed(r.value,channel,now))entries.set(v.id,v);
         }catch{}
       }
-      const checks=new Map();
+      // 확인한 지 오래된 영상부터 나눠서 처리한다. 일시 오류도 뒤로 보내 한 영상이 나머지를 막지 않게 한다.
+      const checks=new Map(),due=[];
       for(const p of s.posts){
         guard();
         const item=entries.get(p.id);
-        if(now-p.at>=14*day||item&&(!item.usable||item.key!==p.key||item.title!==p.title)){
+        if(item&&(!item.eligible||item.key!==p.key||item.title!==p.title)){
           checks.set(p.id,false);continue;
         }
-        if(now-p.checked>=6*hour)checks.set(p.id,await visible(p.id,request));
+        if(now-p.checked>=6*hour)due.push(p);
+      }
+      const last=p=>p.tried||p.checked||0;
+      const batch=Math.max(12,Math.ceil(s.posts.length/8));
+      for(const p of due.sort((a,b)=>last(a)-last(b)).slice(0,batch)){
+        guard();
+        checks.set(p.id,await visible(p.id,request));
       }
       guard();
-      update({posts:load().posts.filter(p=>checks.get(p.id)!==false).map(p=>checks.get(p.id)?{...p,checked:now}:p)});
-      const candidates=[...entries.values()].filter(v=>v.usable&&!known(s,v)&&!(s.skip||[]).includes(v.key)).sort((a,b)=>b.score-a.score);
+      update({posts:load().posts.filter(p=>checks.get(p.id)!==false).map(p=>({
+        ...p,short:entries.get(p.id)?.short??p.short??true,
+        ...(checks.has(p.id)?{tried:now}:{}),...(checks.get(p.id)?{checked:now}:{})
+      }))});
+      const candidates=[...entries.values()].filter(v=>(v.usable||archiveCandidate(v,now))&&!known(s,v)&&!(s.skip||[]).includes(v.key)).sort((a,b)=>Number(b.usable)-Number(a.usable)||b.score-a.score);
       const finish=message=>update({last:now,message,found:candidates.length,reached});
       if(!reached)return finish('공식 피드 연결을 확인해 주세요.');
-      if(count>=1||tries>=3)return finish('오늘 영상 검토를 마쳤어요.');
+      if(count>=5||tries>=10)return finish('오늘 영상 검토를 마쳤어요.');
       if(!candidates.length)return finish('새로 요약할 상세 설명이 없어요.');
+      // 처음 세 편이 모두 비공개여도 다음 주기에 다른 후보를 확인한다.
       let v;
-      for(const item of candidates.slice(0,3)){
+      const offset=(s.offset||0)%candidates.length;
+      for(const item of [...candidates.slice(offset),...candidates.slice(0,offset)].slice(0,3)){
         guard();
         if(await visible(item.id,request)){v=item;break;}
       }
+      update({offset:v?0:(offset+3)%candidates.length});
       if(!v)return finish('원본 공개 여부를 확인하지 못했어요.');
       guard();
       update({tries:tries+1});
@@ -157,9 +186,9 @@ export function videoDesk({read,save,cpu,idle,clock=Date.now,request=get,feeds=c
       }
       const fresh=load();
       if(known(fresh,v)||today!==kst(clock()))return;
-      const {id,by,title,key,published}=v;
-      const post={id,by,title,key,published,...result,at:clock(),checked:now};
-      update({last:now,count:count+1,posts:[post,...fresh.posts].slice(0,5),message:'영상 브리핑을 게시했어요.',found:candidates.length,reached});
+      const {id,by,title,key,published,short}=v;
+      const post={id,by,title,key,published,short,...result,at:clock(),checked:now};
+      update({last:now,count:count+1,posts:[post,...fresh.posts],message:'영상 브리핑을 게시했어요.',found:candidates.length,reached});
       return post;
     }catch{
       const busy=!idle();
