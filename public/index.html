@@ -3313,8 +3313,8 @@ body.on-accounting.no-top main{padding-top:var(--ibh,env(safe-area-inset-top,0px
 #view-settle{padding:0;background:#102b43;min-height:100%}
 #s2Root{--edge:clamp(18px,5.6vw,26px);--night:#102b43;--ink:#142942;--exp:#bb5138;--mut:#627487;--deep:#126459;--hair:#e4edf3;--chev:#8395a5;gap:0;padding:0;color:var(--ink);letter-spacing:-.022em;background:var(--night)}
 #s2Root>*{flex-shrink:0}
-.lbHead,.lbHeading,#lbDates button,.lbHead button,#lbMetrics,#lbTabs{display:flex;align-items:center}
-.lbHead button,#lbDates button,#lgHero button,#lbTrend button,#lgAnalysisRow,#lbTabs button,#lbAdd,.lbLedger .row{font-family:inherit;color:inherit;border:none;letter-spacing:inherit;background:none;cursor:pointer;padding:0}
+.lbHead,.lbHeading,#lbDates button,.lbHead button,#lbMetrics{display:flex;align-items:center}
+.lbHead button,#lbDates button,#lgHero button,#lbTrend button,#lgAnalysisRow,#lbAdd,.lbLedger .row{font-family:inherit;color:inherit;border:none;letter-spacing:inherit;background:none;cursor:pointer;padding:0}
 .lbHead svg,#lbDates svg,#lgGoalBtn svg,#lgAnalysisRow svg,#lbFuture svg{width:17px;height:17px;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;fill:none}
 .lbHead{color:white;min-height:54px;margin:0 var(--edge);border-bottom:1px solid #ffffff1a;font-size:18px;font-weight:690}
 .lbHead button,#lbDates button{min-height:44px;gap:5px;font-size:14px;font-weight:490;color:#e3effa}
@@ -3350,9 +3350,9 @@ body.on-accounting.no-top main{padding-top:var(--ibh,env(safe-area-inset-top,0px
 #lbTrend .lbHeading{font-size:16px}
 #lbUnit{font-size:12px;color:#657684;font-weight:450;margin-left:5px}
 #lbMetrics{margin-left:auto;gap:15px}
-#lbMetrics button,#lbTabs button{font-size:14px;font-weight:480;min-height:42px;color:#647382;position:relative}
-#lbMetrics button[aria-pressed=true],#lbTabs button[aria-pressed=true]{font-weight:700;color:#007762}
-#lbMetrics button[aria-pressed=true]:after,#lbTabs button[aria-pressed=true]:after{content:'';position:absolute;bottom:4px;left:0;right:0;height:2px;background:currentColor}
+#lbMetrics button{font-size:14px;font-weight:480;min-height:42px;color:#647382;position:relative}
+#lbMetrics button[aria-pressed=true]{font-weight:700;color:#007762}
+#lbMetrics button[aria-pressed=true]:after{content:'';position:absolute;bottom:4px;left:0;right:0;height:2px;background:currentColor}
 #lbPlot{height:136px;position:relative;margin:6px -10px 0}
 #lbPlot>svg{width:100%;height:110px}
 #lbPlot .lbTicks{display:grid;position:absolute;inset:0;grid-template-columns:repeat(6,minmax(0,1fr))}
@@ -3368,14 +3368,54 @@ body.on-accounting.no-top main{padding-top:var(--ibh,env(safe-area-inset-top,0px
 #lgAnalysisRow #lbSpend:not(.zero){color:var(--exp)}
 #lgAnalysisRow span:last-child{display:flex;align-items:center;gap:2px;color:#29596a;font-weight:550;white-space:nowrap}
 #lgAnalysisRow svg{width:15px}
-#s2Root .lbLedger{border-top:7px solid #f3f6f7}
-.lbLedger .lbHeading{margin:13px var(--edge) 2px}
-#s2Root #lbAdd{margin-left:auto;min-height:40px;color:#007762;font-size:14px;font-weight:610}
-#lbTabs{gap:21px;margin:0 var(--edge);border-bottom:1px solid var(--hair)}
-#lbTabs button{padding:0 3px;font-size:15px}
-#lbTabs button[aria-pressed=true]:after{bottom:0}
-#lgListCount{font-size:13px;color:#596d7b;padding:11px var(--edge) 4px;line-height:1.5;word-break:keep-all}
-#s2Root #lgList{min-height:0;padding:0 var(--edge)}
+#s2Root .lbLedger{border-top:7px solid #f3f6f7;padding:0 var(--edge) 12px;overflow:visible;font-variant-numeric:tabular-nums;letter-spacing:-.025em;color:#102b43}
+.lbLedger .lbHeading{margin:13px 0 9px;font-size:21px;letter-spacing:-.04em;font-weight:710}
+#s2Root #lbAdd{margin-left:auto;min-height:44px;color:#007762;font-size:14px;font-weight:610}
+.lbFilterName{position:relative;display:flex;align-items:center;min-height:44px;gap:4px}
+.lbFilterName select{position:absolute;inset:0;width:100%;height:100%;font:inherit;opacity:0;cursor:pointer}
+.lbFilterName:focus-within{outline:2px solid #168c7a;outline-offset:2px}
+.lbFilterName svg,#lbColumns svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.lbFilterName svg{color:#607887;width:17px;height:17px}
+.lbTotals{padding:16px 16px 14px;display:grid;gap:3px 0;grid-template-columns:1fr 1fr;background:#f0f7f6;margin-bottom:16px;border-radius:12px;font-size:13px;color:#4a6870;font-weight:470}
+.lbTotals b{display:block;color:#103647;font-weight:655;font-size:clamp(16px,4.6vw,19px);margin-top:4px;overflow-wrap:anywhere}
+.lbTotals>div:nth-child(2){border-left:1px solid #d9e6e7;padding-left:clamp(12px,4.8vw,19px)}
+.lbTotals>div:last-child{grid-column:span 2;padding-top:10px;margin-top:9px;border-top:1px solid #d9e6e7;display:flex;align-items:center;justify-content:space-between;font-size:14px;font-weight:520}
+.lbTotals>div:last-child b{color:#006c59;margin:0}
+.lbTotals>div:last-child b.loss{color:var(--exp)}
+.lbTotals.compact b{font-size:clamp(13px,3.8vw,17px)}
+#lgListCount{font-size:13px;color:#596d7b;line-height:1.5;word-break:keep-all}
+#s2Root #lgList{min-height:0;padding:0}
+#lbColumns,#lgList .lbCols{display:grid;grid-template-columns:19% 20% 32% 29%;gap:0;align-items:center;text-align:right;width:100%;height:auto;min-height:54px;font-size:15px;font-weight:560;border-bottom:1px solid #e9eef1}
+.lbCols>span:nth-child(-n+2){text-align:left}
+.lbCols>span:nth-child(2){font-size:13px;color:#54697a}
+.lbCols em{font-size:12px;margin-left:3px;font-style:normal;font-weight:440;color:#697b8b}
+.lbCols .lbIn{color:#00775f}
+.lbCols .lbOut{color:#c55536}
+.lbCols .na{color:#8799a6;font-weight:400}
+.lbCols .lbAmount{overflow-wrap:anywhere}
+.lbCols .lbAmount.compact{font-size:clamp(11px,3.4vw,14px)}
+#lbColumns{position:sticky;top:calc(53px + var(--ibh,env(safe-area-inset-top,0px)));z-index:2;min-height:44px;background:white;color:#596f7e;font-size:13px;border-bottom:1px solid #b9c8d0}
+#lbColumns button{display:flex;align-items:center;font:inherit;letter-spacing:inherit;font-weight:520;gap:2px;background:none;border:0;color:inherit;min-height:44px;padding:0;cursor:pointer}
+#lbColumns button:nth-child(n+3){justify-content:flex-end}
+#lbColumns [aria-pressed=true]{color:#006c59;font-weight:650}
+#lbColumns .ascending svg{transform:rotate(180deg)}
+#lgList .row[aria-expanded=true]{background:#f3faf7;border-bottom-color:transparent}
+#lgList .row,#lgList .dexp{scroll-margin-top:104px}
+#lgList .dexp-in{margin:0 0 8px;border-radius:0 0 12px 12px;background:#f5f9fa;border:0}
+#lgList .dexp-h{font-size:14px;color:#395469;font-weight:650;gap:5px;flex-wrap:wrap}
+#lgList .dayNet{margin-left:auto;color:#006c59}
+#lgList .dayNet.loss{color:var(--exp)}
+#lgList .dsub{font-size:12px;font-weight:630}
+#lgList .tchips{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
+#lgList .tchip{padding:8px 1px;font-size:13px;font-weight:620;min-height:40px}
+#lgList .lbEmpty{padding:28px 0;color:#5b7082;text-align:center}
+@media(max-width:360px){
+ #lbColumns,#lgList .lbCols{grid-template-columns:18% 18% 33% 31%}
+ #lgList .lbCols{font-size:14px}
+ #lbColumns button,.lbCols>span:nth-child(2){font-size:12px}
+ #lbColumns button{gap:0}
+ .lbTotals{padding-inline:12px}
+}
 #s2Root.lbAhead>.card,#s2Root.lbAhead #lgGoalBtn,#s2Root.lbAhead .net small{display:none}
 
 #lbFuture{text-align:center;padding-block:46px;min-height:calc(100dvh - 245px)}
@@ -3386,26 +3426,9 @@ body.on-accounting.no-top main{padding-top:var(--ibh,env(safe-area-inset-top,0px
 #lbFuture p{line-height:1.6;color:#576d80}
 #lbReturn{border:0;background:var(--deep);font:inherit;font-weight:750;color:white;padding:14px 24px;border-radius:13px;cursor:pointer}
 @media(prefers-reduced-motion:no-preference){#lgGoalBtn em{transition:width .32s ease}}
-#lgList .row{width:100%;text-align:left;min-height:68px;height:auto;padding:11px 0;gap:9px;border-bottom:1px solid var(--hair)}
-#lgList .dd{width:53px;font-size:13px;color:#657582;font-weight:450;white-space:nowrap}
-#lgList .dd .n{font-size:16px;font-weight:620;margin-right:3px}
-#lgList .rt .a{font-weight:580}
-#lgList .row.blank{min-height:54px}
-#lgList .row.blank .rt .a{color:#778593;font-weight:420;font-size:14px}
-#lgList .amt.num{font-weight:640}
-#lgList .rt small:empty{display:none}
-#lgList .rt .a{font-size:15px;white-space:normal}
-#lgList .rt small,#lgList .amt small{display:block;font-size:12.5px;font-weight:430;margin-top:3px;line-height:1.4;color:var(--mut);word-break:keep-all;text-wrap:balance}
-#lgList .amt{text-align:right}
-#lgList .amt small{color:var(--exp)}
-#lgList .rcar{margin:0}
-#lgList .lbEmpty{padding:24px 0;color:#566c83;text-align:center}
-#s2Root #lgPager[hidden]{display:none}
 @media(max-width:360px){
  #s2Root{--edge:15px}
- #lbMetrics button,#lbTabs button{font-size:13px}
- #lgList .row{gap:6px}
- #lgList .dd{width:46px}
+ #lbMetrics button{font-size:13px}
  #lbMetrics{gap:11px}
  #lbTrend .lbHeading{font-size:15px}
 }
@@ -4137,11 +4160,28 @@ body.on-accounting.no-top main{padding-top:var(--ibh,env(safe-area-inset-top,0px
           <div id="lbPlot"></div>
         </section>
         <section class="card lbLedger">
-          <div class="lbHeading">정산 내역<button id="lbAdd">＋ 지출 추가</button></div>
-          <div id="lbTabs" role="group" aria-label="정산 내역 필터"><button data-lf="all" aria-pressed="true">전체</button><button data-lf="work">수입</button><button data-lf="tip">팁</button><button data-lf="exp">지출</button></div>
-          <div id="lgListCount"></div>
+          <div class="lbHeading">
+            <label class="lbFilterName"><span id="lbFilterName">정산 내역</span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m5 9 7 7 7-7"/></svg>
+              <select id="lbFilter" aria-label="정산 내역 필터">
+                <option value="all">정산 내역</option><option value="work">수입 내역</option><option value="tip">팁 내역</option>
+                <option value="exp">지출 내역</option><option value="days">모든 날짜</option>
+              </select>
+            </label>
+            <button id="lbAdd">＋ 지출 추가</button>
+          </div>
+          <div class="lbTotals" id="lbTotals" role="group" aria-label="월 전체 합계">
+            <div>수입<b id="lbTotalIn"></b></div>
+            <div>지출<b id="lbTotalOut"></b></div>
+            <div>순이익<b id="lbTotalNet"></b></div>
+          </div>
+          <div id="lgListCount" hidden></div>
+          <div id="lbColumns" class="lbCols" role="group" aria-label="정산 내역 정렬">
+            <button data-sort="day">날짜<svg aria-hidden="true" viewBox="0 0 24 24"><path d="m5 9 7 7 7-7"/></svg></button>
+            <span>근무</span>
+            <button data-sort="income"><span id="lbPayTitle">수입</span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m5 9 7 7 7-7"/></svg></button>
+            <button data-sort="expense">지출<svg aria-hidden="true" viewBox="0 0 24 24"><path d="m5 9 7 7 7-7"/></svg></button>
+          </div>
           <div class="list" id="lgList"></div>
-          <div class="lg-pager" id="lgPager"></div>
         </section>
 
         <div class="card" style="padding:15px 16px 15px">

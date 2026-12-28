@@ -147,7 +147,7 @@ function showView(name, opts = {}) {
   //  '페이지를 새로 불러오는' 느낌이 났다(사용자 지적: "들어갈 때마다"). 첫 진입만 그렇게 하고,
   //  그 뒤엔 이미 그려진 화면을 그대로 두고 뒤에서 조용히 갱신 — 바뀐 게 있을 때만 화면을 손댄다.
   if (name === 'settle') {
-    if (!lgData) { lgPage = -1; lgEnterNext = true; DidiWait.track(loadLedger(), '정산표를 준비해요', $('lgList')); }
+    if (!lgData) { lgEnterNext = true; DidiWait.track(loadLedger(), '정산표를 준비해요', $('lgList')); }
     else loadLedger({ quiet: true });
   }
   // 홈 진입마다 위젯 갱신 — 다른 탭에서 카트 번호·팁·지출을 바꾸고 돌아와도 숫자가 어긋나지 않게.
@@ -2771,8 +2771,7 @@ function initWorklogButtons() {
 let lgYear = null, lgMonth = null, lgData = null, lgProfile = { name: '', workplace: '리버힐CC' };
 let lgOpenDate = null;    // 펼쳐진 날짜(ISO)
 let lgExpForm = null;     // 지출 폼 { date, id?, category, amount, vendor, method, photoData?, scanned?, _scanned?, freeDate? }
-let lgFilter = 'all';     // all|work|tip|exp
-let lgPage = 0;
+let lgFilter='all', lbSort='day', lbDir=-1;
 let lgDocPeriod = 'month';
 let lgDocCtx = null;
 let lgGoal = 0;
@@ -2781,7 +2780,6 @@ let lgGoal = 0;
 //  데이터가 바뀔 때마다(팁·지출·홀정산 저장) 다시 돌면 조작할 때마다 화면이 출렁인다.
 let lgEnterNext = false, lgPageInNext = false;
 const lgTipDirty = new Set();
-const LG_PAGE = 7;
 const wonKo = (n) => `${(Number(n) || 0).toLocaleString('ko-KR')}원`;
 const fmtN = (n) => Math.round(Number(n) || 0).toLocaleString('ko-KR');
 const manKo = (n) => { const v = Number(n) || 0; return v >= 10000 ? `${(v / 10000).toLocaleString('ko-KR', { maximumFractionDigits: 1 })}만` : v.toLocaleString('ko-KR'); };
@@ -3034,7 +3032,7 @@ async function loadLedger(opts = {}) {
     if (opts.quiet && sig===lgSig && JSON.stringify(lgData)===sig) { lbLoadHistory(false); return; }
     if (opts.select) lbPreview=null;
     if (changed) {
-      lgYear=year; lgMonth=month; lgPage=0; lgFilter='all'; lgOpenDate=null; lgExpForm=null;
+      lgYear=year; lgMonth=month; lbSort='day'; lbDir=-1; lgFilter='all'; lgOpenDate=null; lgExpForm=null;
     }
     lgData = r.summary; lgProfile = r.profile || { name: '', workplace: '리버힐CC' };
     lgSig = sig;
@@ -3221,6 +3219,7 @@ function refreshLgHero() {
   lbDates();
   if (lbPreview!==null) return;
   const shown=fmtN(amounts[lbMetric]);
+  lbRefreshTotals(income,expense);
   $('lgInc').textContent=shown;
   $('lgInc').parentElement.classList.toggle('long',shown.length>9);
   $('lgInc').parentElement.classList.toggle('wide',shown.length>11);
@@ -3440,37 +3439,92 @@ function lbBind() {
     const n=Number(button.dataset.lmonth);
     lbPick(lbYear(n),lbMonth(n));
   };
-  $('lbTabs').onclick=async e=>{
-    const button=e.target.closest('[data-lf]');
-    if(!button||!lgData||button.dataset.lf===lgFilter)return;
-    if(lgOpenDate)lgCommitTip(lgOpenDate);
-    await lgFlushTips();
-    lgFilter=button.dataset.lf;lgPage=0;lgOpenDate=null;lgExpForm=null;renderLgList();
-  };
+  lbBindColumns();
   $('lbAdd').onclick=()=>{if(lgData)lgOpenExpenseToday(true)};
   lbMountPet();
 }
 
-function lbMoney(d) {
-  const negative=lgFilter==='exp'||!d.worked;
-  const value=negative?d.expSum:lgFilter==='tip'?d.tip:Number(d.revenue)+Number(d.tip);
-  return (negative?'−':'+')+fmtN(value)+'원'+(lgFilter==='all'&&d.worked&&d.expSum?'<small>−'+fmtN(d.expSum)+'원</small>':'');
+function lbRefreshTotals(income,expense) {
+  $('lbTotalIn').textContent=wonKo(income);
+  $('lbTotalOut').textContent=wonKo(expense);
+  $('lbTotalNet').textContent=wonKo(income-expense);
+  $('lbTotalNet').classList.toggle('loss',income<expense);
+  $('lbTotals').classList.toggle('compact',Math.max(income,expense)>=10000000);
+}
+
+function lbPay(d) {
+  return lgFilter==='tip'?Number(d.tip):Number(d.revenue)+Number(d.tip);
+}
+
+function lbRowCells(d) {
+  const cols=[lbPay(d),d.expSum].map((value,i)=>{
+    const hasValue=i?d.expN:d.worked;
+    const amount=hasValue?fmtN(value):'—';
+    const color=hasValue?(i?'lbOut':'lbIn'):'na';
+    return '<span class="lbAmount '+color+(amount.length>9?' compact':'')+'">'+amount+'</span>';
+  });
+  return `<span>${lgDayNum(d.date)}<em>${lgDow(d.date)}</em></span>
+    <span>${d.worked?esc(lgPartLabel(d.parts)):'—'}</span>${cols.join('')}`;
 }
 
 function lgRowHTML(d) {
-  const open=d.date===lgOpenDate, exp=lgFilter==='exp'||!d.worked, blank=!d.worked&&!d.expN;
-  const title=blank?'기록 없음':exp?'지출':lgFilter==='tip'?'받은 팁':lgPartLabel(d.parts)+' 근무';
-  const detail=blank?'':exp?d.expN+'건':lgFilter==='tip'?lgPartLabel(d.parts):'캐디피 '+fmtN(d.revenue)+(d.tip?' · 팁 '+fmtN(d.tip):'');
-  return `<button class="row${blank?' blank':''}${open?' open':''}" data-day="${d.date}" aria-expanded="${open}">
-    <span class="dd"><b class="n num">${lgDayNum(d.date)}</b>(${lgDow(d.date)})</span>
-    <span class="rt"><span class="a">${title}<span class="hltag"${!exp&&d.holed?'':' hidden'}> · 홀정산</span></span><small>${detail}</small></span>
-    <span class="amt num${exp?' e':''}">${blank?'':lbMoney(d)}</span>
-    <svg class="rcar" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+  const open=d.date===lgOpenDate;
+  return `<button class="row lbCols" data-day="${d.date}" aria-expanded="${open}" aria-controls="dexp-${d.date}">${lbRowCells(d)}</button>
     <div class="dexp" id="dexp-${d.date}"${open?'':' hidden'}>${open?lgPanelHTML(d.date):''}</div>`;
 }
 
 function lbEntries() {
-  return lgBuildEntries().reverse().filter(d=>lgFilter==='all'||(lgFilter==='exp'?d.expN:lgFilter==='tip'?d.tip:d.worked));
+  const value=lbSort==='income'?lbPay:lbSort==='expense'?d=>d.expSum:d=>lgDayNum(d.date);
+  return lgBuildEntries().filter(d=>{
+    if(lgFilter==='days' || (lgExpForm?.freeDate && d.date===lgOpenDate)) return true;
+    if(lgFilter==='tip') return d.tip || d.date===lgOpenDate;
+    if(lgFilter==='exp') return d.expN;
+    if(lgFilter==='work') return d.worked;
+    return d.worked || d.expN;
+  }).sort((a,b)=>lbDir*(value(a)-value(b)) || b.date.localeCompare(a.date));
+}
+
+function lbBindColumns() {
+  const head=$('lbColumns');
+  if(!head)return;
+  function refresh() {
+    if(!lgData)return;
+    if(lgOpenDate) lgCommitTip(lgOpenDate);
+    lgFlushTips();
+    lgOpenDate=null;
+    lgExpForm=null;
+    renderLgList();
+    // Bring the first sorted entries back below the pinned month bar.
+    if(head.getBoundingClientRect().top<=$('lbDates').getBoundingClientRect().bottom+1) {
+      const main=head.closest('main');
+      main.scrollTop+=$('lgList').getBoundingClientRect().top-head.getBoundingClientRect().bottom;
+    }
+  }
+  $('lbFilter').onchange=e=>{
+    lgFilter=e.target.value;
+    lbSort='day'; lbDir=-1;
+    refresh();
+  };
+  head.onclick=e=>{
+    const key=e.target.closest('[data-sort]')?.dataset.sort;
+    if(!key)return;
+    lbDir=key===lbSort?-lbDir:-1;
+    lbSort=key;
+    refresh();
+  };
+}
+
+function lbRenderColumns() {
+  const filter=$('lbFilter');
+  filter.value=lgFilter;
+  $('lbFilterName').textContent=filter.selectedOptions[0].textContent;
+  $('lbPayTitle').textContent=lgFilter==='tip'?'팁':'수입';
+  for(const b of $('lbColumns').querySelectorAll('button')) {
+    const active=b.dataset.sort===lbSort;
+    b.setAttribute('aria-pressed',String(active));
+    b.classList.toggle('ascending',active && lbDir>0);
+    b.setAttribute('aria-label',b.textContent+(active?(lbDir>0?' 오름차순':' 내림차순'):' 정렬'));
+  }
 }
 
 function lbMountPet() {
@@ -3728,19 +3782,17 @@ function lgBuildEntries() {
 
 function renderLgList() {
   const entries = lbEntries();
-  for (const b of $('lbTabs').children) b.setAttribute('aria-pressed',b.dataset.lf===lgFilter);
-  $('lgPager').hidden = entries.length<=LG_PAGE;
-  const pages = Math.max(1, Math.ceil(entries.length / LG_PAGE));
-  if (lgPage > pages - 1) lgPage = pages - 1; if (lgPage < 0) lgPage = 0;
-  const shown = entries.slice(lgPage * LG_PAGE, lgPage * LG_PAGE + LG_PAGE);
-  $('lgList').innerHTML = shown.length ? shown.map(lgRowHTML).join('') : '<div class="lg-empty" style="padding:26px 0;text-align:center;color:#9aa49c;font-size:12.5px;">해당하는 내역이 없어요.</div>';
+  lbRenderColumns();
+  if(lgOpenDate && !entries.some(d=>d.date===lgOpenDate)) {
+    lgOpenDate=null; lgExpForm=null;
+  }
+  $('lgList').innerHTML=entries.length?entries.map(lgRowHTML).join(''):'<div class="lbEmpty">해당하는 내역이 없어요.</div>';
   // 근무일수는 상단에 표시하고, 정산에서 제외한 내역만 표 위에 안내한다.
   const notes=[];
   if (Number(lgData.upcomingDays)>0) notes.push('예정 '+Number(lgData.upcomingDays)+'일(미반영)');
   if (Number(lgData.dutyDays)>0) notes.push('당번·벌당 '+Number(lgData.dutyDays)+'일(무보수)');
   $('lgListCount').hidden=!notes.length;
   $('lgListCount').textContent=notes.join(' · ');
-  $('lgPager').innerHTML = `<button data-pg="prev" ${lgPage <= 0 ? 'disabled' : ''}>‹ 이전</button><div class="pinfo">${lgPage + 1} / ${pages}</div><button data-pg="next" ${lgPage >= pages - 1 ? 'disabled' : ''}>다음 ›</button>`;
   bindLgList();
 }
 
@@ -3757,11 +3809,11 @@ function lgPanelHTML(date) {
     <div id="tipwrap-${date}">${lgTipHTML(date)}</div>` : '';
   const exps = lgExpsByDate(date);
   const expList = exps.length ? `<div class="dexps">${exps.map((e) => lgExpRow(e)).join('')}</div>` : '';
-  const showForm = lgExpForm && lgExpForm.date === date;
+  const showForm = lgExpForm && (lgExpForm.freeDate || lgExpForm.date === date);
   const stage = showForm ? '' : lgStageHTML(date);
   const btns = showForm ? '' : `<div class="xbtns2" id="xbtns-${date}"><button class="v5 xscan2" data-day="${date}"><span class="badge"><svg viewBox="0 0 24 24"><use href="#ic-cam"/></svg></span><span class="lb5">영수증·가격표 스캔</span></button><button class="v5 xmanual2" data-day="${date}"><span class="plus">＋</span><span class="lb5" style="color:#8b948d">직접 입력</span></button></div>`;
   return `<div class="dexp-in">
-    <div class="dexp-h">이 날 정산 <span class="cut" id="cut-${date}">${cutTxt}</span></div>
+    <div class="dexp-h">${lgMonth}월 ${lgDayNum(date)}일 <span class="cut" id="cut-${date}">${cutTxt}</span>${lbDayNet(date)}</div>
     ${workBlock}
     <div class="dsub x">지출 · 영수증</div>${expList}${stage}${btns}<div id="xform-${date}">${showForm ? lgFormHTML() : ''}</div>
   </div>`;
@@ -3868,8 +3920,9 @@ async function lgSaveExpense() {
   if (id) await postJSON('/api/ledger/expense/' + id, body);
   else { const r = await postJSON('/api/ledger/expense', body); id = r.expense && r.expense.id; }
   if (id && lgExpForm.photoData) await postJSON('/api/ledger/expense/' + id + '/photo', { image: lgExpForm.photoData });
-  if(lgExpForm.freeDate) lgPage=Math.floor(lbEntries().findIndex(r=>r.date===date)/LG_PAGE);
+  const jump=lgExpForm.freeDate;
   lgExpForm = null; lgOpenDate = date; await lgReload();
+  if(jump) lbRevealDate(date);
 }
 
 // 패널만 다시 그림(리스트 전체 재렌더 없이)
@@ -3882,6 +3935,25 @@ function lgToggleDate(date) {
   if (lgOpenDate && lgOpenDate !== date) { lgCommitTip(lgOpenDate); }
   lgOpenDate = lgOpenDate === date ? null : date; lgExpForm = null;
   lgFlushTips(); renderLgList();
+  if(lgOpenDate)lbRevealDate(date);
+}
+
+function lbRevealDate(date) {
+  const row=$('dexp-'+date)?.previousElementSibling;
+  if(!row)return;
+  const rect=row.getBoundingClientRect();
+  const main=row.closest('main');
+  const top=$('lbColumns').getBoundingClientRect().bottom;
+  if(rect.top<top || rect.bottom+180>main.getBoundingClientRect().bottom) {
+    main.scrollTop+=rect.top-top;
+  }
+}
+
+function lbDayNet(date) {
+  const work=lgWorkByDate(date);
+  const total=Number(work?.revenue||0)+Number(work?.tip||0)
+    -lgExpsByDate(date).reduce((sum,e)=>sum+Number(e.amount||0),0);
+  return '<b class="dayNet'+(total<0?' loss':'')+'">순이익 '+wonKo(total)+'</b>';
 }
 function lgCommitTip(date) {
   const el = document.getElementById('lgTipI-' + date), d = lgWorkByDate(date);
@@ -3904,14 +3976,13 @@ function lgApplyHole(date, part, state) {
   refreshLgHero(); bindLgList();
 }
 function lgUpdateRow(date) {
-  const row = $('lgList').querySelector('.row[data-day="' + date + '"]'); const d = lgWorkByDate(date); if (!row || !d) return;
-  const entry=lgBuildEntries().find(x=>x.date===date);
-  if (!entry) return;
-  row.querySelector('.amt').innerHTML=lbMoney(entry);
-  if (lgFilter==='all'||lgFilter==='work') {
-    row.querySelector('.rt small').textContent='캐디피 '+fmtN(entry.revenue)+(entry.tip?' · 팁 '+fmtN(entry.tip):'');
-    row.querySelector('.hltag').hidden=!entry.holed;
-  }
+  const row=$('lgList').querySelector('.row[data-day="'+date+'"]');
+  if(!row)return;
+  // Keep the editor in place while typing. Apply the new sort position on collapse.
+  const entry=lgBuildEntries().find(d=>d.date===date);
+  if(entry)row.innerHTML=lbRowCells(entry);
+  const net=$('dexp-'+date)?.querySelector('.dayNet');
+  if(net)net.outerHTML=lbDayNet(date);
 }
 
 function bindLgList() {
@@ -3935,14 +4006,13 @@ function bindLgList() {
   list.querySelectorAll('.xscan2').forEach((b) => b.onclick = (e) => { e.stopPropagation(); lgTriggerScan(b.dataset.day); });
   list.querySelectorAll('.xmanual2').forEach((b) => b.onclick = (e) => { e.stopPropagation(); lgExpForm = { date: b.dataset.day, category: '', amount: '', vendor: '', method: '' }; lgRefreshPanel(b.dataset.day); });
   list.querySelectorAll('[data-xcat]').forEach((c) => c.onclick = (e) => { e.stopPropagation(); lgSyncForm(); lgExpForm.category = c.dataset.xcat; document.getElementById('lgeCats').querySelectorAll('.xcat').forEach((x) => x.classList.toggle('on', x === c)); });
-  list.querySelectorAll('#lgeCancel').forEach((b) => b.onclick = (e) => { e.stopPropagation(); const date = lgExpForm.date; lgExpForm = null; lgRefreshPanel(date); });
+  list.querySelectorAll('#lgeCancel').forEach((b) => b.onclick = (e) => { e.stopPropagation(); const jump=lgExpForm.freeDate; lgExpForm=null; if(jump){lgOpenDate=null;renderLgList();} else lgRefreshPanel(lgOpenDate); });
   list.querySelectorAll('#lgeOk').forEach((b) => b.onclick = (e) => { e.stopPropagation(); lgSaveExpense(); });
   list.querySelectorAll('#lgeAmt').forEach((a) => a.oninput = () => { const n = a.value.replace(/[^0-9]/g, ''); a.value = n ? Number(n).toLocaleString('ko-KR') : ''; });
   list.querySelectorAll('[data-eedit]').forEach((b) => b.onclick = (e) => { e.stopPropagation(); const id = b.dataset.eedit, all = lgData.expenses || [], ex = all.find((x) => String(x.id) === id); if (ex) { lgExpForm = { id: ex.id, date: ex.date, category: ex.category, amount: ex.amount, vendor: ex.vendor || '', method: ex.method || '' }; lgRefreshPanel(ex.date); } });
   list.querySelectorAll('[data-edel]').forEach((b) => b.onclick = async (e) => { e.stopPropagation(); if (!confirm('이 지출을 삭제할까요?')) return; await fetch('/api/ledger/expense/' + b.dataset.edel, { method: 'DELETE' }); await lgReload(); });
   list.querySelectorAll('[data-lb]').forEach((img) => img.onclick = (e) => { e.stopPropagation(); $('lgLbImg').src = img.dataset.lb; $('lgLb').classList.add('on'); });
-  // 페이지네이션
-  $('lgPager').querySelectorAll('[data-pg]').forEach((b) => b.onclick = async () => { if (b.disabled) return; if (lgOpenDate) lgCommitTip(lgOpenDate); await lgFlushTips(); lgPage += b.dataset.pg === 'next' ? 1 : -1; lgOpenDate = null; lgExpForm = null; renderLgList(); });
+
 }
 
 // 숨은 파일 입력을 만들어 카메라/갤러리 열기 → lgScan
@@ -6261,12 +6331,7 @@ const MENU_ITEMS = [
   { k: 'gear', t: '설정', go: () => openSettings() },
 ];
 
-// 오늘 칸을 펼치고 지출 입력을 연다.
-//  ★내역은 7일씩 쪽으로 나뉜다(LG_PAGE). 그래서 '오늘 칸을 펼쳐라'만으로는 안 된다 —
-//   오늘이 다른 쪽에 있으면 화면에 아예 그려져 있지 않다(실측: 19일인데 1쪽은 1~7일만 그려져 있었다).
-//   먼저 오늘이 몇 쪽인지 세어 그 쪽으로 넘긴 다음 펼친다. 쪽 계산은 목록을 만드는 그 함수를
-//   그대로 써서 낸다 — 순서를 여기서 따로 흉내내면 두 곳이 갈라진다.
-//  ★이 달에 오늘이 없으면(지난 달을 보고 있는 등) 아무것도 하지 않는다. 없는 날을 만들지 않는다.
+// 새 지출은 정렬과 무관하게 조회 월의 마지막 입력 가능일에 열고, 날짜 변경을 허용한다.
 async function lgOpenExpenseToday(inMonth=false) {
   const now = new Date();
   if (!inMonth && (lgYear!==now.getFullYear() || lgMonth!==now.getMonth()+1)) {
@@ -6276,14 +6341,13 @@ async function lgOpenExpenseToday(inMonth=false) {
   if(lgOpenDate)lgCommitTip(lgOpenDate);
   await lgFlushTips();
   lgFilter='all';
-  const iso=lbEntries()[0]?.date;
+  const iso=lgBuildEntries().at(-1)?.date;
   if(!iso)return;
-  lgPage=0;
   lgOpenDate=iso;
   lgExpForm={date:iso,category:'',amount:'',vendor:'',method:'',freeDate:true};
   renderLgList();
   setTimeout(() => {
-    const el = document.getElementById('dexp-' + iso);
+    const el = $('lgeAmt')?.closest('.xform');
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }, 80);
 }
