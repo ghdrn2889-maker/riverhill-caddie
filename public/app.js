@@ -206,7 +206,7 @@ function onViewPop(e) {
   const st = e.state || null;
   // ★성장 공간이 열려 있으면 뒤로가기는 그것부터 닫는다 — 안 그러면 뒤에서 탭만 바뀌고 화면은 덮인 채 남는다.
   { const g = document.getElementById('growOv'); if (g && g.classList.contains('on')) { gwPushed = false; gwCloseUI(); return; } }
-  if (st && (st.ov || st.mnu || st.mpg || st.set || st.rcgal || st.didi)) return;        // 팝업이 쌓은 칸 — 각자의 리스너가 닫는다
+  if (st && (st.ov || st.mnu || st.mpg || st.set || st.rcgal || st.cn || st.didi)) return;        // 팝업이 쌓은 칸 — 각자의 리스너가 닫는다
   if (_homeBack) {                                                  // 홈 탭이 회수하려던 칸이 이제 돌아왔다
     _homeBack = false;
     if (curView !== 'today') { syncViewHistory(curView); return; }  // 그새 다른 탭을 눌렀다면 그 탭을 다시 쌓는다
@@ -5984,7 +5984,15 @@ async function main() {
   initInstallPrompt();
   // ★렌더를 서비스워커·푸시 준비보다 먼저 — 초기 화면(홈)이 최대한 빨리 뜨게(SW register/update 대기로 스플래시가 길어지던 문제).
   const accountReady = loadMe().then(() => {
-    if (meState?.authed && !meState.pending && meState.status !== 'disabled') loadHomeWidgets();
+    if (meState?.authed && !meState.pending && meState.status !== 'disabled') {
+      loadHomeWidgets();
+      const url = new URL(location.href);
+      if (url.searchParams.get('news') === '1' && window.newsOpen) {
+        url.searchParams.delete('news');
+        history.replaceState(history.state, '', url);
+        window.newsOpen(null, meState.user?.role === 'admin');
+      }
+    }
   });
   // 두 요청은 동시에 시작한다. 로그인 화면은 사용자 확인 즉시 따로 열린다.
   Promise.allSettled([accountReady, loadToday()]).then(hideSplash);
@@ -6398,6 +6406,7 @@ async function rqCancel(id) {
 }
 
 const MENU_ICONS = {
+  news:'<path d="M3 5h15v14a2 2 0 0 0 2 2H5a2 2 0 0 1-2-2zM18 9h4v10a2 2 0 0 1-2 2M7 9h7M7 13h3v3H7zM13 13h1m-1 3h1"/>',
   settle: '<rect x="2" y="5" width="20" height="15" rx="4" fill="#ffe0a4"/><path d="M22 10h-5a2.5 2.5 0 0 0 0 5h5Z" fill="white"/>',
 board: '<rect x="3" y="5.5" width="26" height="23" rx="5" fill="#fff"/><path d="M3 13V10q0-4.5 5-4.5h16q5 0 5 5V13z" fill="#77d8ad"/><path d="M10 3v5m12-5v5M9 18h2m4 0h2m4 0h2M9 23h2m4 0h2"/><path d="m21 23 1 1 3-3" stroke="#009360"/>',
   brief: '<rect x="2.5" y="4.5" width="27" height="23" rx="7" fill="#4659a8" stroke="#21386a"/><path d="M3 20q4-3 12 1t14-4v3q0 7-7 7H10q-7 0-7-7" stroke="none" fill="#72bbea"/><path d="M3 23q6-4 14 0t12-3" stroke="#b2f8e8" stroke-width="1.3"/><path d="M14 7q1 6 7 7-6 1-7 7-1-6-7-7 6-1 7-7M22 6q0 3 4 4-4 1-4 4-1-4-4-4 4-1 4-4" fill="#fff" stroke="none"/>',
@@ -6501,6 +6510,7 @@ const MENU_ITEMS = [
   { k: 'settle', t: '회계 보기', go: () => menuGoView('settle') },
   { k: 'buddy', t: '디디와 대화', go: () => menuGoView('didi') },
   { k: 'notify', t: '알림 설정', go: () => { openSettings(); $('setNotifyTitle').scrollIntoView({block:'start'}); } },
+  { k: 'news', t: '캐디 뉴스', go: () => menuThen(() => window.newsOpen()) },
   { k: 'shield', t: '캐디 보험', page: 'ins' },
   { k: 'rules', t: '근무 수칙', page: 'rule' },
   { k: 'goal', t: '이번 달 목표', go: () => goSettle(() => lgwOpen()) },
@@ -6577,7 +6587,7 @@ const menuGroups = [
   ['바로가기', ['board','brief','calc','bpcalc']],
   ['근무 관리', ['ask','journal','cart','rules']],
   ['수익과 지출', ['chart','receipt','goal','doc'], 'settle'],
-  ['도움과 설정', ['buddy','shield','notify','gear','trophy']],
+  ['도움과 설정', ['news','buddy','shield','notify','gear','trophy']],
 ];
 const menuWords = {
   board:'가배치 본배치 순번 티오프 시간순 스페어', brief:'오늘 내일 날씨 출발 백대기 브리핑',
@@ -6586,7 +6596,7 @@ const menuWords = {
   rules:'규정 규칙 벌당 당번 대바 매뉴얼', cart:'카트 클럽 사진 전후 비교 체크리스트',
   settle:'정산 장부 수입 캐디피 팁', chart:'통계 그래프 수입', goal:'수익 수입 목표',
   doc:'PDF 다운로드 출력 내보내기', receipt:'비용 경비 영수증', buddy:'비서 AI 채팅 상담 에이전트',
-  shield:'산재 보상', notify:'푸시 출발 티오프', gear:'내 정보 관리 계정 이름 출퇴근 로그아웃',
+  news:'소식 언론 기사 헤드라인 세금 제도', shield:'산재 보상', notify:'푸시 출발 티오프', gear:'내 정보 관리 계정 이름 출퇴근 로그아웃',
 };
 const menuText = s => s.toLowerCase().replace(/\s+/g,'');
 function renderMenu() {

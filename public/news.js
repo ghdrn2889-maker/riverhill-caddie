@@ -1,0 +1,397 @@
+(() => {
+'use strict';
+const topics=['법과 제도','보험','세금','업계 소식'], statuses=['논의 중','확정','시행 중','조사 자료','소식'];
+const links=['바로 적용','조건에 따라','아직 아님','대상 아님','간접 영향'];
+const icons={
+ down:'m6 9 6 6 6-6',
+ back:'M20 12H4m7-7-7 7 7 7', next:'m9 5 7 7-7 7',
+ search:'M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0ZM16 16l5 5',
+ save:'M6 3h12a1 1 0 0 1 1 1v17l-7-4.8L5 21V4a1 1 0 0 1 1-1Z',
+ feed:'M3 4h14v14q0 3 2 3H5a2 2 0 0 1-2-2ZM17 8h4v11q0 2-2 2M7 9h6M7 13h6M7 17h3',
+ list:'M4 6h1m4 0h11M4 12h1m4 0h11M4 18h1m4 0h11',
+ star:'m12 2 3 6.5 7 1-5 5 1.3 7-6.3-3.4-6.3 3.4 1.3-7-5-5 7-1Z',
+ layers:'m2 7 10-5 10 5-10 5ZM2 12l10 5 10-5M2 17l10 5 10-5',
+ out:'M7 17 18 6M7 6h11v11', check:'m4 12 5 5L20 6', plus:'M5 12h14M12 5v14',
+ hide:'M4 4l16 16M6 7Q3 9 2 12q5 8 14 5M9 6q8-3 13 6l-3 3', edit:'M4 16 17 3l4 4-13 13-5 1zM14 6l4 4'
+};
+const svg=(name,on=false)=>`<svg class="cn-ic" aria-hidden="true" viewBox="0 0 24 24" fill="${on?'currentColor':'none'}" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="${icons[name]}"/></svg>`;
+const e=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;");
+const btn=(act,content,label='',cls='')=>`<button type="button" class="${cls}" data-cn="${e(act)}" ${label?'aria-label="'+e(label)+'"':''}>${content}</button>`;
+const date=at=>new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',month:'long',day:'numeric'}).format(at);
+const day=at=>new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',weekday:'long'}).format(at);
+const since=at=>{
+  const m=Math.floor((Date.now()-at)/60000);
+  return m<1?'방금 전':m<60?m+'분 전':m<1440?Math.floor(m/60)+'시간 전':date(at);
+};
+let serial=0;
+// 원본 사진의 비율은 본문에서 유지한다. 목록과 브리핑은 같은 파일을 작게 쓴다.
+function cover(p,detail=false){
+  const pic=p.photo;
+  if(!pic||!/^[a-f0-9]{64}\.(jpg|png|webp)$/.test(pic.key))return illustration(p);
+  const image='<img class="cn-art cn-news-img" data-topic="'+e(p.topic)+'" src="/api/news/photo/'+pic.key+'" alt="'+e(pic.caption||'')+'" loading="lazy" decoding="async">';
+  if(!detail)return image;
+  const src=p.src.find(s=>s.u===pic.source);
+  const caption=[pic.caption,pic.credit?'사진 '+pic.credit:''].filter(Boolean).map(e).join(' · ');
+  return '<figure class="cn-photo">'+image+'<figcaption><span>'+caption+'</span>'+
+    (src?'<a href="'+e(src.u)+'" target="_blank" rel="noopener noreferrer">'+e(src.by)+svg('out')+'</a>':'')+'</figcaption></figure>';
+}
+document.addEventListener('error',ev=>{
+  const img=ev.target;
+  if(img?.matches?.('img.cn-news-img'))(img.closest('.cn-photo')||img).outerHTML=illustration({topic:img.dataset.topic});
+},true);
+function illustration(p){
+  const id='cnSky'+(++serial);
+  const trees=(x,n,color)=>Array.from({length:n},(_,i)=>{
+    const size=0.4+((i*17)%13)/16;
+    return `<path transform="translate(${x+i*13} ${122+Math.sin(i)*6}) scale(${size})" fill="${color}" d="M-2 4v-7h-13l7-12h-5l8-13h-4l9-24 10 24H6l8 13H9l7 12H2v7Z"/>`;
+  }).join('');
+  if(p.topic!=='업계 소식') {
+    const art={
+      '보험':['#d3eeed','#0e796e','<path d="M0-46C16-32 31-34 39-31Q44 22 0 48Q-46 23-39-31Q-13-34 0-46Z"/><path d="M-16 0-4 12 18-11" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round"/>'],
+      '세금':['#ffe8c0','#b35f2c','<rect x="-33" y="-44" width="66" height="88" rx="8"/><path stroke="white" stroke-width="10" d="M-22-22h44M-22 3h10m7 0H5m7 0h10M-22 22h10m7 0H5m7 0h10"/>'],
+      '법과 제도':['#e2e9ff','#4568a6','<path d="M-49-20 0-48l49 28v7h-98ZM-47 30h94v10h-94Z"/><path stroke="currentColor" stroke-width="12" d="M-32-7v31M-11-7v31M11-7v31M32-7v31"/>']
+    }[p.topic];
+    if(art)return `<svg class="cn-art" viewBox="0 0 400 180" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><path fill="${art[0]}" d="M0 0h400v180H0z"/><circle cx="200" cy="92" r="71" fill="#fff" opacity=".52"/><path fill="${art[1]}" opacity=".15" d="M0 110q120-85 214 15T400 55v125H0Z"/><g transform="translate(200 90) rotate(-8)" fill="${art[1]}" color="${art[1]}">${art[2]}</g><path fill="#fff" d="m246 25 4 12 12 4-12 3-4 12-4-12-11-3 11-4zM140 120l3 8 8 3-8 3-3 8-3-8-8-3 8-3z"/></svg>`;
+  }
+  return `<svg class="cn-art" viewBox="0 0 400 180" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+  <defs><linearGradient id="${id}" x2="0" y2="1"><stop stop-color="#79bbcf"/><stop offset=".57" stop-color="#ffe2ae"/><stop offset="1" stop-color="#fff5d7"/></linearGradient></defs>
+  <path fill="url(#${id})" d="M0 0h400v180H0z"/><circle cx="132" cy="68" r="31" fill="#fff4cc"/>
+  <path fill="#fff" opacity=".43" d="M-5 47q42-1 75 5l-76 2M99 78l78-6 50 4zM300 28l73-7 44 9z"/>
+  <path fill="#7ba4aa" d="M0 92 46 52 63 63 93 80 123 91 179 75 209 53 221 60 260 35 289 65 314 71 370 45 400 29V153H0Z"/>
+  <path fill="#e2f0ee" d="m180 75 29-22 12 7 39-25 29 30-26-15-4 10-8-5-32 15-11-6zM17 76l29-24 24 16-19-6-8 5-3-4Z"/>
+  <path fill="#467a83" d="M0 62Q60 71 117 103T278 83Q330 60 400 62V160H0Z"/>
+  ${trees(-5,9,'#245668')}${trees(233,15,'#235462')}
+  <path fill="#81b29c" d="M0 125Q97 91 224 111T400 88V180H0Z"/>
+  <path fill="#d8ede2" d="M0 125Q60 113 106 121T232 124Q298 118 400 98V180H0Z"/>
+  <path fill="#418978" d="M0 163Q104 115 214 129T400 115V180H0Z"/>
+  <path fill="#8ac59b" d="M35 180Q130 119 310 140Q384 151 411 136V180Z"/>
+  <path fill="#f7f3d5" d="M70 147q24-14 51-9t-30 9q-37 6-21 0Z"/>
+  <ellipse cx="285" cy="151" rx="10" ry="2.7" fill="#144f47"/><path stroke="#438a73" stroke-width="3" d="m285 152 76 28"/>
+  <path stroke="#123d46" stroke-width="3.2" d="M285 151V26"/><path fill="#e85436" d="M286 30q20-9 37 0t34 4q-13 10-11 16l11 7q-22 6-38-2t-33 1Z"/><path fill="#bf4425" d="M322 30q5 16 0 26l-6-2q5-16 0-26Z"/>
+  ${trees(-5,4,'#143d47')}${trees(371,3,'#163e46')}
+  <path fill="#183f43" d="M0 106Q50 118 70 161l69 19H0ZM400 102q-26 21-41 57l-48 21h89Z"/>
+  <g stroke="#345866" fill="none" stroke-width="1.8" stroke-linecap="round"><path d="M176 35q6-2 10 3 3-6 9-6M199 23q4 0 6 3 2-4 6-4"/></g></svg>`;
+}
+let large=false;
+let dialog,main,nav,head,notice,data,owner,prefs,view,stack,seq=0,poll,timer;
+const settings=()=> 'caddie.news.1.'+owner;
+function initPrefs(){
+  owner=typeof meState==='object'?meState?.user?.id:null;
+  let v;
+  try{if(owner)v=JSON.parse(localStorage.getItem(settings()));}catch{}
+  prefs={};
+  for(const k of ['save','follow','hide']) prefs[k]=new Set(Array.isArray(v?.[k])?v[k]:[]);
+}
+function persist(){
+  if(owner)try{localStorage.setItem(settings(),JSON.stringify(prefs,(_,v)=>v instanceof Set?[...v]:v));return;}catch{}
+  toast('이 창을 닫을 때까지만 기억해요.');
+}
+function toast(t){notice.textContent=t;clearTimeout(timer);timer=setTimeout(()=>notice.textContent='',2100);}
+const bookmark=p=>btn('save:'+p.id,svg('save',prefs.save.has(p.id)),prefs.save.has(p.id)?'저장 취소':'기사 저장','cn-book'+(prefs.save.has(p.id)?' picked':''));
+const meta=p=>`<div class="cn-meta"><b>${e(p.topic)}</b><span>${e(p.status)}</span>${since(p.at)}</div>`;
+function sources(p){
+  const policy=p.src.some(s=>s.u.startsWith('https://www.korea.kr/'))?
+    '<p class="cn-note">정책브리핑 원문을 바탕으로 캐디 총무가 재구성했습니다. <a target="_blank" rel="noopener noreferrer" href="https://www.korea.kr/guide/copyRight.do">저작권정책</a></p>':'';
+  return `<section class="cn-section"><h3>근거 원문 <small>${p.src.length}</small></h3>${p.src.map(s=>`<a class="cn-src" target="_blank" rel="noopener noreferrer" href="${e(s.u)}"><span><b>${e(s.by)}</b> ${e(s.date)}<strong>${e(s.t)}</strong></span>${svg('out')}</a>`).join('')}${policy}</section>`;
+}
+function row(p,hero=false){
+  const lead=hero?cover(p):'';
+  return `<article class="${hero?'cn-lead':'cn-row'}">${btn('read:'+p.id,lead+`<div>${meta(p)}<h2>${e(p.title)}</h2></div>`+(hero?'':cover(p)),'','cn-story')}
+    ${hero?`<p class="cn-impact"><b>근무 참고</b> ${e(p.short)}</p>`:''}
+    <div class="cn-actions">${btn('sources:'+p.id,svg('layers')+(p.src.length>1?'관련 원문 '+p.src.length+'건':'근거 원문 보기')+svg('next'))}
+    ${!hero&&view.page==='feed'?btn('hide:'+p.id,svg('hide'),'이 기사 숨기기'):''}${bookmark(p)}</div></article>`;
+}
+// 숫자를 본문에서 추측하지 않고 편집자가 입력한 비교만 표시한다.
+function comparison(p){
+  const rows=p.cmp.filter(c=>c.some(Boolean));
+  if(!rows.length)return '';
+  if(rows.length!==2||rows.some(c=>!c[0]||!c[1]))return rows.map(c=>'<p>'+c.filter(Boolean).map(e).join(' · ')+'</p>').join('');
+  const compact=rows.every(c=>c[0].length<=12&&c[1].length<=9&&!c[2]);
+  return '<dl class="cn-compare'+(compact?' compact':'')+'">'+rows.map(([k,v,n])=>
+    '<div><dt>'+e(k)+'</dt><dd>'+e(v).replace(/^(\d[\d,.]*)([^\d.,].*)$/,'$1<small>$2</small>')+(n?'<span>'+e(n)+'</span>':'')+'</dd></div>').join('')+'</dl>';
+}
+function headline(title){
+  // 짧은 제목은 쉼표 양쪽을 한 덩어리로 유지한다. 숫자의 자릿점은 그대로 둔다.
+  const parts=title.split(/,\s+/);
+  if(parts.length===2&&parts.every(t=>t.length>=5&&t.length<=17))
+    return parts.map((t,i)=>'<span class="cn-phrase">'+e(t)+(i?'':',')+'</span>').join(' ');
+  return e(title);
+}
+const summaryIcon='<svg width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 4h14M3 10h14M3 16h8"/></svg>';
+function briefRows(p){
+  const rows=p.digest?.length?p.digest:[['주요 내용',p.sum||p.title],['내 근무',p.why[0]||p.link],['확인할 점',p.short]];
+  const highlight=s=>String(s).split(/(\d[\d,.]*(?:만원|개월|시간|곳|명|팀|%|일|원|회))/g)
+    .map((part,i)=>i%2?'<strong>'+e(part)+'</strong>':e(part)).join('');
+  return rows.map(([k,v])=>'<li><b>'+e(k)+'</b><span>'+highlight(v)+'</span></li>').join('');
+}
+function article(p){
+  const impact='<span>캐디가 확인할 점</span><span>'+e(p.link)+(p.why.length?svg('down'):'')+'</span>';
+  const top=p.why.length?'<details><summary>'+impact+'</summary>'+p.why.map(x=>'<p>'+e(x)+'</p>').join('')+'</details>':'<div class="cn-plain">'+impact+'</div>';
+  const pub=new Date(p.at+32400000);
+  return `<article class="cn-detail">
+    <div class="cn-rubric"><b>${e(p.topic)}</b><span>${e(p.status)}</span>
+      <button type="button" class="cn-switch" data-cn="digest" aria-pressed="false" aria-controls="cn-summary cn-full">${summaryIcon}핵심 요약</button>
+    </div>
+    <h2>${headline(p.title)}</h2>
+    <div class="cn-by"><span>캐디 총무 편집팀<i></i>${pub.getUTCFullYear()}. ${pub.getUTCMonth()+1}. ${pub.getUTCDate()}.${p.edited?' 수정':''}</span>
+    ${btn('refs','원문 '+p.src.length+'건'+svg('down'),'근거 원문 '+p.src.length+'건으로 이동')}</div>
+    ${cover(p,true)}
+    <section id="cn-summary" class="cn-briefing" aria-label="핵심 요약" hidden><ol>${briefRows(p)}</ol>
+      ${btn('full','기사 전문 읽기'+svg('next'))}
+    </section>
+    <div id="cn-full" class="cn-full">
+    <div class="cn-check">${top}<strong>${e(p.short)}</strong></div>
+    ${p.sum&&!p.cmp.length?'<p>'+e(p.sum)+'</p>':''}
+    ${p.me.map(([k,v])=>'<p><b>'+e(k)+'</b> · '+e(v)+'</p>').join('')}
+    ${p.steps.length?'<ol>'+p.steps.map(x=>'<li class="'+x.s+'">'+e(x.t)+' · '+e(x.d)+'</li>').join('')+'</ol>':''}
+    ${p.body.map((b,i)=>'<section class="cn-copy">'+(b.h?'<h3>'+e(b.h)+'</h3>':'')+(!i?comparison(p):'')+b.p.map(x=>'<p>'+e(x)+'</p>').join('')+'</section>').join('')}
+    ${p.todo.length?'<section class="cn-todo"><h3>근무 전 확인 사항</h3>'+p.todo.map(x=>'<p>'+svg('check')+'<span>'+e(x)+'</span></p>').join('')+'</section>':''}
+    </div>${sources(p)}${p.topic==='업계 소식'?'':'<p class="cn-note">적용 조건은 원문과 담당 기관에서 확인해 주세요.</p>'}
+    </article>`;
+}
+const empty=(t,d='',action='')=>`<div class="cn-empty">${svg('feed')}<strong>${t}</strong>${d}${action}</div>`;
+const tabs=[['feed','추천','feed'],['list','헤드라인','list'],['follow','관심','star'],['saved','저장','save']];
+function feed(){
+  const page=view.page, all=data.posts, list=all.filter(x=>!prefs.hide.has(x.id));
+  const following=x=>prefs.follow.has(x.topic);
+  if(page==='saved')return all.filter(x=>prefs.save.has(x.id)).map(p=>row(p)).join('')||empty('저장한 기사가 없어요','책갈피를 눌러 나중에 다시 읽어 보세요.');
+  if(!all.length)return empty('아직 올라온 소식이 없어요','확인을 마친 소식부터 여기에 소개할게요.');
+  const options=topics.filter(t=>all.some(p=>p.topic===t));
+  if(page==='follow')return '<h2 class="cn-h">관심 주제</h2><div class="cn-pills">'+options.map(t=>btn('follow:'+t,svg(prefs.follow.has(t)?'check':'plus')+t,'',prefs.follow.has(t)?'picked':'')).join('')+'</div>'+
+    (list.filter(following).map(p=>row(p)).join('')||(prefs.follow.size?empty('지금 볼 수 있는 관심 소식이 없어요','추천에서 숨긴 기사를 다시 표시할 수 있어요.'):empty('관심 주제를 골라 보세요','선택한 주제의 소식을 모아서 볼 수 있어요.')));
+  if(page==='list')return '<div class="cn-pills">'+['전체',...options].map(t=>btn('filter:'+t,t,'',(view.filter||'전체')===t?'picked':'')).join('')+'</div>'+
+    all.filter(p=>!view.filter||view.filter==='전체'||p.topic===view.filter).map(p=>row(p)).join('');
+  const [first,...rest]=list.sort((a,b)=>Number(following(b))-Number(following(a)));
+  return (first?'<div class="cn-kicker"><b>추천 소식</b><span></span>'+date(Date.now())+' '+day(Date.now())+'</div>'+row(first,true)+
+    (rest.length?'<h2 class="cn-h">놓치지 마세요</h2>'+rest.map(p=>row(p)).join(''):''):empty('추천 소식을 모두 숨겼어요'))+
+    (prefs.hide.size?btn('reset','숨긴 기사 다시 보기','','cn-quiet'):'');
+}
+function searchResults(){
+ const q=view.q.trim().toLowerCase();
+ return (q?data.posts.filter(p=>[p.topic,p.title,p.short,p.sum,...p.src.map(s=>s.by)].join(' ').toLowerCase().includes(q)):data.posts)
+    .map(p=>row(p)).join('')||empty('일치하는 소식이 없어요','다른 검색어로 찾아보세요.');
+}
+function admin(){
+  const draft=d=>btn('edit:'+d.id,'<span>'+(d.auto?'<small>'+(d.auto.kind==='press'?'언론 보도':'정책뉴스')+' · 검토 대기</small><br>':'')+e(d.title)+'</span>'+svg('next'),'','cn-tool')+btn('preview:'+d.id,'기사 미리보기'+svg('next'),d.title+' 미리보기','cn-quiet');
+  const info=data.automation, stats=info?.stats;
+  const watch=stats?.press?.manual||[];
+  const pressInfo=stats?.press?'<div class="cn-press"><strong>언론 후보 '+stats.press.found+'건 · 정책 후보 '+(stats.policy?.found||0)+'건</strong>'+
+    '<p>'+(stats.selected==='press'?'언론 보도 선택':stats.selected==='policy'?'정책뉴스 선택':'선택한 기사 없음')+
+    (stats.press.grouped?' · 같은 사건 '+(stats.press.grouped+1)+'건 묶음':'')+
+    (stats.rejected?' · 대조 제외 '+stats.rejected+'건':'')+
+    (stats.failed?' · 접근 실패 '+stats.failed+'건':'')+'</p></div>':'';
+  const manual=watch.length?'<details><summary>직접 확인할 보도 '+watch.length+'건</summary>'+
+    watch.map(x=>'<a class="cn-src" href="'+e(x.u)+'" target="_blank" rel="noopener noreferrer"><span>'+e(x.by)+' · '+e(x.date)+'<strong>'+e(x.reason)+'</strong></span>'+svg('out')+'</a>').join('')+'</details>':'';
+  const report=info?.autoEnabled?'<section class="cn-key"><h3>자동 수집<span>오전 5~7시</span></h3>'+
+    (info.started?'<small>'+new Date(info.started).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})+' · 한국 시간</small>':'')+
+    '<p>'+e(info.message||'첫 수집을 기다리고 있어요.')+'</p>'+
+    pressInfo+(stats?'<small>목록 '+stats.lists+'개 · 후보 '+stats.found+'건 · 중복 제외 '+stats.duplicates+'건 · 작성 도구 '+info.calls+'회</small>':'')+'</section>':'';
+  return report+manual+btn('new','직접 작성'+svg('plus'),'','cn-primary')+
+    (data.enabled?`<details><summary>주제와 링크로 초안 만들기 · 오늘 ${data.left}회 남음</summary>
+    <form id="cn-auto"><label>기사 주제<input required name="q" maxlength="300"></label><label>참고 주소 (한 줄에 하나씩)<textarea name="links"></textarea></label>
+    <p class="cn-note">공개 자료만 입력해 주세요. 배치표 판독과 같은 계정의 사용량을 씁니다.</p><button class="cn-primary" ${data.writing||!data.left?'disabled':''}>작성 요청</button></form></details>`:'')+
+    (data.writing?'<p>작성 중 · '+e(data.writing)+'</p>':'')+(data.err?'<p>'+e(data.err)+'</p>':'')+
+    '<h2 class="cn-h">검토 대기 '+data.drafts.length+'</h2>'+data.drafts.map(draft).join('')+
+    '<h2 class="cn-h">게시 중 '+data.posts.length+'</h2>'+data.posts.map(p=>btn('read:'+p.id,'<span>'+e(p.title)+'</span>'+svg('next'),'','cn-tool')+btn('remove:'+p.id,'게시 내리기','','cn-quiet')).join('');
+}
+function editor(d){
+  const label=(t,field)=>'<label>'+t+field+'</label>';
+  const select=(k,t,list)=>label(t,'<select name="'+k+'">'+list.map(x=>'<option '+(x===d[k]?'selected':'')+'>'+x+'</option>').join('')+'</select>');
+  const input=(k,t,max,value=d[k],required=true)=>label(t,'<input name="'+k+'" maxlength="'+max+'" value="'+e(value)+'" '+(required?'required':'')+'>');
+  const text=(k,t,v,required=false)=>label(t,'<textarea name="'+k+'" '+(required?'required':'')+'>'+e(v)+'</textarea>');
+  const src=(s,i)=>'<fieldset><legend>원문 '+(i+1)+'</legend>'+input('by','기관·매체명',40,s.by||'',!i)+input('t','원문 제목 또는 주제',120,s.t||'',!i)+input('u','HTTPS 주소',500,s.u||'',!i)+
+    label('발행일','<input type="date" name="date" value="'+e(s.date)+'">')+(s.u?'<a href="'+e(s.u)+'" target="_blank" rel="noopener noreferrer">원문 대조하기 ↗</a>':'')+'</fieldset>';
+  return '<form id="cn-edit">'+(d.digest?.length?'<details><summary>저장된 핵심 요약 미리보기</summary><section class="cn-briefing"><ol>'+briefRows(d)+'</ol></section></details>':'')+(d.photo?cover(d,true)+'<label class="cn-confirm"><input type="checkbox" name="removePhoto">사진 대신 기본 그림 사용</label>':'')+(d.notes||[]).map(n=>'<p class="cn-key">'+e(n)+'</p>').join('')+
+    input('title','기사 제목',60)+select('topic','주제',topics)+select('status','진행 상태',statuses)+select('link','캐디 적용 범위',links)+
+    input('short','캐디에게는',80)+input('sum','핵심 사실 한 문장 (요약에 사용)',200,d.sum||'',false)+text('why','판단 근거 (한 줄씩)',(d.why||[]).join('\n'))+
+    text('body','본문 (소제목 앞에 # 표시)',(d.body||[]).map(b=>(b.h?'# '+b.h+'\n':'')+b.p.join('\n')).join('\n'),true)+
+    text('todo','지금 할 일',(d.todo||[]).join('\n'))+
+    (d.me||[]).map(([k,v])=>'<fieldset><legend>캐디에게 달라지는 점</legend>'+input('category','항목',8,k)+input('impact','내용',90,v)+'</fieldset>').join('')+
+    (d.steps||[]).map(x=>'<fieldset><legend>진행 단계</legend>'+input('step','단계',16,x.t)+input('when','시기',34,x.d,false)+label('진행 상황','<select name="stage">'+['done','now','todo'].map((k,i)=>'<option value="'+k+'" '+(k===x.s?'selected':'')+'>'+['완료','현재','예정'][i]+'</option>').join('')+'</select>')+'</fieldset>').join('')+
+    '<details'+(d.cmp?.length?' open':'')+'><summary>두 항목 비교하기</summary>'+[0,1].map(i=>input('compare','비교 '+(i+1)+' (항목 | 수치 | 설명)',185,d.cmp?.[i]?.join(' | ')||'',false)).join('')+'</details>'+
+    '<details><summary>허용된 원문 사이트</summary>'+data.hosts.map(e).join(' · ')+'</details><div id="cn-refs">'+(d.src?.length?d.src:[{}]).map(src).join('')+'</div>'+
+    btn('more','원문 추가'+svg('plus'),'','cn-quiet')+(d.id?'<label class="cn-confirm"><input type="checkbox" name="confirmed" required>원문과 적용 범위를 직접 대조했습니다.</label>':'')+
+    (d.id?btn('amend','수정한 초안 저장','','cn-quiet'):'')+'<p role="alert"></p><button class="cn-primary">'+(d.id?'확인하고 게시':'초안 저장')+'</button>'+(d.id?btn('drop:'+d.id,'초안 삭제','','cn-quiet'):'')+'</form>';
+}
+function render(y=0){
+  clearTimeout(poll);
+  const {page,id}=view;
+  const p=data?.posts?.find(x=>x.id===id);
+  const d=data?.drafts?.find(x=>x.id===id);
+  const tab=tabs.find(t=>page===t[0]);
+  const preview=page==='preview'&&data?.admin&&d;
+  dialog.classList.toggle('cn-large',large&&(page==='read'||!!preview));
+  const label={read:'캐디 뉴스',preview:'미게시 시안',sources:'관련 원문',search:'기사 검색',admin:'뉴스 관리',edit:'초안 검토',new:'새 기사'};
+  head.classList.toggle('cn-mast',page==='read'||page==='feed'||!!preview);
+  head.innerHTML=btn('back',svg('back'),'뒤로')+'<h1>'+(label[page]||(page==='feed'?'캐디 뉴스':tab?.[1]||'캐디 뉴스'))+'</h1><div class="cn-tools">'+
+    (tab&&data?.admin?btn('admin',svg('edit'),'뉴스 관리'):'')+(preview||p&&page==='read'?btn('size','<span>가</span>가',large?'기본 글자 크기':'글자 크게','cn-size'):'')+(tab?btn('search',svg('search'),'기사 검색'):p?bookmark(p):'')+'</div>';
+  nav.hidden=!tab;
+  nav.innerHTML=tab?tabs.map(([k,t,i])=>btn('tab:'+k,svg(i,(i==='save'||i==='star')&&k===page)+t,'',k===page?'picked':'')).join(''):'';
+  nav.querySelector('.picked')?.setAttribute('aria-current','page');
+  let content='';
+  if(!data)content=empty('소식을 불러오는 중이에요');
+  else if(data.error)content=empty('뉴스를 불러오지 못했어요','연결 상태를 확인해 주세요.',btn('reload','다시 시도','','cn-quiet'));
+  else if(tab)content=feed();
+  else if(page==='search')content='<label class="cn-query">'+svg('search')+'<input aria-label="기사 검색" placeholder="제목, 주제, 매체 검색" type="search" value="'+e(view.q)+'"></label><div id="cn-results">'+searchResults()+'</div>';
+  else if(page==='read'&&p)content=article(p);
+  else if(preview)content=article(d);
+  else if(page==='sources'&&p)content='<h2 class="cn-title">'+e(p.title)+'</h2>'+btn('read:'+p.id,'캐디에게 미치는 영향 읽기'+svg('next'),'','cn-tool')+sources(p);
+  else if(page==='admin'&&data.admin){
+    content=admin();
+    if(data.writing)poll=setTimeout(()=>load(),10000);
+  }else if(data.admin&&(page==='new'||(page==='edit'&&d))) content=editor(d||{topic:'업계 소식',status:'소식',link:'간접 영향'});
+  else content=empty('현재 볼 수 없는 기사예요','',btn('back','돌아가기','','cn-quiet'));
+  main.innerHTML=content;
+  main.scrollTop=y;
+}
+function navigate(page,id){
+  notice.textContent="";
+  stack.push({...view,y:main.scrollTop});
+  view={page,id,q:''};
+  history.pushState({cn:stack.length+1},'');
+  render();
+  (main.querySelector('.cn-query input')||main).focus({preventScroll:true});
+}
+async function api(action,body){
+  const r=await fetch(action?'/api/admin/news/'+action:'/api/news',action?
+    {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{cache:'no-store'});
+  const j=await r.json();
+  if(!r.ok||!j.ok)throw Error(j.why||'처리하지 못했어요. 다시 시도해 주세요.');
+  return j;
+}
+async function load(){
+  const token=++seq, startView=view;
+  try{const next=await api();if(token===seq){data=next;if(startView===view||!['edit','new'].includes(view.page))render();}}
+  catch{if(token===seq&&startView===view){data={error:true};render();}}
+}
+async function change(action,body,form){
+  if(dialog.hasAttribute('aria-busy'))return;
+  const target=dialog, active=view;
+  target.setAttribute('aria-busy','true');
+  try{
+    await api(action,body);
+    if(target!==dialog)return;
+    if(view===active&&['edit','new'].includes(view.page))history.back();
+    await load();
+    toast(({draft:'요청을 저장했어요',drop:'초안을 삭제했어요',remove:'게시를 내렸어요',publish:'게시했어요'})[action]);
+  }catch(err){
+    const warning=form?.querySelector('[role=alert]');
+    if(warning){warning.textContent=err.message;warning.scrollIntoView({block:'nearest'});}
+    else toast(err.message);
+  }finally{target.removeAttribute('aria-busy');}
+}
+const lines=s=>s.split('\n').map(x=>x.trim()).filter(Boolean);
+function submit(ev){
+  ev.preventDefault();
+  sendForm(ev.target);
+}
+function sendForm(f,amend=false){
+  const fd=new FormData(f), fields=Object.fromEntries(fd);
+  if(f.id==='cn-auto')return change('draft',{q:fields.q,links:lines(fields.links)},f);
+  const body=[];
+  for(const line of lines(fields.body)){
+    if(/^# /.test(line))body.push({h:line.slice(2),p:[]});
+    else {if(!body.length)body.push({h:'',p:[]});body.at(-1).p.push(line);}
+  }
+  const info={
+    me:fd.getAll('category').map((k,i)=>[k,fd.getAll('impact')[i]]),
+    steps:fd.getAll('step').map((t,i)=>({t,d:fd.getAll('when')[i],s:fd.getAll('stage')[i]})),
+    cmp:fd.getAll('compare').filter(x=>x.trim()).map(x=>x.split('|').map(t=>t.trim()))
+  };
+  const src=fd.getAll('u').map((u,i)=>({u:u.trim(),t:fd.getAll('t')[i],by:fd.getAll('by')[i],date:fd.getAll('date')[i]})).filter(x=>x.u||x.by||x.t);
+  if(info.cmp.length&&(info.cmp.length!==2||info.cmp.some(c=>!c[0]||!c[1]||c.length>3||c.some(v=>v.length>60)))){
+    f.querySelector('[role=alert]').textContent='비교할 항목 두 개를 각각 항목 | 수치 순서로 적어 주세요. 칸마다 60자까지 쓸 수 있어요.';return;
+  }
+  const {topic,status,link,title,short,sum}=fields;
+  const post={...info,topic,status,link,title,short,sum,body,src,why:lines(fields.why),todo:lines(fields.todo)};
+  change(!amend&&view.id?'publish':'draft',{id:view.id,post,removePhoto:fields.removePhoto==='on',confirmed:fields.confirmed==='on'},f);
+}
+function handle(ev){
+  const b=ev.target.closest('[data-cn]');if(!b)return;
+  const [act,id]=b.dataset.cn.split(':');
+  if(act==='digest'||act==='full'){
+    const toggle=main.querySelector('.cn-switch'),panel=main.querySelector('#cn-summary');
+    const brief=act==='digest'&&panel.hidden;
+    panel.hidden=!brief;
+    main.querySelector('#cn-full').hidden=brief;
+    toggle.innerHTML=summaryIcon+(brief?'전문 보기':'핵심 요약');
+    toggle.setAttribute('aria-pressed',String(brief));
+    if(act==='full'){main.scrollTop=0;toggle.focus({preventScroll:true});}
+    return;
+  }
+  if(act==='size'){
+    large=!large;
+    dialog.classList.toggle('cn-large',large);
+    b.setAttribute('aria-label',large?'기본 글자 크기':'글자 크게');
+    return;
+  }
+  if(act==='refs'){
+    const section=main.querySelector('.cn-section');
+    section?.querySelector('a')?.focus({preventScroll:true});
+    section?.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'instant':'smooth'});
+    return;
+  }
+  if(act==='back')return history.back();
+  if(act==='tab'){notice.textContent='';view={page:id};render();return;}
+  if(act==='filter'){view.filter=id;render();return;}
+  if(act==='reload'){data=null;render();load();return;}
+  if(act==='amend')return sendForm(main.querySelector('form'),true);
+  if(act==='more'){
+    const refs=main.querySelector('#cn-refs');
+    if(refs.children.length>=6)return toast('원문은 6개까지 추가할 수 있어요.');
+    const copy=refs.firstElementChild.cloneNode(true);
+    copy.querySelector('legend').textContent='원문 '+(refs.children.length+1);
+    copy.querySelector('a')?.remove();
+    copy.querySelectorAll('input').forEach(i=>{i.value='';i.required=false;});
+    refs.append(copy);copy.querySelector('input').focus();return;
+  }
+  if(act==='drop'||act==='remove'){
+    if(confirm(act==='drop'?'초안을 삭제할까요?':'게시를 내리고 초안으로 옮길까요?'))change(act,{id});
+    return;
+  }
+  if(['save','follow','hide','reset'].includes(act)){
+    if(act==='reset')prefs.hide.clear();
+    else {
+      const set=prefs[act];set.has(id)?set.delete(id):set.add(id);
+      if(act==='save')toast(set.has(id)?'저장함에 담았어요':'저장을 취소했어요');
+    }
+    persist();
+    if(act==='save'&&view.page==='read'){
+      b.outerHTML=bookmark({id});return;
+    }
+    render(main.scrollTop);return;
+  }
+  navigate(act,id);
+}
+window.newsCardHTML=p=>btn('brief',cover(p)+'<span><b>캐디 뉴스</b><strong>'+e(p.title)+'</strong></span>'+svg('next'),'','bv-news cn-brief').replace('data-cn="brief"','data-newsgo');
+window.newsOpen=(id,manage=false)=>{
+  if(dialog?.open)return;
+  initPrefs();
+  data=null;stack=[];view={page:manage?'admin':'feed'};
+  dialog=document.createElement('dialog');dialog.id='cn-page';dialog.setAttribute('aria-label','캐디 뉴스');
+  dialog.innerHTML='<header></header><main tabindex="-1"></main><nav aria-label="뉴스 탭"></nav><div role="status"></div>';
+  [head,main,nav,notice]=dialog.children;
+  document.body.append(dialog);
+  history.pushState({cn:1},'');
+  dialog.showModal();
+  dialog.addEventListener('cancel',ev=>{ev.preventDefault();history.back();});
+  dialog.addEventListener('click',handle);
+  dialog.addEventListener('submit',submit);
+  dialog.addEventListener('input',ev=>{
+    const check=main.querySelector('[name=confirmed]');
+    if(check&&ev.target!==check)check.checked=false;
+    if(!ev.target.closest('.cn-query'))return;
+    view.q=ev.target.value;
+    main.querySelector('#cn-results').innerHTML=searchResults();
+  });
+  window.addEventListener('popstate',function pop(ev){
+    if(ev.state?.cn&&stack.length&&ev.state.cn===stack.length){
+      view=stack.pop();render(view.y);return;
+    }
+    window.removeEventListener('popstate',pop);
+    seq++;clearTimeout(poll);
+    dialog.close();dialog.remove();data=null;
+  });
+  render();if(id)navigate('read',id);load();
+};
+})();

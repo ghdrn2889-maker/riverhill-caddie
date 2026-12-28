@@ -2315,14 +2315,14 @@
       ov.querySelector('[data-bfclose]').addEventListener('click', function () { shut(); });
       ov.querySelectorAll('[data-bfgo]').forEach(function (b) { b.addEventListener('click', function () { shut(true); bfBack(function () { if (window.menuOpen) try { menuOpen(); } catch (x) { /* 무해 */ } open(); }); }); });
       // 캐디 뉴스(12/20 사용자) — 이레 안에 올라온 새 글이 있으면 맨 끝에 큰 뉴스 카드
-      if (window.newsCardHTML) fetch('/api/news', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (nj) {
+      if (window.newsCardHTML) fetch('/api/news?brief=1', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (nj) {
         if (seq !== briefSeq) return;
         var p = nj && (nj.posts || [])[0], ft = ov.querySelector('.bv-foot');
-        if (!p || !ft || Date.now() - p.at > 7 * 864e5) return;
+        if (!p || !ft || p.at > Date.now() || Date.now() - p.at > 7 * 864e5) return;
         ft.insertAdjacentHTML('beforebegin', '<p class="bv-say">캐디 일에 영향을 주는 소식이 있어요.</p>' + window.newsCardHTML(p));
         reveal(ov);
         var c = ov.querySelector('[data-newsgo]'), go = function () { shut(true); bfBack(function () { if (window.newsOpen) newsOpen(p.id); }); };
-        c.addEventListener('click', go); c.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') go(); });
+        c.addEventListener('click', go);
       }).catch(function () { /* 뉴스 없이도 브리핑은 그대로 */ });
     }).catch(function () { if (seq === briefSeq) briefStatus(ov, false); }).finally(doneLoading);
   }
