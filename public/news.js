@@ -3,6 +3,8 @@
 const topics=['법과 제도','보험','세금','업계 소식'], statuses=['논의 중','확정','시행 중','조사 자료','소식'];
 const links=['바로 적용','조건에 따라','아직 아님','대상 아님','간접 영향'];
 const icons={
+ expand:'M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5',
+ shrink:'M4 9h5V4m6 0v5h5m0 6h-5v5m-6 0v-5H4',
  chat:'M4 4h16v12H9l-5 4zM8 9h8M8 12h5',
  flag:'M5 21V4m0 1c5-5 9 4 15 0v10c-6 4-10-5-15 0',
  book:'M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14',
@@ -408,6 +410,8 @@ function sendForm(f,amend=false){
 function handle(ev){
   const b=ev.target.closest('[data-cn]');if(!b)return;
   const [act,id]=b.dataset.cn.split(':');
+  if(act==='expandWide')return clipSession?.expand?.();
+  if(act==='shrinkWide')return clipSession?.shrink?.();
   if(act==='continueNews')return navigate('continued');
   if(act==='prevClip'||act==='nextClip')return cycleClip(act==='prevClip'?-1:1);
   if(act==='watchWide'&&view.page==='play'&&clips().some(v=>v.id===id&&!v.short)){
@@ -621,7 +625,32 @@ function showManual(){
   main.scrollTop=0;
 }
 const clipLogo='<svg aria-hidden="true" width="24" height="18" viewBox="0 0 24 18"><rect width="24" height="17" y=".5" rx="5" fill="#e32222"/><path fill="white" d="M10 5v8l6-4z"/></svg>';
-const clips=()=>(data?.videos||[]).filter(v=>/^[\w-]{11}$/.test(v.id));
+// 광장을 새로 열 때만 섞는다. 상세·뒤로가기·재생 목록은 같은 순서를 공유한다.
+let plazaOrder=null;
+const lastLead=new Map();
+function shuffleClips(list){
+  const copy=list.slice();
+  for(let i=copy.length-1;i>0;i--){
+    const j=Math.floor(Math.random()*(i+1));
+    [copy[i],copy[j]]=[copy[j],copy[i]];
+  }
+  for(const short of [true,false]){
+    const first=copy.findIndex(v=>!!v.short===short);
+    if(first<0)continue;
+    if(copy[first].id===lastLead.get(short)){
+      const next=copy.findIndex((v,i)=>i>first&&!!v.short===short);
+      if(next>=0)[copy[first],copy[next]]=[copy[next],copy[first]];
+    }
+    lastLead.set(short,copy[first].id);
+  }
+  return copy;
+}
+function clips(admin=false){
+  const list=(data?.videos||[]).filter(v=>/^[\w-]{11}$/.test(v.id));
+  if(admin||!plazaOrder||!list.length)return list;
+  if(!plazaOrder.size)shuffleClips(list).forEach((v,i)=>plazaOrder.set(v.id,i));
+  return list.sort((a,b)=>(plazaOrder.get(a.id)??Infinity)-(plazaOrder.get(b.id)??Infinity));
+}
 const hasBrief=v=>v.kind!=='general'&&!!(v.summary&&v.tip);
 const clipKind=v=>'<span class="cn-kind'+(hasBrief(v)?' cn-recommended':'')+'">'+(hasBrief(v)?'추천 클립':'일반 클립')+'</span>';
 const clipTitle=v=>v.title.replace(/(?:\s+#[^\s#]+)+$/u,'').trim()||v.title;
@@ -629,7 +658,7 @@ const clipLink=v=>'<a href="https://www.youtube.com/watch?v='+v.id+'" target="_b
 const clipDate=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',year:'numeric',month:'short',day:'numeric'});
 const clipBy=v=>'<span class="cn-channel">'+e(v.by)+' · '+clipDate.format(v.published)+'</span>';
 function videoAdmin(){
-  const list=clips(),info=data?.videoStatus;
+  const list=clips(true),info=data?.videoStatus;
   if(!list.length&&!info)return '';
   const name='<h2>'+clipLogo+'캐디 클립<small>'+list.length+'편</small></h2>';
   return '<section class="cn-videos">'+name+(info?'<p class="cn-note">'+(info.at?since(info.at)+' 확인 · ':'')+e(info.message||'수집 대기 중')+(info.target?' · '+(list.length>=info.target?'목표 달성':'목표 '+info.target+'편'):'')+'</p>':'')+
@@ -754,10 +783,69 @@ function youtubeAPI(){
 function releasePlayer(){
   const session=clipSession;
   clipSession=null;
+  session?.disposeWide?.();
   try{session?.player?.destroy();}catch{session.frame.remove();}
+}
+// 유튜브 자체 전체화면과 앱 버튼 모두 가로 잠금을 시도한다.
+// 전체화면 API가 없는 기기에서는 같은 iframe을 유지하고 앱 안에서만 확대한다.
+function bindWideScreen(session,box){
+  const orientation=window.screen?.orientation;
+  const current=()=>document.fullscreenElement||document.webkitFullscreenElement;
+  let locking=false;
+  function unlock(){
+    if(!locking)return;
+    locking=false;
+    try{orientation.unlock();}catch{}
+  }
+  function restore(){
+    unlock();
+    session.inlineFull=false;
+    box.classList.remove('cn-expanded');
+    if(session===clipSession)main.querySelector('.cn-expand')?.focus({preventScroll:true});
+  }
+  function sync(){
+    const full=current();
+    if(full===box||full===session.frame){
+      if(full===box)box.classList.add('cn-expanded');
+      if(!locking&&orientation?.lock){
+        locking=true;
+        try{orientation.lock('landscape').catch(()=>{});}catch{}
+      }
+    }else if(!session.inlineFull){
+      if(box.classList.contains('cn-expanded'))restore();
+      else unlock();
+    }
+  }
+  session.expand=async()=>{
+    if(current()||session.inlineFull)return;
+    try{
+      await box.requestFullscreen({navigationUI:'hide'});
+      if(session===clipSession)sync();
+    }catch{
+      if(session!==clipSession||current())return;
+      history.pushState({cn:stack.length+1,full:true},'');
+      session.inlineFull=true;
+      box.classList.add('cn-expanded');
+      box.querySelector('.cn-shrink').focus({preventScroll:true});
+    }
+  };
+  session.shrink=()=>{
+    if(session.inlineFull)history.back();
+    else if(current()===box)document.exitFullscreen().catch(()=>{});
+  };
+  session.restore=restore;
+  document.addEventListener('fullscreenchange',sync);
+  document.addEventListener('webkitfullscreenchange',sync);
+  session.disposeWide=()=>{
+    document.removeEventListener('fullscreenchange',sync);
+    document.removeEventListener('webkitfullscreenchange',sync);
+    unlock();
+  };
 }
 function attachPlayer(frame){
   const session=clipSession={frame};
+  const box=frame.closest?.('.cn-cinema .cn-screen');
+  if(box)bindWideScreen(session,box);
   youtubeAPI().then(api=>{
     if(!api||session!==clipSession||!frame.isConnected)return;
     session.player=new api.Player(frame,{events:{
@@ -795,8 +883,10 @@ function clipPage(id,playing){
   const {v,list,i}=queue(id,playing);
   if(!v)return empty('현재 볼 수 없는 클립이에요','',btn('back','돌아가기','','cn-quiet'));
   const n=list.length;
+  const end=playing&&!v.short?btn('expandWide',svg('expand')+'전체화면','가로 전체화면','cn-expand'):
+    '<span>'+(i+1)+' <span>/ '+n+'</span></span>';
   const bar='<div class="cn-clip-bar">'+btn('back',svg('back'),'뒤로')+'<h1>'+clipLogo+(playing&&v.short?'쇼츠':'캐디 클립')+
-    '</h1><span>'+(i+1)+' <span>/ '+n+'</span></span></div>';
+    '</h1>'+end+'</div>';
   const step=dir=>n>1?btn(dir<0?'prevClip':'nextClip',svg('next'),(dir<0?'이전':'다음')+' 클립','cn-step'):'';
   const title='<h2>'+e(clipTitle(v))+'</h2>';
   const play=v.short?'쇼츠 재생':'영상 재생';
@@ -804,8 +894,10 @@ function clipPage(id,playing){
   if(playing){
     const origin=window.location?.origin;
     const control=origin&&/^https?:/.test(origin)?'&amp;enablejsapi=1&amp;origin='+encodeURIComponent(origin):'';
-    const screen='<div class="cn-screen"><iframe title="'+e(clipTitle(v))+
-      '" src="https://www.youtube.com/embed/'+v.id+'?playsinline=1&amp;autoplay=1&amp;mute=0&amp;rel=0'+control+'" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>';
+    const embed='<iframe title="'+e(clipTitle(v))+
+      '" src="https://www.youtube.com/embed/'+v.id+'?playsinline=1&amp;autoplay=1&amp;mute=0&amp;rel=0'+control+'" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>';
+    const screen='<div class="cn-screen">'+(v.short?embed:'<div class="cn-stage">'+embed+
+      btn('shrinkWide',svg('shrink'),'전체화면 닫기','cn-shrink')+'</div>')+'</div>';
     if(!v.short)return widePlayer(v,list,i,bar,screen,title,step);
     const player='<div class="cn-player">'+bar+screen+
       '<div class="cn-caption"><div>'+clipBy(v)+title+'<div>'+(n>1?'<span>위아래로 넘겨 보세요</span>':'')+clipLink(v)+'</div></div><div>'+step(-1)+step(1)+'</div></div></div>';
@@ -889,6 +981,7 @@ window.newsOpen=(id,manage=false)=>openNews(id,manage,null);
 function openNews(id,manage,fromHome){
   if(dialog?.open)return;
   initPrefs();
+  plazaOrder=fromHome?new Map():null;
   data=fromHome?.post?{posts:[fromHome.post]}:null;
   stack=[];view={page:fromHome?'edition':manage?'admin':'feed'};
   dialog=document.createElement('dialog');dialog.id='cn-page';dialog.setAttribute('aria-label','오늘의 뉴스');
@@ -926,6 +1019,9 @@ function openNews(id,manage,fromHome){
     main.querySelector('#cn-results').innerHTML=searchResults();
   });
   window.addEventListener('popstate',function pop(ev){
+    if(clipSession?.inlineFull&&ev.state?.cn===stack.length+1){
+      clipSession.restore?.();return;
+    }
     if(ev.state?.cn&&stack.length&&ev.state.cn===stack.length){
       view=stack.pop();render(view.y);return;
     }

@@ -359,7 +359,27 @@ body:has(#cn-page[open]){overflow:hidden}
 /* 가로 영상은 화면 비율에 맞추고 아래 목록은 독립적으로 읽는다. */
 #cn-page.cn-wide-mode[data-section=play]{color:var(--ink);background:var(--paper)}
 #cn-page .cn-cinema .cn-screen{aspect-ratio:16/9;width:100%;min-height:200px;background:#000;position:relative}
-#cn-page .cn-cinema .cn-screen iframe{position:absolute;inset:0}
+#cn-page .cn-cinema .cn-stage{position:absolute;inset:0;display:flex;align-items:center}
+#cn-page .cn-cinema .cn-stage iframe{flex:1;min-width:0}
+#cn-page .cn-clip-bar .cn-expand{justify-self:end;gap:4px;padding:0 6px;color:var(--accent);font-size:14px;font-weight:680}
+#cn-page .cn-expand svg{width:19px}
+#cn-page .cn-cinema .cn-shrink{display:none}
+#cn-page .cn-cinema .cn-screen.cn-expanded{
+  position:fixed;inset:0;z-index:10;width:100vw;height:100vh;width:100dvw;height:100dvh;
+  max-width:none;min-height:0;aspect-ratio:auto;overflow:hidden;background:#000;
+}
+/* 화면이 긴 휴대폰은 남는 폭만 써서 영상 중앙과 화면 중앙을 맞춘다. */
+#cn-page .cn-expanded .cn-stage::before{content:"";flex:0 0 clamp(0px,100cqw - 100cqh * 16 / 9 - 44px,44px)}
+#cn-page .cn-expanded .cn-stage{container-type:size;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+#cn-page .cn-expanded .cn-stage .cn-shrink{display:flex;flex:none;color:#fff;align-self:flex-start;margin-top:4px}
+#cn-page.cn-wide-mode:has(.cn-expanded) main{overflow:hidden}
+@media(orientation:portrait) and (pointer:coarse),(orientation:portrait) and (max-width:600px){
+ #cn-page .cn-expanded .cn-stage{
+   width:100vh;height:100vw;width:100dvh;height:100dvw;inset:0 auto auto 100%;
+   transform-origin:0 0;transform:rotate(90deg);
+   padding:env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left) env(safe-area-inset-top);
+ }
+}
 #cn-page .cn-view-info{padding:16px var(--edge) calc(22px + env(safe-area-inset-bottom))}
 #cn-page .cn-view-info h2{font-size:21px;font-weight:765;letter-spacing:-.044em;line-height:1.37;text-wrap:pretty}
 #cn-page .cn-channel-line,#cn-page .cn-next-header,#cn-page .cn-skip{display:flex;align-items:center;justify-content:space-between;gap:8px}

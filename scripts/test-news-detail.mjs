@@ -137,3 +137,68 @@ controls.start();await Promise.resolve();
 controls.step(1);controls.step(-1);controls.close();controls.close();
 assert.deepEqual(steps,['ready',all[3].id,other.id,'destroy']);
 console.log('Clip reuse passed: delayed attach, two replacements, single cleanup.');
+
+assert.match(wide,/data-cn="expandWide"/);
+assert.match(wide,/data-cn="shrinkWide"/);
+assert.doesNotMatch(playing,/expandWide|shrinkWide|cn-stage/);
+const plaza=vm.runInNewContext(src.replace(/\}\)\(\);\s*$/, `
+  return {
+    enter(videos){data={videos};plazaOrder=new Map();},
+    preview:highlights,
+    ids(admin=false){return clips(admin).map(v=>v.id).join(',');},
+    order(id){return queue(id,true).list.map(v=>v.id).join(',');}
+  };
+})();`),{window:events,document:events});
+const raw=all.map(v=>v.id).join(',');
+let before=[];
+for(let k=0;k<100;k++){
+  plaza.enter(all);
+  const order=plaza.ids().split(',');
+  assert.equal(new Set(order).size,all.length);
+  assert.equal(plaza.ids(true),raw);
+  const leads=[first,other].map(v=>{
+    const group=order.filter(id=>all.find(t=>t.id===id).short===v.short);
+    assert.equal(plaza.order(v.id),group.join(','));
+    if(v.short)assert.ok(plaza.preview().indexOf('play:'+group[0])<plaza.preview().indexOf('play:'+group[1]));
+    return group[0];
+  });
+  leads.forEach((id,i)=>assert.notEqual(id,before[i]));
+  before=leads;
+  assert.equal(plaza.ids(),order.join(','));
+}
+plaza.enter([]);
+assert.equal(plaza.preview(),'');
+plaza.enter([other]);
+assert.equal(plaza.ids(),other.id);
+assert.equal(all.map(v=>v.id).join(','),raw);
+console.log('Plaza shuffle passed: stable playback, different first cards, original admin order.');
+
+const handlers=new Map(),rotation=[];
+const screenDoc={
+  addEventListener(k,f){handlers.set(k,f);},
+  removeEventListener(k,f){if(handlers.get(k)===f)handlers.delete(k);},
+  async exitFullscreen(){this.fullscreenElement=null;handlers.get('fullscreenchange')();}
+};
+const orientation={async lock(type){rotation.push(type);},unlock(){rotation.push('unlock');}};
+const bindScreen=vm.runInNewContext(src.replace(/\}\)\(\);\s*$/, 'return (session,box)=>{clipSession=session;main={querySelector:()=>null};bindWideScreen(session,box);};})();'),{
+  window:{...events,screen:{orientation}},document:screenDoc
+});
+const flags=new Set();
+const box={
+  classList:{add:k=>flags.add(k),remove:k=>flags.delete(k),contains:k=>flags.has(k)},
+  async requestFullscreen(){screenDoc.fullscreenElement=this;handlers.get('fullscreenchange')();}
+};
+const wideSession={frame};
+bindScreen(wideSession,box);
+await wideSession.expand();
+assert.ok(flags.has('cn-expanded'));
+wideSession.shrink();
+assert.equal(flags.size,0);
+screenDoc.fullscreenElement=frame;
+handlers.get('fullscreenchange')();
+handlers.get('webkitfullscreenchange')();
+await screenDoc.exitFullscreen();
+wideSession.disposeWide();
+assert.deepEqual(rotation,['landscape','unlock','landscape','unlock']);
+assert.equal(handlers.has('fullscreenchange'),false);
+console.log('Wide screen passed: app and embedded fullscreen, unlock, listener cleanup.');
