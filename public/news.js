@@ -1394,7 +1394,10 @@ function openNews(id,manage,fromHome){
       closing=true;history.back();
     });
   }
-  dialog.addEventListener('cancel',ev=>{ev.preventDefault();history.back();});
+  dialog.addEventListener('cancel',ev=>{
+    if(ev.cancelable)ev.preventDefault();
+    if(!closing&&history.state?.cn)history.back();
+  });
   dialog.addEventListener('toggle',ev=>{
     if(ev.target.closest('.cn-club'))main.classList.toggle('cn-fits',main.scrollHeight<=main.clientHeight+1);
   },true);
@@ -1418,6 +1421,9 @@ function openNews(id,manage,fromHome){
     main.querySelector('#cn-results').innerHTML=searchResults();
   });
   window.addEventListener('popstate',function pop(ev){
+    // 기기 뒤로가기가 취소 불가능한 cancel을 보내면 브라우저가 대화창 전체를
+    // 닫는다. 광장 안으로 돌아오는 경우에만 같은 창을 다시 열어 이전 화면을 그린다.
+    if(ev.state?.cn&&!sheet.open)sheet.showModal();
     if(view.shortOpen&&ev.state?.cn===stack.length+1){
       view.shortOpen=false;
       const body=main.querySelector('.cn-short-sheet');
@@ -1427,8 +1433,13 @@ function openNews(id,manage,fromHome){
     if(clipSession?.inlineFull&&ev.state?.cn===stack.length+1){
       clipSession.restore?.();return;
     }
-    if(ev.state?.cn&&stack.length&&ev.state.cn===stack.length){
-      view=stack.pop();render(view.y);return;
+    const depth=ev.state?.cn;
+    if(depth===stack.length+1)return;
+    if(Number.isInteger(depth)&&depth>0&&depth<=stack.length){
+      view=stack[depth-1];stack.length=depth-1;
+      render(view.y);
+      main.focus({preventScroll:true});
+      return;
     }
     window.removeEventListener('popstate',pop);
     sizing.disconnect();stopHeadlines();releaseReels?.();releaseReels=null;

@@ -230,6 +230,37 @@ assert.equal(plaza.ids(),other.id);
 assert.equal(all.map(v=>v.id).join(','),raw);
 console.log('Plaza shuffle passed: stable playback, different first cards, original admin order.');
 
+// 모바일 뒤로가기는 취소할 수 없는 cancel로 모달을 먼저 닫기도 한다.
+{
+  const listeners={},history={state:null,backCalls:0,pushState(s){this.state=s;},back(){this.backCalls++;}};
+  const sheet={
+    children:[{},{focus(){}},{},{}],setAttribute(){},showModal(){this.open=true;},
+    addEventListener(k,fn){listeners[k]=fn;},querySelector:()=>null,
+    close(){this.open=false;},remove(){this.removed=true;}
+  };
+  const setup=vm.runInNewContext(src.replace(/\}\)\(\);\s*$/, `
+    initPrefs=load=render=()=>{};
+    openNews();
+    stack=[{page:'edition',left:74},{page:'clip',filter:'wide',y:320}];
+    view={page:'play'};history.state={cn:3};
+    return ()=>view;
+  })();`),{
+    window:{addEventListener(k,fn){listeners[k]=fn;},removeEventListener(){}},
+    document:{...events,body:{append(){}},createElement:()=>sheet,removeEventListener(){}},
+    history,clearTimeout,clearInterval,ResizeObserver:class{observe(){}disconnect(){}}
+  });
+  function deviceBack(state){
+    listeners.cancel({cancelable:false});sheet.close();
+    history.state=state;listeners.popstate({state});
+  }
+  deviceBack({cn:2});
+  assert.equal(sheet.open,true);assert.equal(setup().filter,'wide');assert.equal(setup().y,320);
+  deviceBack({cn:1});
+  assert.equal(sheet.open,true);assert.equal(setup().page,'edition');assert.equal(setup().left,74);
+  deviceBack({v:'today'});
+  assert.equal(sheet.open,false);assert.equal(sheet.removed,true);assert.equal(history.backCalls,3);
+}
+
 // 광장 자동 넘김은 숨긴 기사와 백그라운드를 건너뛰며, 돌아온 기사에서 이어진다.
 {
   let tick,visibility;
