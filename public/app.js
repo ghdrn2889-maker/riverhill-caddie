@@ -102,6 +102,7 @@ function showView(name, opts = {}) {
   if (!VIEWS.includes(name)) name = 'today';
   // 정산을 떠나기 전에 팁을 보낸다 — 안 보내고 나가면 다시 들어올 때 서버값이 화면을 덮는다.
   if (curView === 'settle' && name !== 'settle') {
+    if ($('lgAnalysisSheet')?.open) $('lgAnalysisSheet').close();
     if ($('lgModal')?.open) $('lgModal').close();
     if (lgDocPeriod==='year') lgChoosePeriod('month');
     if ($('lbBook')?.open) $('lbBook').close();
@@ -3091,6 +3092,7 @@ function renderLedger() {
   if (!lgData) return;
   refreshLgHero();
   renderLgList();
+  if ($('lgAnalysisSheet').open) lgRenderAnalysis();
   // ★등장 모션은 '탭에 들어올 때' 한 번만. 예전엔 renderLedger가 불릴 때마다(팁 수정·지출 추가·
   //  월 이동 등 데이터가 바뀔 때마다) 페이지 전체가 다시 페이드인해, 조작할 때마다 화면이 출렁였다.
   if (lgPageInNext) {
@@ -3139,17 +3141,17 @@ async function lbLoadHistory(reset) {
   const index = lbIndex(lgYear, lgMonth);
   if (reset || lbEnd == null || index > lbEnd || index < lbEnd - 5) lbEnd = index;
   const end = lbEnd, revision = ++lbRevision;
-  const years = [...new Set([lbYear(end - 5), lbYear(end)])];
-  // Only keep aggregates for the six displayed months, never photos or receipt details.
-  for (const i of lbHistory.keys()) if (reset || i<end-5 || i>end) lbHistory.delete(i);
+  const years = [...new Set([lbYear(end - 6), lbYear(end)])];
+  // 추이 여섯 달과 첫 달의 전월 비교용 한 달은 합계만 보관한다.
+  for (const i of lbHistory.keys()) if (reset || i<end-6 || i>end) lbHistory.delete(i);
   await Promise.all(years.map(async year => {
     try {
       const totals=await lbYearTotals(year);
       if (revision !== lbRevision) return;
-      for (const [i,t] of totals) if (i>=end-5 && i<=end) lbHistory.set(i,t);
+      for (const [i,t] of totals) if (i>=end-6 && i<=end) lbHistory.set(i,t);
     } catch {
       if (revision !== lbRevision) return;
-      for (let i=end-5;i<=end;i++) if (lbYear(i)===year) lbHistory.delete(i);
+      for (let i=end-6;i<=end;i++) if (lbYear(i)===year) lbHistory.delete(i);
     }
   }));
   if (revision === lbRevision) lbDraw();
@@ -3161,6 +3163,7 @@ function lbDraw() {
   const selected = lbIndex(lgYear,lgMonth);
   const income = lgIncome(), expense = lgExpTotal();
   lbHistory.set(selected, {income,expense,net:income-expense});
+  if ($('lgAnalysisSheet').open) lgAnalysisDiff();
   const months = Array.from({length:6}, (_,i) => lbEnd-5+i);
   const nums = months.map(m => lbHistory.get(m)?.[lbMetric]);
   const vals = nums.filter(Number.isFinite);
@@ -4087,14 +4090,7 @@ function initLedgerButtons() {
   $('lgwSave').onclick = lgwSave;
   $('lgwScrim').onclick = lgwClose;
   $('lgwInput').oninput = () => { if (lgwLocked) return; const v = $('lgwInput').value.replace(/[^\d]/g, ''); $('lgwInput').value = v; lgwWorkGoal = Math.max(0, (Number(v) || 0) * 10000); lgwLiveUpdate(); };
-  // 분석 시트
-  const as = $('lgAnalysisSheet');
-  const anaClose = () => { as.classList.remove('on'); as.querySelectorAll('.abar i').forEach((i) => i.style.width = '0'); };
-  $('lgAnalysisRow').onclick = () => { if (!lgData) return; lgRenderAnalysis(); as.classList.add('on'); setTimeout(() => as.querySelectorAll('.abar i').forEach((i) => i.style.width = i.dataset.w), 90); };
-  $('lgAnaClose').onclick = anaClose;
-  as.onclick = (e) => { if (e.target === as) anaClose(); };
-  // 손잡이: 밀어 내리기 · 탭
-  attachSheetGrip(as.querySelector('.gh'), as.querySelector('.s2sheet'), as, anaClose);
+  lgBindAnalysis();
   attachSheetGrip($('lgwSheet').querySelector('.lgw-grip'), $('lgwSheet'), $('lgwScrim'), lgwClose);
   // 라이트박스
   $('lgLb').onclick = () => $('lgLb').classList.remove('on');
@@ -4120,38 +4116,130 @@ function initLedgerButtons() {
   $('lgMFrame').onclick = (e) => { if (e.target.closest('.lgdoc-wrap')) $('lgZoom').click(); };
 }
 
-function lgRenderAnalysis() {
-  const revenueTotal = lgIncome(), expTotal = lgExpTotal();
-  const S = {...lgData, revenueTotal, expTotal, netProfit:revenueTotal-expTotal,
-    tipTotal:lgData.rows.reduce((sum,r)=>sum+Number(r.tip||0),0)};
-  const nm = (typeof boardOwnerName === 'function' ? boardOwnerName() : '') || (lgProfile && lgProfile.name) || '';
-  $('lgAnaMast').textContent = `${nm ? nm + ' ' : ''}캐디 월 결산`;
-  $('lgAnaTitle').textContent = `${lgYear}. ${lgMonth}`;
-  $('lgAnaSub').textContent = `근무 ${S.workedDays || 0}일 · 부별 · 지출 · 세무 소명`;
-  // 부별 수익(+팁)
-  const parts = ['1', '2', '3'].filter((p) => S.byPart && S.byPart[p] && S.byPart[p].days).map((p) => ({ k: p + '부', v: S.byPart[p].amount }));
-  if (S.tipTotal > 0) parts.push({ k: '팁', v: S.tipTotal });
-  const pmax = Math.max(1, ...parts.map((x) => x.v));
-  $('lgAnaParts').innerHTML = parts.length ? parts.map((x) => lgAItem(x.k, x.v, pmax, false)).join('') : lgAEmpty('근무 없음');
-  const cats = Object.entries(S.expByCat || {}).sort((a, b) => b[1] - a[1]);
-  const cmax = Math.max(1, ...cats.map((c) => c[1]));
-  $('lgAnaExp').innerHTML = cats.length ? cats.map(([c, a]) => lgAItem(c, a, cmax, true)).join('') : lgAEmpty('지출 없음');
-  // 히어로(순이익) · 듀오(수입/지출) · 합계
-  $('lgAnaNet').textContent = fmtN(S.netProfit);
-  $('lgAnaDInc').textContent = fmtN(S.revenueTotal);
-  $('lgAnaDExp').textContent = fmtN(S.expTotal);
-  $('lgAnaPSum').textContent = wonKo(S.revenueTotal);
-  $('lgAnaESum').textContent = '−' + wonKo(S.expTotal);
-  $('lgAnaTInc').textContent = wonKo(S.revenueTotal);
-  $('lgAnaTExp').textContent = '−' + wonKo(S.expTotal);
-  $('lgAnaTNet').textContent = wonKo(S.netProfit);
+// 상세 분석은 회계 본문과 같은 조회 월, 일자별 단가, 수정 중인 팁을 사용한다.
+function lgBindAnalysis() {
+  const sheet=$('lgAnalysisSheet');
+  $('lgAnalysisRow').onclick=async()=>{
+    if (!lgData || lbPending!==null || sheet.open) return;
+    if (lbPreview!==null) await lbPick(lbYear(lbNow()),lbMonth(lbNow()),true);
+    if (lbPreview!==null || curView!=='settle' || sheet.open) return;
+    lgRenderAnalysis();
+    sheet.showModal();
+    sheet.scrollTop=0;
+  };
+  $('lgAnaClose').onclick=()=>sheet.close();
+  sheet.onclose=()=>{
+    if (sheet.open) return;
+    $('lgAnaGroups').replaceChildren();
+    sheet.removeAttribute('data-month');
+  };
+  const shift=async step=>{
+    const target=lbPeriod()+step;
+    if (lbPending!==null || target>lbNow() || lbYear(target)<1) return;
+    $('lgAnaPrev').disabled=$('lgAnaNext').disabled=$('lgAnaDoc').disabled=true;
+    sheet.setAttribute('aria-busy','true');
+    try {
+      await lbPick(lbYear(target),lbMonth(target));
+    } finally {
+      sheet.removeAttribute('aria-busy');
+      if (sheet.open) lgAnalysisControls();
+    }
+  };
+  $('lgAnaPrev').onclick=()=>shift(-1);
+  $('lgAnaNext').onclick=()=>shift(1);
+  $('lgAnaDoc').onclick=()=>{
+    if (lbPending!==null) return;
+    sheet.close();
+    lgChoosePeriod('month');
+    requestAnimationFrame(()=>scrollToCard('lgDocSeg',68));
+  };
 }
-// 분석 항목 한 줄: 이름 — 금액(오른쪽 끝) + 아래 막대(비중)
-function lgAItem(k, v, mx, isExp) {
-  return `<div class="aitem"><div class="arow"><span class="k">${esc(String(k))}</span><span class="v${isExp ? ' e' : ''}">${wonKo(v)}</span></div><div class="abar${isExp ? ' exp' : ''}"><i data-w="${Math.round(v / mx * 100)}%"></i></div></div>`;
-}
-function lgAEmpty(t) { return `<div class="aempty">${t}</div>`; }
 
+function lgAnalysisControls() {
+  const busy=$('lgAnalysisSheet').hasAttribute('aria-busy');
+  $('lgAnaPrev').disabled=busy || lbYear(lbPeriod()-1)<1;
+  $('lgAnaNext').disabled=busy || lbPeriod()>=lbNow();
+  $('lgAnaDoc').disabled=busy;
+}
+
+// 이미 불러온 추이 자료만 사용한다. 내려오지 않은 전월을 0원으로 간주하지 않는다.
+function lgAnalysisDiff() {
+  const n=lbPeriod(), before=lbHistory.get(n-1), label=lbMonth(n-1)+'월';
+  const gap=lgIncome()-lgExpTotal()-before?.net;
+  const current=n===lbNow();
+  let text=current?'오늘까지 집계했어요':lgMonth+'월 결산';
+  if (Number.isFinite(gap) && (before.income || before.expense)) {
+    const amount=wonKo(Math.abs(gap));
+    text=current ? '오늘까지 · '+label+' 전체 대비 '+(gap?(gap>0?'+':'−')+amount:'동일')
+      : label+(gap?'보다 '+amount+(gap>0?' 늘었어요':' 줄었어요'):'과 순이익이 같아요');
+  } else if (before && !current) text=label+'은 비교할 기록이 없어요';
+  $('lgAnaDiff').textContent=text;
+}
+
+function lgAnalysisGroup(title,items,total) {
+  const bars=items.map(i=>`<span style="flex-grow:${i.amount};background:${i.color}"></span>`).join('');
+  const lines=items.map(i=>{
+    const ratio=total ? Number((100*i.amount/total).toFixed(1))+'%' : '—';
+    const days=i.days.map(d=>`<div><span>${lgMonth}월 ${lgDayNum(d.date)}일 (${lgDow(d.date)})${d.cut?' · 홀 정산':''}</span><b>${wonKo(d.amount)}</b></div>`).join('');
+    return `<details data-group="${i.key}" name="lgBreakdown">
+      <summary class="irow"><i style="background:${i.color}"></i><span>${esc(i.label)}</span>
+        <small>${i.days.length}${i.unit}</small><em>${ratio}</em><b>${wonKo(i.amount)}</b>
+        <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24"><path d="m5 9 7 7 7-7"/></svg>
+      </summary><div class="imore" tabindex="0">${days}</div>
+    </details>`;
+  }).join('');
+  return `<section class="iblock"><h2>${title}<b>${wonKo(total)}</b></h2>`+
+    (lines?`<div class="iseg" aria-hidden="true">${bars}</div>${lines}`:'<p>기록이 없어요.</p>')+'</section>';
+}
+
+function lgRenderAnalysis() {
+  const sheet=$('lgAnalysisSheet'), groups=$('lgAnaGroups');
+  const same=sheet.dataset.month===String(lbPeriod());
+  const opened=same && groups.querySelector('details[open]');
+  const scroll=opened && opened.querySelector('.imore').scrollTop;
+  const income=lgIncome(), expense=lgExpTotal(), net=income-expense;
+  const shifts=['#007968','#52baa5','#457a9b'].map((color,k)=>({
+    key:'shift'+(k+1), label:(k+1)+'부', color, unit:'회', days:[], amount:0
+  }));
+  const tips={key:'tips', label:'팁', color:'#edb950', unit:'건', days:[], amount:0};
+  const costs=new Map(), colors=['#c66242','#f2aa74','#567d9f','#9bafc6','#9ac5ba'];
+  const record=(item,date,amount,cut=false)=>{
+    item.days.push({date,amount,cut});
+    item.amount+=amount;
+  };
+  for (const r of lgData.rows) {
+    for (const p of r.parts) {
+      const item=shifts[Number(p)-1];
+      if (item) record(item,r.date,lgFeeHole(p,r.hole?.[p],null,r.date),r.hole?.[p]==='front');
+    }
+    if (r.tip>0) record(tips,r.date,Number(r.tip));
+  }
+  for (const e of lgData.expenses) {
+    const label=LG_CATS.includes(e.category)?e.category:'기타';
+    if (!costs.has(label)) costs.set(label,{key:'cost'+LG_CATS.indexOf(label),label,unit:'건',days:[],amount:0});
+    record(costs.get(label),e.date,Number(e.amount)||0);
+  }
+  const expenses=[...costs.values()].sort((a,b)=>b.amount-a.amount);
+  expenses.forEach((item,i)=>item.color=colors[i%colors.length]);
+  const days=Number(lgData.workedDays)||0;
+  sheet.dataset.month=String(lbPeriod());
+  $('lgAnaTitle').textContent=lgYear+'년 '+lgMonth+'월';
+  $('lgAnaNet').textContent=fmtN(net);
+  $('lgAnaNet').parentElement.classList.toggle('long',fmtN(net).length>9);
+  $('lgAnaDays').textContent=days+'일';
+  $('lgAnaRounds').textContent=shifts.reduce((sum,i)=>sum+i.days.length,0)+'회';
+  $('lgAnaAverage').textContent=days?wonKo(Math.round(income/days)):'—';
+  $('lgAnaDoc').querySelector('span').textContent=lgMonth+'월 정산서 보기';
+  lgAnalysisDiff();
+  lgAnalysisControls();
+  groups.innerHTML=lgAnalysisGroup('부별 수입',[...shifts,tips].filter(i=>i.days.length),income)
+    +lgAnalysisGroup('항목별 지출',expenses,expense);
+  if (opened) {
+    const row=groups.querySelector('[data-group="'+opened.dataset.group+'"]');
+    if (row) { row.open=true; row.querySelector('.imore').scrollTop=scroll; }
+  }
+  if (!same) sheet.scrollTop=0;
+}
 const lgIncluded = { rev:true, tip:true, exp:true };
 let lgAnnual = null, lgYearRequest = null, lgExporting = false;
 function lgDocOpts() {

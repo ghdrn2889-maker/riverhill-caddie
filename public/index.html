@@ -1082,66 +1082,76 @@ body:has(#lgModal[open]) main{overflow:hidden}
     .gact{ display:flex; gap:9px; }
     .gact button{ flex:1; font:inherit; font-size:15px; font-weight:800; border-radius:13px; padding:13px; border:0; cursor:pointer; }
     .gact .cancel{ background:#eef2ec; color:#657268; } .gact .save{ background:#0c8f6a; color:#fff; }
-    /* ── 분석 시트(A안 · 카드 결산): 정산 탭의 다음 장 — 앱 카드·초록·Pretendard 그대로 ── */
-    /*  ★전부 .s2sheet.ana 아래로 가둔다 — .track/.arow 같은 이름은 홈 레일 등 다른 화면에도 있다. */
-    /*  ★시트는 body로 옮겨 붙어(정산 탭 밖) 글꼴 상속이 끊긴다 — 목표 시트(.lgw-bg)처럼 스택을 다시 선언한다. */
-    .s2sheet.ana{ background:#eef2ec; color:#17231d; display:flex; flex-direction:column; gap:11px;
-      padding-bottom:calc(18px + env(safe-area-inset-bottom));
-      font-family:"Pretendard",-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif; }
-    /*  ★flex 자식은 기본이 '줄어들기'다 — 안 잠그면 긴 달에 카드가 찌그러지고 스크롤이 안 생긴다. */
-    .s2sheet.ana>*{ flex:none; }
-    .s2sheet.ana .gh{ background:#17231d; margin-bottom:2px; }
-    .s2sheet.ana .amast{ padding:0 2px; }
-    .s2sheet.ana .amast-k{ font-size:9px; font-weight:850; letter-spacing:.02em; text-transform:uppercase; color:#9aa39c; }
-    .s2sheet.ana .amast-t{ font-size:21px; font-weight:850; letter-spacing:-.035em; margin-top:5px; color:#17231d; }
-    .s2sheet.ana .amast-s{ font-size:11.5px; color:#8b948d; font-weight:700; margin:3px 0 0; }
-    /* 히어로 — 정산 탭 히어로의 낮 그라데이션 그대로(시트가 탭의 연장으로 읽히게) */
-    .s2sheet.ana .ahero{ position:relative; overflow:hidden; border-radius:18px; padding:17px 17px 18px;
-      background:linear-gradient(157deg,#eaf4e7,#d6e9d8 60%,#cbe4d1);
-      box-shadow:0 1px 2px rgba(20,40,26,.05),0 8px 20px rgba(20,40,26,.06); }
-    .s2sheet.ana .ahero::before{ content:''; position:absolute; right:-26px; top:-46px; width:150px; height:150px; border-radius:50%;
-      background:radial-gradient(circle,rgba(255,251,224,.9),rgba(255,251,224,0) 64%); }
-    .s2sheet.ana .ahero>*{ position:relative; z-index:2; }
-    .s2sheet.ana .ahero-l{ font-size:9px; font-weight:850; letter-spacing:.02em; text-transform:uppercase; color:#3f5849; }
-    .s2sheet.ana .ahero-v{ margin-top:10px; line-height:1; color:#12291d; }
-    .s2sheet.ana .ahero-v b{ font-size:33px; font-weight:850; letter-spacing:-.045em; font-variant-numeric:tabular-nums; }
-    .s2sheet.ana .ahero-v small{ font-size:15px; font-weight:800; margin-left:3px; opacity:.75; }
-    .s2sheet.ana .aduo{ display:flex; align-items:center; gap:9px; margin-top:14px; font-size:12.5px; font-weight:750;
-      color:#2f4a39; opacity:.9; font-variant-numeric:tabular-nums; }
-    .s2sheet.ana .aduo b{ font-weight:800; }
-    .s2sheet.ana .aduo .dot{ width:3px; height:3px; border-radius:50%; background:#2f4a39; opacity:.45; }
-    /* 카드(부별 수익 · 지출) — 앱 카드와 같은 모서리·그림자 */
-    .s2sheet.ana .acard{ background:#fff; border-radius:18px; box-shadow:0 1px 2px rgba(20,40,26,.04),0 6px 16px rgba(20,40,26,.04); }
-    .s2sheet.ana .ach{ display:flex; align-items:baseline; justify-content:space-between; padding:14px 16px 4px; }
-    .s2sheet.ana .ach .l{ font-size:9px; font-weight:850; letter-spacing:.02em; text-transform:uppercase; color:#9aa39c; }
-    .s2sheet.ana .ach .a{ font-size:12px; font-weight:800; color:#0c8f6a; font-variant-numeric:tabular-nums; }
-    .s2sheet.ana .ach .a.e{ color:#a37a6e; }
-    .s2sheet.ana .abody{ padding:4px 16px 14px; }
-    .s2sheet.ana .aitem{ padding:8px 0; border-bottom:1px solid #eef1ec; }
-    .s2sheet.ana .aitem:last-child{ border-bottom:0; padding-bottom:2px; }
-    .s2sheet.ana .arow{ display:flex; align-items:baseline; justify-content:space-between; margin-bottom:7px; }
-    .s2sheet.ana .arow .k{ font-size:14px; font-weight:750; color:#17231d; }
-    .s2sheet.ana .arow .v{ font-size:14.5px; font-weight:800; color:#0c8f6a; font-variant-numeric:tabular-nums; }
-    .s2sheet.ana .arow .v.e{ color:#a37a6e; }
-    /*  ★막대 이름은 .abar — 홈 레일이 전역 .track{position:absolute}를 쓰고 있어 같은 이름을 쓰면 흐름에서 빠진다. */
-    .s2sheet.ana .abar{ height:7px; border-radius:5px; background:#f1f4f0; overflow:hidden; }
-    .s2sheet.ana .abar i{ display:block; height:100%; border-radius:5px; background:#164a2c; opacity:.92; width:0;
-      transition:width .7s cubic-bezier(.22,1,.36,1); }
-    .s2sheet.ana .abar.exp i{ background:#a37a6e; opacity:.75; }
-    .s2sheet.ana .aempty{ font-size:12px; color:#8b948d; padding:6px 0 4px; }
-    /* 합계 */
-    .s2sheet.ana .atot{ padding:13px 16px 14px; }
-    .s2sheet.ana .atr{ display:flex; justify-content:space-between; align-items:baseline; padding:6px 0; font-size:13.5px; }
-    .s2sheet.ana .atr .k{ font-weight:700; color:#8b948d; }
-    .s2sheet.ana .atr b{ font-weight:800; color:#17231d; font-variant-numeric:tabular-nums; }
-    .s2sheet.ana .atr b.e{ color:#a37a6e; }
-    .s2sheet.ana .atr.net{ border-top:1px solid #eef1ec; margin-top:4px; padding-top:11px; }
-    .s2sheet.ana .atr.net .k{ font-size:14px; font-weight:800; color:#17231d; }
-    .s2sheet.ana .atr.net b{ font-size:19px; color:#0c8f6a; letter-spacing:-.02em; }
-    .s2sheet.ana .taxnote{ font-size:10.5px; color:#8b948d; line-height:1.65; padding:0 4px; }
-    .s2sheet.ana .taxnote b{ color:#5a655c; font-weight:800; }
-    .s2sheet.ana .aclose{ width:100%; font:inherit; font-size:15px; font-weight:800; color:#fff; background:#0c8f6a; border:0;
-      border-radius:14px; padding:14px; cursor:pointer; box-shadow:0 4px 12px rgba(12,143,106,.22); }
+    /* 회계 · 월별 상세 분석 */
+body:has(#lgAnalysisSheet[open]){overflow:hidden}
+#lgAnalysisSheet{--ink:#112d45;--navy:#102b43;--mut:#617487;--hair:#e6edf1;--green:#007964;--g:clamp(16px,5.45vw,26px);font:15px "Pretendard",-apple-system,"Malgun Gothic",sans-serif;letter-spacing:-.028em;font-variant-numeric:tabular-nums;color:var(--ink);width:100%;max-width:520px;margin:auto;border:0;padding:0;inset:0;height:100%;height:100dvh;max-height:none;position:fixed;overflow:auto;overscroll-behavior:contain;background:white;scrollbar-width:none;text-align:left}
+#lgAnalysisSheet::backdrop{background:#e7edf1}
+#lgAnalysisSheet *{box-sizing:border-box}
+#lgAnalysisSheet button{font:inherit;letter-spacing:inherit;background:none;padding:0;cursor:pointer;text-align:inherit;border:0;color:inherit;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+#lgAnalysisSheet button:active{opacity:.67}
+#lgAnalysisSheet svg{display:block;flex:none}
+#lgAnalysisSheet h1,#lgAnalysisSheet h2,#lgAnalysisSheet p{margin:0}
+#lgAnalysisSheet b,#lgAnalysisSheet strong{font-weight:660}
+#lgAnalysisSheet em{font-style:normal}
+#lgAnalysisSheet .itop{display:flex;align-items:center;position:sticky;top:0;z-index:10;min-height:calc(58px + var(--ibh,env(safe-area-inset-top,0px)));background:white;padding:var(--ibh,env(safe-area-inset-top,0px)) calc(var(--g) - 10px) 0;border-bottom:1px solid var(--hair)}
+#lgAnalysisSheet :is(.itop button,.idate){display:flex;align-items:center}
+#lgAnalysisSheet .itop button{width:40px;height:44px;justify-content:center}
+#lgAnalysisSheet .itop button:disabled{opacity:.28}
+#lgAnalysisSheet h1{font-size:19px;font-weight:700;letter-spacing:-.04em;margin-left:5px}
+#lgAnalysisSheet .idate{margin-left:auto;font-size:15px}
+#lgAnalysisSheet .idate b{min-width:82px;text-align:center}
+#lgAnalysisSheet .idate button{width:35px;opacity:.8}
+#lgAnalysisSheet .itop{background:var(--navy);color:#fff;border-color:#ffffff18}
+#lgAnalysisSheet .iscene{position:relative;isolation:isolate;overflow:hidden;background:#102b43;color:white}
+#lgAnalysisSheet .iscene>svg{width:100%;height:100%;inset:0;position:absolute;z-index:-1}
+#lgAnalysisSheet .ibal{padding:26px var(--g) 27px}
+#lgAnalysisSheet .ilabel{font-size:15px;color:#e0f2ef;font-weight:550}
+#lgAnalysisSheet .ibal strong{font-size:clamp(28px,8.5vw,37px);display:block;margin:7px 0;letter-spacing:-.044em}
+#lgAnalysisSheet .ibal small{font-size:.63em;font-weight:570;margin-left:4px}
+#lgAnalysisSheet .idiff{font-size:14px;color:#a5e4d5;font-weight:510}
+#lgAnalysisSheet .iwork{display:grid;grid-template-columns:.9fr 1.08fr 1.27fr;padding:20px 0;margin:0 var(--g);border-bottom:1px solid var(--hair)}
+#lgAnalysisSheet .iwork div{color:var(--mut);font-size:13px;font-weight:500}
+#lgAnalysisSheet .iwork div+div{border-left:1px solid var(--hair);padding-left:clamp(12px,4vw,26px)}
+#lgAnalysisSheet .iwork b{display:block;color:var(--ink);font-size:18px;margin-top:5px;letter-spacing:-.034em}
+#lgAnalysisSheet .iblock{margin:0 var(--g);padding:23px 0 12px}
+#lgAnalysisSheet .iblock+.iblock{border-top:1px solid var(--hair)}
+#lgAnalysisSheet h2{font-size:18px;font-weight:680;letter-spacing:-.038em;display:flex;justify-content:space-between;align-items:center}
+#lgAnalysisSheet .iblock h2 b{font-size:17px}
+#lgAnalysisSheet .iseg{display:flex;border-radius:5px;height:11px;overflow:hidden;margin:15px 0 8px;gap:2px}
+#lgAnalysisSheet .iseg span{min-width:3px}
+#lgAnalysisSheet .irow{display:grid;grid-template-columns:16px 1fr 13% 19% 33% 18px;align-items:center;width:100%;min-height:44px;font-weight:540}
+#lgAnalysisSheet .irow i{display:block;width:9px;height:9px;border-radius:3px}
+#lgAnalysisSheet .irow small,#lgAnalysisSheet .irow em{color:var(--mut);font-weight:450;font-size:13px}
+#lgAnalysisSheet .irow em,#lgAnalysisSheet .irow b{text-align:right}
+#lgAnalysisSheet .irow b{font-weight:610}
+#lgAnalysisSheet .irow svg{justify-self:end;color:#78909c}
+#lgAnalysisSheet details[open] svg:last-child{transform:rotate(180deg)}
+#lgAnalysisSheet .imore{background:#f3f7f8;border-radius:10px;padding:7px 15px;max-height:194px;overflow:auto}
+#lgAnalysisSheet .imore div{display:flex;align-items:center;justify-content:space-between;padding:8px 0;font-size:14px}
+#lgAnalysisSheet .imore div+div{border-top:1px solid #e3eaee}
+#lgAnalysisSheet .imore b{font-weight:550}
+#lgAnalysisSheet .idoc{display:flex;justify-content:center;align-items:center;gap:8px;background:#eaf6f2;color:#006957;margin:8px var(--g) 0;width:calc(100% - 2 * var(--g));border-radius:12px;min-height:48px;font-size:15px;font-weight:630}
+#lgAnalysisSheet :is(button,summary) svg{fill:none;stroke:currentColor;stroke-width:1.85;stroke-linecap:round;stroke-linejoin:round}
+#lgAnalysisSheet summary{list-style:none;cursor:pointer;touch-action:manipulation}
+#lgAnalysisSheet summary::-webkit-details-marker{display:none}
+#lgAnalysisSheet .iseg span{flex-basis:0}
+#lgAnalysisSheet .irow b,#lgAnalysisSheet .iwork b,#lgAnalysisSheet .ibal strong{overflow-wrap:anywhere}
+#lgAnalysisSheet .ibal strong.long{font-size:clamp(24px,7vw,32px)}
+#lgAnalysisSheet .idoc:disabled{opacity:.55}
+#lgAnalysisSheet p{margin:18px 0 10px;color:var(--mut);font-size:14px}
+#lgAnalysisSheet .inote{margin-top:15px;padding:14px var(--g) calc(22px + env(safe-area-inset-bottom,0px));text-align:center;color:var(--mut);border-top:1px solid var(--hair);font-size:12px}
+#lgAnalysisSheet{outline:none}
+@media(max-width:360px){
+ #lgAnalysisSheet .iwork b{font-size:16px}
+ #lgAnalysisSheet .iwork div{font-size:12px}
+ #lgAnalysisSheet .irow{font-size:14px;grid-template-columns:14px 1fr 11% 18% 35% 16px}
+ #lgAnalysisSheet .itop{padding-inline:4px}
+ #lgAnalysisSheet .idate{font-size:14px}
+}
+@media(min-width:440px){
+ #lgAnalysisSheet .iscene>svg{height:auto;min-height:100%;bottom:0;top:auto}
+ #lgAnalysisSheet .ibal{padding-block:32px}
+}
     .s2lb{ position:fixed; inset:0; background:rgba(12,22,16,.72); display:flex; align-items:center; justify-content:center; opacity:0; pointer-events:none; transition:.2s; z-index:130; padding:30px; }
     .s2lb.on{ opacity:1; pointer-events:auto; }
     .s2lb img{ max-width:82%; max-height:80%; border-radius:10px; box-shadow:0 20px 60px rgba(0,0,0,.4); }
@@ -4196,7 +4206,7 @@ body.on-accounting.no-top main{padding-top:var(--ibh,env(safe-area-inset-top,0px
           <button id="lbReturn">이번 달로 돌아가기</button>
         </section>
         <section class="card lbSummary">
-          <button id="lgAnalysisRow">
+          <button id="lgAnalysisRow" aria-haspopup="dialog" aria-controls="lgAnalysisSheet">
             <span>총수입<b id="lbIncome"></b></span><span>지출<b id="lbSpend"></b></span><span>순이익<b id="lbNet"></b></span>
             <span>상세 분석 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></span>
           </button>
@@ -4389,24 +4399,57 @@ body.on-accounting.no-top main{padding-top:var(--ibh,env(safe-area-inset-top,0px
         </div>
       </div>
 
-      <div class="s2sheet-bg" id="lgAnalysisSheet"><div class="s2sheet ana">
-        <div class="gh"></div>
-        <div class="amast"><div class="amast-k" id="lgAnaMast">캐디 월 결산</div><div class="amast-t" id="lgAnaTitle">2026. 8</div><div class="amast-s" id="lgAnaSub"></div></div>
-        <div class="ahero">
-          <div class="ahero-l">이 달 순이익</div>
-          <div class="ahero-v"><b id="lgAnaNet">0</b><small>원</small></div>
-          <div class="aduo"><span>수입 <b id="lgAnaDInc">0</b></span><span class="dot"></span><span>지출 <b id="lgAnaDExp">0</b></span></div>
+      <dialog id="lgAnalysisSheet" aria-labelledby="lgAnaHeading">
+        <div class="itop">
+          <button id="lgAnaClose" type="button" aria-label="회계로 돌아가기" autofocus><svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></svg></button>
+          <h1 id="lgAnaHeading">상세 분석</h1>
+          <div class="idate">
+            <button id="lgAnaPrev" type="button" aria-label="이전 달"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button>
+            <b id="lgAnaTitle" aria-live="polite"></b>
+            <button id="lgAnaNext" type="button" aria-label="다음 달"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
+          </div>
         </div>
-        <div class="acard"><div class="ach"><span class="l">부별 수익</span><span class="a" id="lgAnaPSum">0원</span></div><div class="abody" id="lgAnaParts"></div></div>
-        <div class="acard"><div class="ach"><span class="l">지출</span><span class="a e" id="lgAnaESum">0원</span></div><div class="abody" id="lgAnaExp"></div></div>
-        <div class="acard atot">
-          <div class="atr"><span class="k">수입 합계</span><b id="lgAnaTInc">0</b></div>
-          <div class="atr"><span class="k">지출 합계</span><b class="e" id="lgAnaTExp">0</b></div>
-          <div class="atr net"><span class="k">순이익</span><b id="lgAnaTNet">0</b></div>
+        <div class="iscene">
+          <svg viewBox="0 0 390 155" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+<defs>
+<linearGradient id="lgAnaisky" x1="0" x2=".22" y2="1"><stop stop-color="#102b43"/><stop offset=".7" stop-color="#295673"/><stop offset="1" stop-color="#ebc184"/></linearGradient>
+<linearGradient id="lgAnaifade"><stop stop-color="#102b43"/><stop offset=".38" stop-color="#102b43" stop-opacity=".99"/><stop offset=".74" stop-color="#102b43" stop-opacity="0"/></linearGradient>
+<radialGradient id="lgAnaiglow"><stop stop-color="#ffe2a8" stop-opacity=".55"/><stop offset="1" stop-color="#ffdfa2" stop-opacity="0"/></radialGradient>
+<linearGradient id="lgAnaifl" x2=".05" y2="1"><stop stop-color="#9bdabd"/><stop offset="1" stop-color="#4aa698"/></linearGradient>
+<path id="lgAnaitree" d="M0 0L-6 13H-3L-10 24H-6L-14 37H-1V44H2V37H14L6 24H10L3 13H6Z"/>
+</defs>
+<rect width="390" height="155" fill="url(#lgAnaisky)"/>
+<circle cx="271" cy="77" r="72" fill="url(#lgAnaiglow)"/><circle cx="271" cy="77" r="16" fill="#ffe7ba"/>
+<path d="M160 100L200 76 211 77 234 67 254 79 278 87 325 61 370 80 390 75V141H160" fill="#436583"/>
+<path d="M190 114L231 93 244 95 291 80 308 81 364 58 382 63 390 58V132H190" fill="#284e65"/>
+<g fill="#16394b"><use href="#lgAnaitree" transform="translate(180 89) scale(0.68)"/><use href="#lgAnaitree" transform="translate(194 80.50311898071715) scale(0.68)"/><use href="#lgAnaitree" transform="translate(204 79.07813827481833) scale(0.68)"/><use href="#lgAnaitree" transform="translate(211 88.7610217199022) scale(0.68)"/><use href="#lgAnaitree" transform="translate(219 82.12699979714831) scale(0.68)"/><use href="#lgAnaitree" transform="translate(230 77.96557082554129) scale(0.68)"/><use href="#lgAnaitree" transform="translate(242 88.06312375239496) scale(0.68)"/><use href="#lgAnaitree" transform="translate(253 83.820423309247) scale(0.68)"/><use href="#lgAnaitree" transform="translate(281 77.2540431180597) scale(0.68)"/><use href="#lgAnaitree" transform="translate(299 86.96190024946448) scale(0.68)"/><use href="#lgAnaitree" transform="translate(309 85.44849237088034) scale(0.68)"/><use href="#lgAnaitree" transform="translate(337 75.80023504163218) scale(0.68)"/><use href="#lgAnaitree" transform="translate(345 79.54507404402199) scale(0.68)"/><use href="#lgAnaitree" transform="translate(356 74.28151593397185) scale(1.25)"/><use href="#lgAnaitree" transform="translate(369 56.8243648021186) scale(1.25)"/><use href="#lgAnaitree" transform="translate(380 56.925508699325505) scale(1.25)"/><use href="#lgAnaitree" transform="translate(389 55.60534016303907) scale(1.25)"/></g>
+<path d="M165 126Q206 92 285 105T390 96V155H165" fill="#12625f"/>
+<path d="M150 126Q304 87 390 118V155H150" fill="#298a7b"/>
+<path d="M180 155Q205 128 293 116T390 115V155" fill="#185462"/>
+<path d="M209 153Q234 126 324 117L390 124V155" fill="#237166"/>
+<path d="M254 126C269 113 334 106 376 118S373 139 325 139 242 137 254 126" fill="url(#lgAnaifl)"/>
+<path d="M291 119Q311 113 353 117" stroke="#b7e5cb" stroke-width="1.2" fill="none"/>
+<path d="M321 126l36 6-13 1-25-7" fill="#29796e" opacity=".55"/><ellipse cx="321" cy="126" rx="5" ry="1.7" fill="#144756"/>
+<path d="M321 54V126" stroke="#fff7d8" stroke-width="2"/>
+<path d="M322 54C333 52 339 63 354 59Q348 67 341 66L347 73C335 75 330 66 322 69Z" fill="#f5be60"/><path d="M322 54Q332 53 341 61L322 63" fill="#ffda83"/>
+<circle cx="321" cy="54" r="2" fill="#ffe4a2"/>
+<g fill="#e5f2f8"><path d="M255 21l1 4 4 1-4 1-1 4-1-4-4-1 4-1ZM362 34l1 3 3 1-3 1-1 3-1-3-3-1 3-1Z"/><circle cx="221" cy="47" r="1.1"/><circle cx="305" cy="21" r=".9"/><circle cx="287" cy="44" r="1.1"/></g>
+<rect width="390" height="155" fill="url(#lgAnaifade)"/></svg>
+          <div class="ibal">
+            <div class="ilabel">순이익</div>
+            <strong><b id="lgAnaNet"></b><small>원</small></strong>
+            <div class="idiff" id="lgAnaDiff"></div>
+          </div>
         </div>
-        <div class="taxnote">캐디는 <b>사업소득(3.3% 원천징수)</b> — 세금은 매년 5월 <b>종합소득세</b>로 연 단위 정산됩니다. 이 화면은 <b>소명자료</b>이며 세액을 계산하진 않습니다. 정확한 세액은 <b>세무사 상담</b> 권장.</div>
-        <button class="aclose" id="lgAnaClose">닫기</button>
-      </div></div>
+        <div class="iwork">
+          <div>근무일<b id="lgAnaDays"></b></div>
+          <div>근무 횟수<b id="lgAnaRounds"></b></div>
+          <div>근무일 평균 수입<b id="lgAnaAverage"></b></div>
+        </div>
+        <div id="lgAnaGroups"></div>
+        <button type="button" id="lgAnaDoc" class="idoc"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24"><path d="M4 3h16v12l-6 6H4zM14 21v-7h6M8 8h8M8 12h3"/></svg><span>정산서 보기</span><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
+        <div class="inote">순이익은 총수입에서 기록한 지출을 뺀 세전 금액이에요.</div>
+      </dialog>
 
       <div class="s2lb" id="lgLb"><img id="lgLbImg" alt="영수증"></div>
     </section>
