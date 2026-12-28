@@ -61,6 +61,8 @@ const caption=vm.runInNewContext(src.replace(/\}\)\(\);\s*$/, `
   return (v,saved)=>{prefs={shorts:new Set(saved)};return shortCaption(v);};
 })();`),{window:events,document:events});
 assert.match(caption(first,[first.id]),/cn-short-save picked/);
+assert.match(caption(first,[]),/cn-short-title">제목 &lt;예시&gt;<\/b>.*cn-short-author.*제작자/);
+assert.match(caption({...first,title:'같은 대회 ｜ 키워드게임 ｜ 선수 이름 #shorts'},[]),/cn-short-title">키워드게임 · 선수 이름 · 같은 대회<\/b>/);
 assert.doesNotMatch(caption(first,[other.id]),/cn-short-save picked/);
 assert.doesNotMatch(caption({...first,by:'<img onerror=alert(1)>'},[]),/<img/);
 assert.doesNotMatch(clips([],first.id,true),/<iframe/);

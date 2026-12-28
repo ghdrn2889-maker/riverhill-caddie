@@ -1077,9 +1077,13 @@ function shortBar(){
 function shortCaption(v){
   const saved=!!prefs?.shorts?.has(v.id);
   const by=v.by||'YouTube';
-  const channel=channelAvatar(by);
-  const text='<span><b>'+e(by)+'</b><span aria-live="polite">'+e(clipTitle(v))+'</span></span>';
-  return '<div class="cn-caption">'+btn('shortInfo',channel+text,'영상 정보 · '+by+' · '+clipTitle(v),'cn-short-meta')+
+  // 같은 시리즈에서도 첫 줄에 에피소드가 보이도록 한다. 원제는 영상 정보에서 유지한다.
+  const title=clipTitle(v);
+  const parts=title.split(/\s+[｜|]\s+/);
+  const headline=parts.length>=3?[...parts.slice(1),parts[0]].join(' · '):title;
+  const text='<b class="cn-short-title">'+e(headline)+'</b><span class="cn-short-author">'+
+    channelAvatar(by)+'<span aria-live="polite">'+e(by)+'</span></span>';
+  return '<div class="cn-caption">'+btn('shortInfo',text,'영상 정보 · '+title+' · '+by,'cn-short-meta')+
     btn('shortSave',svg('save',saved),saved?'저장 취소':'쇼츠 저장','cn-short-save'+(saved?' picked':''))+
     btn('shortShare',svg('share'),'영상 공유')+'</div>';
 }
@@ -1131,10 +1135,10 @@ async function shortAction(act,id,b){
     if(saved)set.add(v.id);else set.delete(v.id);
     let status=saved?'저장했어요 · 쇼츠 목록에서 보기':'저장을 취소했어요';
     persist(message=>{status=message;});
-    const title=main.querySelector('.cn-short-meta span span');
-    title.textContent=status;
+    const author=main.querySelector('.cn-short-author [aria-live]');
+    author.textContent=status;
     clearTimeout(timer);
-    timer=setTimeout(()=>{if(title.isConnected)title.textContent=clipTitle(v);},1600);
+    timer=setTimeout(()=>{if(author.isConnected)author.textContent=v.by||'YouTube';},1600);
     b.classList.toggle('picked',saved);
     b.setAttribute('aria-label',saved?'저장 취소':'쇼츠 저장');
     b.innerHTML=svg('save',saved);

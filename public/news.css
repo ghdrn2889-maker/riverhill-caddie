@@ -468,13 +468,18 @@ body:has(#cn-page[open]){overflow:hidden}
 #cn-page .cn-player .cn-short-menu{font-size:21px;letter-spacing:-.04em;font-weight:750;gap:5px;padding-inline:7px}
 #cn-page .cn-short-menu .cn-ic{width:19px;stroke-width:2.3}
 #cn-page [data-cn=shortInfo]:not(.cn-short-meta) svg{stroke-width:3.4}
-#cn-page .cn-caption{display:flex;gap:2px;align-items:center;padding:9px 9px calc(12px + env(safe-area-inset-bottom)) 15px}
-#cn-page .cn-short-meta{flex:1;justify-content:flex-start;min-width:0;gap:11px}
+#cn-page .cn-caption{display:flex;gap:2px;align-items:center;padding:7px 9px calc(9px + env(safe-area-inset-bottom)) 15px}
+#cn-page .cn-short-meta{flex:1;flex-direction:column;align-items:flex-start;min-width:0;min-height:70px;gap:5px}
 #cn-page .cn-avatar{display:grid;place-items:center;border-radius:50%;width:36px;height:36px;flex:none;background:linear-gradient(145deg,hsl(var(--hue) 44% 52%),hsl(calc(var(--hue) + 28) 53% 28%));font-size:16px;font-weight:750;box-shadow:inset 0 0 0 1px #ffffff24}
-#cn-page .cn-short-meta>span:last-child{min-width:0;line-height:1.35}
-#cn-page .cn-short-meta :is(b,span span),#cn-page .cn-short-row small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#cn-page .cn-short-meta b{font-weight:720;font-size:15px;letter-spacing:-.025em}
-#cn-page .cn-short-meta span span{font-size:14px;margin-top:3px;color:#dedede}
+#cn-page .cn-short-title{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;max-width:100%;font-size:clamp(16px,4.4vw,18px);line-height:1.3;font-weight:740;letter-spacing:-.025em;color:#fff;word-break:keep-all;overflow-wrap:anywhere}
+#cn-page .cn-short-author{display:flex;align-items:center;gap:6px;max-width:100%;color:#abaeb3;font-size:13px;line-height:1.35;font-weight:500}
+#cn-page .cn-short-author .cn-avatar{width:18px;height:18px;font-size:10px;color:white}
+#cn-page .cn-short-author [aria-live],#cn-page .cn-short-row small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-height:690px){
+ #cn-page .cn-caption{padding-block:4px calc(5px + env(safe-area-inset-bottom))}
+ #cn-page .cn-short-meta{min-height:63px;gap:3px}
+ #cn-page .cn-short-title{font-size:16px}
+}
 #cn-page .cn-short-save.picked{color:#ffce66}
 #cn-page .cn-short-save.picked svg{animation:cn-bookmark-pop .26s ease-out}
 @keyframes cn-bookmark-pop{50%{transform:scale(1.22)}}
