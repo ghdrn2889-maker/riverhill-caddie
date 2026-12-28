@@ -191,7 +191,11 @@ const touchWide=touchClip(all,other.id);
 assert.doesNotMatch(touchWide.split('class="cn-screen"')[0],/expandWide|전체화면/);
 assert.match(touchWide,/cn-pan.*<iframe.*&amp;fs=0/);
 assert.match(touchWide,/cn-channel-line.*data-cn="expandWide"/);
-assert.doesNotMatch(touchClip(all,first.id),/cn-pan|fs=0|expandWide|shrinkWide/);
+assert.doesNotMatch(touchClip(all,first.id),/cn-pan|expandWide|shrinkWide/);
+for(const short of [playing,clips([first],first.id,true),touchClip(all,first.id)]){
+  assert.match(short,/&amp;controls=0&amp;fs=0/);
+}
+for(const video of [wide,touchWide])assert.doesNotMatch(video,/&amp;controls=0/);
 assert.match(wide,/data-cn="shrinkWide"/);
 assert.doesNotMatch(playing,/expandWide|shrinkWide|cn-stage/);
 const plaza=vm.runInNewContext(src.replace(/\}\)\(\);\s*$/, `

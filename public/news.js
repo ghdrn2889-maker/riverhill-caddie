@@ -1248,8 +1248,9 @@ function clipPage(id,playing){
   const origin=window.location?.origin;
   const control=origin&&/^https?:/.test(origin)?'&amp;enablejsapi=1&amp;origin='+encodeURIComponent(origin):'';
   const swipe=!v.short&&touchVideo();
+  const display=v.short?'&amp;controls=0&amp;fs=0':swipe?'&amp;fs=0':'';
   const embed='<iframe title="'+e(clipTitle(v))+
-    '" src="https://www.youtube.com/embed/'+v.id+'?playsinline=1&amp;autoplay=1&amp;mute=0&amp;rel=0'+(swipe?'&amp;fs=0':'')+control+'" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>';
+    '" src="https://www.youtube.com/embed/'+v.id+'?playsinline=1&amp;autoplay=1&amp;mute=0&amp;rel=0'+display+control+'" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>';
   const screen='<div class="cn-screen">'+(v.short?embed:'<div class="cn-stage">'+
     (swipe?'<div class="cn-pan">'+embed+'</div>':embed)+
     btn('shrinkWide',svg('shrink'),'전체화면 닫기','cn-shrink')+'</div>')+'</div>';
