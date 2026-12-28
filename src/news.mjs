@@ -316,8 +316,9 @@ export function registerNews(app,{requireAuth,requireAdmin,idle,localIdle=idle,c
       if(answer){
         const post=validate(answer.post);
         if(localMax){
-          if(!/캐디|라운드|티오프|코스 근무|골프장 근무|내 배치/.test(post.title))
-            answer.notes.push('확인 필요 · 제목에서 캐디와 관련된 점을 알려 주세요.');
+          // 관련성은 원문 심사 후 제목과 현장 해설·확인 사항을 함께 본다.
+          if(!/캐디|라운드|티오프|근무|배치|구장|골프장|코스|노무제공자|직종|가입 유형|소득|경기과|정산|비수기/.test([post.title,post.short,...post.why,...post.todo].join(' ')))
+            answer.notes.push('확인 필요 · 기사에서 현장과의 관련성을 확인해 주세요.');
           if(!a.text.includes('캐디')&&/캐디/.test(post.title)&&!/[?？]/.test(post.title))
             answer.notes.push('확인 필요 · 원문에서 캐디 대상 여부를 확인해 주세요.');
           if(/[\u3400-\u9fff\u3040-\u30ff]/.test(JSON.stringify({...post,src:[]})))

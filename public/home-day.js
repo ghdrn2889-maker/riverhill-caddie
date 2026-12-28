@@ -2890,7 +2890,7 @@ let lastRefresh='',lastForecast=0,forecastBoard='',scheduled=false,brake=0;
 // 홈 하단은 바로가기 목록과 분리해 빌보드 갱신 중에도 손가락 동작을 유지한다.
 const newsLink=document.createElement('button');
 newsLink.type='button';newsLink.className='newsLink';
-newsLink.innerHTML=`<span class="newsLine"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true"><path d="M3 20v-1a7 4 0 0 1 14 0v1M17 6a3 3 0 0 1 0 6m2 3q3 1 3 4"/><circle cx="10" cy="8" r="4"/><circle fill="#bd6246" stroke="none" cx="20" cy="4" r="2.5"/></svg><b>캐디 광장</b><small></small>
+newsLink.innerHTML=`<span class="newsLine"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true"><path d="M3 20v-1a7 4 0 0 1 14 0v1M17 6a3 3 0 0 1 0 6m2 3q3 1 3 4"/><circle cx="10" cy="8" r="4"/><circle fill="#bd6246" stroke="none" cx="20" cy="4" r="2.5"/></svg><b>광장</b><small></small>
  <span class="newsHint" aria-hidden="true"><span>위로 밀어 보기</span><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 5 5 5 5-5m-10 5 5 5 5-5"/></svg></span></span>
  <span class="newsStory"><span class="newsCopy"><strong></strong><span class="newsExcerpt"><span></span></span></span><span class="newsThumb"><img alt="" hidden decoding="async"></span></span>`;
 root.querySelector('.phone').append(newsLink);
@@ -2906,7 +2906,7 @@ function newsPreview(post){
  const src=/^[a-f0-9]{64}\.(jpg|png|webp)$/.test(key)?'/api/news/photo/'+key:'';
  if(src&&newsPhoto.getAttribute('src')!==src){newsPhoto.hidden=false;newsPhoto.src=src}
  if(!src){newsPhoto.hidden=true;newsPhoto.removeAttribute('src')}
- newsLink.setAttribute('aria-label','캐디 광장 열기'+(post?.title?' · '+post.title:''));
+ newsLink.setAttribute('aria-label','광장 열기'+(post?.title?' · '+post.title:''));
 }
 newsPreview();
 newsPhoto.onerror=()=>{newsPhoto.hidden=true;newsPhoto.removeAttribute('src')};

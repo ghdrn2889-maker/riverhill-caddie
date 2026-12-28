@@ -43,7 +43,9 @@ assert.equal((await run([w],{release:winter.replace('45곳','40곳')})).article,
 const checked=await run([w],{release:winter});assert.equal(checked.article.refs.length,1);
 const pick=async(prompt,format)=>format.properties.choice?{choice:1}:{relevant:true};
 const localWinter=await composeBrief(checked.article,pick);
-assert.match(localWinter.post.title,/캐디/);
+assert.match(localWinter.post.title,/겨울 휴장.*근무 일정/);
+assert.doesNotMatch(localWinter.post.title,/캐디/);
+assert.equal(localWinter.post.body[1].h,'현장의 시선');
 assert.deepEqual(localWinter.post.cmp,[['휴장 없이 운영','45곳'],['한 달 이상 휴장','16곳']]);
 assert.match((await composeBrief(s.article,pick)).post.body[0].p[1],/요금 인상/);
 assert.equal(await composeBrief(s.article,async()=>({choice:0})),null);

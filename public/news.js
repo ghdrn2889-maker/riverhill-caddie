@@ -3,6 +3,7 @@
 const topics=['법과 제도','보험','세금','업계 소식'], statuses=['논의 중','확정','시행 중','조사 자료','소식'];
 const links=['바로 적용','조건에 따라','아직 아님','대상 아님','간접 영향'];
 const icons={
+ chat:'M4 4h16v12H9l-5 4zM8 9h8M8 12h5',
  flag:'M5 21V4m0 1c5-5 9 4 15 0v10c-6 4-10-5-15 0',
  book:'M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14',
  down:'m6 9 6 6 6-6',
@@ -51,6 +52,7 @@ function cover(p,detail=false){
 }
 document.addEventListener('error',ev=>{
   const img=ev.target;
+  if(img?.matches?.('.cn-shot img')){img.hidden=true;return;}
   if(img?.matches?.('img.cn-news-img')){
     const p={topic:img.dataset.topic,title:img.dataset.title||''},figure=img.closest('.cn-photo');
     (figure||img).outerHTML=img.dataset.stock?illustration(p):stockCover(p,!!figure);
@@ -266,7 +268,7 @@ function render(y=0){
   releaseManual?.();releaseManual=null;
   const isEdition=page==='edition';
   dialog.classList.toggle('cn-edition',isEdition);
-  dialog.setAttribute('aria-label',isEdition?'캐디 광장':page==='manual'?'근무 수칙':'캐디 뉴스');
+  dialog.setAttribute('aria-label',isEdition?'광장':page==='manual'?'근무 수칙':'오늘의 뉴스');
   dialog.classList.toggle('cn-manual',page==='manual');
   if(page==='manual'){showManual();return;}
   if(isEdition){
@@ -274,6 +276,8 @@ function render(y=0){
     head.innerHTML=btn('back',svg('down')+'홈으로','홈으로 돌아가기','cn-up')+'<i aria-hidden="true"></i>'+btn('saved',svg('save')+'저장한 뉴스');
     nav.hidden=true;
     main.innerHTML=edition();
+    const clipsPanel=main.querySelector('.cn-clips.expanded');
+    if(clipsPanel)revealClip(clipsPanel);
     main.scrollTop=y;
     return;
   }
@@ -282,9 +286,9 @@ function render(y=0){
   const tab=tabs.find(t=>page===t[0]);
   const preview=page==='preview'&&data?.admin&&d;
   dialog.classList.toggle('cn-large',large&&(page==='read'||!!preview));
-  const label={read:'캐디 뉴스',preview:'미게시 시안',sources:'관련 원문',search:'기사 검색',admin:'뉴스 관리',edit:'초안 검토',new:'새 기사',photo:'대표 사진'};
+  const label={read:'오늘의 뉴스',preview:'미게시 시안',sources:'관련 원문',search:'기사 검색',admin:'뉴스 관리',edit:'초안 검토',new:'새 기사',photo:'대표 사진'};
   head.classList.toggle('cn-mast',page==='read'||page==='feed'||!!preview);
-  head.innerHTML=btn('back',svg('back'),'뒤로')+'<h1>'+(label[page]||(page==='feed'?'캐디 뉴스':tab?.[1]||'캐디 뉴스'))+'</h1><div class="cn-tools">'+
+  head.innerHTML=btn('back',svg('back'),'뒤로')+'<h1>'+(label[page]||(page==='feed'?'오늘의 뉴스':tab?.[1]||'오늘의 뉴스'))+'</h1><div class="cn-tools">'+
     (tab&&data?.admin?btn('admin',svg('edit'),'뉴스 관리'):'')+(preview||p&&page==='read'?btn('size','<span>가</span>가',large?'기본 글자 크기':'글자 크게','cn-size'):'')+(tab?btn('search',svg('search'),'기사 검색'):p?bookmark(p):'')+'</div>';
   nav.hidden=!tab;
   nav.innerHTML=tab?tabs.map(([k,t,i])=>btn('tab:'+k,svg(i,(i==='save'||i==='star')&&k===page)+t,'',k===page?'picked':'')).join(''):'';
@@ -336,7 +340,7 @@ async function change(action,body,form){
     if(target!==dialog)return;
     if(view===active&&['edit','new','photo'].includes(view.page))history.back();
     await load();
-    toast(({photo:'대표 사진을 저장했어요',draft:'요청을 저장했어요',drop:'초안을 삭제했어요',remove:'게시를 내렸어요',deleteVideo:'영상 브리핑을 삭제했어요',delete:'기사를 삭제했어요',publish:'게시했어요'})[action]);
+    toast(({photo:'대표 사진을 저장했어요',draft:'요청을 저장했어요',drop:'초안을 삭제했어요',remove:'게시를 내렸어요',deleteVideo:'클립을 삭제했어요',delete:'기사를 삭제했어요',publish:'게시했어요'})[action]);
   }catch(err){
     const warning=form?.querySelector('[role=alert]');
     if(warning){warning.textContent=err.message;warning.scrollIntoView({block:'nearest'});}
@@ -401,6 +405,8 @@ function sendForm(f,amend=false){
   change(!amend&&view.id?'publish':'draft',{id:view.id,post,upload,removePhoto:fields.removePhoto==='on',confirmed:fields.confirmed==='on'},f);
 }
 function handle(ev){
+  const panel=ev.target.closest('.cn-clips');
+  if(panel){handleClip(ev,panel);return;}
   const b=ev.target.closest('[data-cn]');if(!b)return;
   const [act,id]=b.dataset.cn.split(':');
   if(act==='digest'||act==='full'){
@@ -441,7 +447,7 @@ function handle(ev){
   }
   if(act==='deleteVideo'){
     const v=data?.admin&&data.videos?.find(x=>x.id===id);
-    if(v&&confirm('「'+v.title+'」 브리핑을 광장에서 삭제할까요? 같은 영상은 다시 게시되지 않아요.'))change(act,{id,confirmed:true});
+    if(v&&confirm('「'+v.title+'」 클립을 광장에서 삭제할까요? 같은 영상은 다시 게시되지 않아요.'))change(act,{id,confirmed:true});
     return;
   }
   if(act==='delete'){
@@ -468,7 +474,7 @@ function handle(ev){
   }
   navigate(act,id);
 }
-window.newsCardHTML=p=>btn('brief',cover(p)+'<span><b>캐디 뉴스</b><strong>'+e(p.title)+'</strong></span>'+svg('next'),'','bv-news cn-brief').replace('data-cn="brief"','data-newsgo');
+window.newsCardHTML=p=>btn('brief',cover(p)+'<span><b>오늘의 뉴스</b><strong>'+e(p.title)+'</strong></span>'+svg('next'),'','bv-news cn-brief').replace('data-cn="brief"','data-newsgo');
 // 홈과 뉴스 사이의 경계에서만 스크롤을 넘긴다. 손을 떼기 전에 한 번만 이동한다.
 function bindScrollGate(el,dir,enabled,go,remaining=()=>0){
   let start=null, blockUntil=0, wheelSum=0, lastWheel=0;
@@ -607,28 +613,92 @@ function showManual(){
   releaseManual=window.WorkRules.mount(host);
   main.scrollTop=0;
 }
+const clipLogo='<svg aria-hidden="true" width="24" height="18" viewBox="0 0 24 18"><rect width="24" height="17" y=".5" rx="5" fill="#e32222"/><path fill="white" d="M10 5v8l6-4z"/></svg>';
+const clips=()=>(data?.videos||[]).filter(v=>/^[\w-]{11}$/.test(v.id));
+const clipTitle=v=>v.title.replace(/(?:\s+#[^\s#]+)+$/u,'').trim()||v.title;
+const clipLink=v=>'<a href="https://www.youtube.com/watch?v='+v.id+'" target="_blank" rel="noopener noreferrer" aria-label="'+e(clipTitle(v))+' 유튜브에서 보기">유튜브에서 보기'+svg('out')+'</a>';
+const clipBy=v=>'<span class="cn-channel">'+e(v.by)+' · '+date(v.published)+'</span>';
+function clipThumb(v){
+  return '<span class="cn-shot"><img src="https://i.ytimg.com/vi/'+v.id+'/hqdefault.jpg" alt="" referrerpolicy="no-referrer" loading="lazy" decoding="async">'+
+    '<span aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15"><path d="M4 2.7Q4 1.9 5 2.3L14 7.4Q14.9 8 14 8.6L5 13.7Q4 14.1 4 13Z" fill="currentColor"/></svg></span></span>';
+}
+function clipText(v,i,n){
+  const title='<strong>'+e(clipTitle(v))+'</strong>',desc='<p>'+e(v.summary)+'</p>';
+  const note='<div class="cn-field-note"><b>'+svg('chat')+'현장의 시선</b>'+e(v.tip)+'</div>';
+  const source='<span>제작자 설명 기반 요약</span>';
+  const meter=n>1?'<span class="cn-meter" aria-label="'+(i+1)+'번째 영상">'+Array.from({length:n},(_,j)=>'<i'+(j===i?' class="here"':'')+'></i>').join('')+'</span>':'';
+  const copy=view.clipsOpen?title+clipBy(v)+desc:
+    '<div class="cn-split">'+clipThumb(v)+'<div>'+clipBy(v)+title+desc+clipLink(v)+'</div></div>';
+  return copy+note+'<div class="cn-video-source">'+source+(view.clipsOpen?clipLink(v):meter)+'</div>';
+}
 function videoPanel(manage=false){
-  const videos=(data?.videos||[]).filter(v=>/^[\w-]{11}$/.test(v.id));
-  if(!videos.length&&!(manage&&data?.videoStatus))return '';
-  const info=data?.videoStatus;
-  const stamp=at=>new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',year:'numeric',month:'short',day:'numeric'}).format(at);
-  const item=(v,i)=>{
-    const link='<a href="https://www.youtube.com/watch?v='+v.id+'" target="_blank" rel="noopener noreferrer" aria-label="'+e(v.title)+' 유튜브에서 보기">유튜브에서 보기'+svg('out')+'</a>';
-    const body='<p>'+e(v.summary)+'</p><div class="cn-field-note"><b>캐디의 시선</b>'+e(v.tip)+'</div>'+
-      '<div class="cn-video-source"><span>제작자 설명 기반 요약</span>'+link+'</div>';
-    const heading=v.title.replace(/(?:\s+#[^\s#]+)+$/u,'').trim()||v.title;
-    const title='<span class="cn-channel">'+e(v.by)+' · '+stamp(v.published)+'</span><strong>'+e(heading)+'</strong>';
-    if(manage)return '<section class="cn-published">'+title+'<div>'+link+btn('deleteVideo:'+v.id,'브리핑 삭제',v.title+' 브리핑 삭제','cn-quiet cn-delete')+'</div></section>';
-    return i?'<details><summary><span>'+title+'</span>'+svg('down')+'</summary>'+body+'</details>':'<article>'+title+body+'</article>';
-  };
-  return '<section class="cn-videos" aria-label="유튜브 브리핑"><h2><svg aria-hidden="true" width="24" height="18" viewBox="0 0 24 18"><rect width="24" height="18" rx="5" fill="#d13732"/><path fill="white" d="M10 5v8l6-4z"/></svg>유튜브 브리핑</h2>'+
-    (manage&&info?'<p class="cn-note">'+(info.at?since(info.at)+' 확인 · ':'')+e(info.message||'수집 대기 중')+'</p>':'')+videos.map(item).join('')+'</section>';
+  const list=clips(),info=data?.videoStatus;
+  if(!list.length&&!(manage&&info))return '';
+  const name='<h2>'+clipLogo+'캐디 클립<small>'+list.length+'편</small></h2>';
+  if(manage)return '<section class="cn-videos">'+name+(info?'<p class="cn-note">'+(info.at?since(info.at)+' 확인 · ':'')+e(info.message||'수집 대기 중')+'</p>':'')+
+    list.map(v=>'<section class="cn-published">'+clipBy(v)+'<strong>'+e(clipTitle(v))+'</strong><div>'+clipLink(v)+btn('deleteVideo:'+v.id,'클립 삭제',v.title+' 클립 삭제','cn-quiet cn-delete')+'</div></section>').join('')+'</section>';
+  const i=Math.max(0,list.findIndex(v=>v.id===view.clipId)),open=!!view.clipsOpen;
+  const rail=list.length===1?'<a class="cn-only" href="https://www.youtube.com/watch?v='+list[0].id+'" aria-label="'+e(clipTitle(list[0]))+' 유튜브에서 보기" target="_blank" rel="noopener noreferrer">'+clipThumb(list[0])+'</a>':list.map((v,j)=>'<button type="button" data-cn="clip:'+v.id+'" aria-label="'+e(clipTitle(v))+' 선택" aria-pressed="'+(i===j)+'">'+clipThumb(v)+'</button>').join('');
+  return '<section class="cn-videos cn-clips'+(open?' expanded':'')+'" aria-label="캐디 클립">'+
+    '<div class="cn-clip-head">'+name+'<button type="button" data-cn="clips" aria-expanded="'+open+'" aria-controls="cn-rail">'+(open?'접기':'펼쳐보기')+svg('down')+'</button></div>'+
+    '<div id="cn-rail"'+(open?'':' hidden')+'>'+rail+'</div><article aria-live="polite">'+clipText(list[i],i,list.length)+'</article></section>';
+}
+function revealClip(panel,smooth=false){
+  const rail=panel.querySelector('#cn-rail'),selected=rail.querySelector('[aria-pressed=true]');
+  if(!selected||rail.hidden)return;
+  const left=selected.getBoundingClientRect().left-rail.getBoundingClientRect().left;
+  const pad=parseFloat(getComputedStyle(rail).paddingLeft);
+  const offset=left<pad?left-pad:Math.max(0,left+selected.offsetWidth+pad-rail.clientWidth);
+  if(offset)rail.scrollBy({left:offset,behavior:smooth?'smooth':'instant'});
+}
+function handleClip(ev,panel){
+  if(ev.target.closest('a'))return;
+  const list=clips(),pick=ev.target.closest('[data-cn^="clip:"]');
+  const motion=!!panel.animate&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const article=panel.querySelector('article');
+  if(pick){
+    const i=list.findIndex(v=>v.id===pick.dataset.cn.slice(5));
+    if(i<0)return;
+    view.clipId=list[i].id;
+    for(const b of panel.querySelectorAll('#cn-rail button'))b.setAttribute('aria-pressed',String(b===pick));
+    revealClip(panel,motion);
+    article.innerHTML=clipText(list[i],i,list.length);
+    if(motion)article.animate([{opacity:.25,transform:'translateY(6px)'},{opacity:1,transform:'none'}],{duration:210});
+    return;
+  }
+  if(view.clipsOpen&&!ev.target.closest('.cn-clip-head'))return;
+  const active=()=>panel.querySelector(view.clipsOpen?'#cn-rail :is(.cn-only,[aria-pressed=true]) .cn-shot':'.cn-split .cn-shot');
+  const before=panel.offsetHeight,old=active().getBoundingClientRect();
+  if(motion)panel.getAnimations({subtree:true}).filter(a=>a.id==='cn-expand').forEach(a=>a.cancel());
+  const open=view.clipsOpen=!view.clipsOpen;
+  const rail=panel.querySelector('#cn-rail'),button=panel.querySelector('[data-cn="clips"]');
+  panel.classList.toggle('expanded',open);
+  button.setAttribute('aria-expanded',String(open));
+  button.innerHTML=(open?'접기':'펼쳐보기')+svg('down');
+  rail.hidden=!open;
+  const i=Math.max(0,list.findIndex(v=>v.id===view.clipId));
+  article.innerHTML=clipText(list[i],i,list.length);
+  revealClip(panel);
+  if(!motion)return;
+  const ease={id:'cn-expand',duration:400,easing:'cubic-bezier(.2,.72,.22,1)'};
+  const pic=active(),last=pic.getBoundingClientRect();
+  panel.animate([{height:before+'px'},{height:panel.offsetHeight+'px'}],ease);
+  if(list.length===1)pic.animate([{opacity:.55},{opacity:1}],ease);
+  else pic.animate([{transform:'translate('+(old.left-last.left)+'px,'+(old.top-last.top)+'px) scale('+old.width/last.width+')',transformOrigin:'0 0'},{transform:'none',transformOrigin:'0 0'}],ease);
+  const enter=(el,x,delay)=>el.animate([{opacity:0,transform:'translate('+x+'px,7px)'},{opacity:1,transform:'none'}],{...ease,duration:285,delay,fill:'backwards'});
+  if(open){
+    [...rail.children].forEach((el,j)=>{if(i!==j)enter(el,22*Math.sign(j-i),30*Math.abs(i-j));});
+    enter(article,0,60);
+  }else{
+    enter(article.querySelector('.cn-split>div'),10,45);
+    enter(article.querySelector('.cn-field-note'),0,55);
+  }
 }
 function edition(){
   const now=Date.now();
-  const title='<div class="cn-edition-title"><h1>캐디 광장</h1><span>'+date(now)+' '+day(now)+'</span></div>';
+  const title='<div class="cn-edition-title"><h1>광장</h1><span>'+date(now)+' '+day(now)+'</span></div>';
   const sections=[plazaBoard()];
-  const news='<div class="cn-news-heading"><h2>캐디 뉴스</h2>'+btn('feed','전체 뉴스'+svg('next'))+'</div>';
+  const news='<div class="cn-news-heading"><h2>오늘의 뉴스</h2>'+btn('feed','전체 뉴스'+svg('next'))+'</div>';
   const [lead,...more]=(data?.posts||[]).filter(p=>!prefs.hide.has(p.id)).slice(0,5);
   const item=p=>'<article>'+btn('read:'+p.id,'<div><small>'+e(p.topic)+' · '+since(p.at)+'</small><h3>'+e(p.title)+'</h3></div>'+cover(p),'','cn-mini')+'</article>';
   const stories=lead?'<article class="cn-feature">'+
@@ -653,7 +723,7 @@ function openNews(id,manage,fromHome){
   initPrefs();
   data=fromHome?.post?{posts:[fromHome.post]}:null;
   stack=[];view={page:fromHome?'edition':manage?'admin':'feed'};
-  dialog=document.createElement('dialog');dialog.id='cn-page';dialog.setAttribute('aria-label','캐디 뉴스');
+  dialog=document.createElement('dialog');dialog.id='cn-page';dialog.setAttribute('aria-label','오늘의 뉴스');
   dialog.innerHTML='<header></header><main tabindex="-1"></main><nav aria-label="뉴스 탭"></nav><div role="status"></div>';
   [head,main,nav,notice]=dialog.children;
   document.body.append(dialog);

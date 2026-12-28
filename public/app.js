@@ -6510,7 +6510,7 @@ const MENU_ITEMS = [
   { k: 'settle', t: '회계 보기', go: () => menuGoView('settle') },
   { k: 'buddy', t: '디디와 대화', go: () => menuGoView('didi') },
   { k: 'notify', t: '알림 설정', go: () => { openSettings(); $('setNotifyTitle').scrollIntoView({block:'start'}); } },
-  { k: 'news', t: '캐디 뉴스', go: () => menuThen(() => window.newsOpen()) },
+  { k: 'news', t: '오늘의 뉴스', go: () => menuThen(() => window.newsOpen()) },
   { k: 'shield', t: '캐디 보험', page: 'ins' },
   { k: 'rules', t: '근무 수칙', page: 'rule' },
   { k: 'goal', t: '이번 달 목표', go: () => goSettle(() => lgwOpen()) },
