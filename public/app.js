@@ -101,7 +101,10 @@ function showView(name, opts = {}) {
   DidiWait.cancel();
   if (!VIEWS.includes(name)) name = 'today';
   // 정산을 떠나기 전에 팁을 보낸다 — 안 보내고 나가면 다시 들어올 때 서버값이 화면을 덮는다.
-  if (curView === 'settle' && name !== 'settle') { try { if (lgOpenDate) lgCommitTip(lgOpenDate); lgFlushTips(); } catch { /* 무해 */ } }
+  if (curView === 'settle' && name !== 'settle') {
+    ++lbMove; ++lbRequest; lbPending=null;
+    if (lbPreview!==null) { lbPreview=null; refreshLgHero(); }
+    try { if (lgOpenDate) lgCommitTip(lgOpenDate); lgFlushTips(); } catch { /* 무해 */ } }
   // 바로가기가 깔아둔 바닥은 탭을 옮기는 순간 걷는다 — 안 그러면 다시 돌아왔을 때 빈 공간만 남는다.
   //  (바로가기는 showView 뒤에 다시 깔므로 여기서 지워도 안전하다.)
   if (typeof dropScrollPad === 'function') dropScrollPad();
@@ -2298,7 +2301,7 @@ function injectJumpStyle() {
     + '.wl-mlabel{cursor:pointer}.wl-mlabel b::after{content:" ▾";font-size:10px;opacity:.75}';
   document.head.appendChild(s);
 }
-function openMonthJump(cur, onPick) {
+function openMonthJump(cur, onPick, preview=false) {
   injectJumpStyle();
   const now = new Date(), realY = now.getFullYear(), realM = now.getMonth() + 1;
   const st = { y: cur.y };
@@ -2309,11 +2312,11 @@ function openMonthJump(cur, onPick) {
   function render() {
     let ms = '';
     for (let m = 1; m <= 12; m++) {
-      const fut = (st.y > realY) || (st.y === realY && m > realM);
+      const fut = !preview && ((st.y > realY) || (st.y === realY && m > realM));
       const on = (st.y === cur.y && m === cur.m);
       ms += `<button type="button" class="mj-m${on ? ' on' : ''}" data-m="${m}"${fut ? ' disabled' : ''}>${m}월</button>`;
     }
-    ov.querySelector('.mj-body').innerHTML = `<div class="mj-yr"><button type="button" class="mj-ystep" data-d="-1" aria-label="이전 해">‹</button><b>${st.y}년</b><button type="button" class="mj-ystep" data-d="1" aria-label="다음 해"${st.y >= realY ? ' disabled' : ''}>›</button></div><div class="mj-grid">${ms}</div>`;
+    ov.querySelector('.mj-body').innerHTML = `<div class="mj-yr"><button type="button" class="mj-ystep" data-d="-1" aria-label="이전 해">‹</button><b>${st.y}년</b><button type="button" class="mj-ystep" data-d="1" aria-label="다음 해"${st.y >= realY + Number(preview) ? ' disabled' : ''}>›</button></div><div class="mj-grid">${ms}</div>`;
     ov.querySelectorAll('.mj-ystep').forEach((b) => { b.onclick = () => { if (b.disabled) return; st.y += Number(b.getAttribute('data-d')); render(); }; });
     ov.querySelectorAll('.mj-m').forEach((b) => { b.onclick = () => { if (b.disabled) return; ov.remove(); onPick(st.y, Number(b.getAttribute('data-m'))); }; });
   }
@@ -3014,6 +3017,7 @@ function initHomeWidgets() {
 
 let lgSig = '';   // 마지막으로 화면에 그린 응답의 지문 — 같은 내용이면 화면을 아예 안 건드린다.
 async function loadLedger(opts = {}) {
+  if (opts.quiet && (lbPending!==null || lbPreview!==null)) return;
   const request = ++lbRequest, now = new Date();
   const year = opts.year ?? lgYear ?? now.getFullYear(), month = opts.month ?? lgMonth ?? now.getMonth()+1;
   const changed = year !== lgYear || month !== lgMonth;
@@ -3027,6 +3031,7 @@ async function loadLedger(opts = {}) {
     if (!Array.isArray(r.summary?.rows) || !Array.isArray(r.summary.expenses)) throw Error();
     const sig = JSON.stringify(r.summary);
     if (opts.quiet && sig===lgSig && JSON.stringify(lgData)===sig) { lbLoadHistory(false); return; }
+    if (opts.select) lbPreview=null;
     if (changed) {
       lgYear=year; lgMonth=month; lgPage=0; lgFilter='all'; lgOpenDate=null; lgExpForm=null;
     }
@@ -3034,7 +3039,7 @@ async function loadLedger(opts = {}) {
     lgSig = sig;
     lgGoal=Number(lgData.goal)||0;
     lgPageInNext=lgEnterNext; lgEnterNext=false;
-    if (opts.reset || lbEnd == null || opts.quiet || !lbHistory.has(lbIndex(year,month))) lbLoadHistory(!!opts.reset);
+    if (opts.reset || lbEnd == null || opts.quiet || lbIndex(year,month)>lbEnd || lbIndex(year,month)<lbEnd-5 || !lbHistory.has(lbIndex(year,month))) lbLoadHistory(!!opts.reset);
     renderLedger();
   } catch (err) {
     if (request !== lbRequest || opts.quiet) return;
@@ -3082,7 +3087,6 @@ const lgExpTotal = () => (lgData.expenses || []).reduce((s, e) => s + (Number(e.
 
 function renderLedger() {
   if (!lgData) return;
-  $('lgMLabel').textContent = lgYear+'년 '+lgMonth+'월';
   refreshLgHero();
   renderLgList();
   updateDocDesc();
@@ -3108,7 +3112,7 @@ async function lbLoadHistory(reset) {
   const end = lbEnd, revision = ++lbRevision;
   const years = [...new Set([lbYear(end - 5), lbYear(end)])];
   // Only keep aggregates for the six displayed months, never photos or receipt details.
-  if (reset) lbHistory = new Map();
+  for (const i of lbHistory.keys()) if (reset || i<end-5 || i>end) lbHistory.delete(i);
   await Promise.all(years.map(async year => {
     try {
       const res = await fetch('/api/ledger?year=' + year, {cache:'no-store'});
@@ -3135,6 +3139,7 @@ async function lbLoadHistory(reset) {
   if (revision === lbRevision) lbDraw();
 }
 
+let lbLastDot=null;
 function lbDraw() {
   if (!lgData || lbEnd == null) return;
   const selected = lbIndex(lgYear,lgMonth);
@@ -3145,7 +3150,7 @@ function lbDraw() {
   const vals = nums.filter(Number.isFinite);
   const min = Math.min(0,...vals), max = Math.max(0,...vals);
   const y = v => 94 - (v-min)*77/(max-min || 1);
-  let line='',dots='',fill='',prev=null,anchor=0,segment='';
+  let point=null, line='',dots='',fill='',prev=null,anchor=0,segment='';
   function closeSegment() {
     if (prev) fill += segment+' L'+prev.x+' '+y(0)+' H'+anchor+'Z ';
     prev=null; segment='';
@@ -3158,8 +3163,10 @@ function lbDraw() {
       if (!prev) {anchor=x;segment='M'+x+' '+cy;}
       else segment+=' C'+(x-28)+' '+prev.y+' '+(x-28)+' '+cy+' '+x+' '+cy;
       prev={x,y:cy};
-      if (on) dots+='<path stroke="#ffda89" stroke-dasharray="3 4" d="M'+x+' '+cy+'V108"/><circle cx="'+x+'" cy="'+cy+'" r="11" fill="#ffdc7f44"/>';
+      if (on) point={x,y:cy};
+      if (on) dots+='<g id="lbMarker">'+'<path stroke="#ffda89" stroke-dasharray="3 4" d="M'+x+' '+cy+'V108"/><circle cx="'+x+'" cy="'+cy+'" r="11" fill="#ffdc7f44"/>';
       dots+='<circle cx="'+x+'" cy="'+cy+'" r="'+(on?5.5:3.8)+'" fill="'+(on?'#ffdc86':'#a2eedd')+'" stroke="#182f48" stroke-width="2"/>';
+      if (on) dots+='</g>';
       if (!Number.isFinite(nums[i+1])) {line+=segment+' ';closeSegment();}
     }
     const label=lbYear(m)+'년 '+lbMonth(m)+'월 '+lbNames[lbMetric]+' '+(valid?fmtN(v)+'원':'조회 전');
@@ -3171,35 +3178,135 @@ function lbDraw() {
     '<path d="M9 17H327M9 55H327M9 94H327" stroke="#ffffff28" stroke-dasharray="3 4"/>'+
     (min<0?'<path d="M9 '+y(0)+'H327" stroke="#c3d9e2" stroke-opacity=".55"/>':'')+
     '<path d="'+fill+'" fill="url(#lbFade)"/><path d="'+line+'" fill="none" stroke="#79dfc8" stroke-width="3"/>'+dots+'</svg><div class="lbTicks">'+ticks+'</div>';
+  if (point && lbLastDot && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const dx=lbLastDot.x-point.x, dy=lbLastDot.y-point.y;
+    if (dx || dy) $('lbMarker').animate?.([{transform:'translate('+dx+'px,'+dy+'px)'},{transform:'translate(0,0)'}],
+      {duration:300,easing:'cubic-bezier(.2,.7,.25,1)'});
+  }
+  lbLastDot=point;
   if (was) plot.querySelector('[aria-pressed=true]')?.focus({preventScroll:true});
 }
 
 function refreshLgHero() {
   if (!lgData) return;
   const income=lgIncome(), expense=lgExpTotal(), amounts={income,expense,net:income-expense};
+  lbDates();
+  if (lbPreview!==null) return;
   const shown=fmtN(amounts[lbMetric]);
   $('lgInc').textContent=shown;
   $('lgInc').parentElement.classList.toggle('long',shown.length>9);
-  $('lgHlab').textContent=lbNames[lbMetric]+' · 근무 '+(lgData.workedDays||0)+'일';
-  $('lbIncome').textContent=fmtN(income)+'원';
-  $('lbSpend').textContent=fmtN(expense)+'원';
-  $('lgGoalNum').textContent=lgGoal>0?'수입 목표 '+Math.floor(income*100/lgGoal)+'% 달성':'수입 목표 설정';
+  $('lgInc').parentElement.classList.toggle('wide',shown.length>11);
+  $('lgHlab').textContent=(lbMetric==='income'?'총수입':lbNames[lbMetric])+' · 근무 '+(lgData.workedDays||0)+'일';
+  for(const [key,id] of [['income','lbIncome'],['expense','lbSpend'],['net','lbNet']]) {
+    $(id).parentElement.hidden=lbMetric===key;
+    $(id).textContent=fmtN(amounts[key])+'원';
+  }
+  const pct=lgGoal>0?Math.floor(income*100/lgGoal):0;
+  const goal=lgGoal%10000===0?fmtN(lgGoal/10000)+'만 원':fmtN(lgGoal)+'원';
+  $('lgGoalNum').textContent=lgGoal>0?'수입 목표 '+goal:'수입 목표 설정';
+  $('lbPct').textContent=lgGoal>0?pct+'%':'';
+  $('lgGoalBtn').querySelector('em').style.width=Math.min(100,Math.max(0,pct))+'%';
   for(const b of $('lbMetrics').children) b.setAttribute('aria-pressed',b.dataset.lm===lbMetric);
   if (lgOpenDate) lgUpdateRow(lgOpenDate);
   lbDraw();
 }
 
+// Future months are a read-only preview. Keep the loaded ledger and its edit targets intact.
+let lbPreview=null, lbPending=null, lbMove=0;
+function lbNow() {
+  const now=new Date();
+  return lbIndex(now.getFullYear(),now.getMonth()+1);
+}
+function lbPeriod() { return lbPreview ?? lbIndex(lgYear,lgMonth); }
+function lbDates() {
+  const n=lbPeriod(), future=lbPreview!==null;
+  $('s2Root').classList.toggle('lbAhead',future);
+  $('lbFuture').hidden=!future;
+  $('lbDoc').disabled=future;
+  $('lgMLabel').textContent=lbYear(n)+'년 '+lbMonth(n)+'월';
+  for(const [id,i] of [['lbPrev',n-1],['lbNext',n+1]]) {
+    const b=$(id);
+    b.querySelector('span').textContent=lbMonth(i)+'월';
+    b.setAttribute('aria-label',lbYear(i)+'년 '+lbMonth(i)+'월 보기');
+    b.disabled=lbYear(i)>lbYear(lbNow())+1 || lbYear(i)<1;
+  }
+  if(future) {
+    $('lbFuture').querySelector('h2').textContent=$('lgMLabel').textContent+' 기록';
+    $('lgHlab').textContent='집계 전';
+    $('lgInc').textContent='—';
+  }
+}
+
 async function lbPick(year,month,reset=false) {
-  if (!reset && lgData && lgYear===year && lgMonth===month) return;
-  if (lgOpenDate) lgCommitTip(lgOpenDate);
-  await lgFlushTips();
-  return DidiWait.track(loadLedger({year,month,reset}), '정산표를 준비해요');
+  const target=lbIndex(year,month);
+  if (lbYear(target)>lbYear(lbNow())+1 || lbYear(target)<1) return;
+  if (!reset && lbPending===null && lgData && lbPeriod()===target) return;
+  const move=++lbMove, scroller=$('view-settle').closest('main');
+  lbPending=target;
+  ++lbRequest;
+  try {
+    if (lgOpenDate) lgCommitTip(lgOpenDate);
+    await lgFlushTips();
+    if (move!==lbMove) return;
+    if (target>lbNow() && lgData) {
+      dropScrollPad();
+      lbPreview=target;
+      lbDates();
+    } else {
+      await DidiWait.track(loadLedger({year,month,reset,select:true}), '정산표를 준비해요');
+    }
+    if (move===lbMove && curView==='settle' && lbPeriod()===target && (reset || lbPreview!==null)) {
+      scroller?.scrollTo({top:0,behavior:'instant'});
+    }
+  } finally {
+    if(move===lbMove) lbPending=null;
+  }
+}
+
+function lbNavigation() {
+  const go=(n,reset=false)=>lbPick(lbYear(n),lbMonth(n),reset);
+  const step=d=>{if(lgData)go((lbPending ?? lbPeriod())+d)};
+  $('lbPrev').onclick=()=>step(-1);
+  $('lbNext').onclick=()=>step(1);
+  $('lbToday').onclick=$('lbReturn').onclick=()=>go(lbNow(),true);
+  $('lgMoBtn').onclick=()=> {
+    if (!lgData) return loadLedger();
+    const n=lbPeriod();
+    openMonthJump({y:lbYear(n),m:lbMonth(n)},(y,m)=>lbPick(y,m,true),true);
+  };
+  // Restrict swipes to the date strip and chart, leaving ledger inputs and vertical scrolling alone.
+  for(const host of [$('lbDates'),$('lgHero')]) {
+    let start=null, suppressUntil=0;
+    host.addEventListener('pointerdown',e=>{
+      suppressUntil=0;
+      start=e.isPrimary && e.button===0 ? {id:e.pointerId,x:e.clientX,y:e.clientY} : null;
+    });
+    host.addEventListener('pointercancel',()=>{start=null});
+    host.addEventListener('pointerup',e=>{
+      if(start?.id!==e.pointerId) return;
+      const dx=e.clientX-start.x, dy=e.clientY-start.y;
+      start=null;
+      // Some mobile browsers coalesce rapid taps after a swipe. Handle the date buttons once.
+      const button=e.target.closest('#lbPrev,#lbNext');
+      if (button && e.pointerType==='touch' && Math.hypot(dx,dy)<12) {
+        suppressUntil=performance.now()+400;
+        button.click();
+        return;
+      }
+      if(Math.abs(dx)<42 || Math.abs(dx)<1.4*Math.abs(dy)) return;
+      suppressUntil=performance.now()+400;
+      step(dx<0?1:-1);
+    });
+    host.addEventListener('click',e=>{
+      if(e.detail && performance.now()<suppressUntil) {e.preventDefault();e.stopImmediatePropagation();}
+    },true);
+  }
 }
 
 function lbBind() {
   $('lbBack').onclick=()=>showView('today');
-  $('lbDoc').onclick=()=>scrollToCard('lgDocSeg');
-  $('lgMoBtn').onclick=()=>lgData ? openMonthJump({y:lgYear,m:lgMonth},(y,m)=>lbPick(y,m,true)) : loadLedger();
+  $('lbDoc').onclick=()=>scrollToCard('lgDocSeg',68);
+  lbNavigation();
   $('lbMetrics').onclick=e=>{
     const button=e.target.closest('[data-lm]');
     if(button){lbMetric=button.dataset.lm;refreshLgHero();}
@@ -3509,6 +3616,7 @@ function renderLgList() {
   // ★예정(아직 안 한 근무)·당번(무보수)은 금액에 안 들어가니, 왜 안 잡히는지 여기서 알려준다.
   const upN = Number(lgData.upcomingDays) || 0, dtN = Number(lgData.dutyDays) || 0;
   const extra = (upN ? ` · 예정 ${upN}일(미반영)` : '') + (dtN ? ` · 당번·벌당 ${dtN}일(무보수)` : '');
+  $('lgListCount').hidden=!extra;
   $('lgListCount').textContent = `근무 ${wN}일 · 지출 ${xN}건${extra}`;
   $('lgPager').innerHTML = `<button data-pg="prev" ${lgPage <= 0 ? 'disabled' : ''}>‹ 이전</button><div class="pinfo">${lgPage + 1} / ${pages}</div><button data-pg="next" ${lgPage >= pages - 1 ? 'disabled' : ''}>다음 ›</button>`;
   bindLgList();
@@ -3837,6 +3945,7 @@ function lgDocOpts() { const on = (o) => $('lgDocOpts').querySelector('[data-opt
 function updateDocDesc() {
   const o = lgDocOpts();
   $('lgDocTitle').textContent = lgDocPeriod === 'year' ? lgYear+'년 정산서' : lgYear+'년 '+lgMonth+'월 정산서';
+  $('lgDocSeg').querySelector('[data-per="month"]').textContent=lgMonth+'월만';
   $('lgDocSeg').querySelector('[data-per="year"]').textContent=lgYear+'년 전체';
   const name = o.rev && o.exp ? '수입·지출 · 순이익 포함' : o.rev ? '수입만 (부별 수익' + (o.tip ? '+팁)' : ')') : o.exp ? '지출만' : '항목을 하나 이상 선택';
   $('lgDocDesc').textContent = name;
@@ -5983,10 +6092,10 @@ const scrollToCard = (id, gap = 10) => {
   dropScrollPad();
   const topInContent = () => sc.scrollTop + card.getBoundingClientRect().top - sc.getBoundingClientRect().top;
   const place = () => {
-    if (!document.body.contains(card)) return;
+    if (!document.body.contains(card) || !card.getClientRects().length) return;
     const at = topInContent();
     // 카드 윗금 아래로 남은 내용이 화면 한 장에 못 미치면, 모자란 만큼만 바닥을 깐다.
-    const need = Math.max(0, sc.clientHeight - (sc.scrollHeight - at) - gap);
+    const need = Math.max(0, sc.clientHeight - (sc.scrollHeight - ($('lgScrollPad')?.offsetHeight || 0) - at) - gap);
     let pad = document.getElementById(SCROLL_PAD_ID);
     if (need > 0) {
       if (!pad) { pad = document.createElement('div'); pad.id = SCROLL_PAD_ID; pad.setAttribute('aria-hidden', 'true'); host.appendChild(pad); }
@@ -6022,7 +6131,7 @@ const MENU_ITEMS = [
   { k: 'rules', t: '근무 수칙', page: 'rule' },
   { k: 'goal', t: '이번 달 목표', go: () => goSettle(() => lgwOpen()) },
   { k: 'chart', t: '수익 분석', go: () => goSettle(() => { const r = $('lgAnalysisRow'); if (r) r.click(); }) },
-  { k: 'doc', t: '정산서', go: () => goSettle(() => scrollToCard('lgDocSeg')) },
+  { k: 'doc', t: '정산서', go: () => goSettle(() => scrollToCard('lgDocSeg',68)) },
   { k: 'receipt', t: '지출 등록', go: () => goSettle(() => lgOpenExpenseToday()) },
   { k: 'ask', t: '근무 신청', go: () => menuGoView('request') },
   { k: 'trophy', t: '업적', go: () => gwOpen() },
