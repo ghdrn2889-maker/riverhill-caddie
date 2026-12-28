@@ -454,3 +454,22 @@ nav button[aria-pressed=true]{background:var(--grass);color:white}
  .day .P .toolbox{padding-inline:9px}
 }
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
+
+/* 캐디 뉴스 */
+.day .newsLink{display:block;margin:12px 13px 0;width:calc(100% - 26px);background:#fff;border:1px solid #dce3e8;border-radius:17px;color:#192e48;padding:12px 14px 13px;text-align:left;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;transition:background .18s,border-color .18s;overflow:hidden}
+.newsLine,.newsHint,.newsStory{display:flex;align-items:center}
+.newsLine{gap:6px;line-height:1.3}
+.newsLine>svg{width:21px;height:21px;flex:none}
+.newsLine b{font-size:16px;font-weight:790;letter-spacing:-.6px}
+.newsLine small{font-size:12px;margin-left:2px;color:#6a7480;font-weight:540}
+.newsHint{margin-left:auto;color:#536b80;gap:4px;font-size:13px;font-weight:590}
+.newsHint svg{width:17px;height:17px;transition:transform .22s}
+.newsStory{gap:14px;margin-top:9px;justify-content:space-between;min-height:46px}
+.newsStory strong{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;text-wrap:balance;color:#172636;font-size:clamp(16px,4.1cqw,18px);letter-spacing:-.55px;font-weight:670;line-height:1.4;overflow-wrap:anywhere;word-break:keep-all}
+.newsStory img{width:19cqw;max-width:95px;height:55px;border-radius:8px;object-fit:cover;background:#eef2f4;pointer-events:none;flex:none}
+.newsStory img[hidden]{display:none}
+.day .newsLink.pulling{background:#eff5fa;filter:none;border-color:#b6c9da}
+.day .newsLink.ready{border-color:#526f8c;background:#e8f1fa}
+.day .newsLink.ready .newsHint{color:#173e64;font-weight:750}
+@media(prefers-reduced-motion:no-preference){.newsLink.pulling .newsHint svg{transform:translateY(calc(5px * var(--pull)));transition:none}}
+@container(max-width:355px){.day .newsLink{margin-inline:9px;width:calc(100% - 18px);padding-inline:12px}.newsStory{gap:10px}.newsLine small{display:none}}
