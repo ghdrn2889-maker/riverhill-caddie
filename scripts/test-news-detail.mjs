@@ -42,6 +42,7 @@ assert.ok(!closed.includes('<예시>'));
 const all=[first,other,{...first,id:'Ghi1234_567'}, {...other,id:'Jkl1234_567'}, {...other,id:'Mno1234_567'}];
 const htmlClip=clips(all,first.id);
 assert.match(htmlClip,/cn-library-head.*librarySearch.*cn-video-grid/);
+assert.match(htmlClip,/data-cn="libraryTop".*캐디 클립 맨 위로.*cn-pull/);
 assert.doesNotMatch(htmlClip,/cn-overview|cn-play-actions|다른 클립|<예시>/);
 assert.equal((htmlClip.match(/data-cn="play:/g)||[]).length,all.length);
 assert.equal((htmlClip.match(/data-cn="librarySave:/g)||[]).length,all.length);
@@ -225,6 +226,32 @@ assert.equal(plaza.ids(),other.id);
 assert.equal(all.map(v=>v.id).join(','),raw);
 console.log('Plaza shuffle passed: stable playback, different first cards, original admin order.');
 
+// 상단에서 새로 당긴 경우만 요청한다. 응답 대기 중 중복 요청과 화면 이탈도 확인한다.
+{
+  const handlers={},scroll={scrollTop:80},label={},pill={classList:{add(){},remove(){}},style:{setProperty(){}},querySelector:()=>label};
+  const root={isConnected:true,querySelector:()=>pill,addEventListener:(name,fn)=>{handlers[name]=fn;}};
+  let calls=0,complete,updates=0;
+  const bind=vm.runInNewContext(src.replace(/\}\)\(\);\s*$/, `
+    return (root,scroller,request,update)=>{
+      main=scroller;view={page:'clip'};api=request;refreshLibrary=update;toast=()=>{};
+      bindLibraryPull(root);
+    };
+  })();`),{window:events,document:events,AbortController,setTimeout,clearTimeout});
+  bind(root,scroll,()=>{calls++;return new Promise(resolve=>{complete=resolve;});},()=>updates++);
+  const touch=(name,y=0,x=0)=>handlers['touch'+name]({touches:[{clientX:x,clientY:y}]});
+  touch('start');scroll.scrollTop=0;touch('move',135);touch('end');
+  touch('start');touch('move',90,121);touch('end');
+  touch('start');touch('move',92);touch('move',30);touch('end');
+  touch('start');touch('move',92);touch('cancel');touch('end');
+  assert.equal(calls,0);
+  const pull=()=>{touch('start');touch('move',104);touch('end');};
+  pull();pull();assert.equal(calls,1);
+  complete({videos:all});await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(updates,1);assert.equal(pill.hidden,true);
+  pull();root.isConnected=false;complete({videos:[]});await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(updates,1);
+}
+
 const library=vm.runInNewContext(src.replace(/\}\)\(\);\s*$/, `
  return (videos,filter='home',q='')=>{
    data={videos};view={filter,q,id:'search'};
@@ -241,6 +268,7 @@ assert.equal(library(sample,'home','cADdie 티 샷 채널1')[0],sample[1].id);
 assert.equal(library(sample,'latest')[0],sample.slice().reverse().map(v=>v.id).join(','));
 assert.equal(library(sample,'saved')[0],[sample[0].id,sample[3].id].join(','));
 assert.match(library(sample,'wide','토마토')[1],/검색 결과가 없어요/);
+assert.doesNotMatch(library(sample,'home','캐디')[1],/libraryTop|cn-pull/);
 assert.doesNotMatch(library(sample,'home','"><script>')[1],/<script>/);
 for(let n=0;n<=sample.length;n++){
   const [,html,shuffled]=library(sample.slice(0,n));

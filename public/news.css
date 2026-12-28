@@ -328,12 +328,19 @@ body:has(#cn-page[open]){overflow:hidden}
 /* 클립 홈 */
 #cn-page[data-section=clip]{--panel:#101010;background:var(--panel);color:#fafafa;color-scheme:dark}
 #cn-page[data-section=clip] main.cn-fits{touch-action:pan-y pinch-zoom}
-#cn-page .cn-library{padding-bottom:calc(20px + env(safe-area-inset-bottom))}
+#cn-page[data-section=clip] main{overscroll-behavior-y:none}
+#cn-page .cn-library{min-height:100%;padding-bottom:calc(20px + env(safe-area-inset-bottom))}
 #cn-page .cn-library-head{position:sticky;top:0;z-index:3;background:var(--panel);padding-top:env(safe-area-inset-top)}
 #cn-page .cn-library-bar{display:flex;align-items:center;min-height:54px;padding:4px 9px 2px 6px;gap:7px}
 #cn-page .cn-library-bar h1{flex:1;display:flex;align-items:center;gap:7px;font-size:21px;font-weight:805;letter-spacing:-.05em}
+#cn-page .cn-library-bar h1 button{gap:7px}
+#cn-page .cn-library-bar h1 button:active{opacity:.72}
+#cn-page .cn-pull:not([hidden]){position:absolute;left:50%;top:100%;pointer-events:none;display:flex;align-items:center;gap:8px;padding:9px 15px;border:1px solid #ffffff29;border-radius:24px;background:#242426;color:#fff;box-shadow:0 3px 12px #0005;font-size:14px;font-weight:630;white-space:nowrap;transform:translate(-50%,calc(-8px + 22px * var(--pull)));opacity:calc(.42 + .58 * var(--pull))}
+#cn-page .cn-pull svg{width:19px;height:19px;stroke:#ff7279;stroke-width:2.3;stroke-linecap:round;stroke-linejoin:round;fill:none;transform:rotate(calc(270deg * var(--pull)))}
+@keyframes cn-pull-spin{to{transform:rotate(630deg)}}
+@media(prefers-reduced-motion:no-preference){#cn-page .cn-pull.loading svg{animation:cn-pull-spin .8s linear infinite}}
 #cn-page .cn-library-bar h1 svg{width:29px;height:22px}
-#cn-page .cn-library-bar button svg{width:25px;height:25px;stroke-width:1.95}
+#cn-page .cn-library-bar>button svg,#cn-page .cn-find-video button svg{width:25px;height:25px;stroke-width:1.95}
 #cn-page .cn-library-tabs{display:flex;align-items:center;justify-content:space-between;gap:2px;padding:0 12px 9px;overflow-x:auto;scrollbar-width:none}
 #cn-page .cn-library-tabs button{flex:0 0 auto;min-height:40px;min-width:48px;border-radius:22px;padding:0 clamp(8px,3.2vw,18px);font-size:16px;font-weight:620;letter-spacing:-.03em;color:#ccc}
 #cn-page .cn-library-tabs button[aria-pressed=true]{color:#fff;background:linear-gradient(140deg,#443337,#2a2929 68%);box-shadow:inset 0 0 0 1px #ffffff0e;font-weight:740}

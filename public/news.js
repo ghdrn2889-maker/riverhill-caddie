@@ -326,9 +326,9 @@ function navigate(page,id){
   render();
   (main.querySelector('.cn-query input')||main).focus({preventScroll:true});
 }
-async function api(action,body){
+async function api(action,body,signal){
   const r=await fetch(action?'/api/admin/news/'+action:'/api/news',action?
-    {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{cache:'no-store'});
+    {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{cache:'no-store',signal});
   const j=await r.json();
   if(!r.ok||!j.ok)throw Error(j.why||'처리하지 못했어요. 다시 시도해 주세요.');
   return j;
@@ -421,6 +421,10 @@ function handle(ev){
   if(act==='prevClip'||act==='nextClip')return cycleClip(act==='prevClip'?-1:1);
   if(act==='watchWide'&&view.page==='play'&&clips().some(v=>v.id===id&&!v.short)){
     selectClip(id);return;
+  }
+  if(act==='libraryTop'){
+    main.scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+    return;
   }
   if(act==='librarySearch'){
     navigate('clip','search');
@@ -651,7 +655,7 @@ function showManual(){
   main.scrollTop=0;
 }
 const clipLogo='<svg aria-hidden="true" width="24" height="18" viewBox="0 0 24 18"><rect width="24" height="17" y=".5" rx="5" fill="#e32222"/><path fill="white" d="M10 5v8l6-4z"/></svg>';
-// 광장을 새로 열 때만 섞는다. 상세·뒤로가기·재생 목록은 같은 순서를 공유한다.
+// 광장을 열거나 클립을 당겨 새로고침할 때만 섞는다. 재생 중과 뒤로 가기는 순서를 유지한다.
 let plazaOrder=null;
 const lastLead=new Map();
 function shuffleClips(list){
@@ -780,12 +784,75 @@ function libraryHome(){
   const tools=search?'<form class="cn-find-video" role="search">'+
     '<input type="search" enterkeyhint="search" aria-label="클립 검색" placeholder="제목 또는 채널 검색" autocomplete="off" value="'+e(view.q)+'">'+
     btn('libraryClear',svg('close'),'검색어 지우기')+'</form>':
-    '<h1>'+clipLogo+'캐디 클립</h1>'+btn('librarySearch',svg('search'),'클립 검색');
+    '<h1>'+btn('libraryTop',clipLogo+'캐디 클립','캐디 클립 맨 위로')+'</h1>'+btn('librarySearch',svg('search'),'클립 검색');
   const tabs=libraryTabs.map(([key,label])=>'<button type="button" data-cn="libraryTab:'+key+
     '" aria-pressed="'+(key===(view?.filter||'home'))+'">'+(search&&key==='home'?'전체':label)+'</button>').join('');
   return '<div class="cn-library"><div class="cn-library-head"><div class="cn-library-bar">'+btn('back',svg('back'),search?'검색 닫기':'뒤로')+
-    tools+'</div><div class="cn-library-tabs" role="group" aria-label="영상 분류">'+tabs+'</div></div>'+
+    tools+'</div><div class="cn-library-tabs" role="group" aria-label="영상 분류">'+tabs+'</div>'+
+    (search?'':'<div class="cn-pull" aria-live="polite" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10a8 8 0 1 0-1 6M20 4v6h-6"/></svg><span></span></div>')+'</div>'+
     '<div class="cn-library-list">'+libraryResults()+'</div></div>';
+}
+function bindLibraryPull(root){
+  const pill=root.querySelector('.cn-pull'),label=pill.querySelector('span');
+  const threshold=72;
+  let start=null,busy=false;
+  function reset(){
+    start=null;
+    if(!busy)pill.hidden=true;
+  }
+  async function reload(){
+    busy=true;
+    pill.classList.add('loading');
+    label.textContent='새로고침 중';
+    const token=seq,tab=view.filter,ctl=new AbortController();
+    const current=()=>token===seq&&root.isConnected&&view.page==='clip'&&view.filter===tab&&main.scrollTop<=1;
+    const timeout=setTimeout(()=>ctl.abort(),10000);
+    try{
+      const next=await api(null,null,ctl.signal);
+      if(!current())return;
+      if(!Array.isArray(next.videos))throw Error();
+      data=next;
+      plazaOrder=new Map();
+      refreshLibrary();
+      toast('클립을 새로고침했어요.');
+    }catch{
+      if(current())toast('새로고침하지 못했어요. 다시 당겨 주세요.');
+    }finally{
+      clearTimeout(timeout);
+      busy=false;
+      pill.classList.remove('loading');
+      reset();
+    }
+  }
+  // 맨 위까지 올라온 동작과 맨 위에서 새로 시작한 당기기를 구분한다.
+  root.addEventListener('touchstart',ev=>{
+    reset();
+    if(busy||main.scrollTop>1||ev.touches.length!==1)return;
+    const t=ev.touches[0];
+    start={x:t.clientX,y:t.clientY};
+  },{passive:true});
+  root.addEventListener('touchmove',ev=>{
+    if(!start)return;
+    if(ev.touches.length!==1||main.scrollTop>1)return reset();
+    const t=ev.touches[0],dy=t.clientY-start.y,dx=Math.abs(t.clientX-start.x);
+    if(!start.dragging&&Math.max(dx,Math.abs(dy))<8)return;
+    if(dy<=dx*1.25)return reset();
+    if(ev.cancelable)ev.preventDefault();
+    start.dragging=true;
+    const ready=dy>=threshold;
+    if(start.ready!==ready)label.textContent=ready?'놓으면 새로고침':'당겨서 새로고침';
+    start.ready=ready;
+    pill.hidden=false;
+    pill.style.setProperty('--pull',Math.min(1,dy/threshold));
+  },{passive:false});
+  root.addEventListener('touchcancel',reset);
+  root.addEventListener('touchend',ev=>{
+    if(!start)return;
+    if(start.dragging&&ev.cancelable)ev.preventDefault();
+    const ready=start.ready&&main.scrollTop<=1&&root.isConnected;
+    start=null;
+    if(ready)reload();else reset();
+  },{passive:false});
 }
 function refreshLibrary(reset=true){
   const tab=view.filter||'home';
@@ -1216,6 +1283,7 @@ function plazaRender(page,id,y,previous){
   head.innerHTML='';
   dialog.classList.remove('cn-large');
   main.innerHTML=page==='edition'?edition():page==='continued'?continuation():clipPage(id,page==='play');
+  if(page==='clip'&&id!=='search')bindLibraryPull(main.firstElementChild);
   const reels=main.querySelector('.cn-reels');
   if(reels)releaseReels=bindReels(reels);
   const embed=main.querySelector('.cn-screen iframe');
