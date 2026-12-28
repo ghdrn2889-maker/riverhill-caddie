@@ -126,10 +126,13 @@ body:has(#cn-page[open]){overflow:hidden}
 
 
 /* 기사 읽기 */
+#cn-page .cn-preview{width:100%;height:auto;border-radius:8px}
+#cn-page .cn-file input{font-size:14px;overflow:hidden}
+#cn-page .cn-file input::file-selector-button{background:var(--soft);color:var(--accent);border:none;border-radius:6px;padding:9px;margin-right:9px;font-weight:650}
 #cn-page .cn-published{border-bottom:1px solid var(--line);padding:4px 0 10px}
 #cn-page .cn-published .cn-tool{border:0;padding-bottom:8px;text-align:left}
 #cn-page .cn-published>div{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
-#cn-page .cn-published .cn-quiet{min-height:44px;padding:0 14px;background:var(--soft);border-radius:8px}
+#cn-page .cn-published .cn-quiet{min-height:44px;padding:0 clamp(6px,2.3vw,14px);background:var(--soft);border-radius:8px}
 #cn-page .cn-published .cn-delete{color:var(--section);background:var(--paper);border:1px solid var(--line)}
 #cn-page .cn-tools{display:flex;align-items:center;justify-content:flex-end}
 #cn-page header.cn-mast{

@@ -55,5 +55,18 @@ try{
   await capturePhoto(article,async()=>response(bytes));saveJSON('news-drafts.json',[draft]);
   edit('publish',{id,confirmed:true});edit('delete',{id,confirmed:true});
   assert(!fs.existsSync(path));assert.equal(call('admin'),404);assert.equal(call('member'),404);
+  const upload='data:image/jpeg;base64,'+fs.readFileSync(new URL('../public/news-7534800.jpg',import.meta.url)).toString('base64');
+  const pending=edit('draft',{post:draft,upload}).draft;
+  assert.ok(pending.photo.uploaded);assert.notEqual(pending.photo.key,pic.key);
+  assert.equal(call('member',pending.photo.key),404);
+  const published=edit('publish',{id:pending.id,confirmed:true}).post;
+  assert.equal(published.photo.key,pending.photo.key);
+  assert.equal(call('member',published.photo.key).toString('base64'),upload.split(',')[1]);
+  edit('photo',{id:pending.id,removePhoto:true});
+  assert.equal(call('member',published.photo.key),404);
+  edit('photo',{id:pending.id,upload});
+  assert.equal(loadJSON('news-posts.json')[0].at,published.at);
+  assert.equal(call('member',published.photo.key).toString('base64'),upload.split(',')[1]);
+  edit('delete',{id:pending.id,confirmed:true});assert.equal(call('admin',published.photo.key),404);
   console.log('News photos passed: extraction, format/size, access, edit, publish, retract, source changes and cleanup.');
 }finally{fs.rmSync(dir,{recursive:true,force:true})}

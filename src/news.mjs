@@ -1,5 +1,5 @@
 // 뉴스는 근무·정산 데이터와 분리한다. 예약 수집 결과만 원문 검사를 거쳐 자동 게시할 수 있다.
-import {capturePhoto,keepPhoto,servePhoto,prunePhotos} from './news-photo.mjs';
+import {capturePhoto,saveUpload,keepPhoto,servePhoto,prunePhotos} from './news-photo.mjs';
 import {collectPress,isPressURL} from './news-press.mjs';
 import {collect,kstDay,fingerprint} from './news-source.mjs';
 import {runWriter,compose} from './news-writer.mjs';
@@ -288,7 +288,7 @@ export function registerNews(app,{requireAuth,requireAdmin,idle,ready,run=ask,wr
             const photo=await capture(a);
             if(photo)post.photo=photo;
           }catch{}
-          if(!post.photo)answer.notes.push('사진을 가져오지 못해 기본 그림을 표시합니다.');
+          if(!post.photo)answer.notes.push('원문 사진을 가져오지 못해 자료사진을 표시합니다.');
         }
         // 수집, 작성, 사진 확인 중에 관리자가 내렸거나 삭제한 원문도 다시 확인한다.
         if(duplicate()){prune();finish('done','이미 처리한 원문은 건너뛰었어요.');return;}
@@ -337,17 +337,31 @@ export function registerNews(app,{requireAuth,requireAdmin,idle,ready,run=ask,wr
     try { res.json({ok:true,...fn(req.body||{})}); }
     catch(e) {res.status(400).json({ok:false,why:e.code?'저장에 실패했어요. 다시 시도해 주세요.':e.message});}
   });
-  route('draft',({post,q,links=[],id,removePhoto})=>{
+  // 작성 화면과 게시 후 사진 교체 모두 클라이언트가 보낸 파일 키를 신뢰하지 않는다.
+  const withPhoto=(owner,p,remove,upload)=>upload?{photo:saveUpload(upload)}:keepPhoto(owner,p,remove);
+  route('photo',({id,upload,removePhoto})=>{
+    const all=load(POSTS),item=id&&all.find(p=>p.id===id);
+    if(!item)throw Error('게시글을 찾을 수 없어요.');
+    if(removePhoto===true&&!upload)delete item.photo;
+    else item.photo=saveUpload(upload);
+    saveJSON(POSTS,all);prune();
+  });
+  route('draft',({post,q,links=[],id,removePhoto,upload})=>{
     if(id && post){
       const list=drafts(),draft=list.find(x=>x.id===id);
       if(!draft) throw Error('이미 처리된 초안이에요.');
       const updated=validate(post);
-      if(!keepPhoto(draft,updated,removePhoto).photo)delete draft.photo;
+      const pic=withPhoto(draft,updated,removePhoto,upload).photo;
+      if(pic)draft.photo=pic;else delete draft.photo;
       Object.assign(draft,updated,{digest:digestFor(updated),edited:Date.now()});
       saveJSON(DRAFTS,list);prune();
       return {draft};
     }
-    if(post) return {draft:saveDraft(validate(post))};
+    if(post){
+      const p=validate(post);
+      if(drafts().length>=20)throw Error('보관 중인 초안을 먼저 정리해 주세요.');
+      return {draft:saveDraft({...p,...withPhoto(null,p,false,upload)})};
+    }
     q=S(q,300);
     if(!enabled || !idle() || !left() || writing || drafts().length>=20) throw Error('지금은 자동 초안을 쓸 수 없어요. 직접 작성해 주세요.');
     if(!q || !Array.isArray(links) || links.length>5 || !links.every(permitted)) throw Error('주제와 참고 주소를 확인해 주세요.');
@@ -357,13 +371,13 @@ export function registerNews(app,{requireAuth,requireAdmin,idle,ready,run=ask,wr
       .catch(e=>{err=e.code?'초안 저장에 실패했어요.':e.message;}).finally(()=>{writing='';});
     return {started:true};
   });
-  route('publish',({id,post,confirmed,removePhoto})=>{
+  route('publish',({id,post,confirmed,removePhoto,upload})=>{
     const d=drafts().find(x=>x.id===id);
     if(!d || posts().some(x=>x.id===id)) throw Error('이미 처리된 초안이에요. 새로고침해 주세요.');
     const p=validate(post||d);
     if(d.auto&&needsEdit(d.notes)&&d.auto.original===fingerprint(JSON.stringify(p.body)))throw Error('검토 표시가 있는 본문을 수정한 뒤 게시해 주세요.');
     if(confirmed!==true) throw Error('원문과 적용 여부를 대조한 뒤 확인해 주세요.');
-    const published=publish(id,p,d,removePhoto);
+    const published=publish(id,p,withPhoto(d,p,removePhoto,upload));
     saveJSON(DRAFTS,drafts().filter(x=>x.id!==id));prune();
     return {post:published};
   });

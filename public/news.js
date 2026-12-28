@@ -25,10 +25,21 @@ const since=at=>{
 };
 let serial=0;
 // 원본 사진의 비율은 본문에서 유지한다. 목록과 브리핑은 같은 파일을 작게 쓴다.
+function stockPhoto(p){
+  if(/정부24|혜택알리미|모바일|앱으로|온라인/.test(p.title))return [7534800,'스마트폰 이용'];
+  if(p.topic==='세금'||/세금|소득|수입|보험료|캐디피/.test(p.title))return [7654591,'서류와 계산기'];
+  if(p.topic==='업계 소식')return [6230537,'골프 코스'];
+  return [7054505,'서류 작성'];
+}
+function stockCover(p,detail){
+  const [id,alt]=stockPhoto(p);
+  const image='<img class="cn-art cn-news-img" data-stock="'+id+'" data-topic="'+e(p.topic)+'" src="/news-'+id+'.jpg" alt="자료사진 · '+alt+'" loading="lazy" decoding="async">';
+  return detail?'<figure class="cn-photo">'+image+'<figcaption><span>자료사진 · '+alt+'</span><a href="https://www.pexels.com/photo/'+id+'/" target="_blank" rel="noopener noreferrer">Pexels'+svg('out')+'</a></figcaption></figure>':image;
+}
 function cover(p,detail=false){
   const pic=p.photo;
-  if(!pic||!/^[a-f0-9]{64}\.(jpg|png|webp)$/.test(pic.key))return illustration(p);
-  const image='<img class="cn-art cn-news-img" data-topic="'+e(p.topic)+'" src="/api/news/photo/'+pic.key+'" alt="'+e(pic.caption||'')+'" loading="lazy" decoding="async">';
+  if(!pic||!/^[a-f0-9]{64}\.(jpg|png|webp)$/.test(pic.key))return stockCover(p,detail);
+  const image='<img class="cn-art cn-news-img" data-topic="'+e(p.topic)+'" data-title="'+e(p.title)+'" src="/api/news/photo/'+pic.key+'" alt="'+e(pic.caption||'')+'" loading="lazy" decoding="async">';
   if(!detail)return image;
   const src=p.src.find(s=>s.u===pic.source);
   const caption=[pic.caption,pic.credit?'사진 '+pic.credit:''].filter(Boolean).map(e).join(' · ');
@@ -37,7 +48,10 @@ function cover(p,detail=false){
 }
 document.addEventListener('error',ev=>{
   const img=ev.target;
-  if(img?.matches?.('img.cn-news-img'))(img.closest('.cn-photo')||img).outerHTML=illustration({topic:img.dataset.topic});
+  if(img?.matches?.('img.cn-news-img')){
+    const p={topic:img.dataset.topic,title:img.dataset.title||''},figure=img.closest('.cn-photo');
+    (figure||img).outerHTML=img.dataset.stock?illustration(p):stockCover(p,!!figure);
+  }
 },true);
 function illustration(p){
   const id='cnSky'+(++serial);
@@ -195,8 +209,14 @@ function admin(){
     '<h2 class="cn-h">검토 대기 '+data.drafts.length+'</h2>'+data.drafts.map(draft).join('')+
     '<h2 class="cn-h">게시 중 '+data.posts.length+'</h2>'+data.posts.map(p=>
       '<section class="cn-published">'+btn('read:'+p.id,'<span>'+e(p.title)+'</span>'+svg('next'),'','cn-tool')+
-      '<div>'+btn('remove:'+p.id,'게시 내리기',p.title+' 게시 내리기','cn-quiet')+
+      '<div>'+btn('photo:'+p.id,p.photo?'사진 변경':'사진 추가',p.title+' 사진 관리','cn-quiet')+btn('remove:'+p.id,'게시 내리기',p.title+' 게시 내리기','cn-quiet')+
       btn('delete:'+p.id,'기사 삭제',p.title+' 기사 삭제','cn-quiet cn-delete')+'</div></section>').join('');
+}
+function photoInput(d){
+  return '<label class="cn-file">대표 사진<input type="file" name="picture" accept="image/*"></label>'+
+    '<p class="cn-note">직접 찍었거나 사용 허락을 받은 사진을 선택해 주세요.</p>'+
+    '<img hidden class="cn-preview" alt="선택한 대표 사진">'+
+    (d.photo?'<label class="cn-confirm"><input type="checkbox" name="removePhoto">기존 사진 대신 자료사진 사용</label>':'');
 }
 function editor(d){
   const label=(t,field)=>'<label>'+t+field+'</label>';
@@ -205,7 +225,7 @@ function editor(d){
   const text=(k,t,v,required=false)=>label(t,'<textarea name="'+k+'" '+(required?'required':'')+'>'+e(v)+'</textarea>');
   const src=(s,i)=>'<fieldset><legend>원문 '+(i+1)+'</legend>'+input('by','기관·매체명',40,s.by||'',!i)+input('t','원문 제목 또는 주제',120,s.t||'',!i)+input('u','HTTPS 주소',500,s.u||'',!i)+
     label('발행일','<input type="date" name="date" value="'+e(s.date)+'">')+(s.u?'<a href="'+e(s.u)+'" target="_blank" rel="noopener noreferrer">원문 대조하기 ↗</a>':'')+'</fieldset>';
-  return '<form id="cn-edit">'+(d.digest?.length?'<details><summary>저장된 핵심 요약 미리보기</summary><section class="cn-briefing"><ol>'+briefRows(d)+'</ol></section></details>':'')+(d.photo?cover(d,true)+'<label class="cn-confirm"><input type="checkbox" name="removePhoto">사진 대신 기본 그림 사용</label>':'')+(d.notes||[]).map(n=>'<p class="cn-key">'+e(n)+'</p>').join('')+
+  return '<form id="cn-edit">'+(d.digest?.length?'<details><summary>저장된 핵심 요약 미리보기</summary><section class="cn-briefing"><ol>'+briefRows(d)+'</ol></section></details>':'')+(d.photo?cover(d,true):'')+photoInput(d)+(d.notes||[]).map(n=>'<p class="cn-key">'+e(n)+'</p>').join('')+
     input('title','기사 제목',60)+select('topic','주제',topics)+select('status','진행 상태',statuses)+select('link','캐디 적용 범위',links)+
     input('short','캐디에게는',80)+input('sum','핵심 사실 한 문장 (요약에 사용)',200,d.sum||'',false)+text('why','판단 근거 (한 줄씩)',(d.why||[]).join('\n'))+
     text('body','본문 (소제목 앞에 # 표시)',(d.body||[]).map(b=>(b.h?'# '+b.h+'\n':'')+b.p.join('\n')).join('\n'),true)+
@@ -225,7 +245,7 @@ function render(y=0){
   const tab=tabs.find(t=>page===t[0]);
   const preview=page==='preview'&&data?.admin&&d;
   dialog.classList.toggle('cn-large',large&&(page==='read'||!!preview));
-  const label={read:'캐디 뉴스',preview:'미게시 시안',sources:'관련 원문',search:'기사 검색',admin:'뉴스 관리',edit:'초안 검토',new:'새 기사'};
+  const label={read:'캐디 뉴스',preview:'미게시 시안',sources:'관련 원문',search:'기사 검색',admin:'뉴스 관리',edit:'초안 검토',new:'새 기사',photo:'대표 사진'};
   head.classList.toggle('cn-mast',page==='read'||page==='feed'||!!preview);
   head.innerHTML=btn('back',svg('back'),'뒤로')+'<h1>'+(label[page]||(page==='feed'?'캐디 뉴스':tab?.[1]||'캐디 뉴스'))+'</h1><div class="cn-tools">'+
     (tab&&data?.admin?btn('admin',svg('edit'),'뉴스 관리'):'')+(preview||p&&page==='read'?btn('size','<span>가</span>가',large?'기본 글자 크기':'글자 크게','cn-size'):'')+(tab?btn('search',svg('search'),'기사 검색'):p?bookmark(p):'')+'</div>';
@@ -237,6 +257,8 @@ function render(y=0){
   else if(data.error)content=empty('뉴스를 불러오지 못했어요','연결 상태를 확인해 주세요.',btn('reload','다시 시도','','cn-quiet'));
   else if(tab)content=feed();
   else if(page==='search')content='<label class="cn-query">'+svg('search')+'<input aria-label="기사 검색" placeholder="제목, 주제, 매체 검색" type="search" value="'+e(view.q)+'"></label><div id="cn-results">'+searchResults()+'</div>';
+  else if(page==='photo'&&data.admin&&p)content='<h2 class="cn-title">'+e(p.title)+'</h2>'+cover(p,true)+
+    '<form id="cn-picture">'+photoInput(p)+'<p role="alert"></p><button class="cn-primary">사진 저장</button></form>';
   else if(page==='read'&&p)content=article(p);
   else if(preview)content=article(d);
   else if(page==='sources'&&p)content='<h2 class="cn-title">'+e(p.title)+'</h2>'+btn('read:'+p.id,'캐디에게 미치는 영향 읽기'+svg('next'),'','cn-tool')+sources(p);
@@ -265,7 +287,7 @@ async function api(action,body){
 }
 async function load(){
   const token=++seq, startView=view;
-  try{const next=await api();if(token===seq){data=next;if(startView===view||!['edit','new'].includes(view.page))render();}}
+  try{const next=await api();if(token===seq){data=next;if(startView===view||!['edit','new','photo'].includes(view.page))render();}}
   catch{if(token===seq&&startView===view){data={error:true};render();}}
 }
 async function change(action,body,form){
@@ -275,9 +297,9 @@ async function change(action,body,form){
   try{
     await api(action,body);
     if(target!==dialog)return;
-    if(view===active&&['edit','new'].includes(view.page))history.back();
+    if(view===active&&['edit','new','photo'].includes(view.page))history.back();
     await load();
-    toast(({draft:'요청을 저장했어요',drop:'초안을 삭제했어요',remove:'게시를 내렸어요',delete:'기사를 삭제했어요',publish:'게시했어요'})[action]);
+    toast(({photo:'대표 사진을 저장했어요',draft:'요청을 저장했어요',drop:'초안을 삭제했어요',remove:'게시를 내렸어요',delete:'기사를 삭제했어요',publish:'게시했어요'})[action]);
   }catch(err){
     const warning=form?.querySelector('[role=alert]');
     if(warning){warning.textContent=err.message;warning.scrollIntoView({block:'nearest'});}
@@ -289,9 +311,40 @@ function submit(ev){
   ev.preventDefault();
   sendForm(ev.target);
 }
+async function choosePhoto(input){
+  const file=input.files[0],f=input.form,preview=f.querySelector('.cn-preview'),warning=f.querySelector('[role=alert]');
+  warning.textContent='';preview.hidden=true;preview.removeAttribute('src');
+  const remove=f.elements.removePhoto;
+  if(remove){remove.checked=false;remove.disabled=!!file;}
+  if(!file)return;
+  const url=URL.createObjectURL(file);
+  try{
+    const img=new Image();img.src=url;await img.decode();
+    if(!f.isConnected||input.files[0]!==file)return;
+    const scale=Math.min(1,1600/Math.max(img.naturalWidth,img.naturalHeight));
+    const c=document.createElement('canvas');
+    c.width=Math.max(1,Math.round(img.naturalWidth*scale));c.height=Math.max(1,Math.round(img.naturalHeight*scale));
+    const ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);ctx.drawImage(img,0,0,c.width,c.height);
+    let jpeg=c.toDataURL('image/jpeg',0.85);
+    if(jpeg.length>2000000)jpeg=c.toDataURL('image/jpeg',0.68);
+    if(!jpeg.startsWith('data:image/jpeg;')||jpeg.length>2000000)throw Error();
+    preview.src=jpeg;preview.hidden=false;
+  }catch{
+    if(input.files[0]===file){
+      input.value='';if(remove)remove.disabled=false;
+      warning.textContent='사진을 읽지 못했어요. 다른 사진을 선택해 주세요.';
+    }
+  }finally{URL.revokeObjectURL(url);}
+}
 function sendForm(f,amend=false){
   const fd=new FormData(f), fields=Object.fromEntries(fd);
   if(f.id==='cn-auto')return change('draft',{q:fields.q,links:lines(fields.links)},f);
+  const upload=f.querySelector('.cn-preview')?.getAttribute('src')||undefined;
+  if(f.elements.picture?.files.length&&!upload)return toast('사진 미리보기가 뜬 뒤 저장해 주세요.');
+  if(f.id==='cn-picture'){
+    if(!upload&&!fields.removePhoto)return toast('사진을 먼저 선택해 주세요.');
+    return change('photo',{id:view.id,upload,removePhoto:fields.removePhoto==='on'},f);
+  }
   const body=[];
   for(const line of lines(fields.body)){
     if(/^# /.test(line))body.push({h:line.slice(2),p:[]});
@@ -308,7 +361,7 @@ function sendForm(f,amend=false){
   }
   const {topic,status,link,title,short,sum}=fields;
   const post={...info,topic,status,link,title,short,sum,body,src,why:lines(fields.why),todo:lines(fields.todo)};
-  change(!amend&&view.id?'publish':'draft',{id:view.id,post,removePhoto:fields.removePhoto==='on',confirmed:fields.confirmed==='on'},f);
+  change(!amend&&view.id?'publish':'draft',{id:view.id,post,upload,removePhoto:fields.removePhoto==='on',confirmed:fields.confirmed==='on'},f);
 }
 function handle(ev){
   const b=ev.target.closest('[data-cn]');if(!b)return;
@@ -387,6 +440,7 @@ window.newsOpen=(id,manage=false)=>{
   dialog.addEventListener('cancel',ev=>{ev.preventDefault();history.back();});
   dialog.addEventListener('click',handle);
   dialog.addEventListener('submit',submit);
+  dialog.addEventListener('change',ev=>{if(ev.target.name==='picture')choosePhoto(ev.target);});
   dialog.addEventListener('input',ev=>{
     const check=main.querySelector('[name=confirmed]');
     if(check&&ev.target!==check)check.checked=false;

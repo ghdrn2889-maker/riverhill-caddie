@@ -30,7 +30,7 @@ try {
     return res.data;
   }
   const member=()=>call('',{},'member');
-  assert.equal(routes.size,7);
+  assert.equal(routes.size,8);
   assert.deepEqual(member(),{ok:true,posts:[]});
   for(const u of ['file:///tmp/x','https://127.0.0.1/a','http://www.nts.go.kr/example','https://www.nts.go.kr.evil.example/a','https://www.nts.go.kr@localhost/x','https://[::1]/x','javascript:void(0)']){
     assert.equal(call('draft',{post:{...post,src:[{t:'x',by:'x',u}]}}).ok,false);
@@ -59,6 +59,7 @@ try {
   assert.equal(count,2);
   assert.equal(call('publish',{id,post,confirmed:true}).ok,false);
   assert.equal(member().posts.length,1);assert(!JSON.stringify(member()).includes('내부'));
+  assert.equal(call('photo',{id,upload:'data:image/jpeg;base64,AAAA'}).ok,false);
   const brief=()=>call('',{},'admin',true);
   assert.deepEqual(brief(),member());
   fail=true;
