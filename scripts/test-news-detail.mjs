@@ -49,7 +49,19 @@ assert.match(clips(all,other.id),/cn-landscape/);
 const playing=clips(all,first.id,true);
 assert.equal(playing.match(/<iframe/g).length,1);
 assert.match(playing,/youtube\.com\/embed\/Abc1234_567\?/);
-assert.match(playing,/\/ 2<\/span>/);
+assert.doesNotMatch(playing,/위아래로 넘겨|1 <span>\/ 2|cn-step|유튜브에서 보기/);
+for(const action of ['shortList','shortSearch','shortInfo','shortSave','shortShare']){
+  assert.ok(playing.includes('data-cn="'+action+'"'));
+}
+assert.match(playing,/cn-short-sheet" hidden/);
+assert.match(playing,/제목 &lt;예시&gt;/);
+assert.doesNotMatch(playing,/<예시>/);
+const caption=vm.runInNewContext(src.replace(/\}\)\(\);\s*$/, `
+  return (v,saved)=>{prefs={shorts:new Set(saved)};return shortCaption(v);};
+})();`),{window:events,document:events});
+assert.match(caption(first,[first.id]),/cn-short-save picked/);
+assert.doesNotMatch(caption(first,[other.id]),/cn-short-save picked/);
+assert.doesNotMatch(caption({...first,by:'<img onerror=alert(1)>'},[]),/<img/);
 assert.doesNotMatch(clips([],first.id,true),/<iframe/);
 console.log('Clip display passed: escaped titles, formats, mixed gallery, scoped single player.');
 

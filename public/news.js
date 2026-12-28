@@ -3,6 +3,9 @@
 const topics=['법과 제도','보험','세금','업계 소식'], statuses=['논의 중','확정','시행 중','조사 자료','소식'];
 const links=['바로 적용','조건에 따라','아직 아님','대상 아님','간접 영향'];
 const icons={
+ dots:'M4 12h.3m7.5 0h.4m7.5 0h.3',
+ close:'M5 5l14 14M19 5 5 19',
+ share:'M13 4l9 8-9 8v-5c-5 0-8 1-11 5 1-8 4-11 11-12z',
  expand:'M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5',
  shrink:'M4 9h5V4m6 0v5h5m0 6h-5v5m-6 0v-5H4',
  chat:'M4 4h16v12H9l-5 4zM8 9h8M8 12h5',
@@ -105,11 +108,11 @@ function initPrefs(){
   let v;
   try{if(owner)v=JSON.parse(localStorage.getItem(settings()));}catch{}
   prefs={};
-  for(const k of ['save','follow','hide']) prefs[k]=new Set(Array.isArray(v?.[k])?v[k]:[]);
+  for(const k of ['save','follow','hide','shorts']) prefs[k]=new Set(Array.isArray(v?.[k])?v[k]:[]);
 }
-function persist(){
+function persist(onFail=toast){
   if(owner)try{localStorage.setItem(settings(),JSON.stringify(prefs,(_,v)=>v instanceof Set?[...v]:v));return;}catch{}
-  toast('이 창을 닫을 때까지만 기억해요.');
+  onFail('이 창을 닫을 때까지만 기억해요.');
 }
 function toast(t){notice.textContent=t;clearTimeout(timer);timer=setTimeout(()=>notice.textContent='',2100);}
 const bookmark=p=>btn('save:'+p.id,svg('save',prefs.save.has(p.id)),prefs.save.has(p.id)?'저장 취소':'기사 저장','cn-book'+(prefs.save.has(p.id)?' picked':''));
@@ -410,6 +413,7 @@ function sendForm(f,amend=false){
 function handle(ev){
   const b=ev.target.closest('[data-cn]');if(!b)return;
   const [act,id]=b.dataset.cn.split(':');
+  if(act.startsWith('short'))return shortAction(act,id,b);
   if(act==='expandWide')return clipSession?.expand?.();
   if(act==='shrinkWide')return clipSession?.shrink?.();
   if(act==='continueNews')return navigate('continued');
@@ -718,7 +722,7 @@ function shortFeed(player,list,i){
   if(list.length<2)return player;
   const neighbor=dir=>{
     const v=list[(i+dir+list.length)%list.length];
-    return '<div class="cn-neighbor" aria-hidden="true">'+clipThumb(v,false)+'<b>'+e(clipTitle(v))+'</b></div>';
+    return '<div class="cn-neighbor" aria-hidden="true">'+clipThumb(v,false)+'</div>';
   };
   return '<div class="cn-reels"><div class="cn-track">'+neighbor(-1)+player+neighbor(1)+'</div></div>';
 }
@@ -879,13 +883,113 @@ function selectClip(id){
   main.focus({preventScroll:true});
 }
 
+// 쇼츠 도구는 영상 위를 덮지 않는다. 목록을 열어도 기존 플레이어는 계속 재생한다.
+function shortBar(){
+  return '<div class="cn-clip-bar">'+btn('back',svg('back'),'뒤로')+
+    '<h1>'+btn('shortList','쇼츠'+svg('down'),'쇼츠 목록','cn-short-menu')+'</h1>'+
+    btn('shortSearch',svg('search'),'쇼츠 검색')+btn('shortInfo',svg('dots'),'영상 정보 및 재생 옵션')+'</div>';
+}
+function shortCaption(v){
+  const saved=!!prefs?.shorts?.has(v.id);
+  const by=v.by||'YouTube';
+  const initial=Array.from(by.trim())[0]||'▶';
+  const channel='<span class="cn-avatar" aria-hidden="true" style="--hue:'+(initial.codePointAt(0)*37%360)+'">'+e(initial)+'</span>';
+  const text='<span><b>'+e(by)+'</b><span aria-live="polite">'+e(clipTitle(v))+'</span></span>';
+  return '<div class="cn-caption">'+btn('shortInfo',channel+text,'영상 정보 · '+by+' · '+clipTitle(v),'cn-short-meta')+
+    btn('shortSave',svg('save',saved),saved?'저장 취소':'쇼츠 저장','cn-short-save'+(saved?' picked':''))+
+    btn('shortShare',svg('share'),'영상 공유')+'</div>';
+}
+function shortResults(){
+  const body=main.querySelector('.cn-short-sheet');
+  const q=body.querySelector('input').value.toLowerCase().replace(/\s/g,'');
+  const saved=body.querySelector('[data-cn=shortSaved]').getAttribute('aria-pressed')==='true';
+  const found=clips().filter(v=>v.short&&(!saved||prefs.shorts.has(v.id))&&
+    (v.by+v.title).toLowerCase().replace(/\s/g,'').includes(q));
+  const rows=found.map(v=>btn('shortPick:'+v.id,clipThumb(v,false)+'<span><b>'+e(clipTitle(v))+'</b><small>'+
+    (view.id===v.id?'<em>재생 중</em>':'')+e(v.by)+'</small></span>','','cn-short-row')).join('');
+  const results=body.querySelector('.cn-short-results');
+  results.innerHTML=rows||'<p>'+(saved&&!q?'북마크를 누른 쇼츠가 여기에 모여요.':'일치하는 쇼츠가 없어요.')+'</p>';
+  results.scrollTop=0;
+}
+function shortSheet(mode,message=''){
+  const {v,list,i}=queue(view.id,true);
+  const body=main.querySelector('.cn-short-sheet');
+  if(!body||!v?.short)return;
+  const info=mode==='shortInfo';
+  if(!view.shortOpen){
+    history.pushState({cn:stack.length+1,shortPanel:true},'');
+    view.shortOpen=true;
+  }
+  const skip=list.length>1?btn('shortPrev',svg('back'),'이전 쇼츠')+
+    '<span>'+(i+1)+' / '+list.length+'</span>'+btn('shortNext',svg('next'),'다음 쇼츠'):'';
+  const title=info?'영상 정보':'쇼츠 목록';
+  body.setAttribute('aria-label',title);
+  body.innerHTML='<div class="cn-short-head"><strong>'+title+'</strong>'+btn('back',svg('close'),'닫기')+'</div>'+
+    (info?'<div class="cn-short-notes"><h2>'+e(clipTitle(v))+'</h2>'+clipBy(v)+
+       (hasBrief(v)?'<p>'+e(v.summary)+'</p><p>'+e(v.tip)+'</p>':'')+
+       (message?'<p>'+e(message)+'</p>':'')+'<div>'+clipLink(v)+skip+'</div></div>':
+      '<div class="cn-short-filter">'+btn('shortAll','전체')+btn('shortSaved',svg('save')+'저장')+
+      '<label>'+svg('search')+'<input type="search" aria-label="쇼츠 검색" placeholder="제목, 채널 검색"></label></div>'+
+      '<div class="cn-short-results"></div>');
+  body.hidden=false;
+  if(!info){
+    body.querySelector('[data-cn=shortAll]').setAttribute('aria-pressed','true');
+    body.querySelector('[data-cn=shortSaved]').setAttribute('aria-pressed','false');
+    shortResults();
+  }
+  body.querySelector(mode==='shortSearch'?'input':'[data-cn=back]').focus({preventScroll:true});
+}
+async function shortAction(act,id,b){
+  const {v,list}=queue(view.id,true);
+  if(view.page!=='play'||!v?.short)return;
+  if(act==='shortSave'){
+    const set=prefs.shorts,saved=!set.has(v.id);
+    if(saved)set.add(v.id);else set.delete(v.id);
+    let status=saved?'저장했어요 · 쇼츠 목록에서 보기':'저장을 취소했어요';
+    persist(message=>{status=message;});
+    const title=main.querySelector('.cn-short-meta span span');
+    title.textContent=status;
+    clearTimeout(timer);
+    timer=setTimeout(()=>{if(title.isConnected)title.textContent=clipTitle(v);},1600);
+    b.classList.toggle('picked',saved);
+    b.setAttribute('aria-label',saved?'저장 취소':'쇼츠 저장');
+    b.innerHTML=svg('save',saved);
+    return;
+  }
+  if(act==='shortShare'){
+    const url='https://www.youtube.com/shorts/'+v.id;
+    try{
+      if(navigator.share)return await navigator.share({title:clipTitle(v),url});
+      await navigator.clipboard.writeText(url);
+      if(view.id===v.id&&b.isConnected){
+        b.innerHTML=svg('check');
+        setTimeout(()=>{if(b.isConnected)b.innerHTML=svg('share');},1500);
+      }
+    }catch(err){
+      if(err.name!=='AbortError'&&b.isConnected)shortSheet('shortInfo','유튜브에서 열어 공유해 주세요.');
+    }
+    return;
+  }
+  if(act==='shortAll'||act==='shortSaved'){
+    for(const el of main.querySelectorAll('.cn-short-filter button'))el.setAttribute('aria-pressed',String(el===b));
+    shortResults();return;
+  }
+  if(act==='shortPick'||act==='shortPrev'||act==='shortNext'){
+    if(act==='shortPick'&&!list.some(x=>x.id===id))return;
+    history.back();
+    if(act!=='shortPick')cycleClip(act==='shortPrev'?-1:1);
+    else if(id!==v.id)selectClip(id);
+    return;
+  }
+  shortSheet(act);
+}
 function clipPage(id,playing){
   const {v,list,i}=queue(id,playing);
   if(!v)return empty('현재 볼 수 없는 클립이에요','',btn('back','돌아가기','','cn-quiet'));
   const n=list.length;
   const end=playing&&!v.short?btn('expandWide',svg('expand')+'전체화면','가로 전체화면','cn-expand'):
     '<span>'+(i+1)+' <span>/ '+n+'</span></span>';
-  const bar='<div class="cn-clip-bar">'+btn('back',svg('back'),'뒤로')+'<h1>'+clipLogo+(playing&&v.short?'쇼츠':'캐디 클립')+
+  const bar=playing&&v.short?shortBar():'<div class="cn-clip-bar">'+btn('back',svg('back'),'뒤로')+'<h1>'+clipLogo+'캐디 클립'+
     '</h1>'+end+'</div>';
   const step=dir=>n>1?btn(dir<0?'prevClip':'nextClip',svg('next'),(dir<0?'이전':'다음')+' 클립','cn-step'):'';
   const title='<h2>'+e(clipTitle(v))+'</h2>';
@@ -899,8 +1003,8 @@ function clipPage(id,playing){
     const screen='<div class="cn-screen">'+(v.short?embed:'<div class="cn-stage">'+embed+
       btn('shrinkWide',svg('shrink'),'전체화면 닫기','cn-shrink')+'</div>')+'</div>';
     if(!v.short)return widePlayer(v,list,i,bar,screen,title,step);
-    const player='<div class="cn-player">'+bar+screen+
-      '<div class="cn-caption"><div>'+clipBy(v)+title+'<div>'+(n>1?'<span>위아래로 넘겨 보세요</span>':'')+clipLink(v)+'</div></div><div>'+step(-1)+step(1)+'</div></div></div>';
+    const player='<div class="cn-player">'+bar+screen+shortCaption(v)+
+      '<section class="cn-short-sheet" hidden></section></div>';
     return shortFeed(player,list,i);
   }
 
@@ -1014,11 +1118,18 @@ function openNews(id,manage,fromHome){
   dialog.addEventListener('input',ev=>{
     const check=main.querySelector('[name=confirmed]');
     if(check&&ev.target!==check)check.checked=false;
+    if(ev.target.closest('.cn-short-filter'))return shortResults();
     if(!ev.target.closest('.cn-query'))return;
     view.q=ev.target.value;
     main.querySelector('#cn-results').innerHTML=searchResults();
   });
   window.addEventListener('popstate',function pop(ev){
+    if(view.shortOpen&&ev.state?.cn===stack.length+1){
+      view.shortOpen=false;
+      const body=main.querySelector('.cn-short-sheet');
+      if(body){body.hidden=true;body.replaceChildren();}
+      main.focus({preventScroll:true});return;
+    }
     if(clipSession?.inlineFull&&ev.state?.cn===stack.length+1){
       clipSession.restore?.();return;
     }
