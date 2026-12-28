@@ -8,7 +8,7 @@ import { setImmediate as tick } from 'node:timers/promises';
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'caddie-news-'));
 try {
   fs.mkdirSync(path.join(dir,'src'));
-  for(const file of ['news','news-source','news-press','news-photo','news-writer','caddie-facts','env','store'])
+  for(const file of ['news','news-source','news-press','news-photo','news-stock','news-writer','caddie-facts','env','store'])
     fs.copyFileSync(new URL('../src/'+file+'.mjs',import.meta.url),path.join(dir,'src',file+'.mjs'));
   process.env.NEWS_AI='1';process.env.NEWS_AUTO='0';
   process.env.NEWS_DAILY_MAX='2';
@@ -21,7 +21,7 @@ try {
   const post={title:'검증용 기사',link:'간접 영향',short:'확인하세요',body:[{p:['내용']}],
     src:[{by:'테스트',t:'안내',u:'https://www.nts.go.kr/example'}],notes:['내부'],secret:'내부'};
   registerNews({get:route,post:route},{requireAdmin,requireAuth,idle:()=>!busy,ready:()=>{readyCount++;},
-    run:async()=>{if(fail) throw Error('중단'); return ++count===1?post:{relevant:true,post,notes:['내부 검토']};}});
+    stock:async()=>null,run:async()=>{if(fail) throw Error('중단'); return ++count===1?post:{relevant:true,post,notes:['내부 검토']};}});
   function call(name='',body={},role='admin',brief=false){
     const {gate,fn}=routes.get(name?'/api/admin/news/'+name:'/api/news');
     assert.equal(gate,name?requireAdmin:requireAuth);

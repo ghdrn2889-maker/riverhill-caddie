@@ -1,3 +1,4 @@
+import {photoGuide} from './news-stock.mjs';
 // 수집과 검수는 같은 원문을 사용한다. 모델은 URL을 고르거나 네트워크를 쓰지 않는다.
 import {spawn} from 'node:child_process';
 import os from 'node:os';
@@ -53,7 +54,7 @@ export async function compose(article,call){
   const draft=await call(rules+brief+'\n작성 자료\n'+data);
   if(draft?.relevant===false)return null;
   if(!draft?.post?.title)throw Error('초안 형식 오류');
-  const review=await call(rules+brief+'\n지금은 검토 단계다. 초안의 모든 단정을 원문과 대조해 근거 없는 내용은 제거하고 수정한 최종 글 전체를 같은 JSON 구조로 반환한다. evidence는 원문에 있는 부분 문자열을 따옴표 변경 없이 제시한다.\n원문\n'+data+'\n검토할 초안\n'+JSON.stringify(draft.post));
+  const review=await call(rules+brief+'\n'+photoGuide+'\n지금은 검토 단계다. 초안의 모든 단정을 원문과 대조해 근거 없는 내용은 제거하고 수정한 최종 글 전체를 같은 JSON 구조로 반환한다. evidence는 원문에 있는 부분 문자열을 따옴표 변경 없이 제시한다.\n원문\n'+data+'\n검토할 초안\n'+JSON.stringify(draft.post));
   if(review?.relevant===false)return null;
   if(review?.relevant!==true||!review.post?.title)throw Error('검토 결과 불완전');
   const p=clean({...review.post,src:[article.src,...(article.refs||[])]});
@@ -92,6 +93,6 @@ export async function compose(article,call){
   const sentences=p.body.flatMap(b=>b.p);
   if(!press&&sentences.some(line=>line.match(/.{33}/gu)?.some(chunk=>article.text.includes(chunk))))
     flags.push('다시 쓰기 · 원문과 긴 구절이 겹쳐요. 직접 풀어 써 주세요.');
-  return {post:p,notes:[press?(article.refs?.length?'같은 원자료에 근거한 보도예요. 조사 범위와 계획 여부를 대조해 주세요.':'단일 매체 보도예요. 원문과 추가 근거를 확인해 주세요.'):'정부 발표 기준 · 원문과 적용 조건을 확인해 주세요.',...flags,...quotes.slice(0,2).map(q=>'대조 구절 · '+q),
+  return {post:p,photoScene:review.photoScene,notes:[press?(article.refs?.length?'같은 원자료에 근거한 보도예요. 조사 범위와 계획 여부를 대조해 주세요.':'단일 매체 보도예요. 원문과 추가 근거를 확인해 주세요.'):'정부 발표 기준 · 원문과 적용 조건을 확인해 주세요.',...flags,...quotes.slice(0,2).map(q=>'대조 구절 · '+q),
     ...(Array.isArray(review.notes)?review.notes.slice(0,3).map(n=>String(n).slice(0,160)):[])]};
 }

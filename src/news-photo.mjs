@@ -55,28 +55,37 @@ export function saveUpload(jpeg){
   if(typeof jpeg!=='string'||jpeg.length>2000030||!/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(jpeg))
     throw Error('사진을 다시 선택해 주세요.');
   const bytes=Buffer.from(jpeg.slice(23),'base64');
-  let valid=false;
-  if(bytes.length>=256&&bytes.length<=maxSize&&bytes.readUInt16BE(0)===0xffd8&&bytes.readUInt16BE(bytes.length-2)===0xffd9){
-    for(let i=2;i+10<bytes.length&&bytes[i]===255;){
-      const marker=bytes[i+1],length=bytes.readUInt16BE(i+2);
-      if(length<2||i+2+length>bytes.length||marker===0xda)break;
-      if(marker===0xc0||marker===0xc2){
-        const w=bytes.readUInt16BE(i+7),h=bytes.readUInt16BE(i+5);
-        valid=length>=11&&w>0&&h>0&&Math.max(w,h)<=1600&&bytes.indexOf(Buffer.from([255,218]),i+2+length)>0;
-        break;
-      }
-      i+=2+length;
-    }
-  }
+  const valid=validJPEG(bytes);
   if(!valid)throw Error('사진 형식이나 크기를 확인해 주세요.');
   const key=createHash('sha256').update('admin:').update(bytes).digest('hex')+'.jpg';
   fs.mkdirSync(directory,{recursive:true});
   fs.writeFileSync(path.join(directory,key),bytes);
   return {key,uploaded:true,caption:'관리자 제공 사진'};
 }
+function validJPEG(bytes,stock=false){
+  if(bytes.length>=256&&bytes.length<=maxSize&&bytes.readUInt16BE(0)===0xffd8&&bytes.readUInt16BE(bytes.length-2)===0xffd9){
+    for(let i=2;i+10<bytes.length&&bytes[i]===255;){
+      const marker=bytes[i+1],length=bytes.readUInt16BE(i+2);
+      if(length<2||i+2+length>bytes.length||marker===0xda)break;
+      if(marker===0xc0||marker===0xc2){
+        const w=bytes.readUInt16BE(i+7),h=bytes.readUInt16BE(i+5);
+        return length>=11&&w>0&&h>0&&Math.max(w,h)<=1600&&(!stock||(w>=720&&w/h>=1.1&&w/h<=2.5))&&bytes.indexOf(Buffer.from([255,218]),i+2+length)>0;
+      }
+      i+=2+length;
+    }
+  }
+  return false;
+}
+export function storeStock(bytes,meta){
+  if(!validJPEG(bytes,true))return null;
+  const key=createHash('sha256').update(bytes).digest('hex')+'.jpg';
+  fs.mkdirSync(directory,{recursive:true});
+  fs.writeFileSync(path.join(directory,key),bytes);
+  return {...meta,key};
+}
 export function keepPhoto(original,post,remove=false){
   const pic=original?.photo;
-  return !remove&&keyPattern.test(pic?.key)&&(pic.uploaded===true||post.src.some(s=>s.u===pic.source))?{photo:pic}:{};
+  return !remove&&keyPattern.test(pic?.key)&&(pic.uploaded===true||pic.stockId&&/^https:\/\/stocksnap\.io\/photo\/[a-z0-9-]+-[A-Z0-9]{10}$/.test(pic.source)||post.src.some(s=>s.u===pic.source))?{photo:pic}:{};
 }
 export function servePhoto(key,items,res){
   res.set('Cache-Control','private, no-store');

@@ -41,7 +41,8 @@ function cover(p,detail=false){
   if(!pic||!/^[a-f0-9]{64}\.(jpg|png|webp)$/.test(pic.key))return stockCover(p,detail);
   const image='<img class="cn-art cn-news-img" data-topic="'+e(p.topic)+'" data-title="'+e(p.title)+'" src="/api/news/photo/'+pic.key+'" alt="'+e(pic.caption||'')+'" loading="lazy" decoding="async">';
   if(!detail)return image;
-  const src=p.src.find(s=>s.u===pic.source);
+  const src=pic.stockId&&/^https:\/\/stocksnap\.io\/photo\/[a-z0-9-]+-[A-Z0-9]{10}$/.test(pic.source)?
+    {u:pic.source,by:'StockSnap · CC0'}:p.src.find(s=>s.u===pic.source);
   const caption=[pic.caption,pic.credit?'사진 '+pic.credit:''].filter(Boolean).map(e).join(' · ');
   return '<figure class="cn-photo">'+image+'<figcaption><span>'+caption+'</span>'+
     (src?'<a href="'+e(src.u)+'" target="_blank" rel="noopener noreferrer">'+e(src.by)+svg('out')+'</a>':'')+'</figcaption></figure>';

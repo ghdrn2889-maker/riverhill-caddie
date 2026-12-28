@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 const dir=fs.mkdtempSync(join(tmpdir(),'caddie-photo-'));
 try{
   fs.mkdirSync(join(dir,'src'));
-  for(const f of ['news','news-photo','news-source','news-press','news-writer','store','env','caddie-facts'])
+  for(const f of ['news','news-photo','news-stock','news-source','news-press','news-writer','store','env','caddie-facts'])
     fs.copyFileSync(new URL('../src/'+f+'.mjs',import.meta.url),join(dir,'src',f+'.mjs'));
   const load=f=>import(pathToFileURL(join(dir,'src',f+'.mjs')));
   const {findPhoto,capturePhoto}=await load('news-photo');
@@ -68,5 +68,33 @@ try{
   assert.equal(loadJSON('news-posts.json')[0].at,published.at);
   assert.equal(call('member',published.photo.key).toString('base64'),upload.split(',')[1]);
   edit('delete',{id:pending.id,confirmed:true});assert.equal(call('admin',published.photo.key),404);
+  const {pickStock}=await load('news-stock');
+  const candidate=id=>({source:'stocksnap',license:'cc0',license_url:'https://creativecommons.org/publicdomain/zero/1.0/',
+    mature:false,width:1920,height:1080,title:'Hands with smartphone',
+    foreign_landing_url:'https://stocksnap.io/photo/smartphone-hands-'+id,url:'https://cdn.stocksnap.io/img-thumbs/960w/'+id+'.jpg'});
+  const bad=candidate('BAD9999999'),one=candidate('ABC1234567'),two=candidate('DEF1234567'),three=candidate('XYZ1234567');
+  let calls=0;
+  const request=async (url,opt)=>{
+    assert.equal(opt.redirect,'error');
+    assert(!url.includes('private'));
+    if(url.startsWith('https://api.openverse.org/')){
+      assert.equal(new URL(url).searchParams.get('q'),'smartphone hands');
+      return Response.json({results:[{...bad,license:'by-nc'},{...bad,mature:true},{...bad,url:'https://invalid.example/img.jpg'},
+        {...bad,title:'golf course'},one,two,three]});
+    }
+    assert([one,two,three].some(x=>x.url===url));calls++;
+    return response(fs.readFileSync(new URL('../public/news-'+(url===three.url?'7654591':'7534800')+'.jpg',import.meta.url)));
+  };
+  const story={title:'정부24 private'};
+  const stock=await pickStock(story,'private',{request});
+  assert.equal(stock.stockId,'ABC1234567');
+  assert.equal((await pickStock(story,'',{request})).stockId,'XYZ1234567');
+  assert.equal(calls,3); // 두 번째 후보는 주소만 다르고 파일이 동일해 제외
+  const locked=await pickStock(story,'',{request,idle:()=>false});
+  assert.equal(locked,null);
+  assert.equal(await pickStock(story,'',{request}),null);
+  saveJSON('news-posts.json',[{...draft,photo:stock,at:Date.now()}]);
+  assert.equal(call('member',stock.key).toString('base64'),upload.split(',')[1]);
+  edit('delete',{id,confirmed:true});assert.equal(call('member',stock.key),404);
   console.log('News photos passed: extraction, format/size, access, edit, publish, retract, source changes and cleanup.');
 }finally{fs.rmSync(dir,{recursive:true,force:true})}

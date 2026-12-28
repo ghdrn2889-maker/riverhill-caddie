@@ -6,7 +6,7 @@ import {pathToFileURL} from 'node:url';
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'cn-auto-'));
 try{
   fs.mkdirSync(path.join(dir,'src'));
-  for(const mod of ['news','news-source','news-press','news-photo','news-writer','caddie-facts','store','env']){
+  for(const mod of ['news','news-source','news-press','news-photo','news-stock','news-writer','caddie-facts','store','env']){
     fs.copyFileSync(new URL('../src/'+mod+'.mjs',import.meta.url),path.join(dir,'src',mod+'.mjs'));
   }
   Object.assign(process.env,{NEWS_AI:'1',NEWS_AUTO:'1',NEWS_AUTO_PUBLISH:'0',NEWS_DAILY_MAX:'1'});
@@ -29,7 +29,7 @@ try{
   const a=readArticle(rows[0],html);
   assert(!a.text.includes('비공개')&&!a.text.includes('사진'));
   const post={title:'신청 창구 안내',topic:'보험',status:'소식',short:'신청 자격을 확인하세요.',link:'조건에 따라',body:[{p:['내 상황에 따라 확인하세요.']}],src:[{u:'https://untrusted.example/link'}]};
-  const response={post,relevant:true,evidence:['노무제공자의 신청 방법']};
+  const response={post,photoScene:'서류',relevant:true,evidence:['노무제공자의 신청 방법']};
   assert.equal((await compose(a,async()=>response)).post.src[0].u,url);
   for(const bad of [null,{}, {...response,evidence:['근거와 다른 문구입니다']},{...response,post:{...post,short:'999만원'}},{...response,post:{...post,link:'바로 적용'}}]){
     let i=0;
@@ -40,6 +40,7 @@ try{
     let result;fn({body:{id,confirmed:true},is:()=>true},{json(x){result=x;}});
     assert.ok(result.ok);
   };}},{
+    stock:async(p,hint)=>{assert.equal(hint,'서류');return {stockId:'ABCDEF1234',key:'b'.repeat(64)+'.jpg',source:'https://stocksnap.io/photo/pen-paper-ABCDEF1234'};},
     schedule:false, clock:()=>clock,idle:()=>!busy,ready:()=>{notices++;},
     collectNews:opt=>collect({...opt,get:async u=>{
       if(mode==='network')throw Error('offline');
@@ -89,7 +90,7 @@ try{
   assert.equal(writerCalls,2);assert.equal(notices,0);assert.equal(drafts().length,0);
   read();assert.equal(read.output.automation.autoPublish,true);
   read('member');const pub=read.output.posts[0];
-  assert.equal(pub.title,post.title);assert.equal(pub.src[0].u,url);assert.ok(pub.digest.length);
+  assert.equal(pub.photo.stockId,'ABCDEF1234');assert.equal(pub.title,post.title);assert.equal(pub.src[0].u,url);assert.ok(pub.digest.length);
   assert(!('notes' in pub)&&!('auto' in pub));
   clock+=6*3600000;await tick();assert.equal(writerCalls,2);
   del(pub.id);read('member');assert.equal(read.output.posts.length,0);assert.equal(drafts().length,0);
