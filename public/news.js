@@ -823,13 +823,13 @@ function shortFeed(player,list,i){
     const v=list[(i+dir+list.length)%list.length];
     return '<div class="cn-neighbor" aria-hidden="true">'+clipThumb(v,false)+'</div>';
   };
-  return '<div class="cn-reels"><div class="cn-track">'+neighbor(-1)+player+neighbor(1)+'</div></div>';
+  return '<div class="cn-reels"><div class="cn-reel-window"><div class="cn-track">'+neighbor(-1)+player+neighbor(1)+'</div></div></div>';
 }
 let releaseReels;
 function bindReels(rail){
-  const track=rail.firstElementChild;
+  const track=rail.querySelector('.cn-track');
   let height=rail.clientHeight,timer,motion,disposed=false,locked=false,target=null;
-  const center=()=>{rail.scrollTop=height;track.style.transform='';};
+  const center=()=>{rail.scrollTop=height;};
   const end='onscrollend' in rail;
   const reduced=()=>!track.animate||matchMedia('(prefers-reduced-motion: reduce)').matches;
   function finish(){
@@ -851,9 +851,9 @@ function bindReels(rail){
       try{clipSession.player.loadVideoById(id);loaded=true;}catch{}
     }
     target={id,loaded};
-    const distance=step*height-offset;
-    if(Math.abs(distance)<2||reduced())return finish();
-    motion=track.animate([{translate:'0 '+(-offset)+'px'},{translate:'0 '+(-step*height)+'px'}],
+    // 실제 스크롤은 방향 감지에만 쓴다. 관성을 JS로 상쇄하면 프레임마다 화면이 흔들린다.
+    if(reduced())return finish();
+    motion=track.animate([{translate:'0 0'},{translate:'0 '+(-step*100)+'%'}],
       {duration:145,easing:'cubic-bezier(.2,.74,.18,1)',fill:'forwards'});
     motion.onfinish=finish;
   }
@@ -866,26 +866,18 @@ function bindReels(rail){
       // 다음 스와이프가 직전 애니메이션보다 빠르면 먼저 현재 순서를 확정한다.
       if(target)finish();
       if(disposed)return;
-      motion?.cancel();motion=null;
       start(offset);
     }
-    // 손가락이 계속 움직이거나 관성 스크롤이 남아도 한 번만 넘긴다.
-    if(locked&&!disposed)track.style.transform='translateY('+offset+'px)';
   }
   function settle(){
     if(disposed||!height||!rail.isConnected)return;
     clearTimeout(timer);
     const offset=rail.scrollTop-height;
     if(!locked&&Math.abs(offset)>=14)scroll();
-    if(locked){
-      locked=false;center();
-      return;
-    }
-    if(Math.abs(offset)<1||motion)return;
+    if(disposed)return;
+    locked=false;
+    if(Math.abs(offset)<1)return;
     center();
-    if(reduced())return;
-    motion=track.animate([{translate:'0 '+(-offset)+'px'},{translate:'0 0'}],{duration:85,easing:'ease-out'});
-    motion.onfinish=()=>{motion=null;};
   }
   center();
   const resize=new ResizeObserver(()=>{
@@ -901,7 +893,6 @@ function bindReels(rail){
     rail.removeEventListener('scroll',scroll);
     if(end)rail.removeEventListener('scrollend',settle);
     clearTimeout(timer);resize.disconnect();motion?.cancel();
-    track.style.transform='';
   };
 }
 

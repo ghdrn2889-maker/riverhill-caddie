@@ -451,8 +451,11 @@ body:has(#cn-page[open]){overflow:hidden}
  #cn-page .cn-up-next .cn-channel{display:none}
 }
 #cn-page[data-section=play] main.cn-fits{touch-action:auto}
-#cn-page .cn-reels{height:100%;overflow-y:auto;overscroll-behavior-y:contain;overflow-anchor:none;scrollbar-width:none;background:#000}
-#cn-page .cn-track{height:100%}
+#cn-page .cn-reels{height:100%;overflow-y:auto;overscroll-behavior-y:none;overflow-anchor:none;scrollbar-width:none;background:#000}
+/* 앞뒤 한 화면씩 제스처 여유를 남기고, 영상은 관성 스크롤과 분리한다. */
+#cn-page .cn-reels::after{content:"";display:block;height:200%}
+#cn-page .cn-reel-window{position:sticky;top:0;height:100%;overflow:clip}
+#cn-page .cn-track{position:relative;top:-100%;height:100%}
 /* 쇼츠 전용 화면. 앱의 모든 조작은 플레이어 바깥에 둔다. */
 #cn-page[data-section=play]:not(.cn-wide-mode){background:#000;color:#fff;color-scheme:dark}
 #cn-page .cn-screen iframe{display:block;border:0;width:100%;height:100%}

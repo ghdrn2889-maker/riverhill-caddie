@@ -104,6 +104,7 @@ for(const video of [playing,wide]){
   assert.equal(video.match(/<iframe/g).length,1);
 }
 assert.equal(playing.match(/class="cn-neighbor"/g).length,2);
+assert.match(playing,/class="cn-reel-window"><div class="cn-track"/);
 assert.doesNotMatch(clips([first],first.id,true),/cn-reels/);
 assert.doesNotMatch(wide,/cn-reels/);
 // 짧게 밀어도 손을 떼기 전에 다음 영상을 요청하고, 같은 동작의 관성은 한 번만 처리한다.
@@ -121,21 +122,25 @@ const mount=vm.runInNewContext(src.replace(/\}\)\(\);\s*$/, `
   matchMedia:()=>({matches:false}),
   ResizeObserver:class{constructor(fn){resize=fn}observe(){}disconnect(){resize=null;}}
 });
-const track={style:{},animate(){return animation={cancel(){}};}};
-const rail={clientHeight:760,isConnected:true,firstElementChild:track,onscrollend:null,addEventListener(k,f){this[k]=f;},removeEventListener(k,f){assert.equal(this[k],f);delete this[k];}};
+const track={style:Object.freeze({}),animate(frames){return animation={frames,cancel(){}};}};
+const rail={clientHeight:760,isConnected:true,querySelector(s){assert.equal(s,'.cn-track');return track;},onscrollend:null,addEventListener(k,f){this[k]=f;},removeEventListener(k,f){assert.equal(this[k],f);delete this[k];}};
 const unmount=mount(rail,all);
 assert.equal(rail.scrollTop,760);
-rail.scrollTop+=9;rail.scroll();rail.scrollend();animation.onfinish();
+rail.scrollTop+=9;rail.scroll();rail.scrollend();assert.equal(animation,undefined);
 assert.equal(rail.scrollTop,760);
 assert.deepEqual(requests,[]);
 rail.scrollTop+=15;rail.scroll();
 assert.deepEqual(requests,[all[2].id]);
 assert.deepEqual(moves,[]);
+assert.equal(animation.frames[1].translate,'0 -100%');
+const slide=animation;
 animation.onfinish();
-rail.scrollTop+=380;rail.scroll();rail.scrollend();
+for(const delta of [32,120,210,100,65,34,12,5,2]){rail.scrollTop+=delta;rail.scroll();}
+assert.equal(animation,slide);
+rail.scrollend();
 assert.deepEqual(moves,[[all[2].id,true,true]]);
 assert.equal(rail.scrollTop,760);
-assert.equal(track.style.transform,'');
+assert.equal(track.style.transform,undefined);
 rail.clientHeight=680;resize();rail.scrollend();
 assert.equal(rail.scrollTop,680);
 rail.scrollTop-=16;rail.scroll();rail.scrollend();animation.onfinish();
