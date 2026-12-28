@@ -41,11 +41,12 @@ assert.match(closed,/i\.ytimg\.com\/vi\/Abc1234_567\/oar2\.jpg/);
 assert.ok(!closed.includes('<예시>'));
 const all=[first,other,{...first,id:'Ghi1234_567'}, {...other,id:'Jkl1234_567'}, {...other,id:'Mno1234_567'}];
 const htmlClip=clips(all,first.id);
-assert.match(htmlClip,/현장의 시선/);
-assert.match(htmlClip,/cn-split/);
-assert.match(htmlClip,/Jkl1234_567.*cn-shorts.*Mno1234_567/);
+assert.match(htmlClip,/cn-library-head.*librarySearch.*cn-video-grid/);
+assert.doesNotMatch(htmlClip,/cn-overview|cn-play-actions|다른 클립|<예시>/);
+assert.equal((htmlClip.match(/data-cn="play:/g)||[]).length,all.length);
+assert.equal((htmlClip.match(/data-cn="librarySave:/g)||[]).length,all.length);
 assert.doesNotMatch(htmlClip,/<iframe/);
-assert.match(clips(all,other.id),/cn-landscape/);
+assert.match(clips(all,other.id),/cn-video-wide/);
 const playing=clips(all,first.id,true);
 assert.equal(playing.match(/<iframe/g).length,1);
 assert.match(playing,/youtube\.com\/embed\/Abc1234_567\?/);
@@ -67,13 +68,13 @@ console.log('Clip display passed: escaped titles, formats, mixed gallery, scoped
 
 const general={...first,kind:'general',summary:'이전 요약',tip:'이전 팁'};
 assert.match(clips([first]),/cn-pick/);
-assert.match(clips([first],first.id),/추천 클립/);
+assert.match(clips([first],first.id),/cn-pick/);
 assert.doesNotMatch(clips([general]),/cn-pick/);
 const bare=clips([general],first.id);
-assert.match(bare,/일반 클립/);
+assert.doesNotMatch(bare,/cn-pick/);
 assert.match(bare,/쇼츠 재생/);
 assert.doesNotMatch(bare,/이전 요약|이전 팁|현장의 시선|설명 기반 요약|undefined/);
-assert.match(clips([{...other,summary:undefined,tip:undefined}],other.id),/일반 클립/);
+assert.doesNotMatch(clips([{...other,summary:undefined,tip:undefined}],other.id),/cn-pick/);
 assert.match(clips([general],first.id,true),/youtube\.com\/embed\/Abc1234_567/);
 
 const mixed=clips([other,...all.filter(x=>x!==other)]);
@@ -83,6 +84,7 @@ assert.match(clips([other]),/hqdefault\.jpg/);
 assert.doesNotMatch(clips([other]),/portrait/);
 const wide=clips(all,other.id,true);
 assert.match(wide,/cn-cinema/);
+assert.match(wide,/현장의 시선/);
 assert.match(wide,/watchWide:Jkl1234_567/);
 assert.doesNotMatch(wide,/cn-caption|cn-player|위아래|watchWide:Abc1234_567/);
 assert.equal(wide.match(/<iframe/g).length,1);
@@ -90,7 +92,7 @@ assert.match(playing,/cn-player/);
 assert.doesNotMatch(playing,/cn-cinema/);
 
 // 첫 탭은 재생으로, 모두 보기는 상세 목록으로 연결한다.
-assert.match(mixed,/data-cn="clip:Def1234_567"/);
+assert.match(mixed,/data-cn="clip"/);
 assert.match(mixed,/data-cn="play:Abc1234_567"/);
 assert.match(htmlClip,/data-cn="play:Def1234_567"/);
 assert.match(htmlClip,/data-cn="play:Ghi1234_567"/);
@@ -192,6 +194,31 @@ plaza.enter([other]);
 assert.equal(plaza.ids(),other.id);
 assert.equal(all.map(v=>v.id).join(','),raw);
 console.log('Plaza shuffle passed: stable playback, different first cards, original admin order.');
+
+const library=vm.runInNewContext(src.replace(/\}\)\(\);\s*$/, `
+ return (videos,filter='home',q='')=>{
+   data={videos};view={filter,q,id:'search'};
+   prefs={shorts:new Set([videos[0]?.id]),wide:new Set([videos[3]?.id])};
+   const cards=libraryVideos();
+   return [cards.map(v=>v.id).join(','),libraryHome(),shuffleClips(videos)];
+ };
+})();`),{window:events,document:events});
+const sample=Array.from({length:19},(_,i)=>({...first,id:String(i).padStart(11,'0'),short:i%3!==0||!i,
+  by:'채널 '+(i%5),title:i===1?'Caddie ｜ 드라이버 ｜ 티샷':'골프 영상 '+i,published:first.published+i}));
+assert.equal(library(sample,'short')[0],sample.filter(v=>v.short).map(v=>v.id).join(','));
+assert.equal(library(sample,'wide')[0],sample.filter(v=>!v.short).map(v=>v.id).join(','));
+assert.equal(library(sample,'home','cADdie 티 샷 채널1')[0],sample[1].id);
+assert.equal(library(sample,'latest')[0],sample.slice().reverse().map(v=>v.id).join(','));
+assert.equal(library(sample,'saved')[0],[sample[0].id,sample[3].id].join(','));
+assert.match(library(sample,'wide','토마토')[1],/검색 결과가 없어요/);
+assert.doesNotMatch(library(sample,'home','"><script>')[1],/<script>/);
+for(let n=0;n<=sample.length;n++){
+  const [,html,shuffled]=library(sample.slice(0,n));
+  const ids=[...html.matchAll(/data-cn="play:(\d+)"/g)].map(m=>m[1]);
+  assert.equal(ids.length,n);assert.equal(new Set(ids).size,n);
+  if(n>10)assert.equal(new Set(shuffled.filter(v=>v.short).slice(0,4).map(v=>v.by)).size,4);
+}
+console.log('Clip home passed: mixed cards, channel diversity, search, filters, saved videos, unique IDs.');
 
 const handlers=new Map(),rotation=[];
 const screenDoc={

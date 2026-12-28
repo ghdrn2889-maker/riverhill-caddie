@@ -108,7 +108,7 @@ function initPrefs(){
   let v;
   try{if(owner)v=JSON.parse(localStorage.getItem(settings()));}catch{}
   prefs={};
-  for(const k of ['save','follow','hide','shorts']) prefs[k]=new Set(Array.isArray(v?.[k])?v[k]:[]);
+  for(const k of ['save','follow','hide','shorts','wide']) prefs[k]=new Set(Array.isArray(v?.[k])?v[k]:[]);
 }
 function persist(onFail=toast){
   if(owner)try{localStorage.setItem(settings(),JSON.stringify(prefs,(_,v)=>v instanceof Set?[...v]:v));return;}catch{}
@@ -320,7 +320,8 @@ function render(y=0){
 function navigate(page,id){
   notice.textContent="";
   stack.push({...view,y:main.scrollTop,left:main.querySelector('.cn-strip')?.scrollLeft});
-  view={page,id,q:''};
+  const order=view.page==='clip'&&page==='play'?libraryVideos().map(v=>v.id):null;
+  view={page,id,q:'',order};
   history.pushState({cn:stack.length+1},'');
   render();
   (main.querySelector('.cn-query input')||main).focus({preventScroll:true});
@@ -421,8 +422,29 @@ function handle(ev){
   if(act==='watchWide'&&view.page==='play'&&clips().some(v=>v.id===id&&!v.short)){
     selectClip(id);return;
   }
-  if(act==='clip'&&view.page==='clip'){
-    view.id=id;view.left=0;render();main.focus({preventScroll:true});return;
+  if(act==='librarySearch'){
+    navigate('clip','search');
+    main.querySelector('.cn-find-video input').focus({preventScroll:true});
+    return;
+  }
+  if(act==='libraryClear'){
+    const input=main.querySelector('.cn-find-video input');
+    view.q=input.value='';
+    refreshLibrary();input.focus({preventScroll:true});return;
+  }
+  if(act==='libraryTab'){
+    view.filter=id;refreshLibrary();return;
+  }
+  if(act==='librarySave'){
+    const v=clips().find(x=>x.id===id);
+    if(!v)return;
+    const set=videoBookmarks(v),save=!set.has(v.id);
+    if(save)set.add(id);else set.delete(id);
+    toast(save?'저장한 영상에 담았어요.':'저장을 취소했어요.');
+    persist();
+    if(view.filter==='saved')refreshLibrary(false);
+    else b.outerHTML=libraryBookmark(v);
+    return;
   }
   if(act==='digest'||act==='full'){
     const toggle=main.querySelector('.cn-switch'),panel=main.querySelector('#cn-summary');
@@ -646,6 +668,17 @@ function shuffleClips(list){
       if(next>=0)[copy[first],copy[next]]=[copy[next],copy[first]];
     }
     lastLead.set(short,copy[first].id);
+    // 첫 묶음은 채널을 다양하게, 이후에는 같은 채널이 연달아 나오지 않게 한다.
+    const slots=copy.map((v,i)=>!!v.short===short?i:-1).filter(i=>i>=0);
+    const seen=new Set([copy[first].by]);
+    for(let k=1;k<slots.length;k++){
+      const pos=slots[k],prev=copy[slots[k-1]].by;
+      const pool=slots.slice(k);
+      const next=(k<(short?4:3)?pool.find(i=>!seen.has(copy[i].by)):null)
+        ??pool.find(i=>copy[i].by!==prev)??pos;
+      [copy[pos],copy[next]]=[copy[next],copy[pos]];
+      seen.add(copy[pos].by);
+    }
   }
   return copy;
 }
@@ -685,23 +718,87 @@ function highlights(){
   const shorts=list.filter(v=>v.short===true);
   const preview=shorts.length?shorts.slice(0,8):list.slice(0,1);
   return '<section class="cn-clips"><div class="cn-news-heading"><h2>'+clipLogo+'캐디 클립</h2>'+
-    btn('clip:'+list[0].id,(list.length>1?'모두 보기':'클립 보기')+svg('next'))+'</div>'+clipRail(preview)+'</section>';
+    btn('clip',(list.length>1?'모두 보기':'클립 보기')+svg('next'))+'</div>'+clipRail(preview)+'</section>';
 }
-function related(list){
-  if(!list.length)return '';
-  const wide=list.filter(v=>!v.short).map(v=>btn('play:'+v.id,clipThumb(v)+'<b>'+e(clipTitle(v))+'</b>'+clipBy(v),'','cn-wide'));
-  const shorts=list.filter(v=>v.short);
-  // 가로 영상 두 편마다 쇼츠를 한 줄씩 배치하고 남은 영상도 마지막 줄에서 모두 접근할 수 있게 한다.
-  const rows=Math.min(Math.max(1,Math.floor(wide.length/2)),Math.ceil(shorts.length/6));
-  const perRow=Math.ceil(shorts.length/(rows||1));
-  for(let j=rows-1;j>=0;j--){
-    const group=shorts.slice(j*perRow,(j+1)*perRow);
-    if(group.length)wide.splice(2*(j+1),0,'<section class="cn-shorts"><h3>'+clipLogo+'쇼츠</h3>'+clipRail(group)+'</section>');
+// 캐디 클립 홈과 검색 결과. 광장에 들어올 때 정한 순서를 재사용한다.
+const libraryTabs=[['home','홈'],['wide','동영상'],['short','쇼츠'],['latest','최신순'],['saved','저장']];
+const videoBookmarks=v=>v.short?prefs?.shorts:prefs?.wide;
+const searchKey=s=>String(s||'').normalize('NFC').toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
+function libraryVideos(){
+  const filter=view?.filter||'home';
+  const words=(view?.q||'').trim().split(/\s+/).map(searchKey).filter(Boolean);
+  const list=clips().filter(v=>{
+    if(filter==='wide'&&v.short||filter==='short'&&!v.short)return false;
+    if(filter==='saved'&&!videoBookmarks(v)?.has(v.id))return false;
+    if(!words.length)return true;
+    const haystack=searchKey(v.title+' '+(v.by||''));
+    return words.every(word=>haystack.includes(word));
+  });
+  if(filter==='latest')list.sort((a,b)=>b.published-a.published);
+  return list;
+}
+function libraryBookmark(v){
+  const saved=!!videoBookmarks(v)?.has(v.id);
+  return btn('librarySave:'+v.id,svg('save',saved),(saved?'저장 취소':'영상 저장')+' · '+clipTitle(v),'cn-mark'+(saved?' picked':''));
+}
+function channelAvatar(by){
+  const initial=Array.from((by||'').trim())[0]||'▶';
+  return '<span class="cn-avatar" aria-hidden="true" style="--hue:'+(initial.codePointAt(0)*37%360)+'">'+e(initial)+'</span>';
+}
+function libraryCard(v,compact=false){
+  const tall=v.short&&!compact;
+  const parts=clipTitle(v).split(/\s+[｜|]\s+/);
+  const title='<b>'+e(tall&&parts.length>=3?parts.slice(1).join(' · '):clipTitle(v))+'</b>';
+  const by='<span class="cn-card-by">'+e(v.by)+' · '+clipDate.format(v.published)+'</span>';
+  const text=tall?title:'<span class="cn-card-text">'+(compact?'':channelAvatar(v.by))+'<span>'+title+by+'</span></span>';
+  const style=compact?'cn-video-row'+(v.short?' is-short':''):tall?'cn-video-short':'cn-video-wide';
+  return '<div class="cn-video-card '+style+'">'+btn('play:'+v.id,clipThumb(v)+text,
+    (v.short?'쇼츠':'동영상')+' 재생 · '+clipTitle(v)+' · '+v.by,'cn-open-video')+libraryBookmark(v)+'</div>';
+}
+function libraryResults(){
+  const list=libraryVideos();
+  if(!list.length)return '<div class="cn-video-empty">'+(view?.q?.trim()?'검색 결과가 없어요.':
+    view?.filter==='saved'?'영상의 북마크를 누르면 여기에 모여요.':'표시할 영상이 없어요.')+'</div>';
+  if(view?.q?.trim()||view?.filter==='latest'){
+    return (view?.q?.trim()?'<p class="cn-result-count">검색 결과 '+list.length+'편</p>':'')+
+      list.map(v=>libraryCard(v,true)).join('');
   }
-  return '<section class="cn-related"><h2>다른 클립</h2>'+wide.join('')+'</section>';
+  const shorts=list.filter(v=>v.short),wide=list.filter(v=>!v.short);
+  const blocks=Math.max(1,Math.ceil(shorts.length/4));
+  const rows=[];
+  for(let i=0;i<blocks;i++){
+    const group=shorts.slice(i*4,i*4+4);
+    if(group.length===1)rows.push(libraryCard(group[0],true));
+    else if(group.length)rows.push('<section class="cn-video-grid" aria-label="쇼츠">'+group.map(v=>libraryCard(v)).join('')+'</section>');
+    const a=Math.floor(i*wide.length/blocks),b=Math.floor((i+1)*wide.length/blocks);
+    for(const v of wide.slice(a,b))rows.push(libraryCard(v));
+  }
+  return rows.join('');
+}
+function libraryHome(){
+  const search=view?.id==='search';
+  const tools=search?'<form class="cn-find-video" role="search">'+
+    '<input type="search" enterkeyhint="search" aria-label="클립 검색" placeholder="제목 또는 채널 검색" autocomplete="off" value="'+e(view.q)+'">'+
+    btn('libraryClear',svg('close'),'검색어 지우기')+'</form>':
+    '<h1>'+clipLogo+'캐디 클립</h1>'+btn('librarySearch',svg('search'),'클립 검색');
+  const tabs=libraryTabs.map(([key,label])=>'<button type="button" data-cn="libraryTab:'+key+
+    '" aria-pressed="'+(key===(view?.filter||'home'))+'">'+(search&&key==='home'?'전체':label)+'</button>').join('');
+  return '<div class="cn-library"><div class="cn-library-head"><div class="cn-library-bar">'+btn('back',svg('back'),search?'검색 닫기':'뒤로')+
+    tools+'</div><div class="cn-library-tabs" role="group" aria-label="영상 분류">'+tabs+'</div></div>'+
+    '<div class="cn-library-list">'+libraryResults()+'</div></div>';
+}
+function refreshLibrary(reset=true){
+  const tab=view.filter||'home';
+  for(const b of main.querySelectorAll('.cn-library-tabs button'))b.setAttribute('aria-pressed',String(b.dataset.cn==='libraryTab:'+tab));
+  main.querySelector('.cn-library-list').innerHTML=libraryResults();
+  if(reset)main.scrollTop=0;
 }
 function queue(id,playing){
   const all=clips(),v=all.find(x=>x.id===id);
+  if(view?.order){
+    const rank=new Map(view.order.map((key,index)=>[key,index]));
+    all.sort((a,b)=>(rank.get(a.id)??all.length)-(rank.get(b.id)??all.length));
+  }
   const list=playing&&v?all.filter(x=>!!x.short===!!v.short):all;
   return {v,list,i:list.indexOf(v)};
 }
@@ -938,8 +1035,7 @@ function shortBar(){
 function shortCaption(v){
   const saved=!!prefs?.shorts?.has(v.id);
   const by=v.by||'YouTube';
-  const initial=Array.from(by.trim())[0]||'▶';
-  const channel='<span class="cn-avatar" aria-hidden="true" style="--hue:'+(initial.codePointAt(0)*37%360)+'">'+e(initial)+'</span>';
+  const channel=channelAvatar(by);
   const text='<span><b>'+e(by)+'</b><span aria-live="polite">'+e(clipTitle(v))+'</span></span>';
   return '<div class="cn-caption">'+btn('shortInfo',channel+text,'영상 정보 · '+by+' · '+clipTitle(v),'cn-short-meta')+
     btn('shortSave',svg('save',saved),saved?'저장 취소':'쇼츠 저장','cn-short-save'+(saved?' picked':''))+
@@ -1030,38 +1126,25 @@ async function shortAction(act,id,b){
   shortSheet(act);
 }
 function clipPage(id,playing){
-  const {v,list,i}=queue(id,playing);
+  if(!playing)return libraryHome();
+  const {v,list,i}=queue(id,true);
   if(!v)return empty('현재 볼 수 없는 클립이에요','',btn('back','돌아가기','','cn-quiet'));
   const n=list.length;
-  const end=playing&&!v.short?'':
-    '<span>'+(i+1)+' <span>/ '+n+'</span></span>';
-  const bar=playing&&v.short?shortBar():'<div class="cn-clip-bar">'+btn('back',svg('back'),'뒤로')+'<h1>'+clipLogo+'캐디 클립'+
-    '</h1>'+end+'</div>';
+  const bar=v.short?shortBar():'<div class="cn-clip-bar">'+btn('back',svg('back'),'뒤로')+'<h1>'+clipLogo+'캐디 클립</h1></div>';
   const step=dir=>n>1?btn(dir<0?'prevClip':'nextClip',svg('next'),(dir<0?'이전':'다음')+' 클립','cn-step'):'';
   const title='<h2>'+e(clipTitle(v))+'</h2>';
-  const play=v.short?'쇼츠 재생':'영상 재생';
-  // 실제로 재생을 누른 뒤 한 개만 마운트한다. 화면 교체 시 iframe도 함께 제거된다.
-  if(playing){
-    const origin=window.location?.origin;
-    const control=origin&&/^https?:/.test(origin)?'&amp;enablejsapi=1&amp;origin='+encodeURIComponent(origin):'';
-    const swipe=!v.short&&touchVideo();
-    const embed='<iframe title="'+e(clipTitle(v))+
-      '" src="https://www.youtube.com/embed/'+v.id+'?playsinline=1&amp;autoplay=1&amp;mute=0&amp;rel=0'+(swipe?'&amp;fs=0':'')+control+'" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>';
-    const screen='<div class="cn-screen">'+(v.short?embed:'<div class="cn-stage">'+
-      (swipe?'<div class="cn-pan">'+embed+'</div>':embed)+
-      btn('shrinkWide',svg('shrink'),'전체화면 닫기','cn-shrink')+'</div>')+'</div>';
-    if(!v.short)return widePlayer(v,list,i,bar,screen,title,step);
-    const player='<div class="cn-player">'+bar+screen+shortCaption(v)+
-      '<section class="cn-short-sheet" hidden></section></div>';
-    return shortFeed(player,list,i);
-  }
-
-  const brief=hasBrief(v);
-  return '<div class="cn-clip-detail">'+bar+'<div class="cn-overview"><div class="'+(v.short?'cn-split':'cn-landscape')+'">'+
-    btn('play:'+v.id,clipThumb(v,false),play)+'<div>'+clipKind(v)+title+clipBy(v)+(brief?'<p>'+e(v.summary)+'</p>':'')+'</div></div>'+
-    (brief?'<div class="cn-field-note"><b>'+svg('chat')+'현장의 시선</b>'+e(v.tip)+'</div>':'')+
-    '<div class="cn-play-actions">'+step(-1)+btn('play:'+v.id,play,'','cn-play')+step(1)+'</div>'+(brief?'<small>제작자 설명 기반 요약</small>':'')+'</div>'+
-    related(list.filter(x=>x.id!==id))+'</div>';
+  const origin=window.location?.origin;
+  const control=origin&&/^https?:/.test(origin)?'&amp;enablejsapi=1&amp;origin='+encodeURIComponent(origin):'';
+  const swipe=!v.short&&touchVideo();
+  const embed='<iframe title="'+e(clipTitle(v))+
+    '" src="https://www.youtube.com/embed/'+v.id+'?playsinline=1&amp;autoplay=1&amp;mute=0&amp;rel=0'+(swipe?'&amp;fs=0':'')+control+'" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>';
+  const screen='<div class="cn-screen">'+(v.short?embed:'<div class="cn-stage">'+
+    (swipe?'<div class="cn-pan">'+embed+'</div>':embed)+
+    btn('shrinkWide',svg('shrink'),'전체화면 닫기','cn-shrink')+'</div>')+'</div>';
+  if(!v.short)return widePlayer(v,list,i,bar,screen,title,step);
+  const player='<div class="cn-player">'+bar+screen+shortCaption(v)+
+    '<section class="cn-short-sheet" hidden></section></div>';
+  return shortFeed(player,list,i);
 }
 function cycleClip(delta){
   const {i,list}=queue(view.id,view.page==='play');
@@ -1161,11 +1244,19 @@ function openNews(id,manage,fromHome){
     if(ev.target.closest('.cn-club'))main.classList.toggle('cn-fits',main.scrollHeight<=main.clientHeight+1);
   },true);
   dialog.addEventListener('click',handle);
-  dialog.addEventListener('submit',submit);
+  dialog.addEventListener('submit',ev=>{
+    if(ev.target.matches('.cn-find-video')){
+      ev.preventDefault();ev.target.querySelector('input').blur();return;
+    }
+    submit(ev);
+  });
   dialog.addEventListener('change',ev=>{if(ev.target.name==='picture')choosePhoto(ev.target);});
   dialog.addEventListener('input',ev=>{
     const check=main.querySelector('[name=confirmed]');
     if(check&&ev.target!==check)check.checked=false;
+    if(ev.target.closest('.cn-find-video')){
+      view.q=ev.target.value;refreshLibrary();return;
+    }
     if(ev.target.closest('.cn-short-filter'))return shortResults();
     if(!ev.target.closest('.cn-query'))return;
     view.q=ev.target.value;
