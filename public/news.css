@@ -436,12 +436,12 @@ body:has(#cn-page[open]){overflow:hidden}
 #cn-page .cn-expanded .cn-stage .cn-shrink{display:flex;flex:none;color:#fff;align-self:flex-end;margin-bottom:6px}
 #cn-page.cn-wide-mode:has(.cn-expanded) main{overflow:hidden}
 #cn-page .cn-cinema:has(.cn-expanded)>:is(.cn-clip-bar,.cn-view-info){visibility:hidden}
-@media(orientation:portrait) and (pointer:coarse),(orientation:portrait) and (max-width:600px){
- #cn-page .cn-expanded .cn-stage{
-   width:100vh;height:100vw;width:100dvh;height:100dvw;inset:0 auto auto 100%;
-   transform-origin:0 0;transform:rotate(90deg);
-   padding:env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left) env(safe-area-inset-top);
- }
+/* 회전을 지원하지 않거나 기기 회전이 지연돼도 화면을 옆으로 눕히지 않는다. */
+@media(orientation:portrait){
+ #cn-page .cn-expanded .cn-stage{flex-direction:column;justify-content:center}
+ #cn-page .cn-expanded .cn-stage::before{display:none}
+ #cn-page .cn-expanded .cn-stage .cn-pan{flex:0 0 max(200px,56.25vw);max-height:calc(100% - 100px)}
+ #cn-page .cn-expanded .cn-stage .cn-shrink{position:absolute;bottom:env(safe-area-inset-bottom);right:env(safe-area-inset-right)}
 }
 #cn-page .cn-view-info{padding:16px var(--edge) calc(22px + env(safe-area-inset-bottom))}
 #cn-page .cn-view-info h2{font-size:21px;font-weight:765;letter-spacing:-.044em;line-height:1.37;text-wrap:pretty}

@@ -1011,7 +1011,7 @@ function bindWideSwipe(session,pan){
     reset(full);
     if(distance<55)return;
     if(full)session.shrink();
-    else session.expand();
+    else session.expand(true);
   }
   function scroll(){
     clearTimeout(timeout);
@@ -1026,13 +1026,29 @@ function bindWideSwipe(session,pan){
   }};
 }
 
-// 앱의 확대는 브라우저 전체화면을 요청하지 않는다. 세로 기기는 CSS로 가로 배치한다.
+// 버튼과 스와이프 모두 실제 전체화면 진입 후 기기 방향을 요청한다.
 function bindWideScreen(session,box){
   const orientation=window.screen?.orientation;
   const current=()=>document.fullscreenElement||document.webkitFullscreenElement;
   const pan=box.querySelector('.cn-pan');
   const swipe=pan&&bindWideSwipe(session,pan);
-  let locking=false,returnY=0;
+  let lock=null,opening=false,disposed=false,returnY=0,retry;
+  function lockLandscape(second=false){
+    if(disposed||lock||!orientation?.lock)return;
+    const attempt=lock={};
+    const failed=()=>{
+      if(disposed||attempt!==lock)return;
+      // 화면 전환 중 잠금이 거부되면 전환 완료 후 한 번만 다시 시도한다.
+      if(!second&&current()===box){
+        retry=setTimeout(()=>{
+          if(current()!==box||attempt!==lock)return;
+          lock=null;
+          lockLandscape(true);
+        },300);
+      }
+    };
+    try{orientation.lock('landscape').catch(failed);}catch{failed();}
+  }
   function display(expanded){
     const changed=box.classList.contains('cn-expanded')!==expanded;
     if(!changed)return;
@@ -1043,8 +1059,9 @@ function bindWideScreen(session,box){
     }
   }
   function unlock(){
-    if(!locking)return;
-    locking=false;
+    clearTimeout(retry);retry=null;
+    if(!lock)return;
+    lock=null;
     try{orientation.unlock();}catch{}
   }
   function restore(){
@@ -1057,29 +1074,52 @@ function bindWideScreen(session,box){
     }
   }
   function sync(){
+    if(disposed)return;
     const full=current();
-    if(full===session.frame){
-      if(!locking&&orientation?.lock){
-        locking=true;
-        try{orientation.lock('landscape').catch(()=>{});}catch{}
-      }
-    }else unlock();
+    if(full===box){
+      display(true);
+      lockLandscape();
+    }else if(full===session.frame)lockLandscape();
+    else if(!session.inlineFull){
+      if(box.classList.contains('cn-expanded'))restore();
+      else unlock();
+    }
   }
-  session.expand=()=>{
-    if(current()||session.inlineFull||session!==clipSession)return;
+  session.expand=async(fromSwipe=false)=>{
+    if(current()||session.inlineFull||opening||session!==clipSession)return;
+    if(notice)notice.textContent='';
     returnY=main.scrollTop;
+    if(box.requestFullscreen&&document.fullscreenEnabled!==false){
+      opening=true;
+      try{
+        await box.requestFullscreen({navigationUI:'hide'});
+        sync();
+        return;
+      }catch{
+        if(disposed||current())return;
+        // iframe 위에서 밀면 브라우저가 직접 탭을 요구할 수 있다.
+        if(fromSwipe&&!window.matchMedia?.('(display-mode: standalone)').matches){
+          toast('가로로 보려면 영상 오른쪽 아래의 확대 버튼을 눌러 주세요.');
+          return;
+        }
+      }finally{opening=false;}
+    }
+    // 전체화면 API가 없는 환경에서도 허용되는 경우 기기 방향을 잠근다.
     history.pushState({cn:stack.length+1,full:true},'');
     session.inlineFull=true;
     display(true);
+    lockLandscape();
     box.querySelector('.cn-shrink').focus({preventScroll:true});
   };
   session.shrink=()=>{
-    if(session.inlineFull&&history.state?.full)history.back();
+    if(current()===box)document.exitFullscreen().catch(sync);
+    else if(session.inlineFull&&history.state?.full)history.back();
   };
   session.restore=restore;
   document.addEventListener('fullscreenchange',sync);
   document.addEventListener('webkitfullscreenchange',sync);
   session.disposeWide=()=>{
+    disposed=true;
     swipe?.dispose();
     document.removeEventListener('fullscreenchange',sync);
     document.removeEventListener('webkitfullscreenchange',sync);
@@ -1396,6 +1436,9 @@ function openNews(id,manage,fromHome){
   }
   dialog.addEventListener('cancel',ev=>{
     if(ev.cancelable)ev.preventDefault();
+    if(ev.cancelable&&document.fullscreenElement?.classList.contains('cn-expanded')){
+      clipSession?.shrink?.();return;
+    }
     if(!closing&&history.state?.cn)history.back();
   });
   dialog.addEventListener('toggle',ev=>{

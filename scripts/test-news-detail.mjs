@@ -347,11 +347,13 @@ const screenDoc={
 };
 const orientation={async lock(type){rotation.push(type);},unlock(){rotation.push('unlock');}};
 const screenHistory={
+  state:null,
   pushState(state){assert.ok(!this.state);this.state=state;},
   back(){this.state=null;wideSession.restore();}
 };
-const bindScreen=vm.runInNewContext(src.replace(/\}\)\(\);\s*$/, 'return (session,box)=>{clipSession=session;stack=[];main={scrollTop:24,focus(){}};bindWideScreen(session,box);};})();'),{
-  window:{...events,screen:{orientation}},document:screenDoc,history:screenHistory,clearTimeout,setTimeout
+const hints=[];
+const bindScreen=vm.runInNewContext(src.replace(/\}\)\(\);\s*$/, 'return (session,box)=>{clipSession=session;stack=[];toast=hint;main={scrollTop:24,focus(){}};bindWideScreen(session,box);};})();'),{
+  window:{...events,screen:{orientation}},document:screenDoc,history:screenHistory,clearTimeout,setTimeout,hint:t=>hints.push(t)
 });
 const flags=new Set();
 const panEvents=new Map();
@@ -363,13 +365,18 @@ const pan={
 const box={
   querySelector:k=>k==='.cn-pan'?pan:{focus(){}},
   classList:{toggle:(k,on)=>on?flags.add(k):flags.delete(k),contains:k=>flags.has(k)},
-  requestFullscreen(){assert.fail('App expansion must avoid the browser fullscreen prompt');}
+  async requestFullscreen(options){
+    assert.equal(options.navigationUI,'hide');
+    screenDoc.fullscreenElement=this;
+    handlers.get('fullscreenchange')();
+  }
 };
 const wideSession={frame};
 bindScreen(wideSession,box);
 await wideSession.expand();
-assert.equal(screenHistory.state.full,true);
-assert.equal(wideSession.inlineFull,true);
+assert.equal(screenDoc.fullscreenElement,box);
+assert.equal(screenHistory.state,null);
+assert.deepEqual(rotation,['landscape']);
 wideSession.expand();
 assert.ok(flags.has('cn-expanded'));
 wideSession.shrink();
@@ -388,6 +395,8 @@ await drag(22);
 assert.equal(pan.scrollTop,0);
 assert.equal(flags.size,0);
 await drag(98);
+assert.equal(screenDoc.fullscreenElement,box);
+assert.equal(rotation.at(-1),'landscape');
 assert.ok(flags.has('cn-expanded'));
 assert.equal(pan.scrollTop,160);
 await drag(-12);
@@ -395,8 +404,37 @@ assert.equal(pan.scrollTop,160);
 await drag(-105);
 assert.equal(flags.size,0);
 assert.equal(pan.scrollTop,0);
+assert.deepEqual(rotation,['landscape','unlock','landscape','unlock','landscape','unlock']);
+// 스와이프 권한이 거부되면 직접 탭으로 재시도할 수 있어야 한다.
+const nativeRequest=box.requestFullscreen;
+box.requestFullscreen=async()=>{throw Error('NotAllowedError');};
+await drag(98);
+assert.equal(hints.length,1);
+assert.equal(flags.size,0);
+assert.equal(screenHistory.state,null);
+box.requestFullscreen=nativeRequest;
+await wideSession.expand();
+assert.equal(screenDoc.fullscreenElement,box);
+await screenDoc.exitFullscreen();
+screenDoc.fullscreenEnabled=false;
+await wideSession.expand();
+assert.equal(wideSession.inlineFull,true);
+assert.equal(screenHistory.state.full,true);
+assert.equal(rotation.at(-1),'landscape');
+wideSession.shrink();
+assert.equal(wideSession.inlineFull,false);
+assert.equal(rotation.at(-1),'unlock');
+screenDoc.fullscreenEnabled=true;
+let attempts=0;
+orientation.lock=async()=>{attempts++;throw Error('Interrupted');};
+await wideSession.expand();
+assert.equal(screenDoc.fullscreenElement,box);
+await new Promise(resolve=>setTimeout(resolve,360));
+assert.equal(attempts,2);
+await screenDoc.exitFullscreen();
+assert.equal(flags.size,0);
+assert.equal(rotation.at(-1),'unlock');
 wideSession.disposeWide();
 assert.equal(panEvents.size,0);
-assert.deepEqual(rotation,['landscape','unlock']);
 assert.equal(handlers.has('fullscreenchange'),false);
 console.log('Wide screen passed: up/down, jitter, app and embedded fullscreen, unlock, cleanup.');
