@@ -102,6 +102,7 @@ function showView(name, opts = {}) {
   if (!VIEWS.includes(name)) name = 'today';
   // 정산을 떠나기 전에 팁을 보낸다 — 안 보내고 나가면 다시 들어올 때 서버값이 화면을 덮는다.
   if (curView === 'settle' && name !== 'settle') {
+    if ($('lbBook')?.open) $('lbBook').close();
     ++lbMove; ++lbRequest; lbPending=null;
     if (lbPreview!==null) { lbPreview=null; refreshLgHero(); }
     try { if (lgOpenDate) lgCommitTip(lgOpenDate); lgFlushTips(); } catch { /* 무해 */ } }
@@ -3106,6 +3107,30 @@ const lbIndex = (year, month) => Number(year) * 12 + Number(month) - 1;
 const lbYear = i => Math.floor(i / 12);
 const lbMonth = i => i % 12 + 1;
 
+// The six-month graph and yearly selector share the same per-member sums.
+async function lbYearTotals(year,signal) {
+  const res=await fetch('/api/ledger?year='+year,{cache:'no-store',signal});
+  if(!res.ok) throw Error('ledger');
+  const {summary}=await res.json();
+  if(!Array.isArray(summary?.rows) || !Array.isArray(summary.expenses)) throw Error('ledger');
+  const totals=new Map();
+  for(let m=1;m<=12;m++) totals.set(lbIndex(year,m),{income:0,expense:0});
+  const monthOf=r=>totals.get(lbIndex(r.date.slice(0,4),r.date.slice(5,7)));
+  for(const r of summary.rows) {
+    const t=monthOf(r);
+    if(t) t.income+=Number(r.revenue||0)+Number(r.tip||0);
+  }
+  for(const r of summary.expenses) {
+    const t=monthOf(r);
+    if(t) t.expense+=Number(r.amount||0);
+  }
+  for(const t of totals.values()) {
+    t.net=t.income-t.expense;
+    if(!Number.isFinite(t.net)) throw Error('ledger');
+  }
+  return totals;
+}
+
 async function lbLoadHistory(reset) {
   const index = lbIndex(lgYear, lgMonth);
   if (reset || lbEnd == null || index > lbEnd || index < lbEnd - 5) lbEnd = index;
@@ -3115,22 +3140,9 @@ async function lbLoadHistory(reset) {
   for (const i of lbHistory.keys()) if (reset || i<end-5 || i>end) lbHistory.delete(i);
   await Promise.all(years.map(async year => {
     try {
-      const res = await fetch('/api/ledger?year=' + year, {cache:'no-store'});
-      if (!res.ok) throw Error();
-      const {summary} = await res.json();
+      const totals=await lbYearTotals(year);
       if (revision !== lbRevision) return;
-      const totals = new Map();
-      for (let i = end - 5; i <= end; i++) if (lbYear(i) === year) totals.set(i,{income:0,expense:0});
-      const monthOf = r => totals.get(lbIndex(r.date.slice(0,4), r.date.slice(5,7)));
-      for (const r of summary.rows) {
-        const t = monthOf(r);
-        if (t) t.income += Number(r.revenue || 0) + Number(r.tip || 0);
-      }
-      for (const r of summary.expenses) {
-        const t = monthOf(r);
-        if (t) t.expense += Number(r.amount || 0);
-      }
-      for (const [i,t] of totals) lbHistory.set(i, {...t,net:t.income-t.expense});
+      for (const [i,t] of totals) if (i>=end-5 && i<=end) lbHistory.set(i,t);
     } catch {
       if (revision !== lbRevision) return;
       for (let i=end-5;i<=end;i++) if (lbYear(i)===year) lbHistory.delete(i);
@@ -3281,17 +3293,110 @@ async function lbPick(year,month,reset=false) {
   }
 }
 
+function lbBindBook() {
+  const book=$('lbBook');
+  if (!book?.showModal) {
+    // A cached page can still have the preceding version of the markup.
+    $('lgMoBtn').onclick=()=>{
+      if (!lgData) return loadLedger();
+      const n=lbPeriod();
+      openMonthJump({y:lbYear(n),m:lbMonth(n)},(y,m)=>lbPick(y,m,true),true);
+    };
+    return;
+  }
+  const scene=$('bookScene'), home=$('lgHero').querySelector('.lbTop');
+  const sky=home.querySelector('.courseSky'), pet=$('lbPet');
+  const rows=$('bookRows'), steps=book.querySelectorAll('[data-step]');
+  let year, request;
+  function pick(n) {
+    book.close();
+    lbPick(lbYear(n),lbMonth(n),true);
+  }
+  function populate(totals,failed=false) {
+    const now=lbNow(), current=lbPeriod();
+    const income=Array.from({length:12},(_,i)=>{
+      const n=lbIndex(year,i+1);
+      if (!totals || n>now) return null;
+      return totals.get(n).income;
+    });
+    const max=Math.max(0,...income), total=income.reduce((s,v)=>s+(v??0),0);
+    const shown=fmtN(total);
+    $('bookTotal').classList.toggle('long',shown.length>10);
+    $('bookTotal').innerHTML=year>lbYear(now)?'집계 전':totals?shown+'<i>원</i>':failed?'조회 실패':'…';
+    $('bookRetry').hidden=!failed;
+    for(const button of rows.children) {
+      const m=Number(button.dataset.m), n=lbIndex(year,m);
+      const active=n===current, v=income[m-1];
+      const label=n>now?'집계 전':v!==null?fmtN(v)+'원':failed?'조회 실패':'…';
+      button.classList.toggle('pending',v===null);
+      button.setAttribute('aria-pressed',String(active));
+      button.setAttribute('aria-label',year+'년 '+m+'월'+(n===now?', 이번 달':'')+', '+label);
+      if(n===now) button.setAttribute('aria-current','date');
+      else button.removeAttribute('aria-current');
+      button.querySelector('i').style.width=(max>0 && v>0?100*v/max:0)+'%';
+      button.querySelector('b').textContent=label;
+      button.querySelector('path').setAttribute('d',active?'m4 12 5 5L20 6':'m9 5 7 7-7 7');
+    }
+  }
+  async function showYear(y) {
+    request?.abort();
+    const controller=request=new AbortController();
+    year=y;
+    $('bookYear').textContent=year+'년';
+    $('bookLabel').textContent=year===lbYear(lbNow())?'누적 수입':'연간 수입';
+    for(const step of steps) {
+      const next=y+Number(step.dataset.step);
+      step.disabled=next<1 || next>lbYear(lbNow())+1;
+    }
+    populate(null);
+    rows.scrollTop=0;
+    const selected=rows.querySelector('[aria-pressed=true]');
+    if(selected) selected.scrollIntoView({block:'nearest'});
+    if(y>lbYear(lbNow())) return;
+    try {
+      const totals=await lbYearTotals(y,controller.signal);
+      if(!book.open || controller.signal.aborted) return;
+      populate(totals);
+    } catch {
+      if(book.open && !controller.signal.aborted) populate(null,true);
+    }
+  }
+  for(let m=12;m>=1;m--) {
+    const button=document.createElement('button');
+    button.type='button';
+    button.dataset.m=m;
+    button.innerHTML='<span>'+m+'월</span><span class="bar"><i></i></span><b></b><svg viewBox="0 0 24 24" aria-hidden="true"><path/></svg>';
+    button.onclick=()=>pick(lbIndex(year,m));
+    rows.appendChild(button);
+  }
+  for(const step of steps) step.onclick=()=>showYear(year+Number(step.dataset.step));
+  $('bookRetry').onclick=()=>showYear(year);
+  $('bookNow').onclick=()=>pick(lbNow());
+  $('bookBack').onclick=()=>book.close();
+  book.onclose=()=>{
+    if(book.open) return;
+    request?.abort();
+    home.prepend(sky);
+    home.append(pet);
+    $('bookTotal').textContent='';
+    rows.querySelectorAll('b').forEach(b=>b.textContent='');
+  };
+  $('lgMoBtn').onclick=()=>{
+    if (!lgData) return loadLedger();
+    scene.prepend(sky);
+    scene.append(pet);
+    book.showModal();
+    showYear(lbYear(lbPeriod()));
+  };
+}
+
 function lbNavigation() {
   const go=(n,reset=false)=>lbPick(lbYear(n),lbMonth(n),reset);
   const step=d=>{if(lgData)go((lbPending ?? lbPeriod())+d)};
   $('lbPrev').onclick=()=>step(-1);
   $('lbNext').onclick=()=>step(1);
   $('lbToday').onclick=$('lbReturn').onclick=()=>go(lbNow(),true);
-  $('lgMoBtn').onclick=()=> {
-    if (!lgData) return loadLedger();
-    const n=lbPeriod();
-    openMonthJump({y:lbYear(n),m:lbMonth(n)},(y,m)=>lbPick(y,m,true),true);
-  };
+  lbBindBook();
   // Restrict swipes to the date strip and chart, leaving ledger inputs and vertical scrolling alone.
   for(const host of [$('lbDates'),$('lgHero'),$('lbTrend')]) {
     let start=null, suppressUntil=0;

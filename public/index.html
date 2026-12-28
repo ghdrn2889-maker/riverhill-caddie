@@ -3258,6 +3258,56 @@ body.on-journal.no-top main {padding-top:var(--ibh,env(safe-area-inset-top,0px))
 
   </style>
 <style>
+/* 회계 · 월별 장부 */
+#lbBook{--edge:clamp(17px,5.6vw,26px);margin:auto;width:100%;max-width:520px;height:100%;max-height:100%;padding:var(--ibh,env(safe-area-inset-top,0px)) 0 env(safe-area-inset-bottom,0px);border:0;background:#fff;color:#112c44;overflow:hidden;font:14px Pretendard,-apple-system,system-ui,sans-serif;letter-spacing:-.022em;font-variant-numeric:tabular-nums}
+#lbBook[open]{display:flex;flex-direction:column}
+#lbBook::backdrop{background:#0f23334d}
+#lbBook button{display:flex;align-items:center;justify-content:center;min-height:44px;border:0;padding:0;color:inherit;font:inherit;letter-spacing:inherit;background:none;touch-action:manipulation;cursor:pointer}
+#lbBook button[hidden]{display:none}
+#lbBook button:focus-visible{outline:2px solid #2792c3;outline-offset:-3px}
+#lbBook button:active{opacity:.7}
+#lbBook button:disabled{opacity:.25;cursor:default}
+#lbBook svg:not(.courseSky){width:21px;height:21px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#lbBook .bookTop{display:flex;align-items:center;padding:0 var(--edge);gap:10px;min-height:54px}
+#lbBookTitle{font-size:18px;font-weight:690;margin:0}
+#lbBook #bookBack{margin-left:-9px;width:36px}
+#lbBook #bookNow{margin-left:auto;gap:5px;font-weight:550;color:#007661}
+#lbBook #bookNow svg{width:17px}
+#bookScene{position:relative;isolation:isolate;overflow:hidden;flex:none;height:153px;padding:13px var(--edge);background:#102b43;color:white}
+#bookScene .courseSky{position:absolute;inset:0;width:100%;height:100%;z-index:-1}
+#bookScene #lbPet{position:absolute;right:3%;width:38%;bottom:21%;height:82%}
+#bookScene .bookYears{display:flex;align-items:center;gap:3px;margin-left:-14px;width:max-content}
+#bookScene .bookYears button{width:44px;color:#c9e0ea}
+#bookYear{font-size:20px;font-weight:650}
+#bookLabel{display:block;margin:13px 0 4px;color:#d0e5ef;font-size:13px}
+#bookTotal{font-size:clamp(22px,7.3vw,32px);font-weight:665;letter-spacing:-.03em}
+#bookTotal.long{font-size:clamp(17px,5.7vw,26px)}
+#bookTotal i{font-size:.63em;font-style:normal;margin-left:3px;font-weight:500}
+#lbBook .bookKey{display:flex;align-items:center;justify-content:space-between;min-height:39px;padding-inline:var(--edge);background:#f5f8f9;border-bottom:1px solid #e8eef1;font-size:13px;color:#556a7a}
+#lbBook #bookRetry{color:#006b59;background:#edf8f4}
+#bookRows{display:grid;grid-template-rows:repeat(12,minmax(47px,1fr));overflow-y:auto;overscroll-behavior:contain;min-height:0;flex:1}
+#bookRows button{width:100%;display:grid;grid-template-columns:52px minmax(15px,1fr) minmax(100px,max-content) 16px;gap:9px;padding:0 var(--edge);min-height:47px;font-size:15px;text-align:left;font-weight:520}
+#bookRows button+button{border-top:1px solid #eff2f4}
+#bookRows .bar{height:6px}
+#bookRows .bar i{display:block;height:100%;border-radius:0 4px 4px 0;background:#b4d9d1}
+#bookRows b{text-align:right;letter-spacing:-.015em;font-weight:610}
+#lbBook #bookRows svg{width:16px;color:#849aaa}
+#bookRows button[aria-pressed=true]{color:#006b59;background:#e7f6f0;font-weight:700}
+#lbBook #bookRows button[aria-pressed=true] svg{stroke-width:2.5;color:#007560}
+#bookRows button[aria-pressed=true] .bar i{background:#008673}
+#bookRows button[aria-current] span:first-child:after{content:'';display:inline-block;margin-left:5px;width:5px;height:5px;background:#06806a;border-radius:50%;vertical-align:middle}
+#bookRows .pending b{font-weight:430;color:#6e8391;font-size:13px}
+@media(max-height:490px){
+ #bookScene{height:74px;padding-block:1px}
+ #bookLabel{display:none}#bookTotal{font-size:18px}
+ #lbBook .bookTop{min-height:44px}#lbBook .bookKey{min-height:29px}
+}
+@media(prefers-reduced-motion:no-preference){
+ #lbBook[open]{animation:lbBookEnter .22s ease-out}
+ @keyframes lbBookEnter{from{opacity:.45;transform:translateX(22px)}}
+}
+
+
 /* 회계 · 월 이동과 내역 */
 body.on-accounting.no-top main{padding-top:var(--ibh,env(safe-area-inset-top,0px));background:#102b43}
 #view-settle{padding:0;background:#102b43;min-height:100%}
@@ -4001,7 +4051,7 @@ body.on-accounting.no-top main{padding-top:var(--ibh,env(safe-area-inset-top,0px
         </header>
         <nav id="lbDates" aria-label="회계 월 선택">
           <button id="lbPrev" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg><span></span></button>
-          <button id="lgMoBtn" aria-haspopup="dialog"><b id="lgMLabel" aria-live="polite">불러오는 중…</b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+          <button id="lgMoBtn" aria-controls="lbBook" aria-haspopup="dialog"><b id="lgMLabel" aria-live="polite">불러오는 중…</b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
           <button id="lbNext" disabled><span></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
         </nav>
         <section id="lgHero">
@@ -4106,6 +4156,26 @@ body.on-accounting.no-top main{padding-top:var(--ibh,env(safe-area-inset-top,0px
           </div>
         </div>
       </div>
+
+      <dialog id="lbBook" aria-labelledby="lbBookTitle">
+        <div class="bookTop">
+          <button type="button" id="bookBack" aria-label="회계로 돌아가기" autofocus><svg viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></svg></button>
+          <h2 id="lbBookTitle">월별 장부</h2>
+          <button type="button" id="bookNow"><svg viewBox="0 0 24 24"><path d="M3 5h18v16H3zM3 10h18M8 3v4m8-4v4M8 14h3v3H8z"/></svg>이번 달</button>
+        </div>
+        <div id="bookScene">
+          <div class="bookYears">
+            <button type="button" data-step="-1" aria-label="이전 해"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button>
+            <b id="bookYear" aria-live="polite"></b>
+            <button type="button" data-step="1" aria-label="다음 해"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
+          </div>
+          <small id="bookLabel"></small>
+          <strong id="bookTotal" aria-live="polite"></strong>
+        </div>
+        <div class="bookKey"><span>정산 월</span><span>총수입</span></div>
+        <button type="button" id="bookRetry" hidden>수입을 불러오지 못했어요. 다시 시도</button>
+        <div id="bookRows" role="group" aria-label="정산 월 선택"></div>
+      </dialog>
 
       <style id="lgwStyle">
         .lgw-bg{position:fixed;inset:0;z-index:140;visibility:hidden;pointer-events:none;transition:visibility 0s linear .34s;font-family:"Pretendard",-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif}
