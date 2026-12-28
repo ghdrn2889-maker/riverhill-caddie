@@ -3149,35 +3149,51 @@ function lbDraw() {
   const nums = months.map(m => lbHistory.get(m)?.[lbMetric]);
   const vals = nums.filter(Number.isFinite);
   const min = Math.min(0,...vals), max = Math.max(0,...vals);
-  const y = v => 94 - (v-min)*77/(max-min || 1);
-  let point=null, line='',dots='',fill='',prev=null,anchor=0,segment='';
-  function closeSegment() {
-    if (prev) fill += segment+' L'+prev.x+' '+y(0)+' H'+anchor+'Z ';
-    prev=null; segment='';
+  // Keep the exact amount on the selected month and in each accessible label.
+  const magnitude=Math.max(max,-min);
+  const [unit,scale]=magnitude>=100000000?[ '억 원',1e8 ]:magnitude>=10000?[ '만 원',10000 ]:magnitude>=1000?[ '천 원',1000 ]:[ '원',1 ];
+  $('lbUnit').textContent='('+unit+')';
+  function short(v) {
+    if (!v) return '0';
+    const abs=Math.abs(v)/scale;
+    const digits=scale===1||abs>=1000?0:abs>=10?1:2;
+    if (abs<0.01) return v<0?'&gt;−0.01':'&lt;0.01';
+    return (v<0?'−':'')+String(+abs.toFixed(digits));
   }
+  const y = v => 99 - (v-min)*70/(max-min || 1);
+  let anchor=0, point=null, line='',dots='',fill='',segment='';
   const ticks=months.map((m,i)=>{
     const x=i*56+28, v=nums[i], on=m===selected, valid=Number.isFinite(v);
-    if (!valid) closeSegment();
-    else {
-      const cy=y(v);
-      if (!prev) {anchor=x;segment='M'+x+' '+cy;}
-      else segment+=' C'+(x-28)+' '+prev.y+' '+(x-28)+' '+cy+' '+x+' '+cy;
-      prev={x,y:cy};
-      if (on) point={x,y:cy};
-      if (on) dots+='<g id="lbMarker">'+'<path stroke="#ffda89" stroke-dasharray="3 4" d="M'+x+' '+cy+'V108"/><circle cx="'+x+'" cy="'+cy+'" r="11" fill="#ffdc7f44"/>';
-      dots+='<circle cx="'+x+'" cy="'+cy+'" r="'+(on?5.5:3.8)+'" fill="'+(on?'#ffdc86':'#a2eedd')+'" stroke="#182f48" stroke-width="2"/>';
+    const cy=valid?y(v):99;
+    // Leave the downsloping line clear of the number at a trough.
+    const rise=Math.max(0,...[nums[i-1],nums[i+1]].filter(Number.isFinite).map(n=>cy-y(n)));
+    const labelY=cy-Math.max(0,rise*.35-8);
+    if (valid) {
+      if (!segment) anchor=x;
+      segment+= (segment?' L':'M')+x+' '+cy;
+      if (!Number.isFinite(nums[i+1])) {
+        line+=segment+' ';
+        fill+=segment+' V'+y(0)+' H'+anchor+' Z ';
+        segment='';
+      }
+      if (on) {
+        point={x,y:cy};
+        dots+='<g id="lbMarker"><circle cx="'+x+'" cy="'+cy+'" r="9" fill="#079078" opacity=".14"/>';
+      }
+      dots+='<circle cx="'+x+'" cy="'+cy+'" r="'+(on?5:3.3)+'" fill="'+(on?'#007864':'white')+'" stroke="'+(on?'white':'#108975')+'" stroke-width="1.8"/>';
       if (on) dots+='</g>';
-      if (!Number.isFinite(nums[i+1])) {line+=segment+' ';closeSegment();}
     }
     const label=lbYear(m)+'년 '+lbMonth(m)+'월 '+lbNames[lbMetric]+' '+(valid?fmtN(v)+'원':'조회 전');
-    return '<button data-lmonth="'+m+'" aria-pressed="'+on+'" aria-label="'+label+'"'+(valid?'':' data-unavailable')+'><span>'+lbMonth(m)+'월</span></button>';
+    return '<button data-lmonth="'+m+'" aria-pressed="'+on+'" aria-label="'+label+'"'+(valid?'':' data-unavailable')+'>'+
+      '<b style="top:'+labelY+'px">'+(valid?short(v):'—')+'</b><span>'+lbMonth(m)+'월</span></button>';
   }).join('');
   const plot=$('lbPlot');
   const was=plot.contains(document.activeElement);
-  plot.innerHTML='<svg aria-hidden="true" viewBox="0 0 336 109" preserveAspectRatio="none"><defs><linearGradient id="lbFade" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#68e5ce" stop-opacity=".38"/><stop offset="1" stop-color="#68e5ce" stop-opacity=".03"/></linearGradient></defs>'+
-    '<path d="M9 17H327M9 55H327M9 94H327" stroke="#ffffff28" stroke-dasharray="3 4"/>'+
-    (min<0?'<path d="M9 '+y(0)+'H327" stroke="#c3d9e2" stroke-opacity=".55"/>':'')+
-    '<path d="'+fill+'" fill="url(#lbFade)"/><path d="'+line+'" fill="none" stroke="#79dfc8" stroke-width="3"/>'+dots+'</svg><div class="lbTicks">'+ticks+'</div>';
+  plot.innerHTML='<svg aria-hidden="true" viewBox="0 0 336 110" preserveAspectRatio="none"><defs><linearGradient id="lbFade" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#13b590" stop-opacity=".16"/><stop offset="1" stop-color="#13b590" stop-opacity=".015"/></linearGradient></defs>'+
+    '<path d="M9 29H327M9 64H327M9 99H327" stroke="#e4ebed" stroke-dasharray="3 4"/>'+
+    (min<0?'<path d="M9 '+y(0)+'H327" stroke="#aabaca"/>':'')+
+    '<path d="'+fill+'" fill="url(#lbFade)"/><path d="'+line+'" fill="none" stroke="#098471" stroke-linejoin="round" stroke-width="2.1" vector-effect="non-scaling-stroke"/>'+dots+'</svg><div class="lbTicks">'+ticks+'</div>';
+
   if (point && lbLastDot && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
     const dx=lbLastDot.x-point.x, dy=lbLastDot.y-point.y;
     if (dx || dy) $('lbMarker').animate?.([{transform:'translate('+dx+'px,'+dy+'px)'},{transform:'translate(0,0)'}],
@@ -3201,6 +3217,8 @@ function refreshLgHero() {
     $(id).parentElement.hidden=lbMetric===key;
     $(id).textContent=fmtN(amounts[key])+'원';
   }
+  $('lgAnalysisRow').classList.toggle('compact',Object.keys(amounts).some(k=>k!==lbMetric && fmtN(amounts[k]).length>9));
+  $('lbSpend').classList.toggle('zero',expense===0);
   const pct=lgGoal>0?Math.floor(income*100/lgGoal):0;
   const goal=lgGoal%10000===0?fmtN(lgGoal/10000)+'만 원':fmtN(lgGoal)+'원';
   $('lgGoalNum').textContent=lgGoal>0?'수입 목표 '+goal:'수입 목표 설정';
@@ -3275,7 +3293,7 @@ function lbNavigation() {
     openMonthJump({y:lbYear(n),m:lbMonth(n)},(y,m)=>lbPick(y,m,true),true);
   };
   // Restrict swipes to the date strip and chart, leaving ledger inputs and vertical scrolling alone.
-  for(const host of [$('lbDates'),$('lgHero')]) {
+  for(const host of [$('lbDates'),$('lgHero'),$('lbTrend')]) {
     let start=null, suppressUntil=0;
     host.addEventListener('pointerdown',e=>{
       suppressUntil=0;
@@ -3338,8 +3356,8 @@ function lgRowHTML(d) {
   const open=d.date===lgOpenDate, exp=lgFilter==='exp'||!d.worked, blank=!d.worked&&!d.expN;
   const title=blank?'기록 없음':exp?'지출':lgFilter==='tip'?'받은 팁':lgPartLabel(d.parts)+' 근무';
   const detail=blank?'':exp?d.expN+'건':lgFilter==='tip'?lgPartLabel(d.parts):'캐디피 '+fmtN(d.revenue)+(d.tip?' · 팁 '+fmtN(d.tip):'');
-  return `<button class="row${open?' open':''}" data-day="${d.date}" aria-expanded="${open}">
-    <span class="dd"><b class="n num">${lgDayNum(d.date)}</b>${lgDow(d.date)}</span>
+  return `<button class="row${blank?' blank':''}${open?' open':''}" data-day="${d.date}" aria-expanded="${open}">
+    <span class="dd"><b class="n num">${lgDayNum(d.date)}</b>(${lgDow(d.date)})</span>
     <span class="rt"><span class="a">${title}<span class="hltag"${!exp&&d.holed?'':' hidden'}> · 홀정산</span></span><small>${detail}</small></span>
     <span class="amt num${exp?' e':''}">${blank?'':lbMoney(d)}</span>
     <svg class="rcar" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
@@ -3611,13 +3629,12 @@ function renderLgList() {
   if (lgPage > pages - 1) lgPage = pages - 1; if (lgPage < 0) lgPage = 0;
   const shown = entries.slice(lgPage * LG_PAGE, lgPage * LG_PAGE + LG_PAGE);
   $('lgList').innerHTML = shown.length ? shown.map(lgRowHTML).join('') : '<div class="lg-empty" style="padding:26px 0;text-align:center;color:#9aa49c;font-size:12.5px;">해당하는 내역이 없어요.</div>';
-  // ★근무일수는 서버가 준 단일 판정(workedDays)을 그대로 — 내역 줄 개수로 세면 당번 날이 빠져 일지·홈과 갈라진다.
-  const wN = Number(lgData.workedDays) || 0, xN = (lgData.expenses || []).length;
-  // ★예정(아직 안 한 근무)·당번(무보수)은 금액에 안 들어가니, 왜 안 잡히는지 여기서 알려준다.
-  const upN = Number(lgData.upcomingDays) || 0, dtN = Number(lgData.dutyDays) || 0;
-  const extra = (upN ? ` · 예정 ${upN}일(미반영)` : '') + (dtN ? ` · 당번·벌당 ${dtN}일(무보수)` : '');
-  $('lgListCount').hidden=!extra;
-  $('lgListCount').textContent = `근무 ${wN}일 · 지출 ${xN}건${extra}`;
+  // 근무일수는 상단에 표시하고, 정산에서 제외한 내역만 표 위에 안내한다.
+  const notes=[];
+  if (Number(lgData.upcomingDays)>0) notes.push('예정 '+Number(lgData.upcomingDays)+'일(미반영)');
+  if (Number(lgData.dutyDays)>0) notes.push('당번·벌당 '+Number(lgData.dutyDays)+'일(무보수)');
+  $('lgListCount').hidden=!notes.length;
+  $('lgListCount').textContent=notes.join(' · ');
   $('lgPager').innerHTML = `<button data-pg="prev" ${lgPage <= 0 ? 'disabled' : ''}>‹ 이전</button><div class="pinfo">${lgPage + 1} / ${pages}</div><button data-pg="next" ${lgPage >= pages - 1 ? 'disabled' : ''}>다음 ›</button>`;
   bindLgList();
 }
