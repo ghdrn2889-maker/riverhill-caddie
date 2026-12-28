@@ -1,7 +1,7 @@
 // 공개 목록에서 ID만 얻는다. 응답의 링크, 첨부 파일, 사진, 외부 이동은 따라가지 않는다.
 import {createHash} from 'node:crypto';
 const root='https://www.korea.kr/news/';
-const terms=['노무제공자','캐디','골프장','특수형태근로종사자','프리랜서','산재보험','종합소득세','야외근로자','고용보험'];
+const terms=['노무제공자','캐디','골프장','특수형태근로종사자','프리랜서','산재보험','종합소득세','야외근로자','고용보험','한파','한랭질환','폭염','근로장려금','국세청','지역가입자','국민연금','건강보험','일터 안전','특수고용','노동자 쉼터','퇴직연금','대설'];
 const lists=['',...terms].map(q=>root+'policyNewsList.do'+(q?'?srchWord='+encodeURIComponent(q):''));
 const original=id=>root+'policyNewsView.do?newsId='+id;
 export const kstDay=ms=>new Date(ms+32400000).toISOString().slice(0,10);
@@ -18,6 +18,7 @@ function score(s){
   if(/노무제공자|특수형태근로종사자|특수고용|특고\b/.test(s))return 72;
   if(/골프장|캐디(?!백|락)|인적용역|프리랜서/.test(s))return 51;
   if(/산재보험|고용보험|야외근로자|옥외작업|폭염.{0,10}노동|종합소득세|실업급여|산업재해보상/.test(s))return 32;
+  if(/한랭질환|한파특보|온열질환|폭염특보|블랙아이스|도로 살얼음|빙판길|대설특보|야외 작업|야외활동|옥외 작업|야외 노동|이동노동자|근로장려금|사업장현황신고|지역가입자|보험료 지원|인적용역|소득세 환급|노무 제공자|건강보험료|내일배움카드|국민연금 보험료|고용 안전망/.test(s))return 26;
   return 0;
 }
 export function parseList(html,now){
@@ -60,7 +61,7 @@ async function download(url){
   }
   return new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(parts));
 }
-export async function collect({now=Date.now(),seen=[],get=download,idle=()=>true}={}){
+export async function collect({now=Date.now(),seen=[],get=download,idle=()=>true,accept=()=>true}={}){
   const pool=new Map(),ignore=new Set(seen);
   const stats={lists:0,failed:0,found:0,duplicates:0,rejected:0,read:0};
   for(const url of lists){
@@ -78,12 +79,12 @@ export async function collect({now=Date.now(),seen=[],get=download,idle=()=>true
   stats.found=pool.size;
   for(const row of [...pool.values()].sort((a,b)=>b.rank-a.rank||b.date.localeCompare(a.date))){
     if(ignore.has(row.u)||ignore.has(storyKey(row.t))){stats.duplicates++;continue;}
-    if(stats.read>=5)break;
+    if(stats.read>=8)break;
     if(!idle())throw Error('배치표 판독으로 연기');
     stats.read++;
     let article;
     try{article=readArticle(row,await get(row.u));}catch{stats.failed++;continue;}
-    if(!article){stats.rejected++;continue;}
+    if(!article||!accept(article)){stats.rejected++;continue;}
     if(ignore.has(article.hash)){stats.duplicates++;continue;}
     article.rank=Math.min(98,Math.ceil(row.rank/2)) - Math.floor((Date.parse(kstDay(now))-Date.parse(row.date))/864e5);
     return {article,stats};

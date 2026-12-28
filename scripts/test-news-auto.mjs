@@ -6,10 +6,10 @@ import {pathToFileURL} from 'node:url';
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'cn-auto-'));
 try{
   fs.mkdirSync(path.join(dir,'src'));
-  for(const mod of ['news','news-source','news-press','news-photo','news-stock','news-writer','caddie-facts','store','env']){
+  for(const mod of ['news','news-source','news-press','news-photo','news-local','news-brief','news-stock','news-writer','caddie-facts','store','env']){
     fs.copyFileSync(new URL('../src/'+mod+'.mjs',import.meta.url),path.join(dir,'src',mod+'.mjs'));
   }
-  Object.assign(process.env,{NEWS_AI:'1',NEWS_AUTO:'1',NEWS_AUTO_PUBLISH:'0',NEWS_DAILY_MAX:'1'});
+  Object.assign(process.env,{NEWS_AI:'1',NEWS_AUTO:'1',NEWS_AUTO_PUBLISH:'0',NEWS_DAILY_MAX:'1',NEWS_LOCAL_DAILY_MAX:'0'});
   const load=name=>import(pathToFileURL(path.join(dir,'src',name+'.mjs')).href);
   const {registerNews}=await load('news');
   const {collect,kstDay,readArticle,parseList}=await load('news-source');
@@ -100,6 +100,33 @@ try{
   saveJSON('news-drafts.json',Array.from({length:20},()=>({src:[]})));
   await tick();read('member');assert.equal(read.output.posts.length,1);
   assert.equal(drafts().length,20);assert.equal(notices,0);
+  // Independent CPU writing: no board writer or shared quota, including after restarts.
+  process.env.NEWS_LOCAL_DAILY_MAX='5';
+  reset();saveJSON('news-posts.json',[]);saveJSON('news-drafts.json',[]);
+  let runs=0,external=0,fetches=0,interrupt=false;
+  const isolated=()=>registerNews({get(){},post(){}},{
+    schedule:false,clock:()=>clock,idle:()=>false,localIdle:()=>!busy,
+    writer:()=>{external++;throw Error('board');},stock:async()=>null,
+    cpu:async(idle,write)=>{
+      runs++;
+      return write(async prompt=>{
+        assert(prompt.includes('캐디'));
+        if(interrupt){busy=true;throw Error('판독');}
+        return {choice:1,relevant:true};
+      });
+    },
+    collectNews:async()=>{fetches++;return {article:{...a,text:'노무제공자의 신청 방법을 안내합니다.',hash:'day'+fetches,key:'key'+fetches,src:{...a.src,u:url+fetches}},stats:{}};}
+  });
+  const localTick=()=>isolated().tick();
+  busy=true;await localTick();assert.equal(fetches,0);busy=false;
+  interrupt=true;await localTick();assert.equal(state().tries,0);interrupt=busy=false;clock+=1800000;
+  await localTick();await localTick();assert.equal(state().published,1);
+  for(const h of [9,12,15,18,19,20,21]){clock=base+(h-5)*3600000;await localTick();}
+  assert.equal(state().published,5);assert.equal(runs,6);assert.equal(external,0);
+  assert.equal(loadJSON('news-posts.json',[]).length,5);assert.deepEqual(loadJSON('news-state.json',null),{});
+  clock=base+86400000;await localTick();assert.equal(state().published,1);
+  saveJSON('news-auto.json',{day:kstDay(clock),phase:'done',message:'원문 대조를 마친 기사 한 편을 자동 게시했어요.'});
+  await localTick();assert.equal(runs,7);
   console.log('News automation passed: schedule, extraction, rights, data isolation, source, numbers, busy, failure, restart, deduplication, caps.');
 }finally{
   if(path.dirname(dir)===os.tmpdir()&&path.basename(dir).startsWith('cn-auto-'))fs.rmSync(dir,{recursive:true,force:true});

@@ -197,15 +197,15 @@ function admin(){
     (stats.failed?' · 접근 실패 '+stats.failed+'건':'')+'</p></div>':'';
   const manual=watch.length?'<details><summary>직접 확인할 보도 '+watch.length+'건</summary>'+
     watch.map(x=>'<a class="cn-src" href="'+e(x.u)+'" target="_blank" rel="noopener noreferrer"><span>'+e(x.by)+' · '+e(x.date)+'<strong>'+e(x.reason)+'</strong></span>'+svg('out')+'</a>').join('')+'</details>':'';
-  const report=info?.autoEnabled?'<section class="cn-key"><h3>'+(info.autoPublish?'자동 게시 중<span>하루 최대 1건</span>':'자동 수집<span>오전 5~7시</span>')+'</h3>'+
-    (info.autoPublish?'<p>오전 5시부터 새 기사를 찾아요. 새 소식이 없으면 정오와 오후 6시에 다시 확인해요.</p>':'')+
+  const report=info?.autoEnabled?'<section class="cn-key"><h3>'+(info.autoPublish?'자동 게시 중<span>오늘 '+Number(info.published||0)+' / '+Number(info.dailyMax||1)+'건</span>':'자동 수집<span>오전 5~7시</span>')+'</h3>'+
+    (info.local?'<p>오전 5시·9시, 정오, 오후 3시·6시에 새 소식을 찾아요. 배치표 판독이 먼저예요.</p>':info.autoPublish?'<p>오전 5시부터 새 기사를 찾아요. 새 소식이 없으면 정오와 오후 6시에 다시 확인해요.</p>':'')+
     (info.started?'<small>'+new Date(info.started).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})+' · 한국 시간</small>':'')+
     '<p>'+e(info.message||'첫 수집을 기다리고 있어요.')+'</p>'+
     pressInfo+(stats?'<small>목록 '+stats.lists+'개 · 후보 '+stats.found+'건 · 중복 제외 '+stats.duplicates+'건 · 작성 도구 '+info.calls+'회</small>':'')+'</section>':'';
   return report+manual+btn('new','직접 작성'+svg('plus'),'','cn-primary')+
-    (data.enabled?`<details><summary>주제와 링크로 초안 만들기 · 오늘 ${data.left}회 남음</summary>
+    (data.enabled?`<details><summary>직접 요청으로 초안 만들기 · 오늘 ${data.left}회 남음</summary>
     <form id="cn-auto"><label>기사 주제<input required name="q" maxlength="300"></label><label>참고 주소 (한 줄에 하나씩)<textarea name="links"></textarea></label>
-    <p class="cn-note">공개 자료만 입력해 주세요. 배치표 판독과 같은 계정의 사용량을 씁니다.</p><button class="cn-primary" ${data.writing||!data.left?'disabled':''}>작성 요청</button></form></details>`:'')+
+    <p class="cn-note">직접 요청은 배치표 판독과 같은 계정의 사용량을 씁니다. 공개 자료만 입력해 주세요.</p><button class="cn-primary" ${data.writing||!data.left?'disabled':''}>작성 요청</button></form></details>`:'')+
     (data.writing?'<p>작성 중 · '+e(data.writing)+'</p>':'')+(data.err?'<p>'+e(data.err)+'</p>':'')+
     '<h2 class="cn-h">검토 대기 '+data.drafts.length+'</h2>'+data.drafts.map(draft).join('')+
     '<h2 class="cn-h">게시 중 '+data.posts.length+'</h2>'+data.posts.map(p=>

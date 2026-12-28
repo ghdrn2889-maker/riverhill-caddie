@@ -1,3 +1,4 @@
+import {composeBrief} from '../src/news-brief.mjs';
 import assert from 'node:assert/strict';
 import {collectPress,isPressURL} from '../src/news-press.mjs';
 import {newsroom,digestFor} from '../src/news.mjs';
@@ -40,6 +41,16 @@ const winter='한국골프장경영협회 2026~2027년 동계 회원사 골프�
 const w=sample(0,t,winter);
 assert.equal((await run([w],{release:winter.replace('45곳','40곳')})).article,null);
 const checked=await run([w],{release:winter});assert.equal(checked.article.refs.length,1);
+const pick=async(prompt,format)=>format.properties.choice?{choice:1}:{relevant:true};
+const localWinter=await composeBrief(checked.article,pick);
+assert.match(localWinter.post.title,/캐디/);
+assert.deepEqual(localWinter.post.cmp,[['휴장 없이 운영','45곳'],['한 달 이상 휴장','16곳']]);
+assert.match((await composeBrief(s.article,pick)).post.body[0].p[1],/요금 인상/);
+assert.equal(await composeBrief(s.article,async()=>({choice:0})),null);
+assert.equal(await composeBrief(s.article,async()=>({choice:1,relevant:false})),null);
+const cold=await composeBrief({src:{t:'한랭질환 발생 현황',by:'시험',date},text:'한랭질환 발생 통계를 발표합니다.\n한파가 이어지면 야외활동 일정을 확인합니다.'},pick);
+assert.match(cold.post.sum,/야외활동/);assert.match(cold.post.title,/티오프/);
+assert.equal(await composeBrief({src:{t:'우박 피해 납세자 지원'},text:'종합소득세 관련 피해 신고를 받습니다.'},pick),null);
 const gen=async phrase=>compose(checked.article,async prompt=>{
   assert(!prompt.includes('합성 자료'));
   return {relevant:true,evidence:['동계 회원사 조사'],post:{topic:'업계 소식',title:'동계 조사',link:'간접 영향',status:'조사 자료',short:'소속 구장의 일정을 확인해요.',body:[{h:'한국골프장경영협회 회원사 계획',p:[phrase]}]}};

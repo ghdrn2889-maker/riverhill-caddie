@@ -573,7 +573,7 @@ app.use('/api', (req, res, next) => {
 const didiInterpreter=createInterpreter();
 let receiptReaders=0;
 const agentIdle=()=>!mainReadActive()&&!_auditBusy&&!recheckBusy&&!receiptReaders;
-registerNews(app, { requireAuth, requireAdmin, idle: () => agentIdle() && claudeBudgetLeft() >= 10,
+registerNews(app, { requireAuth, requireAdmin, localIdle:agentIdle, idle: () => agentIdle() && claudeBudgetLeft() >= 10,
   ready: () => broadcastOps({ bypassQuiet:false, title: '캐디 뉴스', body: '검토할 새 초안이 있어요.', url: '/?news=1', level: 'normal' }) });
 registerWorkRules(app, {dataDir: DATA_DIR, requireAuth, latestSnapshot,
   localPlan:input=>didiInterpreter.rules(input,agentIdle),memberNames:()=>activeMembers().map(m=>m.board_name)});
