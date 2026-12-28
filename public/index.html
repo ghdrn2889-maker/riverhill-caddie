@@ -3257,6 +3257,78 @@ body.on-journal.no-top main {padding-top:var(--ibh,env(safe-area-inset-top,0px))
 }
 
   </style>
+<style>
+/* 회계 B */
+body.on-accounting.no-top main{padding-top:var(--ibh,env(safe-area-inset-top,0px));background:#10253d}
+#view-settle{padding:0;background:#f0f4f9;min-height:100%}
+#s2Root{padding:0 14px 22px;color:#162b43;--ink:#142942;--exp:#bb5138;--mut:#627487;--deep:#126459;--hair:#e7edf4;--chev:#8395a5;letter-spacing:-.035em}
+#lgHero{margin:0 -14px;background:radial-gradient(ellipse at 95% 12%,#325368,transparent 56%),linear-gradient(154deg,#142c48,#0d2037);color:#f9fbff;padding:9px 20px 40px;border-radius:0;box-shadow:none}
+#lgHero button,.lbSummary button,#lbTabs button,#lbAdd,.lbLedger .row{font-family:inherit;color:inherit;border:none;letter-spacing:inherit;background:none;cursor:pointer;padding:0}
+.lbHead,.lbHeading,#lbDoc,#lgGoalBtn,#lgAnalysisRow,#lbMetrics,#lbTabs{display:flex;align-items:center}
+.lbHead,.lbHeading{font-size:17px;font-weight:800;gap:8px;min-height:40px}
+.lbHead{font-size:20px}
+#lgHero button svg:not(#lbPet svg),#lgGoalBtn svg{width:18px;height:18px;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;fill:none}
+#lgHero #lbBack{margin-left:-8px;padding:9px}
+#lgHero #lbBack svg{width:23px;height:23px}
+#lgHero #lbDoc{margin-left:auto;font-size:14px;border:1px solid #ffffff4a;padding:7px 12px;gap:4px;border-radius:24px;background:#ffffff0e;font-weight:700}
+.lbTop{margin:12px 0 14px;padding:6px 0 4px}
+#lgHero #lgMoBtn{font-size:19px;color:#fff;opacity:1;min-height:37px}
+#lgHero #lgMoBtn svg{stroke:#dbe7f0}
+#lgHlab{color:#c2d1df;font-size:14px;font-weight:650;margin-top:9px;min-height:18px}
+#lgHero .net{font-size:clamp(26px,8.5vw,40px);color:#ffe3a1;line-height:1.15;white-space:nowrap;margin-top:5px;letter-spacing:-.04em}
+#lgHero .net small{font-size:.59em;opacity:1}
+#lgHero .net.long{font-size:clamp(21px,6.75vw,34px)}
+#lgHero #lbPet{position:absolute;right:-4%;bottom:-9%;height:119%;width:44%;max-width:189px}
+#lbPet svg{width:100%;height:100%;pointer-events:none}
+#lbMetrics{margin-left:auto;gap:2px;border-radius:30px;padding:3px;background:#07172a88}
+#lbMetrics button,#lbTabs button{padding:0 12px;border-radius:20px;min-height:33px;font-size:14px;font-weight:700;color:#cad9e7}
+#lbMetrics [aria-pressed=true]{color:#11374b;background:#d8f6ee}
+#lbPlot{height:149px;position:relative}
+#lbPlot>svg{width:100%;height:109px}
+#lbPlot .lbTicks{display:grid;position:absolute;inset:0;grid-template-columns:repeat(6,1fr)}
+#lbPlot button{display:flex;align-items:end;justify-content:center;font-size:14px;color:#ceddeb;font-weight:650}
+#lbPlot button span{padding:6px 9px;border-radius:10px;white-space:nowrap}
+#lbPlot button[aria-pressed=true] span{background:#ffffff19;color:#ffdf8c;font-weight:800}
+#lbPlot button[data-unavailable] span{color:#e2e7ee;text-decoration:underline dotted}
+#lbPlot .lbNote{position:absolute;top:0;left:0;color:#fce2a6;font-size:12px}
+#s2Root .card{border-radius:21px;box-shadow:0 1px 3px #182c4710}
+#s2Root .lbSummary{margin-top:-29px;position:relative;padding:14px 17px 16px}
+#lgAnalysisRow{width:100%;justify-content:space-between;min-height:33px;font-size:17px}
+#lgAnalysisRow span,#s2Root #lbAdd{font-size:14px;color:#3e5e78;font-weight:700}
+.lbPair{display:grid;grid-template-columns:1fr 1fr;margin:12px 0 16px;color:#607389;font-size:14px;font-weight:650}
+.lbPair>div+div{border-left:1px solid #e3e8ef;padding-left:14px}
+.lbPair b{display:block;color:#11263f;font-size:clamp(16px,5vw,22px);margin-top:4px;letter-spacing:-.045em;overflow-wrap:anywhere}
+.lbPair #lbSpend{color:#bd5138}
+.lbSummary #lgGoalBtn{width:100%;background:#edf3fa;color:#2b4e72;border-radius:12px;gap:7px;font-size:14px;font-weight:700;padding:11px;text-align:left}
+#lgGoalNum{flex:1}
+.lbLedger .lbHeading{padding:10px 16px 0}
+#lbAdd{margin-left:auto;min-height:40px}
+#lbTabs{gap:6px;padding:6px 16px}
+#lbTabs button{color:#50647a;background:#f0f4f8;min-height:34px;padding:0 15px}
+#lbTabs button[aria-pressed=true]{background:#1f405d;color:#fff}
+#lgListCount{font-size:13px;color:#5a7085;padding:6px 17px 8px;line-height:1.5;word-break:keep-all}
+#s2Root #lgList{min-height:0;padding:0 15px}
+#lgList .row{width:100%;text-align:left;min-height:66px;height:auto;padding:11px 0;gap:9px;border-bottom:1px solid var(--hair)}
+#lgList .dd{text-align:center;border-radius:10px;background:#f1f5fa;color:#60738b;padding:5px 0;font-size:12px;width:37px}
+#lgList .dd .n{display:block;margin-bottom:2px}
+#lgList .rt .a{font-size:15px;white-space:normal}
+#lgList .rt small,#lgList .amt small{display:block;font-size:12.5px;font-weight:580;margin-top:3px;line-height:1.4;color:var(--mut);word-break:keep-all;text-wrap:balance}
+#lgList .amt{text-align:right}
+#lgList .amt small{color:var(--exp)}
+#lgList .rcar{margin:0}
+#lgList .lbEmpty{padding:24px 0;color:#566c83;text-align:center}
+#s2Root #lgPager[hidden]{display:none}
+@media(max-width:360px){
+ #lgHero{padding-left:15px;padding-right:15px}
+ #lbMetrics button,#lbTabs button{padding:0 10px}
+ #lgHero #lbPet{width:42%;right:-3%}
+ #lbPlot button span{padding:6px}
+ #s2Root{padding-inline:9px}#lgHero{margin-inline:-9px}
+ #lgList .row{gap:6px}#s2Root #lgList{padding-inline:11px}
+ #lgList .rt small{max-width:95px}
+ .lbSummary .lbPair>div+div{padding-left:9px}
+}
+</style>
 </head>
 <body>
 <div id="splash" class="ldg-screen" role="status" aria-label="캐디 총무를 열고 있어요">
@@ -3891,27 +3963,32 @@ body.on-journal.no-top main {padding-top:var(--ibh,env(safe-area-inset-top,0px))
     <!-- 정산 (수익·팁·지출·수익계산서) -->
     <section class="view body" id="view-settle" hidden>
       <div class="s2" id="s2Root">
-        <div class="hero t-day" id="lgHero">
-          <div class="orb sun"></div>
-          <div class="htop"><button class="mo" id="lgMoBtn"><b id="lgMLabel">불러오는 중…</b><svg viewBox="0 0 24 24" fill="none" stroke-width="2.4"><path d="m6 9 6 6 6-6"/></svg></button></div>
-          <div class="hlab" id="lgHlab">이 달 수입</div>
-          <div class="net"><span class="inc num" id="lgInc">—</span><small>원</small></div>
-          <div class="goal">
-            <div class="g2head"><span class="k">이 달 목표</span><button class="v" id="lgGoalBtn"><span class="num" id="lgGoalNum">설정</span><svg viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg></button></div>
-            <div class="gtrack"><div class="gfill" id="lgGfill"></div></div>
-            <div class="grow" id="lgGrow"><span></span><span></span></div>
+        <section id="lgHero" class="hero">
+          <header class="lbHead"><button id="lbBack" aria-label="홈으로"><svg viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></svg></button>회계
+            <button id="lbDoc"><svg viewBox="0 0 24 24"><path d="M14 3H5v18h14V8zm0 0v6h5M9 13h6m-6 4h4"/></svg>정산서</button></header>
+          <div class="lbTop">
+            <button class="mo" id="lgMoBtn"><b id="lgMLabel">불러오는 중…</b><svg viewBox="0 0 24 24"><path d="m5 9 7 7 7-7"/></svg></button>
+            <div id="lgHlab"></div>
+            <div class="net"><span id="lgInc" class="num">—</span><small>원</small></div>
+            <button id="lbPet" aria-label="디디 안경 고쳐 쓰기"></button>
           </div>
-        </div>
-
-        <div class="card">
-          <div class="chd" style="padding-bottom:6px"><span class="l">이번 달 내역</span><span class="a" id="lgListCount"></span></div>
+          <div class="lbHeading">6개월 추이
+            <div id="lbMetrics" role="group" aria-label="그래프 기준"><button data-lm="net">순이익</button><button data-lm="income" aria-pressed="true">수입</button><button data-lm="expense">지출</button></div>
+          </div>
+          <div id="lbPlot"></div>
+        </section>
+        <section class="card lbSummary">
+          <button id="lgAnalysisRow"><strong>수입과 지출</strong><span>분석 보기 〉</span></button>
+          <div class="lbPair"><div>총수입<b id="lbIncome"></b></div><div>지출<b id="lbSpend"></b></div></div>
+          <button id="lgGoalBtn"><svg viewBox="0 0 24 24"><path d="M5 21V4m0 1c6-5 8 5 15 0v10c-7 5-9-5-15 0"/></svg><span id="lgGoalNum"></span> 〉</button>
+        </section>
+        <section class="card lbLedger">
+          <div class="lbHeading">정산 내역<button id="lbAdd">＋ 지출 추가</button></div>
+          <div id="lbTabs" role="group" aria-label="정산 내역 필터"><button data-lf="all" aria-pressed="true">전체</button><button data-lf="work">수입</button><button data-lf="tip">팁</button><button data-lf="exp">지출</button></div>
+          <div id="lgListCount"></div>
           <div class="list" id="lgList"></div>
           <div class="lg-pager" id="lgPager"></div>
-        </div>
-
-        <div class="card">
-          <div class="navrow" id="lgAnalysisRow"><div class="tt"><div class="a">부별 · 지출 · 세무 분석</div><div class="b" id="lgAnalysisSub">부별 수익 · 지출 · 순이익 보기</div></div><svg class="cv" viewBox="0 0 8 14" fill="none" stroke="currentColor" stroke-width="2"><path d="m1 1 6 6-6 6"/></svg></div>
-        </div>
+        </section>
 
         <div class="card" style="padding:15px 16px 15px">
           <div class="xh" style="margin-bottom:10px">정산서 출력</div>

@@ -153,6 +153,7 @@ function showView(name, opts = {}) {
   document.body.classList.toggle('on-board', name === 'board');
   // 라운드 점검·근무 기록·정산: 상단바(알림·햄버거) 숨겨 공간 확보(오늘·배치표는 유지).
   document.body.classList.toggle('no-top', ['cart','worklog','settle','request','didi'].includes(name));
+  document.body.classList.toggle('on-accounting', name === 'settle');
   document.body.classList.toggle('on-journal', name === 'worklog');
   document.body.classList.toggle('on-didi', name === 'didi');
   // ★옆 부 순번표는 배치표 탭에 들어올 때만 받아온다(홈·정산엔 불필요). 도착하면 loadBoards가 다시 그린다.
@@ -167,7 +168,7 @@ function showView(name, opts = {}) {
   const _sc = document.querySelector('main');
   if (_sc) _sc.scrollTo(0, 0); else window.scrollTo(0, 0);
   // 홈이 허브 — 홈에서는 되돌이 단추를 감춘다.
-  document.body.classList.toggle('has-vback', name !== 'today' && name !== 'didi' && name !== 'worklog');
+  document.body.classList.toggle('has-vback', name !== 'today' && name !== 'didi' && name !== 'worklog' && name !== 'settle');
   if (from !== to && (VIEWS[from] === 'didi' || name === 'didi'))
     $('view-didi').dispatchEvent(new Event('didi-view'));
 }
@@ -2766,12 +2767,12 @@ function initWorklogButtons() {
 let lgYear = null, lgMonth = null, lgData = null, lgProfile = { name: '', workplace: '리버힐CC' };
 let lgOpenDate = null;    // 펼쳐진 날짜(ISO)
 let lgExpForm = null;     // 지출 폼 { date, id?, category, amount, vendor, method, photoData?, scanned?, _scanned?, freeDate? }
-let lgFilter = 'all';     // all|work|exp
+let lgFilter = 'all';     // all|work|tip|exp
 let lgPage = 0;
 let lgDocPeriod = 'month';
 let lgDocCtx = null;
 let lgGoal = 0;
-let lgCountUpNext = false;
+
 // ★'탭에 막 들어왔다' 표시 — 등장 모션(카운트업·페이지 페이드인)을 진입 때 한 번만 돌리기 위한 것.
 //  데이터가 바뀔 때마다(팁·지출·홀정산 저장) 다시 돌면 조작할 때마다 화면이 출렁인다.
 let lgEnterNext = false, lgPageInNext = false;
@@ -3013,22 +3014,33 @@ function initHomeWidgets() {
 
 let lgSig = '';   // 마지막으로 화면에 그린 응답의 지문 — 같은 내용이면 화면을 아예 안 건드린다.
 async function loadLedger(opts = {}) {
-  const now = new Date();
-  if (lgYear == null) { lgYear = now.getFullYear(); lgMonth = now.getMonth() + 1; }
-  await lgFlushTips();   // ★남은 팁을 먼저 보내고 읽는다 — 안 그러면 방금 넣은 값을 서버값이 덮는다
-  let sig = '';
+  const request = ++lbRequest, now = new Date();
+  const year = opts.year ?? lgYear ?? now.getFullYear(), month = opts.month ?? lgMonth ?? now.getMonth()+1;
+  const changed = year !== lgYear || month !== lgMonth;
+  if (!lgData) { lgYear=year; lgMonth=month; }
   try {
-    const r = await (await fetch(`/api/ledger?year=${lgYear}&month=${lgMonth}`)).json();
-    sig = JSON.stringify(r.summary);
+    await lgFlushTips();
+    const response = await fetch('/api/ledger?year='+year+'&month='+month,{cache:'no-store'});
+    if (!response.ok) throw Error();
+    const r = await response.json();
+    if (request !== lbRequest) return;
+    if (!Array.isArray(r.summary?.rows) || !Array.isArray(r.summary.expenses)) throw Error();
+    const sig = JSON.stringify(r.summary);
+    if (opts.quiet && sig===lgSig && JSON.stringify(lgData)===sig) { lbLoadHistory(false); return; }
+    if (changed) {
+      lgYear=year; lgMonth=month; lgPage=0; lgFilter='all'; lgOpenDate=null; lgExpForm=null;
+    }
     lgData = r.summary; lgProfile = r.profile || { name: '', workplace: '리버힐CC' };
-  } catch { if (!opts.quiet) $('lgMLabel').textContent = '불러오기 실패'; return; }
-  lgGoal = Number(lgData.goal) || 0;
-  // ★조용한 갱신(재진입): 내용이 그대로면 다시 그리지 않는다 — 다시 그리는 그 순간이 '새로고침' 느낌의 정체.
-  if (opts.quiet && sig === lgSig) return;
-  lgSig = sig;
-  // 진입 때만 등장 모션 — 저장·월이동 뒤의 재조회에선 숫자만 조용히 바뀐다.
-  lgCountUpNext = lgEnterNext; lgPageInNext = lgEnterNext; lgEnterNext = false;
-  renderLedger();
+    lgSig = sig;
+    lgGoal=Number(lgData.goal)||0;
+    lgPageInNext=lgEnterNext; lgEnterNext=false;
+    if (opts.reset || lbEnd == null || opts.quiet || !lbHistory.has(lbIndex(year,month))) lbLoadHistory(!!opts.reset);
+    renderLedger();
+  } catch (err) {
+    if (request !== lbRequest || opts.quiet) return;
+    if (!lgData) $('lgMLabel').textContent='다시 불러오기';
+    else alert('해당 월을 불러오지 못했어요. 잠시 후 다시 선택해 주세요.');
+  }
 }
 // 팁은 '누르는 순간' 서버로 간다 — 홀정산과 같은 규칙.
 //  ★실사고 2026-08-21: 칩을 눌러도 화면만 바뀌고 저장은 '다른 날짜를 열 때/입력칸에서 포커스가 빠질 때'만
@@ -3060,45 +3072,17 @@ window.addEventListener('pagehide', lgBeaconTips);
 async function lgFlushTips() {
   if (!lgTipDirty.size) return;
   const dates = [...lgTipDirty]; lgTipDirty.clear();
-  await Promise.all(dates.map((dt) => { const d = lgWorkByDate(dt); return postJSON('/api/ledger/tip', { date: dt, amount: d ? d.tip : 0 }); }));
+  await Promise.all(dates.map((dt) => { const d = lgWorkByDate(dt); if (d) return postJSON('/api/ledger/tip', { date: dt, amount: d.tip || 0 }); }));
 }
 async function lgReload() { await lgFlushTips(); await loadLedger(); }
 
-// 앰비언트 히어로 시간대(자동)
-function lgHeroClass() { const h = new Date().getHours(); if (h < 6) return 't-night'; if (h < 11) return 't-dawn'; if (h < 17) return 't-day'; if (h < 20) return 't-dusk'; return 't-night'; }
+// 정산 내역과 그래프에 같은 금액을 쓴다.
 const lgIncome = () => (lgData.rows || []).reduce((s, r) => s + (Number(r.revenue) || 0) + (Number(r.tip) || 0), 0);
 const lgExpTotal = () => (lgData.expenses || []).reduce((s, e) => s + (Number(e.amount) || 0), 0);
 
-// 순수입 카운트업(진입 1회)
-// ★DOM 쓰기를 줄인 카운트업 — 정산 진입 끊김의 실제 원인이었다(측정: 이것만 꺼도 끊김 15회→2회).
-//  60번/초로 큰 숫자를 갈아끼우면 그때마다 히어로(그라데이션+오브+그림자)의 그 영역이 다시 그려지고,
-//  자릿수가 바뀔 때마다 레이아웃까지 다시 잡힌다. 마침 등장 페이드와 겹쳐 프레임이 밀렸다.
-//  → 진행 중엔 1,000원 단위로 반올림 + 초당 20회까지만 갱신. 눈에는 똑같고 실제 갱신은 1/3 이하.
-function lgCountNet(el, to) {
-  if (lgReduce || to <= 0) { el.textContent = fmtN(to); return; }
-  const dur = 1000; let t0 = null, lastT = -1e9, last = ''; el.classList.remove('pop');
-  function step(ts) {
-    if (t0 === null) t0 = ts;
-    const p = Math.min(1, (ts - t0) / dur);
-    if (p < 1) {
-      if (ts - lastT >= 50) {
-        lastT = ts;
-        const e = 1 - Math.pow(1 - p, 3);
-        const s = fmtN(Math.round(to * e / 1000) * 1000);
-        if (s !== last) { last = s; el.textContent = s; }
-      }
-      requestAnimationFrame(step);
-    } else { el.textContent = fmtN(to); void el.offsetWidth; el.classList.add('pop'); }
-  }
-  el.textContent = '0'; requestAnimationFrame(step);
-}
-
 function renderLedger() {
   if (!lgData) return;
-  $('lgHero').className = 'hero ' + lgHeroClass();
-  $('lgMLabel').textContent = `${lgYear}년 ${lgMonth}월`;
-  const nm = (typeof boardOwnerName === 'function' ? boardOwnerName() : '') || (lgProfile && lgProfile.name) || '';
-  $('lgHlab').textContent = nm ? `${nm}님의 수입` : '이 달 수입';
+  $('lgMLabel').textContent = lgYear+'년 '+lgMonth+'월';
   refreshLgHero();
   renderLgList();
   updateDocDesc();
@@ -3111,22 +3095,269 @@ function renderLedger() {
   }
 }
 
+// Chart values are sums of the signed-in member's ledger rows, including hole adjustments.
+const lbNames = { income: '수입', net: '순이익', expense: '지출' };
+let lbMetric = 'income', lbEnd, lbHistory = new Map(), lbRevision = 0, lbRequest = 0;
+const lbIndex = (year, month) => Number(year) * 12 + Number(month) - 1;
+const lbYear = i => Math.floor(i / 12);
+const lbMonth = i => i % 12 + 1;
+
+async function lbLoadHistory(reset) {
+  const index = lbIndex(lgYear, lgMonth);
+  if (reset || lbEnd == null || index > lbEnd || index < lbEnd - 5) lbEnd = index;
+  const end = lbEnd, revision = ++lbRevision;
+  const years = [...new Set([lbYear(end - 5), lbYear(end)])];
+  // Only keep aggregates for the six displayed months, never photos or receipt details.
+  if (reset) lbHistory = new Map();
+  await Promise.all(years.map(async year => {
+    try {
+      const res = await fetch('/api/ledger?year=' + year, {cache:'no-store'});
+      if (!res.ok) throw Error();
+      const {summary} = await res.json();
+      if (revision !== lbRevision) return;
+      const totals = new Map();
+      for (let i = end - 5; i <= end; i++) if (lbYear(i) === year) totals.set(i,{income:0,expense:0});
+      const monthOf = r => totals.get(lbIndex(r.date.slice(0,4), r.date.slice(5,7)));
+      for (const r of summary.rows) {
+        const t = monthOf(r);
+        if (t) t.income += Number(r.revenue || 0) + Number(r.tip || 0);
+      }
+      for (const r of summary.expenses) {
+        const t = monthOf(r);
+        if (t) t.expense += Number(r.amount || 0);
+      }
+      for (const [i,t] of totals) lbHistory.set(i, {...t,net:t.income-t.expense});
+    } catch {
+      if (revision !== lbRevision) return;
+      for (let i=end-5;i<=end;i++) if (lbYear(i)===year) lbHistory.delete(i);
+    }
+  }));
+  if (revision === lbRevision) lbDraw();
+}
+
+function lbDraw() {
+  if (!lgData || lbEnd == null) return;
+  const selected = lbIndex(lgYear,lgMonth);
+  const income = lgIncome(), expense = lgExpTotal();
+  lbHistory.set(selected, {income,expense,net:income-expense});
+  const months = Array.from({length:6}, (_,i) => lbEnd-5+i);
+  const nums = months.map(m => lbHistory.get(m)?.[lbMetric]);
+  const vals = nums.filter(Number.isFinite);
+  const min = Math.min(0,...vals), max = Math.max(0,...vals);
+  const y = v => 94 - (v-min)*77/(max-min || 1);
+  let line='',dots='',fill='',prev=null,anchor=0,segment='';
+  function closeSegment() {
+    if (prev) fill += segment+' L'+prev.x+' '+y(0)+' H'+anchor+'Z ';
+    prev=null; segment='';
+  }
+  const ticks=months.map((m,i)=>{
+    const x=i*56+28, v=nums[i], on=m===selected, valid=Number.isFinite(v);
+    if (!valid) closeSegment();
+    else {
+      const cy=y(v);
+      if (!prev) {anchor=x;segment='M'+x+' '+cy;}
+      else segment+=' C'+(x-28)+' '+prev.y+' '+(x-28)+' '+cy+' '+x+' '+cy;
+      prev={x,y:cy};
+      if (on) dots+='<path stroke="#ffda89" stroke-dasharray="3 4" d="M'+x+' '+cy+'V108"/><circle cx="'+x+'" cy="'+cy+'" r="11" fill="#ffdc7f44"/>';
+      dots+='<circle cx="'+x+'" cy="'+cy+'" r="'+(on?5.5:3.8)+'" fill="'+(on?'#ffdc86':'#a2eedd')+'" stroke="#182f48" stroke-width="2"/>';
+      if (!Number.isFinite(nums[i+1])) {line+=segment+' ';closeSegment();}
+    }
+    const label=lbYear(m)+'년 '+lbMonth(m)+'월 '+lbNames[lbMetric]+' '+(valid?fmtN(v)+'원':'조회 전');
+    return '<button data-lmonth="'+m+'" aria-pressed="'+on+'" aria-label="'+label+'"'+(valid?'':' data-unavailable')+'><span>'+lbMonth(m)+'월</span></button>';
+  }).join('');
+  const plot=$('lbPlot');
+  const was=plot.contains(document.activeElement);
+  plot.innerHTML='<svg aria-hidden="true" viewBox="0 0 336 109" preserveAspectRatio="none"><defs><linearGradient id="lbFade" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#68e5ce" stop-opacity=".38"/><stop offset="1" stop-color="#68e5ce" stop-opacity=".03"/></linearGradient></defs>'+
+    '<path d="M9 17H327M9 55H327M9 94H327" stroke="#ffffff28" stroke-dasharray="3 4"/>'+
+    (min<0?'<path d="M9 '+y(0)+'H327" stroke="#c3d9e2" stroke-opacity=".55"/>':'')+
+    '<path d="'+fill+'" fill="url(#lbFade)"/><path d="'+line+'" fill="none" stroke="#79dfc8" stroke-width="3"/>'+dots+'</svg><div class="lbTicks">'+ticks+'</div>';
+  if (was) plot.querySelector('[aria-pressed=true]')?.focus({preventScroll:true});
+}
+
 function refreshLgHero() {
-  const inc = lgIncome(), incEl = $('lgInc');
-  const first = lgCountUpNext; lgCountUpNext = false;
-  if (first) lgCountNet(incEl, inc); else incEl.textContent = fmtN(inc);
-  // 목표
-  $('lgGoalNum').textContent = lgGoal > 0 ? fmtN(lgGoal) + '원' : '설정';
-  const gfill = $('lgGfill'), pct = lgGoal > 0 ? Math.min(100, inc / lgGoal * 100) : 0;
-  if (first) { gfill.style.transition = 'none'; gfill.style.width = '0%'; void gfill.offsetWidth; gfill.style.transition = ''; }
-  gfill.style.width = pct + '%';
-  if (first) { const t = $('lgHero').querySelector('.gtrack'); t.classList.remove('shim'); void t.offsetWidth; t.classList.add('shim'); }
-  const grow = $('lgGrow').children;
-  if (lgGoal > 0) {
-    const rem = Math.max(0, lgGoal - inc), daysLeft = lgData.daysLeft || 0, per = daysLeft > 0 ? Math.ceil(rem / daysLeft) : 0;
-    if (rem <= 0) { grow[0].innerHTML = '목표 달성 <b class="num">+' + fmtN(inc - lgGoal) + '</b>'; grow[1].textContent = daysLeft > 0 ? daysLeft + '일 남음' : ''; }
-    else { grow[0].innerHTML = '목표까지 <b class="num">' + fmtN(rem) + '</b>'; grow[1].innerHTML = daysLeft > 0 ? (daysLeft + '일 남음 · 하루 <b class="num">' + manKo(per) + '</b>') : '이번 달 마감'; }
-  } else { grow[0].innerHTML = '목표를 정해보세요'; grow[1].textContent = ''; }
+  if (!lgData) return;
+  const income=lgIncome(), expense=lgExpTotal(), amounts={income,expense,net:income-expense};
+  const shown=fmtN(amounts[lbMetric]);
+  $('lgInc').textContent=shown;
+  $('lgInc').parentElement.classList.toggle('long',shown.length>9);
+  $('lgHlab').textContent=lbNames[lbMetric]+' · 근무 '+(lgData.workedDays||0)+'일';
+  $('lbIncome').textContent=fmtN(income)+'원';
+  $('lbSpend').textContent=fmtN(expense)+'원';
+  $('lgGoalNum').textContent=lgGoal>0?'수입 목표 '+Math.floor(income*100/lgGoal)+'% 달성':'수입 목표 설정';
+  for(const b of $('lbMetrics').children) b.setAttribute('aria-pressed',b.dataset.lm===lbMetric);
+  if (lgOpenDate) lgUpdateRow(lgOpenDate);
+  lbDraw();
+}
+
+async function lbPick(year,month,reset=false) {
+  if (!reset && lgData && lgYear===year && lgMonth===month) return;
+  if (lgOpenDate) lgCommitTip(lgOpenDate);
+  await lgFlushTips();
+  return DidiWait.track(loadLedger({year,month,reset}), '정산표를 준비해요');
+}
+
+function lbBind() {
+  $('lbBack').onclick=()=>showView('today');
+  $('lbDoc').onclick=()=>scrollToCard('lgDocSeg');
+  $('lgMoBtn').onclick=()=>lgData ? openMonthJump({y:lgYear,m:lgMonth},(y,m)=>lbPick(y,m,true)) : loadLedger();
+  $('lbMetrics').onclick=e=>{
+    const button=e.target.closest('[data-lm]');
+    if(button){lbMetric=button.dataset.lm;refreshLgHero();}
+  };
+  $('lbPlot').onclick=e=>{
+    const button=e.target.closest('[data-lmonth]');
+    if(!button)return;
+    const n=Number(button.dataset.lmonth);
+    lbPick(lbYear(n),lbMonth(n));
+  };
+  $('lbTabs').onclick=async e=>{
+    const button=e.target.closest('[data-lf]');
+    if(!button||!lgData||button.dataset.lf===lgFilter)return;
+    if(lgOpenDate)lgCommitTip(lgOpenDate);
+    await lgFlushTips();
+    lgFilter=button.dataset.lf;lgPage=0;lgOpenDate=null;lgExpForm=null;renderLgList();
+  };
+  $('lbAdd').onclick=()=>{if(lgData)lgOpenExpenseToday(true)};
+  lbMountPet();
+}
+
+function lbMoney(d) {
+  const negative=lgFilter==='exp'||!d.worked;
+  const value=negative?d.expSum:lgFilter==='tip'?d.tip:Number(d.revenue)+Number(d.tip);
+  return (negative?'−':'+')+fmtN(value)+'원'+(lgFilter==='all'&&d.worked&&d.expSum?'<small>−'+fmtN(d.expSum)+'원</small>':'');
+}
+
+function lgRowHTML(d) {
+  const open=d.date===lgOpenDate, exp=lgFilter==='exp'||!d.worked, blank=!d.worked&&!d.expN;
+  const title=blank?'기록 없음':exp?'지출':lgFilter==='tip'?'받은 팁':lgPartLabel(d.parts)+' 근무';
+  const detail=blank?'':exp?d.expN+'건':lgFilter==='tip'?lgPartLabel(d.parts):'캐디피 '+fmtN(d.revenue)+(d.tip?' · 팁 '+fmtN(d.tip):'');
+  return `<button class="row${open?' open':''}" data-day="${d.date}" aria-expanded="${open}">
+    <span class="dd"><b class="n num">${lgDayNum(d.date)}</b>${lgDow(d.date)}</span>
+    <span class="rt"><span class="a">${title}<span class="hltag"${!exp&&d.holed?'':' hidden'}> · 홀정산</span></span><small>${detail}</small></span>
+    <span class="amt num${exp?' e':''}">${blank?'':lbMoney(d)}</span>
+    <svg class="rcar" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+    <div class="dexp" id="dexp-${d.date}"${open?'':' hidden'}>${open?lgPanelHTML(d.date):''}</div>`;
+}
+
+function lbEntries() {
+  return lgBuildEntries().reverse().filter(d=>lgFilter==='all'||(lgFilter==='exp'?d.expN:lgFilter==='tip'?d.tip:d.worked));
+}
+
+function lbMountPet() {
+  const host=$('lbPet');
+  if(host.firstChild) return;
+  const root=document.createElement('span');
+  host.append(root);
+  root.style.cssText='display:block;width:100%;height:100%;pointer-events:none';
+  const shadow=root.attachShadow({mode:'open'});
+  shadow.innerHTML=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="-29 -1 293 242" width="100%" height="100%" role="img" aria-label="서서 접은 노트북을 옆구리에 끼고 안경을 고쳐 쓰는 디디" stroke="#073624" stroke-width="5" fill="#fffdf8" stroke-linecap="round" stroke-linejoin="round">
+<defs>
+<linearGradient id="alloy" x1="0" y1="0" x2=".9" y2="1"><stop stop-color="#e5faf5"/><stop offset=".36" stop-color="#b1d5d6"/><stop offset="1" stop-color="#6c9ea8"/></linearGradient>
+<linearGradient id="edge" x2=".8" y2=".2"><stop stop-color="#67909a"/><stop offset=".8" stop-color="#426972"/><stop offset="1" stop-color="#9ababa"/></linearGradient>
+<radialGradient id="ground"><stop stop-color="#6cb1bb" stop-opacity=".34"/><stop offset="1" stop-color="#55adc5" stop-opacity="0"/></radialGradient>
+<clipPath id="glassLenses"><rect x="63" y="114" width="45" height="29" rx="12"/><rect x="131" y="114" width="45" height="29" rx="12"/></clipPath>
+</defs>
+<g stroke="none"><ellipse cx="118" cy="220" rx="107" ry="19" fill="url(#ground)"/><ellipse cx="120" cy="221" rx="66" ry="6" fill="#061c23" opacity=".54"/></g>
+<g id="shoes"><g transform="translate(94 210) rotate(-6)"><path fill="#ffd342" d="M-17 1Q-16-10 0-10T18 2Q20 11 1 11T-17 1Z"/><path d="M-8-3l5-2" stroke="white" stroke-width="3"/></g><g transform="translate(146 210) rotate(6) scale(-1 1)"><path fill="#ffd342" d="M-17 1Q-16-10 0-10T18 2Q20 11 1 11T-17 1Z"/><path d="M-8-3l5-2" stroke="white" stroke-width="3"/></g></g>
+<g id="body"><circle id="skin" cx="120" cy="133" r="73"/>
+        <path d="M52 151Q97 233 180 163Q162 205 119 203Q67 202 52 151" stroke="none" fill="#f6eae1"/>
+        <g fill="#cfcbcd" opacity=".74" stroke="none">
+          <ellipse cx="74" cy="110" rx="4" ry="3" transform="rotate(-48 74 110)"/><circle cx="83" cy="104" r="3.5"/>
+          <circle cx="170" cy="103" r="3.5"/><circle cx="179" cy="110" r="3"/><circle cx="164" cy="95" r="3"/>
+          <ellipse cx="92" cy="187" rx="4" ry="3"/><ellipse cx="106" cy="191" rx="4" ry="3"/><circle cx="113" cy="184" r="3"/>
+        </g><g id="look">
+          <g fill="#ffb49c" stroke="none"><ellipse cx="79" cy="142" rx="10" ry="6"/><ellipse cx="161" cy="142" rx="10" ry="6"/></g>
+          <g fill="#fff0d8" stroke="none"><circle cx="75" cy="141" r="1.9"/><circle cx="157" cy="141" r="1.9"/></g>
+          <g id="eyes" fill="#092c20" stroke="none">
+            <ellipse cx="92" cy="128" rx="6" ry="10"/><ellipse id="farEye" cx="148" cy="128" rx="6" ry="10"/>
+            <g fill="white"><circle cx="90.4" cy="124" r="1.7"/><circle id="glint" cx="146.4" cy="124" r="1.7"/></g>
+          </g>
+
+          <path id="happy" d="M83 131q9-17 18 0m38 0q9-17 18 0" fill="none" stroke-width="5.5"/>
+          <path id="mouth" fill="#ff907d" stroke-width="4"/>
+        </g><g id="leaf" fill="#bbed36" stroke-width="4">
+          <path d="M111 60Q106 12 165 15Q132 24 121 58Z"/>
+          <path id="blade" d="M118 59Q142 20 177 39Q142 38 126 62Z"/>
+        </g><g id="usualCap"><path d="M63 85Q72 50 118 50Q164 49 177 81L167 94Q124 76 64 100Z" fill="#008653"/>
+        <path d="M73 79Q96 62 137 66" fill="none" stroke="#48bf83" stroke-width="3"/>
+        <path d="M111 73V57L129 62L113 67" fill="white" stroke="white" stroke-width="2.5"/>
+        <path d="M52 103Q100 66 174 78Q185 79 186 91Q183 98 172 94Q118 80 60 111Q47 115 52 103Z" fill="#0a9d62"/></g>
+<g id="specs"><g stroke="#123e34" fill="#bfe6d9" stroke-width="4.5">
+   <rect x="61" y="112" width="49" height="33" rx="14" fill-opacity=".14"/>
+   <rect x="129" y="112" width="49" height="33" rx="14" fill-opacity=".14"/>
+   <path d="M110 123Q120 117 129 123M60 118L50 111M177 118L190 109" fill="none"/>
+  </g><path d="M70 126q0-6 7-6m61 6q0-6 7-6" fill="none" stroke="white" stroke-width="3"/><g clip-path="url(#glassLenses)"><path id="reflection" d="M-4 149L14 108H24L6 149ZM12 149L30 108H33L15 149Z" stroke="none" fill="#fff" opacity=".72"/></g></g>
+
+<g id="hold">
+ <g transform="translate(1 7) rotate(-10 47 164)" stroke="#0a3434">
+ <path d="M24 134Q24 130 27 131L47 138H54Q58 138 58 143V201Q58 206 54 206H47L25 192Q23 191 23 187Z" fill="url(#edge)" stroke-width="4"/>
+ <path d="M24 134Q24 130 27 131L47 138Q49 139 49 143V201Q49 206 46 205L25 192Q23 191 23 187Z" fill="url(#alloy)" stroke-width="3"/>
+ <path d="M28 136L45 142V198" fill="none" stroke="#e5ffff" stroke-width="2"/>
+ <path d="M52 141V202" stroke="#daf2ec" stroke-width="2.3"/>
+ <path d="M55 149v7m0 7v3m0 18v9" stroke-width="2.4" stroke="#0b2a2b"/>
+ <path d="M45 201L27 189" stroke="#64979b" stroke-width="2"/>
+ </g>
+ <path d="M54 139C35 130 14 134 11 154C9 172 19 185 32 183C45 181 46 168 41 160Q38 155 39 151" fill="#fffdf8" stroke-width="4.7"/>
+</g>
+<path id="freeArm" fill="#fffdf8" stroke-width="4.7"/>
+<g id="star" fill="#ffdf77" stroke="none"><path d="M0-13Q1-2 11 0Q1 2 0 13Q-1 2-11 0Q-1-2 0-13"/><path d="M12-16Q12-11 17-11Q12-10 12-5Q11-10 7-11Q11-11 12-16" fill="#fffceb"/></g>
+</g></svg>`;
+  host.onclick=createAccountant(shadow.firstElementChild).play;
+  function createAccountant(svg){
+   const refs=Object.fromEntries([...svg.querySelectorAll('[id]')].map(e=>[e.id,e]))
+   const attr=(id,k,v)=>refs[id].setAttribute(k,v),t=(id,v)=>attr(id,'transform',v),op=(id,v)=>attr(id,'opacity',v)
+   const move=(x,y)=>'translate('+x+' '+y+') ',rot=(v,x,y)=>'rotate('+v+' '+x+' '+y+') '
+   const reduced=matchMedia('(prefers-reduced-motion:reduce)'),clamp=x=>Math.max(0,Math.min(1,x)),ease=x=>clamp(x)**2*(3-2*clamp(x))
+   let visible=false,raf=0,start=0,last=-1000,prev,from
+   function paint(a,b=a,blend=1){
+    const s=(x,y)=>ease((a-x)/(y-x)),pulse=(l,m,n,r)=>s(l,m)-s(n,r)
+    const look=pulse(.06,.56,1.32,1.73),lift=pulse(.52,1.12,1.71,2.35),push=pulse(1.12,1.39,1.56,2.17),slip=pulse(.1,.86,1.12,1.39),nod=pulse(.36,.91,1.13,1.6),proud=pulse(1.12,1.57,1.78,2.54)
+    const relax=pulse(2.14,2.39,2.5,2.86),hold=pulse(.62,.93,1.63,2.13)
+    const wave=Math.sin(b*Math.PI*.8),sway=Math.sin(b*Math.PI*.4)
+    const p={lift,push,slip,nod,hold,relax,proud,dx:-2.5*nod+1.9*proud+sway*1.4,dy:1.6*wave+3.8*nod-2.8*proud+1.35*relax,angle:-4*nod+3*proud-1.2*relax+sway*1.1,
+      gx:-3.3*look-3.8*pulse(3.03,3.47,4,4.56),gy:look*3.4-proud*1.6+2*pulse(3.08,3.5,4.04,4.54),
+      blink:pulse(.68,.76,.8,.9)+pulse(1.24,1.32,1.37,1.48)+pulse(3.7,3.79,3.84,3.95),shine:pulse(1.44,1.66,1.76,2.09),
+      leaf:wave*3-8*pulse(.54,.89,1.2,1.56)+10*pulse(1.24,1.56,1.69,1.91)-5*pulse(1.65,1.92,2,2.34),
+      stretch:Math.sin(Math.PI*lift),breath:wave}
+    if(from&&blend<1)for(const k in p)p[k]=from[k]+(p[k]-from[k])*blend
+    prev=p
+    t('body',move(p.dx,205)+'scale('+(1+p.dy*.0024)+' '+(1-p.dy/101)+') '+move(0,-205)+rot(p.angle,120,162))
+    t('leaf',rot(p.leaf,119,58));t('blade',rot(2*p.breath-p.leaf*.28,119,58))
+    t('look',move(.4*p.gx,.4*p.gy));t('eyes',move(.6*p.gx,128+.6*p.gy)+'scale(1 '+Math.max(.14,1-p.blink)+') translate(0 -128)')
+    op('happy',0)
+    attr('mouth','d','M111 144q9 '+(7-5*p.proud)+' 18 0q-9 '+(10+11*p.proud)+' -18 0Z')
+    const delta=5*p.slip-3.2*p.push
+    t('specs',move(0,delta)+rot(.7*p.slip-.8*p.push,120,123))
+    t('reflection',move(33+154*s(1.32,1.87),0));op('reflection',p.shine*.7)
+    t('star',move(199,99)+rot(-16+28*s(1.44,2.09),0,0)+'scale('+p.shine+')')
+    t('hold',move(.7*p.hold,-1.5*p.hold-.45*p.breath)+rot(-p.angle*.35,51,156))
+    const amt=p.lift
+    const rest=[189,149,204,157,210,179,196,184,183,189,172,176,170,166]
+    const mid=[188,143,205,138,219,144,218,157,217,170,201,175,180,168]
+    const top=[172,153,168,144+delta,173,132+delta,185,131+delta,202,129+delta,207,150+delta,188,161]
+    const pts=rest.map((v,i)=>v*(1-amt)+top[i]*amt+(mid[i]-(v+top[i])/2)*4*amt*(1-amt)+(i%2&&i>2?(1-amt)*p.breath:0))
+    attr('freeArm','d','M'+pts.slice(0,2).join(' ')+'C'+pts.slice(2).join(' '))
+   }
+   function loop(now){
+    if(!svg.isConnected || !visible || document.hidden)return
+    if(now-last>=1000/50){
+     const elapsed=(now-start)/1000
+     paint(elapsed%10,elapsed,ease(elapsed/.34));last=now
+    }
+    raf=requestAnimationFrame(loop)
+   }
+   function play(){
+    cancelAnimationFrame(raf);from=prev;start=performance.now();last=-1000
+    if(reduced.matches){paint(1.63);return}
+    loop(start)
+   }
+   reduced.addEventListener('change',play)
+   const visibility=()=>{if(visible&&!document.hidden)play();else cancelAnimationFrame(raf)}
+   new IntersectionObserver(entries=>{visible=entries[entries.length-1].isIntersecting;visibility()}).observe(svg)
+   document.addEventListener('visibilitychange',visibility)
+   return {play,frame:(k,a)=>{cancelAnimationFrame(raf);from=null;paint(a)},stop:()=>cancelAnimationFrame(raf)}
+  }
+
 }
 
 // ── 목표 수위 시트(딥오션·빛점·목표 세우면 그 달 잠금) ──
@@ -3265,44 +3496,21 @@ function lgBuildEntries() {
   return arr;
 }
 
-function lgRowHTML(d) {
-  const open = d.date === lgOpenDate;
-  const panel = `<div class="dexp" id="dexp-${d.date}"${open ? '' : ' hidden'}>${open ? lgPanelHTML(d.date) : ''}</div>`;
-  const hasExp = d.expN > 0;
-  const xptag = hasExp ? `<span class="xptag"> · 지출 ${d.expN}건</span>` : '';
-  if (d.worked) {
-    const FD = lgFEES(d.date);
-    const cut = d.parts.reduce((s, p) => s + FD[p], 0) - lgDayRev(d, FD);
-    return `<div class="row${hasExp ? ' hasexp' : ''}" data-day="${d.date}"><div class="dd"><div class="n num">${lgDayNum(d.date)}</div></div>
-      <div class="rt"><div class="a">${lgPartLabel(d.parts)}<span class="hltag"${cut > 0 ? '' : ' hidden'}> · 홀정산</span>${xptag}</div></div>
-      <div class="amt num${cut > 0 ? ' holed' : ''}">+${fmtN(d.revenue)}</div>
-      <svg class="rcar" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></div>${panel}`;
-  }
-  if (hasExp) {   // 근무는 없지만 지출이 등록된 날 — '기록 없음' 대신 지출로 표시
-    return `<div class="row hasexp" data-day="${d.date}"><div class="dd"><div class="n num">${lgDayNum(d.date)}</div></div>
-      <div class="rt"><div class="a">지출<span class="xptag"> ${d.expN}건</span></div></div>
-      <div class="amt num e">−${fmtN(d.expSum)}</div>
-      <svg class="rcar" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></div>${panel}`;
-  }
-  return `<div class="row" data-day="${d.date}"><div class="dd"><div class="n num">${lgDayNum(d.date)}</div></div>
-    <div class="rt"><div class="a" style="color:var(--mut);font-weight:650">기록 없음</div></div>
-    <div class="amt num" aria-hidden="true" style="opacity:0">·</div>
-    <svg class="rcar" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></div>${panel}`;
-}
-
 function renderLgList() {
-  const entries = lgBuildEntries();
+  const entries = lbEntries();
+  for (const b of $('lbTabs').children) b.setAttribute('aria-pressed',b.dataset.lf===lgFilter);
+  $('lgPager').hidden = entries.length<=LG_PAGE;
   const pages = Math.max(1, Math.ceil(entries.length / LG_PAGE));
   if (lgPage > pages - 1) lgPage = pages - 1; if (lgPage < 0) lgPage = 0;
   const shown = entries.slice(lgPage * LG_PAGE, lgPage * LG_PAGE + LG_PAGE);
-  $('lgList').innerHTML = shown.length ? shown.map(lgRowHTML).join('') : '<div class="lg-empty" style="padding:26px 0;text-align:center;color:#9aa49c;font-size:12.5px;">이 달 기록이 없어요.</div>';
+  $('lgList').innerHTML = shown.length ? shown.map(lgRowHTML).join('') : '<div class="lg-empty" style="padding:26px 0;text-align:center;color:#9aa49c;font-size:12.5px;">해당하는 내역이 없어요.</div>';
   // ★근무일수는 서버가 준 단일 판정(workedDays)을 그대로 — 내역 줄 개수로 세면 당번 날이 빠져 일지·홈과 갈라진다.
   const wN = Number(lgData.workedDays) || 0, xN = (lgData.expenses || []).length;
   // ★예정(아직 안 한 근무)·당번(무보수)은 금액에 안 들어가니, 왜 안 잡히는지 여기서 알려준다.
   const upN = Number(lgData.upcomingDays) || 0, dtN = Number(lgData.dutyDays) || 0;
   const extra = (upN ? ` · 예정 ${upN}일(미반영)` : '') + (dtN ? ` · 당번·벌당 ${dtN}일(무보수)` : '');
   $('lgListCount').textContent = `근무 ${wN}일 · 지출 ${xN}건${extra}`;
-  $('lgPager').innerHTML = `<button data-pg="prev" ${lgPage <= 0 ? 'disabled' : ''}>‹ 이전 7일</button><div class="pinfo">${lgPage + 1} / ${pages}</div><button data-pg="next" ${lgPage >= pages - 1 ? 'disabled' : ''}>다음 7일 ›</button>`;
+  $('lgPager').innerHTML = `<button data-pg="prev" ${lgPage <= 0 ? 'disabled' : ''}>‹ 이전</button><div class="pinfo">${lgPage + 1} / ${pages}</div><button data-pg="next" ${lgPage >= pages - 1 ? 'disabled' : ''}>다음 ›</button>`;
   bindLgList();
 }
 
@@ -3407,7 +3615,7 @@ function lgFormHTML() {
   const f = lgExpForm;
   const cats = LG_CATS.map((c) => `<button class="xcat${f.category === c ? ' on' : ''}" data-xcat="${c}">${c}</button>`).join('');
   const meths = LG_METHODS.map((m) => `<option value="${m}"${f.method === m ? ' selected' : ''}>${m || '결제수단'}</option>`).join('');
-  const dateRow = f.freeDate ? `<div class="xr"><input type="date" id="lgeDate" value="${f.date}" style="flex:1;"></div>` : '';
+  const dateRow = f.freeDate ? `<div class="xr"><input type="date" id="lgeDate" min="${f.date.slice(0,7)}-01" max="${lgBuildEntries().at(-1).date}" value="${f.date}" style="flex:1;"></div>` : '';
   return `<div class="xform"><div class="eh">${f._scanned ? '스캔 결과 — 확인 후 추가' : (f.id ? '지출 수정' : '지출 직접 입력')}</div>
     ${dateRow}<div class="xcats" id="lgeCats">${cats}</div>
     <div class="xr"><input class="amt2" id="lgeAmt" inputmode="numeric" placeholder="금액" value="${f.amount || ''}"><span class="won">원</span><input class="vd" id="lgeVendor" placeholder="사용처(선택)" value="${esc(f.vendor || '')}"></div>
@@ -3424,11 +3632,13 @@ async function lgSaveExpense() {
   const amt = Math.max(0, Number(String(lgExpForm.amount).replace(/[^\d]/g, '')) || 0);
   if (!amt) { alert('금액을 입력하세요.'); return; }
   const date = lgExpForm.date;
+  if (lgExpForm.freeDate && !lgBuildEntries().some(r=>r.date===date)) { alert("선택한 달의 날짜를 확인해 주세요."); return; }
   const body = { date, category: lgExpForm.category || '기타', amount: amt, vendor: lgExpForm.vendor || '', method: lgExpForm.method || '', scanned: !!lgExpForm.scanned };
   let id = lgExpForm.id;
   if (id) await postJSON('/api/ledger/expense/' + id, body);
   else { const r = await postJSON('/api/ledger/expense', body); id = r.expense && r.expense.id; }
   if (id && lgExpForm.photoData) await postJSON('/api/ledger/expense/' + id + '/photo', { image: lgExpForm.photoData });
+  if(lgExpForm.freeDate) lgPage=Math.floor(lbEntries().findIndex(r=>r.date===date)/LG_PAGE);
   lgExpForm = null; lgOpenDate = date; await lgReload();
 }
 
@@ -3450,23 +3660,28 @@ function lgCommitTip(date) {
 
 function lgApplyHole(date, part, state) {
   const d = lgWorkByDate(date); if (!d) return;
+  const previous = d.revenue;
   d.hole = d.hole || {};
   if (state === 'front' || state === 'back') d.hole[part] = state; else delete d.hole[part];
   if (!Object.keys(d.hole).length) d.hole = null;
   d.revenue = lgDayRev(d, lgFEES(date), date); d.holed = !!(d.hole && d.parts.some((p) => d.hole[p] === 'front'));
+  if(lgData.byPart?.[part]) lgData.byPart[part].amount += d.revenue - previous;
   postJSON('/api/ledger/holesettle', { date, part, state: state || '' });
   document.getElementById('hollo-' + date).innerHTML = lgHoleHTML(date);
   const cutEl = document.getElementById('cut-' + date);
   if (cutEl) { const FC = lgFEES(date); const c = d.parts.reduce((s, p) => s + FC[p], 0) - d.revenue;
     cutEl.textContent = c > 0 ? '· ' + fmtN(c) + '원 감액' : ''; }
-  lgUpdateRow(date); refreshLgHero(); bindLgList();
+  refreshLgHero(); bindLgList();
 }
 function lgUpdateRow(date) {
-  const row = document.querySelector('.row[data-day="' + date + '"]'); const d = lgWorkByDate(date); if (!row || !d) return;
-  const amt = row.querySelector('.amt');
-  const FR = lgFEES(date); const cut = d.parts.reduce((s, p) => s + FR[p], 0) - d.revenue;
-  amt.textContent = '+' + fmtN(d.revenue); amt.classList.toggle('holed', cut > 0);
-  const tag = row.querySelector('.hltag'); if (tag) tag.hidden = !(cut > 0);
+  const row = $('lgList').querySelector('.row[data-day="' + date + '"]'); const d = lgWorkByDate(date); if (!row || !d) return;
+  const entry=lgBuildEntries().find(x=>x.date===date);
+  if (!entry) return;
+  row.querySelector('.amt').innerHTML=lbMoney(entry);
+  if (lgFilter==='all'||lgFilter==='work') {
+    row.querySelector('.rt small').textContent='캐디피 '+fmtN(entry.revenue)+(entry.tip?' · 팁 '+fmtN(entry.tip):'');
+    row.querySelector('.hltag').hidden=!entry.holed;
+  }
 }
 
 function bindLgList() {
@@ -3558,9 +3773,7 @@ function attachSheetGrip(grip, sheet, scrim, close) {
 function initLedgerButtons() {
   // 바텀시트·라이트박스는 body 직속으로 옮겨 position:fixed가 뷰 스크롤/transform에 안 갇히게(오프스크린 방지).
   ['lgGoalSheet', 'lgAnalysisSheet', 'lgLb'].forEach((id) => { const el = $(id); if (el && el.parentElement !== document.body) document.body.appendChild(el); });
-  // 월 이동(히어로 라벨 → 월 점프)
-  // 달을 옮기는 건 '다른 내용으로 갈아타는' 동작이라 등장 모션을 한 번 준다(저장·재조회와 구분).
-  $('lgMoBtn').onclick = () => openMonthJump({ y: lgYear, m: lgMonth }, (y, m) => { lgFlushTips().then(() => { lgYear = y; lgMonth = m; lgOpenDate = null; lgExpForm = null; lgPage = 0; lgEnterNext = true; DidiWait.track(loadLedger(), '정산표를 준비해요'); }); });
+  lbBind();
   // 목표 시트(수위·딥오션)
   $('lgGoalBtn').onclick = lgwOpen;
   $('lgwClose').onclick = lgwClose;
@@ -3570,7 +3783,7 @@ function initLedgerButtons() {
   // 분석 시트
   const as = $('lgAnalysisSheet');
   const anaClose = () => { as.classList.remove('on'); as.querySelectorAll('.abar i').forEach((i) => i.style.width = '0'); };
-  $('lgAnalysisRow').onclick = () => { lgRenderAnalysis(); as.classList.add('on'); setTimeout(() => as.querySelectorAll('.abar i').forEach((i) => i.style.width = i.dataset.w), 90); };
+  $('lgAnalysisRow').onclick = () => { if (!lgData) return; lgRenderAnalysis(); as.classList.add('on'); setTimeout(() => as.querySelectorAll('.abar i').forEach((i) => i.style.width = i.dataset.w), 90); };
   $('lgAnaClose').onclick = anaClose;
   as.onclick = (e) => { if (e.target === as) anaClose(); };
   // 손잡이: 밀어 내리기 · 탭
@@ -3589,7 +3802,9 @@ function initLedgerButtons() {
 }
 
 function lgRenderAnalysis() {
-  const S = lgData;
+  const revenueTotal = lgIncome(), expTotal = lgExpTotal();
+  const S = {...lgData, revenueTotal, expTotal, netProfit:revenueTotal-expTotal,
+    tipTotal:lgData.rows.reduce((sum,r)=>sum+Number(r.tip||0),0)};
   const nm = (typeof boardOwnerName === 'function' ? boardOwnerName() : '') || (lgProfile && lgProfile.name) || '';
   $('lgAnaMast').textContent = `${nm ? nm + ' ' : ''}캐디 월 결산`;
   $('lgAnaTitle').textContent = `${lgYear}. ${lgMonth}`;
@@ -3621,7 +3836,8 @@ function lgAEmpty(t) { return `<div class="aempty">${t}</div>`; }
 function lgDocOpts() { const on = (o) => $('lgDocOpts').querySelector('[data-opt="' + o + '"]').classList.contains('on'); return { rev: on('rev'), tip: on('tip'), exp: on('exp') }; }
 function updateDocDesc() {
   const o = lgDocOpts();
-  $('lgDocTitle').textContent = lgDocPeriod === 'year' ? '올해 정산서 (연 단위)' : '이 달 정산서';
+  $('lgDocTitle').textContent = lgDocPeriod === 'year' ? lgYear+'년 정산서' : lgYear+'년 '+lgMonth+'월 정산서';
+  $('lgDocSeg').querySelector('[data-per="year"]').textContent=lgYear+'년 전체';
   const name = o.rev && o.exp ? '수입·지출 · 순이익 포함' : o.rev ? '수입만 (부별 수익' + (o.tip ? '+팁)' : ')') : o.exp ? '지출만' : '항목을 하나 이상 선택';
   $('lgDocDesc').textContent = name;
 }
@@ -3730,6 +3946,7 @@ function lgFullDoc(forWord) {
 }
 
 async function lgOpenDoc(kind) {
+  if (!lgData) return;
   const o = lgDocOpts();
   if (!o.rev && !o.exp) { alert('수익 또는 지출 중 하나는 선택하세요.'); return; }
   let S = lgData, period = `${lgYear}년 ${lgMonth}월`, isYear = false, profile = lgProfile;
@@ -5819,16 +6036,20 @@ const MENU_ITEMS = [
 //   먼저 오늘이 몇 쪽인지 세어 그 쪽으로 넘긴 다음 펼친다. 쪽 계산은 목록을 만드는 그 함수를
 //   그대로 써서 낸다 — 순서를 여기서 따로 흉내내면 두 곳이 갈라진다.
 //  ★이 달에 오늘이 없으면(지난 달을 보고 있는 등) 아무것도 하지 않는다. 없는 날을 만들지 않는다.
-function lgOpenExpenseToday() {
-  const d = new Date();
-  const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  let entries;
-  try { entries = lgBuildEntries(); } catch { return; }
-  const idx = (entries || []).findIndex((e) => e && e.date === iso);
-  if (idx < 0) return;
-  lgPage = Math.floor(idx / LG_PAGE);
-  lgOpenDate = iso;
-  lgExpForm = { date: iso, category: '', amount: '', vendor: '', method: '' };
+async function lgOpenExpenseToday(inMonth=false) {
+  const now = new Date();
+  if (!inMonth && (lgYear!==now.getFullYear() || lgMonth!==now.getMonth()+1)) {
+    await lbPick(now.getFullYear(),now.getMonth()+1,true);
+    if(lgYear!==now.getFullYear()||lgMonth!==now.getMonth()+1)return;
+  }
+  if(lgOpenDate)lgCommitTip(lgOpenDate);
+  await lgFlushTips();
+  lgFilter='all';
+  const iso=lbEntries()[0]?.date;
+  if(!iso)return;
+  lgPage=0;
+  lgOpenDate=iso;
+  lgExpForm={date:iso,category:'',amount:'',vendor:'',method:'',freeDate:true};
   renderLgList();
   setTimeout(() => {
     const el = document.getElementById('dexp-' + iso);
