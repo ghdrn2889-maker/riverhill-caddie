@@ -1,5 +1,5 @@
 /* Home assistant. Keep the last home control scrollable above the launcher. */
-#view-today:has(#didi-launch){padding-bottom:6.5rem}
+#view-today:not(.dayReady):has(#didi-launch){padding-bottom:6.5rem}
 #didi-launch,#didi-chat button{appearance:none;cursor:pointer;font:inherit;border:0;touch-action:manipulation}
 #didi-launch{position:fixed;right:max(1rem,calc(50% - 17.75rem));bottom:calc(1rem + env(safe-area-inset-bottom,0px));z-index:205;display:grid;place-items:center;grid-template-columns:100%;background:#f7fff7;border:2px solid white;border-radius:50%;box-shadow:0 .3rem 1.25rem #10352835;width:4.5rem;height:4.5rem;padding:0}
 #didi-launch b{position:absolute;bottom:-.45rem;border-radius:2rem;padding:.14rem .55rem;color:white;background:#086548;font-size:.71rem;letter-spacing:.03em}

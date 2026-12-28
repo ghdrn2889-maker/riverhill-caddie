@@ -3231,6 +3231,17 @@ body:has(#lgAnalysisSheet[open]){overflow:hidden}
     main:has(#view-today.dayReady:not([hidden])) .top{background:var(--home-sky,#edf5dc);color:#103e2e}
     main:has(#view-today.dayReady:not([hidden])) .top .tbicon{color:#143f30}
     #view-today.dayReady {padding-top:0}
+    /* 새 홈은 디디가 배치 카드 안에 있다. 하단에는 기기 안전 영역만 더한다. */
+    main:has(>#view-today.dayReady:not([hidden],.dayDetail)){
+      background:#f6f8f4;padding-bottom:env(safe-area-inset-bottom,0px);
+      display:flex;flex-direction:column;
+    }
+    #view-today.dayReady:not([hidden],.dayDetail){
+      display:flex;flex-direction:column;flex:1 0 auto;padding-bottom:0;
+    }
+    #view-today.dayReady:not([hidden],.dayDetail) #dayHome{flex:1 0 auto}
+    #view-today.dayReady #notifyNudge:not([hidden]){margin:0 0 10px}
+    #view-today.dayReady #health{margin-top:0}
     #view-today.dayReady #dayHome{margin-inline:-14px;width:calc(100% + 28px)}
   </style>
   <style>
@@ -5090,7 +5101,7 @@ body.on-accounting.no-top main{padding-top:var(--ibh,env(safe-area-inset-top,0px
   <script src="/fc.js?v=cn1"></script>
   <script src="/didi-present.js"></script>
   <script src="/didi-chat.js?v=journalA1"></script>
-  <script src="/home-day.js?v=news-slide2" defer></script>
+  <script src="/home-day.js?v=home-edge1" defer></script>
 
 </body>
 </html>

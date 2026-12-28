@@ -2892,12 +2892,13 @@ const newsLink=document.createElement('button');
 newsLink.type='button';newsLink.className='newsLink';
 newsLink.innerHTML=`<span class="newsLine"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true"><path d="M4.5 20.5H19a2 2 0 0 0 2-2v-15H6.5v15a2 2 0 0 1-4 0V8h4"/><path stroke-width="2.5" d="M10 8h7.5"/><path d="M10 12h3m-3 4h3"/><path stroke="none" fill="#bd6246" d="M15 11h3v6h-3z"/></svg><b>캐디 뉴스</b><small></small>
  <span class="newsHint" aria-hidden="true"><span>위로 밀어 보기</span><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 5 5 5 5-5m-10 5 5 5 5-5"/></svg></span></span>
- <span class="newsStory"><strong></strong><img alt="" hidden decoding="async"></span>`;
+ <span class="newsStory"><span class="newsCopy"><strong></strong><span class="newsExcerpt"><span></span></span></span><span class="newsThumb"><img alt="" hidden decoding="async"></span></span>`;
 root.querySelector('.phone').append(newsLink);
 const newsTitle=newsLink.querySelector('strong'),newsDate=newsLink.querySelector('small'),newsPhoto=newsLink.querySelector('img');
 let newsRequest=null,nextNews=0,latestPost=null;
 function newsPreview(post){
  latestPost=post||null;
+ newsLink.querySelector('.newsExcerpt span').textContent=post?.short && post.short!==post.title ? post.short : '';
  newsTitle.textContent=post?.title||'근무와 수입에 도움 되는 소식을 만나보세요';
  const date=post?.at?new Date(post.at+32400000):null;
  newsDate.textContent=date&&Number.isFinite(+date)?(date.getUTCMonth()+1)+'월 '+date.getUTCDate()+'일':'';
