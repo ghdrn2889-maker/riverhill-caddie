@@ -439,10 +439,10 @@ function handle(ev){
 }
 window.newsCardHTML=p=>btn('brief',cover(p)+'<span><b>캐디 뉴스</b><strong>'+e(p.title)+'</strong></span>'+svg('next'),'','bv-news cn-brief').replace('data-cn="brief"','data-newsgo');
 // 홈과 뉴스 사이의 경계에서만 스크롤을 넘긴다. 손을 떼기 전에 한 번만 이동한다.
-function bindScrollGate(el,dir,enabled,go){
+function bindScrollGate(el,dir,enabled,go,remaining=()=>0){
   let start=null, blockUntil=0, wheelSum=0, lastWheel=0;
-  function begin(x,y){
-    start=enabled()?{x,y}:null;
+  function begin(x,y,event){
+    start=enabled()?{x,y,gap:remaining(event)}:null;
     blockUntil=0;
   }
   function move(x,y,event){
@@ -451,15 +451,17 @@ function bindScrollGate(el,dir,enabled,go){
     const dx=Math.abs(x-start.x), dy=dir*(y-start.y);
     if(Math.max(dx,Math.abs(dy))<4)return;
     blockUntil=performance.now()+500;
-    if(dy<=dx*1.2||!enabled()){start=null;return;}
+    if(dy<=dx*1.2||event.defaultPrevented||!enabled()){start=null;return;}
+    // 홈 스크롤은 브라우저에 맡기고, 끝까지 간 뒤 더 민 거리만 전환에 쓴다.
+    if(remaining(event)>0)return;
     if(event.cancelable)event.preventDefault();
-    if(dy<18)return;
+    if(dy-start.gap<18)return;
     start.consumed=true;
     go();
   }
   el.addEventListener('touchstart',ev=>{
     if(ev.touches.length!==1){start=null;return;}
-    const t=ev.touches[0];begin(t.clientX,t.clientY);
+    const t=ev.touches[0];begin(t.clientX,t.clientY,ev);
   },{passive:true});
   el.addEventListener('touchmove',ev=>{
     if(ev.touches.length!==1){start=null;return;}
@@ -468,7 +470,7 @@ function bindScrollGate(el,dir,enabled,go){
   el.addEventListener('touchend',ev=>{
     // 짧은 드래그에 touchmove 없이 합성 클릭만 발생하는 브라우저가 있다.
     const t=ev.changedTouches[0];
-    if(start&&t&&Math.hypot(t.clientX-start.x,t.clientY-start.y)>9){
+    if(start&&(!start.gap||start.consumed)&&t&&Math.hypot(t.clientX-start.x,t.clientY-start.y)>9){
       blockUntil=performance.now()+500;
       if(ev.cancelable)ev.preventDefault();
     }
@@ -476,7 +478,7 @@ function bindScrollGate(el,dir,enabled,go){
   },{passive:false});
   el.addEventListener('touchcancel',()=>{start=null;});
   el.addEventListener('pointerdown',ev=>{
-    if(ev.pointerType==='mouse'&&ev.button===0)begin(ev.clientX,ev.clientY);
+    if(ev.pointerType==='mouse'&&ev.button===0)begin(ev.clientX,ev.clientY,ev);
   });
   el.addEventListener('pointermove',ev=>{
     if(ev.pointerType==='mouse'&&ev.buttons===1)move(ev.clientX,ev.clientY,ev);
@@ -491,6 +493,7 @@ function bindScrollGate(el,dir,enabled,go){
     if(now-lastWheel>160)wheelSum=0;
     lastWheel=now;
     if(ev.ctrlKey||delta<=Math.abs(ev.deltaX)||!enabled()){wheelSum=null;return;}
+    if(remaining(ev)>0){wheelSum=0;return;}
     if(wheelSum===null)return;
     ev.preventDefault();
     wheelSum+=delta*(ev.deltaMode===1?16:ev.deltaMode===2?innerHeight:1);
@@ -515,12 +518,18 @@ function slideEdition(sheet,home,back,done){
 window.newsBindHome=(element,preview,onReturn)=>{
   const ready=()=>!element.closest('[hidden]')&&element.getClientRects().length&&
     typeof meState==='object'&&meState?.authed&&!document.querySelector('dialog[open]');
+  const home=document.getElementById('view-today').closest('main');
   const open=()=>{
     if(!ready())return;
-    const home=element.getRootNode().host.closest('main');
     openNews(null,false,{home,y:home.scrollTop,post:preview(),onReturn});
   };
-  bindScrollGate(element,-1,ready,open);
+  // 뉴스 카드 위에서는 바로, 나머지 영역은 실제 홈의 하단에서만 진입한다.
+  const remaining=ev=>{
+    if(ev.composedPath().includes(element))return 0;
+    const gap=home.scrollHeight-home.clientHeight-home.scrollTop;
+    return gap<=2?0:gap;
+  };
+  bindScrollGate(home,-1,ready,open,remaining);
   element.addEventListener('click',open);
 };
 function edition(){
