@@ -421,9 +421,10 @@ body:has(#cn-page[open]){overflow:hidden}
 #cn-page .cn-pan::-webkit-scrollbar{display:none}
 #cn-page .cn-stage .cn-pan iframe{position:sticky;top:0}
 #cn-page .cn-pan::after{content:"";display:block;height:160px}
-#cn-page .cn-channel-line>div{display:flex;align-items:center;flex:none;gap:4px}
-#cn-page .cn-channel-line .cn-expand{color:var(--accent)}
-#cn-page .cn-channel-line .cn-expand svg{width:21px}
+/* 재생 영역을 가리지 않고 바로 아래의 오른쪽 끝에 확대 버튼을 둔다. */
+#cn-page .cn-stage .cn-expand{position:absolute;right:6px;top:calc(100% + 5px);color:var(--accent);border-radius:50%}
+#cn-page .cn-screen:has(.cn-expand)+.cn-view-info h2{padding-right:42px;min-height:34px}
+#cn-page .cn-expanded .cn-expand{display:none}
 #cn-page .cn-cinema .cn-shrink{display:none}
 #cn-page .cn-cinema .cn-screen.cn-expanded{
   position:fixed;inset:0;z-index:10;width:100vw;height:100vh;width:100dvw;height:100dvh;
@@ -432,8 +433,9 @@ body:has(#cn-page[open]){overflow:hidden}
 /* 화면이 긴 휴대폰은 남는 폭만 써서 영상 중앙과 화면 중앙을 맞춘다. */
 #cn-page .cn-expanded .cn-stage::before{content:"";flex:0 0 clamp(0px,100cqw - 100cqh * 16 / 9 - 44px,44px)}
 #cn-page .cn-expanded .cn-stage{container-type:size;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
-#cn-page .cn-expanded .cn-stage .cn-shrink{display:flex;flex:none;color:#fff;align-self:flex-start;margin-top:4px}
+#cn-page .cn-expanded .cn-stage .cn-shrink{display:flex;flex:none;color:#fff;align-self:flex-end;margin-bottom:6px}
 #cn-page.cn-wide-mode:has(.cn-expanded) main{overflow:hidden}
+#cn-page .cn-cinema:has(.cn-expanded)>:is(.cn-clip-bar,.cn-view-info){visibility:hidden}
 @media(orientation:portrait) and (pointer:coarse),(orientation:portrait) and (max-width:600px){
  #cn-page .cn-expanded .cn-stage{
    width:100vh;height:100vw;width:100dvh;height:100dvw;inset:0 auto auto 100%;
@@ -459,6 +461,8 @@ body:has(#cn-page[open]){overflow:hidden}
  #cn-page .cn-cinema{display:grid;grid-template-columns:minmax(0,1fr) 34%;grid-template-rows:auto 1fr;height:100%;align-items:start}
  #cn-page .cn-cinema .cn-clip-bar{grid-column:1/-1}
  #cn-page .cn-cinema .cn-screen{align-self:center;max-width:calc((100dvh - 60px - env(safe-area-inset-top)) * 16 / 9);justify-self:center}
+ #cn-page .cn-stage .cn-expand{position:static;flex:none;align-self:flex-end;color:#fff;margin-bottom:6px}
+ #cn-page .cn-screen:has(.cn-expand)+.cn-view-info h2{padding-right:0;min-height:0}
  #cn-page .cn-view-info{height:100%;min-height:0;overflow-y:auto;padding:14px;border-left:1px solid var(--line)}
  #cn-page .cn-view-info h2{font-size:17px}
  #cn-page .cn-channel-line{align-items:start;flex-direction:column;gap:0;margin-top:6px}

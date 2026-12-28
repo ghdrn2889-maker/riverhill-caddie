@@ -883,8 +883,7 @@ function widePlayer(v,list,index,bar,screen,title,step){
   const row=x=>btn('watchWide:'+x.id,clipThumb(x,false)+'<span><b>'+e(clipTitle(x))+'</b>'+clipBy(x)+'</span>','','cn-up-next');
   const controls=more.length?'<div class="cn-skip">'+step(-1)+step(1)+'</div>':'';
   return '<div class="cn-cinema">'+bar+screen+'<div class="cn-view-info">'+title+
-    '<div class="cn-channel-line">'+clipBy(v)+'<div>'+clipLink(v)+
-    (touchVideo()?btn('expandWide',svg('expand'),'가로 전체화면','cn-expand'):'')+'</div></div>'+
+    '<div class="cn-channel-line">'+clipBy(v)+clipLink(v)+'</div>'+
     (hasBrief(v)?'<p>'+e(v.summary)+'</p><div class="cn-field-note"><b>'+svg('chat')+'현장의 시선</b>'+e(v.tip)+'</div>':'')+
     (more.length?'<div class="cn-next-header"><h3>다음 영상</h3>'+controls+'</div>'+more.map(row).join(''):'')+
     '</div></div>';
@@ -1027,13 +1026,13 @@ function bindWideSwipe(session,pan){
   }};
 }
 
-// 가로 잠금이 거절되면 CSS가 화면을 돌리고, 전체화면이 막히면 앱 안에서 확대한다.
+// 앱의 확대는 브라우저 전체화면을 요청하지 않는다. 세로 기기는 CSS로 가로 배치한다.
 function bindWideScreen(session,box){
   const orientation=window.screen?.orientation;
   const current=()=>document.fullscreenElement||document.webkitFullscreenElement;
   const pan=box.querySelector('.cn-pan');
   const swipe=pan&&bindWideSwipe(session,pan);
-  let locking=false,opening=false;
+  let locking=false,returnY=0;
   function display(expanded){
     const changed=box.classList.contains('cn-expanded')!==expanded;
     if(!changed)return;
@@ -1052,38 +1051,30 @@ function bindWideScreen(session,box){
     unlock();
     session.inlineFull=false;
     display(false);
-    if(session===clipSession)main.focus({preventScroll:true});
+    if(session===clipSession){
+      main.scrollTop=returnY;
+      (box.querySelector('.cn-expand')||main).focus({preventScroll:true});
+    }
   }
   function sync(){
     const full=current();
-    if(full===box||full===session.frame){
-      if(full===box)display(true);
+    if(full===session.frame){
       if(!locking&&orientation?.lock){
         locking=true;
         try{orientation.lock('landscape').catch(()=>{});}catch{}
       }
-    }else if(!session.inlineFull){
-      if(box.classList.contains('cn-expanded'))restore();
-      else unlock();
-    }
+    }else unlock();
   }
-  session.expand=async()=>{
-    if(current()||session.inlineFull||opening)return;
-    opening=true;
-    try{
-      await box.requestFullscreen({navigationUI:'hide'});
-      if(session===clipSession)sync();
-    }catch{
-      if(session!==clipSession||current())return;
-      history.pushState({cn:stack.length+1,full:true},'');
-      session.inlineFull=true;
-      display(true);
-      box.querySelector('.cn-shrink').focus({preventScroll:true});
-    }finally{opening=false;}
+  session.expand=()=>{
+    if(current()||session.inlineFull||session!==clipSession)return;
+    returnY=main.scrollTop;
+    history.pushState({cn:stack.length+1,full:true},'');
+    session.inlineFull=true;
+    display(true);
+    box.querySelector('.cn-shrink').focus({preventScroll:true});
   };
   session.shrink=()=>{
-    if(session.inlineFull)history.back();
-    else if(current()===box)document.exitFullscreen().catch(()=>{});
+    if(session.inlineFull&&history.state?.full)history.back();
   };
   session.restore=restore;
   document.addEventListener('fullscreenchange',sync);
@@ -1253,7 +1244,8 @@ function clipPage(id,playing){
     '" src="https://www.youtube.com/embed/'+v.id+'?playsinline=1&amp;autoplay=1&amp;mute=0&amp;rel=0'+display+control+'" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>';
   const screen='<div class="cn-screen">'+(v.short?embed:'<div class="cn-stage">'+
     (swipe?'<div class="cn-pan">'+embed+'</div>':embed)+
-    btn('shrinkWide',svg('shrink'),'전체화면 닫기','cn-shrink')+'</div>')+'</div>';
+    (swipe?btn('expandWide',svg('expand'),'가로 전체화면','cn-expand'):'')+
+    btn('shrinkWide',svg('shrink'),'화면 축소','cn-shrink')+'</div>')+'</div>';
   if(!v.short)return widePlayer(v,list,i,bar,screen,title,step);
   const player='<div class="cn-player">'+bar+screen+shortCaption(v)+
     '<section class="cn-short-sheet" hidden></section></div>';
