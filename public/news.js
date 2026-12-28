@@ -268,6 +268,7 @@ function editor(d){
 }
 function render(y=0){
   clearTimeout(poll);
+  releasePlayer();
   releaseReels?.();releaseReels=null;
   const {page,id}=view;
   releaseManual?.();releaseManual=null;
@@ -410,7 +411,7 @@ function handle(ev){
   if(act==='continueNews')return navigate('continued');
   if(act==='prevClip'||act==='nextClip')return cycleClip(act==='prevClip'?-1:1);
   if(act==='watchWide'&&view.page==='play'&&clips().some(v=>v.id===id&&!v.short)){
-    view.id=id;render();main.focus({preventScroll:true});return;
+    selectClip(id);return;
   }
   if(act==='clip'&&view.page==='clip'){
     view.id=id;view.left=0;render();main.focus({preventScroll:true});return;
@@ -683,7 +684,7 @@ function widePlayer(v,list,index,bar,screen,title,step){
 }
 
 // 영상 위에서 시작한 스크롤도 브라우저가 상위 목록으로 전달한다.
-// 앞뒤에는 썸네일만 두고, 사용자가 이동을 마친 뒤에만 재생기를 교체한다.
+// 앞뒤에는 썸네일만 두고 사용자가 이동을 마친 뒤에만 전환한다.
 function shortFeed(player,list,i){
   if(list.length<2)return player;
   const neighbor=dir=>{
@@ -721,11 +722,73 @@ function bindReels(rail){
       {duration:step?185:125,easing:'cubic-bezier(.2,.7,.2,1)',fill:'forwards'});
     motion.onfinish=finish;
   }
-  if('onscrollend' in rail)rail.addEventListener('scrollend',settle);
-  else rail.addEventListener('scroll',()=>{
-    clearTimeout(timer);timer=setTimeout(settle,145);
-  },{passive:true});
-  return ()=>{disposed=true;clearTimeout(timer);resize.disconnect();motion?.cancel();};
+  const end='onscrollend' in rail;
+  const event=end?'scrollend':'scroll';
+  const listener=end?settle:()=>{clearTimeout(timer);timer=setTimeout(settle,145);};
+  rail.addEventListener(event,listener,{passive:true});
+  return ()=>{
+    disposed=true;
+    rail.removeEventListener(event,listener);
+    clearTimeout(timer);resize.disconnect();motion?.cancel();
+  };
+}
+
+// 재생을 요청할 때만 공식 IFrame API를 연결한다. 스크립트가 없어도 기본 임베드는 재생된다.
+let youtubeReady,clipSession;
+function youtubeAPI(){
+  if(window.YT?.Player)return Promise.resolve(window.YT);
+  if(!youtubeReady)youtubeReady=new Promise(resolve=>{
+    const script=document.createElement('script');
+    script.src='https://www.youtube.com/iframe_api';
+    script.referrerPolicy='strict-origin-when-cross-origin';
+    const previous=window.onYouTubeIframeAPIReady;
+    window.onYouTubeIframeAPIReady=()=>{
+      resolve(window.YT);
+      previous?.();
+    };
+    script.onerror=()=>{youtubeReady=null;script.remove();resolve(null);};
+    document.head.append(script);
+  });
+  return youtubeReady;
+}
+function releasePlayer(){
+  const session=clipSession;
+  clipSession=null;
+  try{session?.player?.destroy();}catch{session.frame.remove();}
+}
+function attachPlayer(frame){
+  const session=clipSession={frame};
+  youtubeAPI().then(api=>{
+    if(!api||session!==clipSession||!frame.isConnected)return;
+    session.player=new api.Player(frame,{events:{
+      onReady:()=>{session.ready=true;}
+    }});
+  }).catch(()=>{session.ready=false;});
+}
+function selectClip(id){
+  const session=clipSession;
+  view.id=id;
+  if(view.page!=='play'||!session?.ready||!session.frame.isConnected){
+    render();
+  }else{
+    // iframe을 DOM에서 떼면 다시 로드되므로 주변의 제목·목록·미리보기만 바꾼다.
+    const template=document.createElement('template');
+    template.innerHTML=clipPage(id,true);
+    const next=template.content;
+    const rail=main.querySelector('.cn-reels');
+    const parts=rail?['.cn-clip-bar','.cn-caption','.cn-neighbor']:['.cn-clip-bar','.cn-view-info'];
+    releaseReels?.();releaseReels=null;
+    for(const selector of parts){
+      const nodes=next.querySelectorAll(selector);
+      main.querySelectorAll(selector).forEach((node,i)=>node.replaceWith(nodes[i]));
+    }
+    main.scrollTop=0;
+    if(rail)releaseReels=bindReels(rail);
+    session.frame.title=next.querySelector('iframe').title;
+    try{session.player.loadVideoById(id);}
+    catch{render();}
+  }
+  main.focus({preventScroll:true});
 }
 
 function clipPage(id,playing){
@@ -739,8 +802,10 @@ function clipPage(id,playing){
   const play=v.short?'쇼츠 재생':'영상 재생';
   // 실제로 재생을 누른 뒤 한 개만 마운트한다. 화면 교체 시 iframe도 함께 제거된다.
   if(playing){
+    const origin=window.location?.origin;
+    const control=origin&&/^https?:/.test(origin)?'&amp;enablejsapi=1&amp;origin='+encodeURIComponent(origin):'';
     const screen='<div class="cn-screen"><iframe title="'+e(clipTitle(v))+
-      '" src="https://www.youtube.com/embed/'+v.id+'?playsinline=1&amp;autoplay=1&amp;mute=0&amp;rel=0" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>';
+      '" src="https://www.youtube.com/embed/'+v.id+'?playsinline=1&amp;autoplay=1&amp;mute=0&amp;rel=0'+control+'" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>';
     if(!v.short)return widePlayer(v,list,i,bar,screen,title,step);
     const player='<div class="cn-player">'+bar+screen+
       '<div class="cn-caption"><div>'+clipBy(v)+title+'<div>'+(n>1?'<span>위아래로 넘겨 보세요</span>':'')+clipLink(v)+'</div></div><div>'+step(-1)+step(1)+'</div></div></div>';
@@ -757,9 +822,7 @@ function clipPage(id,playing){
 function cycleClip(delta){
   const {i,list}=queue(view.id,view.page==='play');
   if(i<0||list.length<2)return;
-  view.id=list[(i+delta+list.length)%list.length].id;
-  render();
-  main.focus({preventScroll:true});
+  selectClip(list[(i+delta+list.length)%list.length].id);
 }
 const gateIcon='<svg viewBox="0 0 40 12" aria-hidden="true" width="40" height="12"><path d="M3 9L20 3L37 9" stroke="currentColor" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const stories=()=> (data?.posts||[]).filter(p=>!prefs.hide.has(p.id));
@@ -791,6 +854,8 @@ function plazaRender(page,id,y,previous){
   main.innerHTML=page==='edition'?edition():page==='continued'?continuation():clipPage(id,page==='play');
   const reels=main.querySelector('.cn-reels');
   if(reels)releaseReels=bindReels(reels);
+  const embed=main.querySelector('.cn-screen iframe');
+  if(embed)attachPlayer(embed);
   main.scrollTop=y;
   main.classList.toggle('cn-fits',main.scrollHeight<=main.clientHeight+1);
   const rail=main.querySelector('.cn-strip');
@@ -867,6 +932,7 @@ function openNews(id,manage,fromHome){
     window.removeEventListener('popstate',pop);
     sizing.disconnect();releaseReels?.();releaseReels=null;
     seq++;clearTimeout(poll);releaseManual?.();releaseManual=null;
+    releasePlayer();
     sheet.querySelector('iframe')?.remove();
     const finish=()=>{
       sheet.close();sheet.remove();data=null;

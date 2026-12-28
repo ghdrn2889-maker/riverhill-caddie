@@ -96,7 +96,7 @@ const mount=vm.runInNewContext(src.replace(/\}\)\(\);\s*$/, 'cycleClip=move;retu
   window:events,document:events,move:dir=>moves.push(dir),clearTimeout,
   ResizeObserver:class{constructor(fn){resize=fn}observe(){}disconnect(){resize=null;}}
 });
-const rail={clientHeight:760,isConnected:true,firstElementChild:{},onscrollend:null,addEventListener(k,f){this[k]=f;}};
+const rail={clientHeight:760,isConnected:true,firstElementChild:{},onscrollend:null,addEventListener(k,f){this[k]=f;},removeEventListener(k,f){assert.equal(this[k],f);delete this[k];}};
 const unmount=mount(rail);
 assert.equal(rail.scrollTop,760);
 rail.scrollTop+=20;rail.scrollend();
@@ -107,7 +107,33 @@ assert.equal(rail.scrollTop,680);
 rail.scrollTop=820;rail.scrollend();
 rail.scrollTop=560;rail.scrollend();
 assert.deepEqual(moves,[1,-1]);
-unmount();rail.scrollend();
+const staleListener=rail.scrollend;unmount();assert.equal(rail.scrollend,undefined);staleListener();
 assert.equal(resize,null);
 assert.deepEqual(moves,[1,-1]);
 console.log('Direct audible playback, single player, native scroll, rotation and cleanup passed.');
+
+// 재생 화면 전환 시 iframe을 유지하고, 늦게 도착한 API는 닫힌 화면을 다시 열지 않는다.
+const steps=[];
+const frame={isConnected:true};
+const stubPlayer=class{
+  constructor(el,opts){assert.equal(el,frame);steps.push('ready');opts.events.onReady();}
+  loadVideoById(id){steps.push(id);}
+  destroy(){steps.push('destroy');}
+};
+const host={...events,location:{origin:'https://app.example'},YT:{Player:stubPlayer}};
+const content={querySelector(){return {title:'다음 영상'};},querySelectorAll(){return [];}};
+const doc={...events,createElement(tag){assert.equal(tag,'template');return {content};}};
+const controls=vm.runInNewContext(src.replace(/\}\)\(\);\s*$/, `
+  return (videos,node)=>{
+    data={videos};view={id:videos[0].id,page:'play'};
+    main={querySelector:()=>null,querySelectorAll:()=>[],focus(){}};
+    return {start:()=>attachPlayer(node),close:releasePlayer,step:cycleClip,html:clipPage(view.id,true)};
+  };
+})();`),{window:host,document:doc})([other,all[3]],frame);
+assert.match(controls.html,/enablejsapi=1&amp;origin=https%3A%2F%2Fapp.example/);
+controls.start();controls.close();await Promise.resolve();
+assert.deepEqual(steps,[]);
+controls.start();await Promise.resolve();
+controls.step(1);controls.step(-1);controls.close();controls.close();
+assert.deepEqual(steps,['ready',all[3].id,other.id,'destroy']);
+console.log('Clip reuse passed: delayed attach, two replacements, single cleanup.');
