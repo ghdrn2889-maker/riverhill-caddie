@@ -52,7 +52,11 @@ function cover(p,detail=false){
 }
 document.addEventListener('error',ev=>{
   const img=ev.target;
-  if(img?.matches?.('.cn-shot img')){img.hidden=true;return;}
+  if(img?.matches?.('.cn-shot img')){
+    if(img.src.endsWith('/oar2.jpg'))img.src=img.src.replace('/oar2.jpg','/mqdefault.jpg');
+    else img.hidden=true;
+    return;
+  }
   if(img?.matches?.('img.cn-news-img')){
     const p={topic:img.dataset.topic,title:img.dataset.title||''},figure=img.closest('.cn-photo');
     (figure||img).outerHTML=img.dataset.stock?illustration(p):stockCover(p,!!figure);
@@ -268,6 +272,7 @@ function render(y=0){
   releaseManual?.();releaseManual=null;
   const previous=dialog.dataset.section;
   dialog.dataset.section=page;
+  dialog.classList.toggle('cn-wide-mode',page==='play'&&clips().some(v=>v.id===id&&!v.short));
   const sections={edition:'광장',continued:'이어서 볼 소식',clip:'캐디 클립',play:'영상 재생'};
   head.hidden=!!sections[page];
   dialog.classList.toggle('cn-edition',head.hidden);
@@ -403,6 +408,9 @@ function handle(ev){
   const [act,id]=b.dataset.cn.split(':');
   if(act==='continueNews')return navigate('continued');
   if(act==='prevClip'||act==='nextClip')return cycleClip(act==='prevClip'?-1:1);
+  if(act==='watchWide'&&view.page==='play'&&clips().some(v=>v.id===id&&!v.short)){
+    view.id=id;render();main.focus({preventScroll:true});return;
+  }
   if(act==='clip'&&view.page==='clip'){
     view.id=id;view.left=0;render();main.focus({preventScroll:true});return;
   }
@@ -627,7 +635,8 @@ function videoAdmin(){
 }
 
 function clipThumb(v,showPick=true){
-  return '<span class="cn-shot"><img src="https://i.ytimg.com/vi/'+v.id+'/hqdefault.jpg" alt="" referrerpolicy="no-referrer" loading="lazy" decoding="async">'+
+  const file=v.short?'oar2.jpg':'hqdefault.jpg';
+  return '<span class="cn-shot"><img src="https://i.ytimg.com/vi/'+v.id+'/'+file+'" alt="" referrerpolicy="no-referrer" loading="lazy" decoding="async">'+
     (showPick&&hasBrief(v)?'<em class="cn-pick">추천</em>':'')+
     '<span aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15"><path d="M4 2v12l10-6z" fill="currentColor"/></svg></span></span>';
 }
@@ -638,8 +647,10 @@ function clipRail(list){
 function highlights(){
   const list=clips();
   if(!list.length)return '';
+  const shorts=list.filter(v=>v.short===true);
+  const preview=shorts.length?shorts.slice(0,8):list.slice(0,1);
   return '<section class="cn-clips"><div class="cn-news-heading"><h2>'+clipLogo+'캐디 클립</h2>'+
-    btn('clip:'+list[0].id,(list.length>1?'모두 보기':'클립 보기')+svg('next'))+'</div>'+clipRail(list.slice(0,8))+'</section>';
+    btn('clip:'+list[0].id,(list.length>1?'모두 보기':'클립 보기')+svg('next'))+'</div>'+clipRail(preview)+'</section>';
 }
 function related(list){
   if(!list.length)return '';
@@ -659,6 +670,17 @@ function queue(id,playing){
   const list=playing&&v?all.filter(x=>!!x.short===!!v.short):all;
   return {v,list,i:list.indexOf(v)};
 }
+function widePlayer(v,list,index,bar,screen,title,step){
+  const more=list.slice(index+1).concat(list.slice(0,index));
+  const row=x=>btn('watchWide:'+x.id,clipThumb(x,false)+'<span><b>'+e(clipTitle(x))+'</b>'+clipBy(x)+'</span>','','cn-up-next');
+  const controls=more.length?'<div class="cn-skip">'+step(-1)+step(1)+'</div>':'';
+  return '<div class="cn-cinema">'+bar+screen+'<div class="cn-view-info">'+title+
+    '<div class="cn-channel-line">'+clipBy(v)+clipLink(v)+'</div>'+
+    (hasBrief(v)?'<p>'+e(v.summary)+'</p><div class="cn-field-note"><b>'+svg('chat')+'현장의 시선</b>'+e(v.tip)+'</div>':'')+
+    (more.length?'<div class="cn-next-header"><h3>다음 영상</h3>'+controls+'</div>'+more.map(row).join(''):'')+
+    '</div></div>';
+}
+
 function clipPage(id,playing){
   const {v,list,i}=queue(id,playing);
   if(!v)return empty('현재 볼 수 없는 클립이에요','',btn('back','돌아가기','','cn-quiet'));
@@ -669,9 +691,14 @@ function clipPage(id,playing){
   const title='<h2>'+e(clipTitle(v))+'</h2>';
   const play=v.short?'쇼츠 재생':'영상 재생';
   // 실제로 재생을 누른 뒤 한 개만 마운트한다. 화면 교체 시 iframe도 함께 제거된다.
-  if(playing)return '<div class="cn-player">'+bar+'<div class="cn-screen"><iframe title="'+e(clipTitle(v))+
-    '" src="https://www.youtube.com/embed/'+v.id+'?playsinline=1&amp;autoplay=1&amp;mute=1&amp;rel=0" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>'+
-    '<div class="cn-caption"><div>'+clipBy(v)+title+'<div>'+(n>1?'<span>여기를 위아래로 넘겨 보세요</span>':'')+clipLink(v)+'</div></div><div>'+step(-1)+step(1)+'</div></div></div>';
+  if(playing){
+    const screen='<div class="cn-screen"><iframe title="'+e(clipTitle(v))+
+      '" src="https://www.youtube.com/embed/'+v.id+'?playsinline=1&amp;autoplay=1&amp;mute=1&amp;rel=0" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>';
+    if(!v.short)return widePlayer(v,list,i,bar,screen,title,step);
+    return '<div class="cn-player">'+bar+screen+
+      '<div class="cn-caption"><div>'+clipBy(v)+title+'<div>'+(n>1?'<span>여기를 위아래로 넘겨 보세요</span>':'')+clipLink(v)+'</div></div><div>'+step(-1)+step(1)+'</div></div></div>';
+  }
+
   const brief=hasBrief(v);
   return '<div class="cn-clip-detail">'+bar+'<div class="cn-overview"><div class="'+(v.short?'cn-split':'cn-landscape')+'">'+
     btn('play:'+v.id,clipThumb(v,false),play)+'<div>'+clipKind(v)+title+clipBy(v)+(brief?'<p>'+e(v.summary)+'</p>':'')+'</div></div>'+
@@ -768,7 +795,7 @@ function openNews(id,manage,fromHome){
     const atEnd=()=>main.scrollHeight-main.clientHeight-main.scrollTop<=2;
     bindScrollGate(sheet,-1,()=>!closing&&view.page==='edition'&&atEnd()&&!!main.querySelector('.cn-gate'),()=>navigate('continued'));
     bindScrollGate(sheet,1,()=>!closing&&view.page==='continued'&&main.scrollTop<=0,()=>history.back());
-    for(const dir of [-1,1])bindScrollGate(sheet,dir,()=>!closing&&view.page==='play'&&!!main.querySelector('.cn-step')&&(dir<0?atEnd():main.scrollTop<=0),()=>cycleClip(-dir));
+    for(const dir of [-1,1])bindScrollGate(sheet,dir,()=>!closing&&view.page==='play'&&!!main.querySelector('.cn-player .cn-step')&&(dir<0?atEnd():main.scrollTop<=0),()=>cycleClip(-dir));
     bindScrollGate(sheet,1,()=>!closing&&view.page==='edition'&&main.scrollTop<=0,()=>{
       closing=true;history.back();
     });

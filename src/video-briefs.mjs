@@ -123,7 +123,7 @@ export function videoDesk({read,save,cpu,idle,clock=Date.now,request=get,feeds=c
   function list(admin=false){
     try{
       const state=load(),now=clock();
-      const posts=(admin?state.posts:recent(state,now)).map(({id,title,by,published,summary,tip,short=true,kind})=>{
+      const posts=(admin?state.posts:recent(state,now)).map(({id,title,by,published,summary,tip,short=false,kind})=>{
         // 기존 게시분에는 종류가 없어도 검증된 요약과 팁이 함께 저장되어 있다.
         const rich=kind!=='general'&&summary&&tip;
         return {id,title,by,published,short,...(rich?{kind:'recommended',summary,tip}:{kind:'general'})};
@@ -144,14 +144,15 @@ export function videoDesk({read,save,cpu,idle,clock=Date.now,request=get,feeds=c
   async function tick(){
     if(running||!idle())return;
     const now=clock(),today=kst(now),s=load();
-    const count=today===s.date?s.count||0:0,tries=today===s.date?s.tries||0:0;
+    const migrated=s.clipFormat===3;
+    const count=today!==s.date?0:migrated?s.count||0:s.posts.filter(p=>p.kind!=='general'&&p.at&&kst(p.at)===today).length;
+    const tries=today===s.date?s.tries||0:0;
     const interval=s.found>1&&count<5?hour:2*hour;
-    // 기존 수집기가 건너뛴 짧은 영상도 전환 후 첫 점검에 포함한다. 일일 한도는 그대로 유지한다.
-    if(s.clipFormat===2&&(now-(s.last||0)<interval||now-(s.attempt||0)<20*60000))return;
+    if(migrated&&(now-(s.last||0)<interval||now-(s.attempt||0)<20*60000))return;
     running=true;
     const update=patch=>save(filename,{...load(),...patch});
     try{
-      update({clipFormat:2,attempt:now,date:today,count,tries,message:'공개 영상 확인 중'});
+      update({clipFormat:3,attempt:now,date:today,count,tries,message:'공개 영상 확인 중'});
       // 상태를 다시 읽어 수집 도중 삭제된 영상이 복구되지 않게 한다.
       const entries=new Map();let reached=0;
       for(const channel of feeds){
@@ -182,54 +183,70 @@ export function videoDesk({read,save,cpu,idle,clock=Date.now,request=get,feeds=c
       }
       guard();
       update({posts:load().posts.filter(p=>checks.get(p.id)!==false).map(p=>({
-        ...p,short:entries.get(p.id)?.short??p.short??true,
+        ...p,short:entries.get(p.id)?.short??p.short??false,
         ...(checks.has(p.id)?{tried:now}:{}),...(checks.get(p.id)?{checked:now}:{})
       }))});
+      // 일반 클립의 공개 확인과 게시에는 모델이나 일일 추천 한도를 쓰지 않는다.
       const fresh=load();
-      const unseen=[...entries.values()].filter(v=>!known(fresh,v));
-      const recommend=v=>(v.usable||archiveCandidate(v,now))&&!(fresh.skip||[]).includes(v.key);
-      const rich=unseen.filter(recommend).sort((a,b)=>Number(b.usable)-Number(a.usable)||b.score-a.score);
-      // 같은 채널이나 같은 형식이 여러 편 연달아 나오지 않도록 최근 게시물에 맞춰 순서를 바꾼다.
-      const latest=fresh.posts.slice(0,3);
-      const rank=v=>(fieldTopic.test(v.title)?40:0)+(v.short!==latest[0]?.short?10:0)
-        -latest.filter(p=>p.by===v.by).length*28-(now-v.published)/(14*day);
-      const basic=unseen.filter(v=>generalCandidate(v,now)&&(!recommend(v)||tries>=10)).sort((a,b)=>rank(b)-rank(a));
-      const found=basic.length+(tries>=10?0:rich.length);
+      const candidates=[...entries.values()].filter(v=>!known(fresh,v)&&generalCandidate(v,now));
+      const additions=[];
+      for(const v of candidates){
+        guard();
+        if(additions.some(x=>x.key===v.key))continue;
+        const ok=await visible(v.id,request);
+        if(ok===null)break; // 일시적인 연결 오류나 요청 제한 때는 다음 주기에 재시도
+        if(!ok)continue;
+        const {id,by,title,key,published,short}=v;
+        additions.push({id,by,title,key,published,short,kind:'general',at:now,checked:now});
+      }
+      guard();
+      // 공개 확인 중 관리자가 지운 영상은 복원하지 않는다. 한 번에 저장하고 채널을 섞는다.
+      const current=load(),pending=additions.filter(v=>!known(current,v)),added=[];
+      while(pending.length){
+        const recent=[...added.slice(-3).reverse(),...current.posts.slice(0,3)].slice(0,3);
+        const rank=v=>(fieldTopic.test(v.title)?40:0)+(v.short!==recent[0]?.short?10:0)
+          -recent.filter(p=>p.by===v.by).length*28-(now-v.published)/(14*day);
+        pending.sort((a,b)=>rank(b)-rank(a));
+        added.push(pending.shift());
+      }
+      const state={...current,posts:[...added,...current.posts]};
+      // 일반 클립 중 근거가 충분한 영상은 나중에 같은 ID로 요약과 팁만 보강한다.
+      const upgrade=(s,v)=>s.posts.find(p=>p.id===v.id&&p.key===v.key&&p.kind==='general'&&p.title===v.title);
+      const rich=[...entries.values()].filter(v=>(v.usable||archiveCandidate(v,now))&&
+        !(state.skip||[]).includes(v.key)&&(upgrade(state,v)||(!generalCandidate(v,now)&&!known(state,v))))
+        .sort((a,b)=>Number(b.usable)-Number(a.usable)||b.score-a.score);
+      const found=rich.length;
       const finish=message=>update({last:now,message,found,reached});
       if(!reached)return finish('공식 피드 연결을 확인해 주세요.');
-      if(count>=5)return finish('오늘 클립 게시를 마쳤어요.');
-      if(!found)return finish('새로 게시할 영상이 없어요.');
-      // 설명이 없는 영상은 로컬 모델을 호출하지 않는다. 추천 후보와 번갈아 검토한다.
-      const general=basic.length>0&&(!rich.length||tries>=10||s.lastQueue!=='general');
-      const candidates=general?basic:rich;
-      const offsetKey=general?'generalOffset':'offset';
-      const offset=(s[offsetKey]||0)%candidates.length;
+      const published='일반 클립 '+added.length+'편을 게시했어요.';
+      if(added.length)update({posts:state.posts,message:published,found,reached});
+      if(!found||count>=5||tries>=10||added.length>5){
+        finish(added.length?published:found?'오늘 추천 검토를 마쳤어요.':'새로 게시할 영상이 없어요.');
+        return added[0];
+      }
+      const offset=(s.offset||0)%found;
       let v;
-      for(const item of [...candidates.slice(offset),...candidates.slice(0,offset)].slice(0,3)){
+      for(const item of [...rich.slice(offset),...rich.slice(0,offset)].slice(0,3)){
         guard();
-        if(await visible(item.id,request)){v=item;break;}
+        const existing=upgrade(state,item);
+        if(existing?now-existing.checked<6*hour:await visible(item.id,request)){v=item;break;}
       }
-      update({lastQueue:general?'general':'recommended',[offsetKey]:v?0:(offset+3)%candidates.length});
-      if(!v)return finish('원본 공개 여부를 확인하지 못했어요.');
+      update({offset:v?0:(offset+3)%found});
+      if(!v)return finish(added.length?published:'원본 공개 여부를 확인하지 못했어요.');
       guard();
-      let result;
-      if(!general){
-        update({tries:tries+1});
-        result=await cpu(idle,ask=>summarize(v,ask));
-        guard();
-        if(!result){
-          update({skip:[...(s.skip||[]),v.key].slice(-120)});
-          if(!generalCandidate(v,now))return finish('요약과 일반 클립 기준을 통과하지 못했어요.');
-        }
+      update({tries:tries+1});
+      const result=await cpu(idle,ask=>summarize(v,ask));
+      guard();
+      if(!result){
+        update({skip:[...(state.skip||[]),v.key].slice(-120)});
+        return finish(added.length?published:'추천 요약을 보류했어요.');
       }
-      const current=load();
-      if(known(current,v)||today!==kst(clock()))return;
-      const {id,by,title,key,published,short}=v;
-      const kind=result?'recommended':'general';
-      const post={id,by,title,key,published,short,kind,...result,at:clock(),checked:now};
-      update({last:now,count:count+1,posts:[post,...current.posts],message:(result?'추천':'일반')+' 클립을 게시했어요.',found,reached});
+      const latest=load(),previous=upgrade(latest,v);
+      if(today!==kst(clock())||(!previous&&(known(latest,v)||upgrade(state,v))))return;
+      const {id,by,title,key,published:date,short}=v;
+      const post={id,by,title,key,published:date,short,kind:'recommended',...result,at:clock(),checked:previous?.checked||now};
+      update({last:now,count:count+1,posts:[post,...latest.posts.filter(p=>p.id!==id)],message:'추천 클립을 게시했어요.',found,reached});
       return post;
-
     }catch{
       const busy=!idle();
       update({message:busy?'판독 후 재시도해요.':'수집 또는 요약을 다시 확인해요.',...(busy?{tries}:{last:now})});
