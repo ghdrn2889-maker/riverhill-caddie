@@ -2891,12 +2891,13 @@ let lastRefresh='',lastForecast=0,forecastBoard='',scheduled=false,brake=0;
 const newsLink=document.createElement('button');
 newsLink.type='button';newsLink.className='newsLink';
 newsLink.innerHTML=`<span class="newsLine"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true"><path d="M4.5 20.5H19a2 2 0 0 0 2-2v-15H6.5v15a2 2 0 0 1-4 0V8h4"/><path stroke-width="2.5" d="M10 8h7.5"/><path d="M10 12h3m-3 4h3"/><path stroke="none" fill="#bd6246" d="M15 11h3v6h-3z"/></svg><b>캐디 뉴스</b><small></small>
- <span class="newsHint" aria-hidden="true"><span>아래로 쓸어 보기</span><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 5 5 5 5-5m-10 5 5 5 5-5"/></svg></span></span>
+ <span class="newsHint" aria-hidden="true"><span>위로 밀어 보기</span><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 5 5 5 5-5m-10 5 5 5 5-5"/></svg></span></span>
  <span class="newsStory"><strong></strong><img alt="" hidden decoding="async"></span>`;
 root.querySelector('.phone').append(newsLink);
-const newsTitle=newsLink.querySelector('strong'),newsDate=newsLink.querySelector('small'),newsPhoto=newsLink.querySelector('img'),newsHint=newsLink.querySelector('.newsHint span');
-let newsRequest=null,nextNews=0,newsGesture=null,noNewsClick=0;
+const newsTitle=newsLink.querySelector('strong'),newsDate=newsLink.querySelector('small'),newsPhoto=newsLink.querySelector('img');
+let newsRequest=null,nextNews=0,latestPost=null;
 function newsPreview(post){
+ latestPost=post||null;
  newsTitle.textContent=post?.title||'근무와 수입에 도움 되는 소식을 만나보세요';
  const date=post?.at?new Date(post.at+32400000):null;
  newsDate.textContent=date&&Number.isFinite(+date)?(date.getUTCMonth()+1)+'월 '+date.getUTCDate()+'일':'';
@@ -2921,63 +2922,12 @@ async function updateNews(now){
  }catch{if(ctl===newsRequest){newsPreview();nextNews=now+60000}}
  finally{clearTimeout(timeout);if(ctl===newsRequest)newsRequest=null}
 }
-function openNews(pull){
- if(home.hidden||host.hidden||!meState?.authed||!window.newsOpen||document.querySelector('dialog[open]'))return;
- window.newsOpen();
- const page=$('cn-page');
- if(page&&pull&&!reduced.matches)page.animate?.([{transform:'translateY(-32px)',opacity:.6},{transform:'translateY(0)',opacity:1}],{duration:240,easing:'cubic-bezier(.2,.75,.2,1)'});
- page?.addEventListener('close',()=>{nextNews=0;queueRefresh()},{once:true});
-}
-function beginNews(x,y){
- newsGesture={x,y,moved:false,cancel:false,ready:false};
- noNewsClick=0;
-}
-function pullNews(x,y,ev){
- const g=newsGesture;if(!g||g.cancel)return;
- const dx=Math.abs(x-g.x),dy=y-g.y;
- if(!g.moved&&Math.max(dx,Math.abs(dy))<6)return;
- g.moved=true;
- if(dy<0||dx>dy*.85){g.cancel=true;g.ready=false;newsLink.classList.remove('pulling','ready');newsHint.textContent='아래로 쓸어 보기';return}
- if(ev.cancelable)ev.preventDefault();
- g.ready=dy>=44;
- newsLink.style.setProperty('--pull',Math.min(1,dy/44));
- newsLink.classList.add('pulling');newsLink.classList.toggle('ready',g.ready);
- newsHint.textContent=g.ready?'놓으면 열려요':'아래로 쓸어 보기';
-}
-function endNews(cancel){
- const g=newsGesture;newsGesture=null;
- newsLink.classList.remove('pulling','ready');newsLink.style.removeProperty('--pull');newsHint.textContent='아래로 쓸어 보기';
- if(!g)return;
- if(g.moved||cancel)noNewsClick=performance.now()+550;
- if(!cancel&&g.ready)openNews(true);
-}
-newsLink.addEventListener('touchstart',e=>{
- if(e.touches.length!==1)return endNews(true);
- const t=e.touches[0];beginNews(t.clientX,t.clientY);
-},{passive:true});
-newsLink.addEventListener('touchmove',e=>{
- if(e.touches.length!==1)return endNews(true);
- const t=e.touches[0];pullNews(t.clientX,t.clientY,e);
-},{passive:false});
-newsLink.addEventListener('touchend',e=>{
- if(e.touches.length)return endNews(true);
- const t=e.changedTouches[0];if(t)pullNews(t.clientX,t.clientY,e);
- endNews(false);
-},{passive:false});
-newsLink.addEventListener('touchcancel',()=>endNews(true));
-newsLink.addEventListener('pointerdown',e=>{
- if(e.pointerType!=='mouse'||e.button!==0)return;
- beginNews(e.clientX,e.clientY);newsLink.setPointerCapture(e.pointerId);
-});
-newsLink.addEventListener('pointermove',e=>{if(e.pointerType==='mouse')pullNews(e.clientX,e.clientY,e)});
-newsLink.addEventListener('pointerup',e=>{if(e.pointerType==='mouse')endNews(false)});
-newsLink.addEventListener('pointercancel',e=>{if(e.pointerType==='mouse')endNews(true)});
-newsLink.addEventListener('click',e=>{if(!e.detail||performance.now()>=noNewsClick)openNews(false)});
+window.newsBindHome?.(newsLink,()=>latestPost,()=>{nextNews=0;queueRefresh()});
 function restore(){
  host.hidden=true;home.classList.remove('dayReady','dayDetail');stopSlideClock();
 }
 function reset(){
- newsRequest?.abort();newsRequest=null;nextNews=0;endNews(true);newsPreview();
+ newsRequest?.abort();newsRequest=null;nextNews=0;newsPreview();
  forecastBoard='';
  queueKey='';artist.classList.remove('speaking');
  restore();boardSig=toolSig=selectedPart=wasSpare=lastRefresh='';selectedGa=detail=false;alertUntil=0;
