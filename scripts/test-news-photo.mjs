@@ -52,5 +52,8 @@ try{
   edit('draft',{id,post:{...draft,src:[{...src,u:src.u+'0'}]}});assert(!fs.existsSync(path));
   await capturePhoto(article,async()=>response(bytes));saveJSON('news-drafts.json',[draft]);
   edit('drop',{id});assert(!fs.existsSync(path));
+  await capturePhoto(article,async()=>response(bytes));saveJSON('news-drafts.json',[draft]);
+  edit('publish',{id,confirmed:true});edit('delete',{id,confirmed:true});
+  assert(!fs.existsSync(path));assert.equal(call('admin'),404);assert.equal(call('member'),404);
   console.log('News photos passed: extraction, format/size, access, edit, publish, retract, source changes and cleanup.');
 }finally{fs.rmSync(dir,{recursive:true,force:true})}

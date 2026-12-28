@@ -182,7 +182,8 @@ function admin(){
     (stats.failed?' · 접근 실패 '+stats.failed+'건':'')+'</p></div>':'';
   const manual=watch.length?'<details><summary>직접 확인할 보도 '+watch.length+'건</summary>'+
     watch.map(x=>'<a class="cn-src" href="'+e(x.u)+'" target="_blank" rel="noopener noreferrer"><span>'+e(x.by)+' · '+e(x.date)+'<strong>'+e(x.reason)+'</strong></span>'+svg('out')+'</a>').join('')+'</details>':'';
-  const report=info?.autoEnabled?'<section class="cn-key"><h3>자동 수집<span>오전 5~7시</span></h3>'+
+  const report=info?.autoEnabled?'<section class="cn-key"><h3>'+(info.autoPublish?'자동 게시 중<span>하루 최대 1건</span>':'자동 수집<span>오전 5~7시</span>')+'</h3>'+
+    (info.autoPublish?'<p>오전 5시부터 새 기사를 찾아요. 새 소식이 없으면 정오와 오후 6시에 다시 확인해요.</p>':'')+
     (info.started?'<small>'+new Date(info.started).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})+' · 한국 시간</small>':'')+
     '<p>'+e(info.message||'첫 수집을 기다리고 있어요.')+'</p>'+
     pressInfo+(stats?'<small>목록 '+stats.lists+'개 · 후보 '+stats.found+'건 · 중복 제외 '+stats.duplicates+'건 · 작성 도구 '+info.calls+'회</small>':'')+'</section>':'';
@@ -192,7 +193,10 @@ function admin(){
     <p class="cn-note">공개 자료만 입력해 주세요. 배치표 판독과 같은 계정의 사용량을 씁니다.</p><button class="cn-primary" ${data.writing||!data.left?'disabled':''}>작성 요청</button></form></details>`:'')+
     (data.writing?'<p>작성 중 · '+e(data.writing)+'</p>':'')+(data.err?'<p>'+e(data.err)+'</p>':'')+
     '<h2 class="cn-h">검토 대기 '+data.drafts.length+'</h2>'+data.drafts.map(draft).join('')+
-    '<h2 class="cn-h">게시 중 '+data.posts.length+'</h2>'+data.posts.map(p=>btn('read:'+p.id,'<span>'+e(p.title)+'</span>'+svg('next'),'','cn-tool')+btn('remove:'+p.id,'게시 내리기','','cn-quiet')).join('');
+    '<h2 class="cn-h">게시 중 '+data.posts.length+'</h2>'+data.posts.map(p=>
+      '<section class="cn-published">'+btn('read:'+p.id,'<span>'+e(p.title)+'</span>'+svg('next'),'','cn-tool')+
+      '<div>'+btn('remove:'+p.id,'게시 내리기',p.title+' 게시 내리기','cn-quiet')+
+      btn('delete:'+p.id,'기사 삭제',p.title+' 기사 삭제','cn-quiet cn-delete')+'</div></section>').join('');
 }
 function editor(d){
   const label=(t,field)=>'<label>'+t+field+'</label>';
@@ -273,7 +277,7 @@ async function change(action,body,form){
     if(target!==dialog)return;
     if(view===active&&['edit','new'].includes(view.page))history.back();
     await load();
-    toast(({draft:'요청을 저장했어요',drop:'초안을 삭제했어요',remove:'게시를 내렸어요',publish:'게시했어요'})[action]);
+    toast(({draft:'요청을 저장했어요',drop:'초안을 삭제했어요',remove:'게시를 내렸어요',delete:'기사를 삭제했어요',publish:'게시했어요'})[action]);
   }catch(err){
     const warning=form?.querySelector('[role=alert]');
     if(warning){warning.textContent=err.message;warning.scrollIntoView({block:'nearest'});}
@@ -344,6 +348,12 @@ function handle(ev){
     copy.querySelector('a')?.remove();
     copy.querySelectorAll('input').forEach(i=>{i.value='';i.required=false;});
     refs.append(copy);copy.querySelector('input').focus();return;
+  }
+  if(act==='delete'){
+    const post=data?.admin&&data.posts.find(p=>p.id===id);
+    if(post&&confirm('「'+post.title+'」을 삭제할까요?\n\n초안으로 남지 않고 복구할 수 없어요. 같은 원문은 다시 자동 게시하지 않아요.'))
+      change(act,{id,confirmed:true});
+    return;
   }
   if(act==='drop'||act==='remove'){
     if(confirm(act==='drop'?'초안을 삭제할까요?':'게시를 내리고 초안으로 옮길까요?'))change(act,{id});

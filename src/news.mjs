@@ -1,4 +1,4 @@
-// 뉴스는 근무·정산 데이터와 분리한다. 자동 수집 결과는 관리자 초안으로만 남긴다.
+// 뉴스는 근무·정산 데이터와 분리한다. 예약 수집 결과만 원문 검사를 거쳐 자동 게시할 수 있다.
 import {capturePhoto,keepPhoto,servePhoto,prunePhotos} from './news-photo.mjs';
 import {collectPress,isPressURL} from './news-press.mjs';
 import {collect,kstDay,fingerprint} from './news-source.mjs';
@@ -215,38 +215,64 @@ export function registerNews(app,{requireAuth,requireAdmin,idle,ready,run=ask,wr
   const state=()=>loadJSON(AUTO,{})||{};
   const remember=changes=>saveJSON(AUTO,{...state(),...changes});
   const autoEnabled=enabled&&process.env.NEWS_AUTO==='1';
+  const autoPublish=autoEnabled&&process.env.NEWS_AUTO_PUBLISH==='1';
+  const needsEdit=notes=>notes?.some(n=>/^(다시 쓰기|확인 필요)/.test(n.trim()));
+  // 삭제한 원문은 수집 이력(31일)과 별개로 제외한다. 본문이나 사진은 남기지 않는다.
+  const excludedFile='news-excluded.json';
+  function excluded(){
+    if(!existsSync(join(DATA_DIR,excludedFile)))return [];
+    const keys=loadJSON(excludedFile,null);
+    if(!Array.isArray(keys))throw Error('뉴스 제외 목록을 읽지 못했어요.');
+    return keys;
+  }
+  function exclude(p){
+    const urls=p.src.map(s=>s.u);
+    const aliases=(state().history||[]).filter(x=>x.keys.some(k=>urls.includes(k))).flatMap(x=>x.keys);
+    saveJSON(excludedFile,[...new Set([...excluded(),...urls,...aliases,p.auto?.hash].filter(Boolean))]);
+  }
+  const known=()=>[...excluded(),...[...posts(),...drafts()].flatMap(p=>p.src.map(s=>s.u))];
+  function publish(id,p,owner,removePhoto){
+    const published={id,at:Date.now(),...p,digest:digestFor(p),...keepPhoto(owner,p,removePhoto)};
+    saveJSON(POSTS,[published,...posts()].slice(0,200));
+    return published;
+  }
   const status=()=>{
     const {started,finished,message,stats,phase,calls}=state();
-    return {autoEnabled,started,finished,message,stats,phase,calls};
+    return {autoEnabled,autoPublish,started,finished,message,stats,phase,calls};
   };
   async function tick(){
     const now=clock(),day=kstDay(now),hour=new Date(now+32400000).getUTCHours();
-    if(!autoEnabled||hour<5||hour>=7||writing||!idle())return;
+    if(!autoEnabled||hour<5||hour>=(autoPublish?22:7)||writing||!idle())return;
+    const slot=hour>=18?18:hour>=12?12:5;
     const prev=state(),same=day===prev.day;
-    if(same&&(prev.phase==='done'||prev.phase==='held'||prev.attempt>=2||now-prev.started<600000))return;
-    if(drafts().length>=20 || !left()){
-      remember({day,phase:'held',message:!left()?'오늘 작성 한도를 다 썼어요.':'초안을 먼저 정리해 주세요.',started:now,finished:now,stats:null,calls:0});
+    // 새 기사가 없거나 수집만 실패했을 때 다음 시간대에 다시 확인한다.
+    const again=autoPublish&&same&&slot>prev.slot&&!prev.calls&&['empty','held','retry'].includes(prev.phase)&&left()>0;
+    if(same&&!again&&(['done','held','empty'].includes(prev.phase)||prev.attempt>=2||now-prev.started<600000))return;
+    if((!autoPublish&&drafts().length>=20) || !left()){
+      remember({day,slot,phase:'held',message:!left()?'오늘 작성 한도를 다 썼어요.':'초안을 먼저 정리해 주세요.',started:now,finished:now,stats:null,calls:0});
       return;
     }
     const history=(prev.history||[]).filter(x=>now-x.at<31*86400000);
-    const seen=[...history.flatMap(x=>x.keys), ...[...posts(),...drafts()].flatMap(p=>p.src.map(s=>s.u))];
-    const attempt=same?(prev.attempt||0)+1:1;
+    const attempt=same&&!again?(prev.attempt||0)+1:1;
     let calls=0,stats=null;
     const finish=(phase,message)=>remember({phase,message,stats,calls,finished:clock(),history});
     writing='정책·언론 뉴스 수집';err='';
     try{
-      remember({day,phase:'reading',attempt,started:now,finished:0,stats:null,message:'공개 자료를 확인하고 있어요.',calls:0,history});
+      remember({day,slot,phase:'reading',attempt,started:now,finished:0,stats:null,message:'공개 자료를 확인하고 있어요.',calls:0,history});
+      const seen=[...history.flatMap(x=>x.keys),...known()];
       const result=await collectNews({now,seen,idle});
       stats=result.stats;
       const a=result.article;
       if(!a){
         if(stats.failed)throw Error('일부 원문을 열지 못했어요.');
-        finish('done','새로 작성할 관련 기사가 없어요.');return;
+        finish(autoPublish?'empty':'done','새로 작성할 관련 기사가 없어요.');return;
       }
       if(!idle()||!left()||kstDay(clock())!==day)throw Error('판독 또는 한도 확인으로 보류');
+      const keys=[a.src.u,a.key,a.hash,...(a.refs||[]).map(s=>s.u)].filter(Boolean);
+      const duplicate=()=>known().some(k=>keys.includes(k));
+      if(duplicate()){finish('empty','이미 처리한 원문은 건너뛰었어요.');return;}
       writing='기사 작성';
       saveJSON(STATE,{day:today(),n:limit-left()+1});
-      const keys=[a.src.u,a.key,a.hash,...(a.refs||[]).map(s=>s.u)];
       const answer=await compose(a,async prompt=>{
         if(!idle()||kstDay(clock())!==day||calls>=2)throw Error('판독 또는 한도 확인으로 보류');
         writing=calls?'원문과 대조':'기사 작성';
@@ -257,7 +283,6 @@ export function registerNews(app,{requireAuth,requireAdmin,idle,ready,run=ask,wr
       });
       if(answer){
         const post=validate(answer.post);
-        if([...drafts(),...posts()].some(p=>p.src.some(s=>keys.includes(s.u))))throw Error('이미 등록된 원문이에요.');
         if(a.kind==='press'&&a.photo&&idle()){
           try{
             const photo=await capture(a);
@@ -265,9 +290,19 @@ export function registerNews(app,{requireAuth,requireAdmin,idle,ready,run=ask,wr
           }catch{}
           if(!post.photo)answer.notes.push('사진을 가져오지 못해 기본 그림을 표시합니다.');
         }
+        // 수집, 작성, 사진 확인 중에 관리자가 내렸거나 삭제한 원문도 다시 확인한다.
+        if(duplicate()){prune();finish('done','이미 처리한 원문은 건너뛰었어요.');return;}
+        if(autoPublish&&!needsEdit(answer.notes)){
+          const published=publish(randomUUID(),post,post);
+          history.push({at:now,keys});
+          finish('done','원문 대조를 마친 기사 한 편을 자동 게시했어요.');
+          prune();
+          return published;
+        }
+        if(drafts().length>=20){prune();throw Error('확인이 필요한 기사예요. 초안 보관함이 가득 차 건너뛰었어요.');}
         const draft=saveDraft(post,answer.notes,{kind:a.kind||'policy',hash:a.hash,collected:now,calls,original:fingerprint(JSON.stringify(post.body))});
         history.push({at:now,keys});
-        finish('done','원문 대조를 마친 초안 한 편이 있어요.');
+        finish('done',autoPublish?'확인이 필요한 초안은 게시하지 않았어요.':'원문 대조를 마친 초안 한 편이 있어요.');
         await Promise.resolve().then(()=>ready(draft)).catch(()=>{});
         return draft;
       }
@@ -326,20 +361,30 @@ export function registerNews(app,{requireAuth,requireAdmin,idle,ready,run=ask,wr
     const d=drafts().find(x=>x.id===id);
     if(!d || posts().some(x=>x.id===id)) throw Error('이미 처리된 초안이에요. 새로고침해 주세요.');
     const p=validate(post||d);
-    if(d.auto&&d.notes?.some(n=>n.startsWith('다시 쓰기')||n.startsWith('확인 필요'))&&d.auto.original===fingerprint(JSON.stringify(p.body)))throw Error('검토 표시가 있는 본문을 수정한 뒤 게시해 주세요.');
+    if(d.auto&&needsEdit(d.notes)&&d.auto.original===fingerprint(JSON.stringify(p.body)))throw Error('검토 표시가 있는 본문을 수정한 뒤 게시해 주세요.');
     if(confirmed!==true) throw Error('원문과 적용 여부를 대조한 뒤 확인해 주세요.');
-    const published={id,at:Date.now(),...p,digest:digestFor(p),...keepPhoto(d,p,removePhoto)};
-    saveJSON(POSTS,[published,...posts()].slice(0,200));
+    const published=publish(id,p,d,removePhoto);
     saveJSON(DRAFTS,drafts().filter(x=>x.id!==id));prune();
     return {post:published};
   });
   route('drop',({id})=>{
-    if(!drafts().some(x=>x.id===id)) throw Error('초안을 찾을 수 없어요.');
+    const draft=drafts().find(x=>x.id===id);
+    if(!draft) throw Error('초안을 찾을 수 없어요.');
+    exclude(draft);
     saveJSON(DRAFTS,drafts().filter(x=>x.id!==id));prune();
+  });
+  route('delete',({id,confirmed})=>{
+    if(confirmed!==true)throw Error('기사 삭제를 확인해 주세요.');
+    const all=posts(),p=all.find(x=>x.id===id);
+    if(!p)throw Error('게시글을 찾을 수 없어요.');
+    exclude(p);
+    saveJSON(POSTS,all.filter(x=>x.id!==id));
+    prune();
   });
   route('remove',({id})=>{
     const all=posts(),p=all.find(x=>x.id===id);
     if(!p) throw Error('게시글을 찾을 수 없어요.');
+    exclude(p);
     saveJSON(DRAFTS,[{id:randomUUID(),at:Date.now(),...clean(p),digest:digestFor(p),...keepPhoto(p,p),notes:[]},...drafts()]);
     saveJSON(POSTS,all.filter(x=>x.id!==id));
   });

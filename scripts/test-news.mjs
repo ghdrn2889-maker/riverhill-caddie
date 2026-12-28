@@ -30,7 +30,7 @@ try {
     return res.data;
   }
   const member=()=>call('',{},'member');
-  assert.equal(routes.size,6);
+  assert.equal(routes.size,7);
   assert.deepEqual(member(),{ok:true,posts:[]});
   for(const u of ['file:///tmp/x','https://127.0.0.1/a','http://www.nts.go.kr/example','https://www.nts.go.kr.evil.example/a','https://www.nts.go.kr@localhost/x','https://[::1]/x','javascript:void(0)']){
     assert.equal(call('draft',{post:{...post,src:[{t:'x',by:'x',u}]}}).ok,false);
@@ -72,6 +72,15 @@ try {
   assert.ok(call('drop',{id:call().drafts[0].id}).ok);
   assert.ok(call('draft',{post}).ok);
   assert.equal(call().drafts.length,1);
+  const pubId=call().drafts[0].id;
+  assert.ok(call('publish',{id:pubId,confirmed:true}).ok);
+  assert.equal(call('delete',{id:pubId}).ok,false);
+  assert.equal(brief().posts.length,1);
+  assert.ok(call('delete',{id:pubId,confirmed:true}).ok);
+  assert.equal(call('delete',{id:pubId,confirmed:true}).ok,false);
+  assert.equal(brief().posts.length,0);
+  assert.equal(member().posts.length,0);
+  assert.equal(call().drafts.length,0);
   console.log('News route checks passed (isolated store, stub generation and middleware).');
 } finally {
   if(path.dirname(dir)===os.tmpdir() && path.basename(dir).startsWith('caddie-news-')) fs.rmSync(dir,{recursive:true,force:true});

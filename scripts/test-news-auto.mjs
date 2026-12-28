@@ -9,7 +9,7 @@ try{
   for(const mod of ['news','news-source','news-press','news-photo','news-writer','caddie-facts','store','env']){
     fs.copyFileSync(new URL('../src/'+mod+'.mjs',import.meta.url),path.join(dir,'src',mod+'.mjs'));
   }
-  Object.assign(process.env,{NEWS_AI:'1',NEWS_AUTO:'1',NEWS_DAILY_MAX:'1'});
+  Object.assign(process.env,{NEWS_AI:'1',NEWS_AUTO:'1',NEWS_AUTO_PUBLISH:'0',NEWS_DAILY_MAX:'1'});
   const load=name=>import(pathToFileURL(path.join(dir,'src',name+'.mjs')).href);
   const {registerNews}=await load('news');
   const {collect,kstDay,readArticle,parseList}=await load('news-source');
@@ -35,11 +35,15 @@ try{
     let i=0;
     await assert.rejects(compose(a,async()=>++i===1?response:bad));
   }
-  let read;
-  const setup=()=>registerNews({get:(_,auth,fn)=>{read=(role='admin')=>fn({user:{role}},{set(){return this;},json(j){read.output=j;}});},post(){}},{
+  let read,del;
+  const setup=()=>registerNews({get:(_,auth,fn)=>{read=(role='admin')=>fn({user:{role}},{set(){return this;},json(j){read.output=j;}});},post:(path,gate,fn)=>{if(path.endsWith('/delete'))del=id=>{
+    let result;fn({body:{id,confirmed:true},is:()=>true},{json(x){result=x;}});
+    assert.ok(result.ok);
+  };}},{
     schedule:false, clock:()=>clock,idle:()=>!busy,ready:()=>{notices++;},
     collectNews:opt=>collect({...opt,get:async u=>{
       if(mode==='network')throw Error('offline');
+      if(mode==='empty')return row(148000002,'야구 경기');
       return u===url?html:list;
     }}),
     writer:async()=>{
@@ -47,6 +51,7 @@ try{
       if(mode==='busy')busy=true;
       if(mode==='timeout')throw Error('작성 시간 초과');
       if(mode==='review'&&writerCalls===2)return null;
+      if(mode==='flag')return {...response,post:{...post,short:'누구나 확인하세요.'}};
       if(mode==='none')return {relevant:false};
       return response;
     }
@@ -74,6 +79,26 @@ try{
   // A discarded story remains suppressed on the next day even after restart.
   saveJSON('news-drafts.json',[]);saveJSON('news-state.json',{});
   clock+=86400000;await tick();assert.equal(writerCalls,2);assert.equal(state().stats.duplicates,1);
+  process.env.NEWS_AUTO_PUBLISH='1';
+  reset();mode='flag';await tick();read('member');assert.equal(read.output.posts.length,0);
+  assert.equal(drafts().length,1);assert.equal(notices,1);
+  reset();mode='empty';await tick();assert.equal(state().phase,'empty');
+  mode='';clock+=3600000;await tick();assert.equal(writerCalls,0);
+  clock+=6*3600000;
+  const noon=setup();await Promise.all([noon.tick(),noon.tick()]);
+  assert.equal(writerCalls,2);assert.equal(notices,0);assert.equal(drafts().length,0);
+  read();assert.equal(read.output.automation.autoPublish,true);
+  read('member');const pub=read.output.posts[0];
+  assert.equal(pub.title,post.title);assert.equal(pub.src[0].u,url);assert.ok(pub.digest.length);
+  assert(!('notes' in pub)&&!('auto' in pub));
+  clock+=6*3600000;await tick();assert.equal(writerCalls,2);
+  del(pub.id);read('member');assert.equal(read.output.posts.length,0);assert.equal(drafts().length,0);
+  reset();await tick();assert.equal(writerCalls,0);assert.equal(state().stats.duplicates,1);
+  assert(loadJSON('news-excluded.json',[]).includes(a.hash));
+  saveJSON('news-excluded.json',[]);reset();clock+=13*3600000;
+  saveJSON('news-drafts.json',Array.from({length:20},()=>({src:[]})));
+  await tick();read('member');assert.equal(read.output.posts.length,1);
+  assert.equal(drafts().length,20);assert.equal(notices,0);
   console.log('News automation passed: schedule, extraction, rights, data isolation, source, numbers, busy, failure, restart, deduplication, caps.');
 }finally{
   if(path.dirname(dir)===os.tmpdir()&&path.basename(dir).startsWith('cn-auto-'))fs.rmSync(dir,{recursive:true,force:true});
