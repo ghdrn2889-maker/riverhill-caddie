@@ -65,3 +65,58 @@ xml=xml.replace('좋은 골퍼의 매너와 캐디 응대','올해 캐디피 가
 await desk.tick();
 assert.equal(desk.list().videos.length,0);
 console.log('Video checks passed: feeds, validation, no paid fallback, idle, caps, concurrent remove, restart, stale and private videos');
+const clip=(name,desc='',video=id,by=channel)=>feed(desc,video,by,now).replace(title,name);
+const generalTitle='비 오는 날의 골프장 #쇼츠';
+xml=clip(generalTitle);
+const plain=parseFeed(xml,channel,now)[0];
+assert.equal(plain.usable,false);
+assert.equal(plain.general,true);
+assert.notEqual(plain.key,parseFeed(clip('벙커에서 공 찾기'),channel,now)[0].key);
+for(const bad of [clip('일상 브이로그'),clip('골프장 사고'),clip('캐디 채용'),clip('골프장 이야기','광고 포함'),clip('골프장 010-1234-5678'),clip('골프장 #광고'),clip('골프장 나들이','',id,'UChlgI3UHCOnwUGzWzbJ3H5w')]){
+  assert.equal(parseFeed(bad,bad.includes('UChlgI')?'UChlgI3UHCOnwUGzWzbJ3H5w':channel,now).some(v=>v.general),false);
+}
+const before=calls;
+state={posts:[],deleted:[],last:now,attempt:now};
+await desk.tick();
+assert.equal(desk.list().videos[0].kind,'general');
+assert.equal(calls,before);
+assert.ok(!('summary' in desk.list().videos[0]));
+now+=3*hour;
+await desk.tick();
+assert.equal(desk.list().videos.length,1);
+desk.remove(id,true);
+now+=3*hour;
+xml=clip(generalTitle,'','Zbc1234_567');
+await desk.tick();
+assert.equal(desk.list().videos.length,0);
+assert.equal(calls,before);
+state={posts:[],deleted:[]};
+xml=clip('골프장 캐디의 코스 공략',text);
+await videoDesk({...options,cpu:async()=>null}).tick();
+assert.equal(desk.list().videos[0].kind,'general');
+assert.equal(desk.list().videos[0].tip,undefined);
+assert.equal(state.tries,1);
+state={posts:[],deleted:[]};
+xml=clip('캐디 응대',text).replace('</feed>',clip('첫 티샷','','Zbc1234_567').replace('<feed>',''));
+await desk.tick();
+now+=2*hour;
+await desk.tick();
+assert.deepEqual(desk.list().videos.map(x=>x.kind),['recommended','general']);
+assert.equal(calls,before+1);
+assert.equal(desk.list().videos[0].summary,draft.summary);
+delete state.posts[0].kind;
+assert.equal(desk.list().videos[0].kind,'recommended');
+state={posts:[],deleted:[]};now=time;
+for(let i=0;i<6;i++){
+  xml=clip('골프장 현장 '+i,'',String(i).padStart(11,'0'));
+  await desk.tick();
+  now+=2*hour;
+}
+assert.equal(state.count,5);
+assert.equal(state.posts.length,5);
+assert.equal(calls,before+1);
+now+=12*hour;
+await desk.tick();
+assert.equal(state.count,1);
+assert.equal(state.posts.length,6);
+console.log('General clips passed: short descriptions, relevance, no invented summaries, mixed queues, legacy, deletion, and shared daily cap.');

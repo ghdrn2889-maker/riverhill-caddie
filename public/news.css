@@ -298,6 +298,10 @@ body:has(#cn-page[open]){overflow:hidden}
 #cn-page .cn-tile b{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:14.5px;line-height:1.42;font-weight:635;letter-spacing:-.032em;margin-top:8px;text-wrap:pretty}
 #cn-page .cn-shot{display:block;position:relative;overflow:hidden;background:#0d1925;border-radius:11px;aspect-ratio:16/9;width:100%}
 #cn-page .cn-shot img{width:100%;height:100%;position:absolute;inset:0;object-fit:cover}
+#cn-page .cn-pick{position:absolute;top:8px;left:8px;color:#16283d;background:#ffe0a5;border-radius:5px;font-size:12px;font-style:normal;line-height:1.4;font-weight:765;padding:3px 7px}
+#cn-page .cn-kind{display:inline-block;font-size:12px;font-weight:680;line-height:1.45;border-radius:5px;color:var(--accent);background:var(--soft);padding:3px 7px;margin-bottom:8px}
+#cn-page .cn-recommended{background:#fff0d0;color:#774713}
+#cn-page :is(.cn-split,.cn-landscape)+.cn-play-actions{margin-top:17px}
 #cn-page .cn-shot>span{position:absolute;bottom:9px;left:9px;display:grid;place-items:center;width:28px;height:28px;background:#101d2dbf;border-radius:50%;color:white;border:1px solid #ffffff42}
 #cn-page .cn-clips .cn-shot{height:clamp(148px,24dvh,245px);aspect-ratio:auto}
 #cn-page .cn-channel{display:block;color:var(--muted);font-size:13px;line-height:1.45;font-weight:550;margin-top:6px}

@@ -612,6 +612,8 @@ function showManual(){
 }
 const clipLogo='<svg aria-hidden="true" width="24" height="18" viewBox="0 0 24 18"><rect width="24" height="17" y=".5" rx="5" fill="#e32222"/><path fill="white" d="M10 5v8l6-4z"/></svg>';
 const clips=()=>(data?.videos||[]).filter(v=>/^[\w-]{11}$/.test(v.id));
+const hasBrief=v=>v.kind!=='general'&&!!(v.summary&&v.tip);
+const clipKind=v=>'<span class="cn-kind'+(hasBrief(v)?' cn-recommended':'')+'">'+(hasBrief(v)?'추천 클립':'일반 클립')+'</span>';
 const clipTitle=v=>v.title.replace(/(?:\s+#[^\s#]+)+$/u,'').trim()||v.title;
 const clipLink=v=>'<a href="https://www.youtube.com/watch?v='+v.id+'" target="_blank" rel="noopener noreferrer" aria-label="'+e(clipTitle(v))+' 유튜브에서 보기">유튜브에서 보기'+svg('out')+'</a>';
 const clipDate=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',year:'numeric',month:'short',day:'numeric'});
@@ -621,11 +623,12 @@ function videoAdmin(){
   if(!list.length&&!info)return '';
   const name='<h2>'+clipLogo+'캐디 클립<small>'+list.length+'편</small></h2>';
   return '<section class="cn-videos">'+name+(info?'<p class="cn-note">'+(info.at?since(info.at)+' 확인 · ':'')+e(info.message||'수집 대기 중')+(info.target?' · '+(list.length>=info.target?'목표 달성':'목표 '+info.target+'편'):'')+'</p>':'')+
-    list.map(v=>'<section class="cn-published">'+clipBy(v)+'<strong>'+e(clipTitle(v))+'</strong><div>'+clipLink(v)+btn('deleteVideo:'+v.id,'클립 삭제',v.title+' 클립 삭제','cn-quiet cn-delete')+'</div></section>').join('')+'</section>';
+    list.map(v=>'<section class="cn-published">'+clipKind(v)+clipBy(v)+'<strong>'+e(clipTitle(v))+'</strong><div>'+clipLink(v)+btn('deleteVideo:'+v.id,'클립 삭제',v.title+' 클립 삭제','cn-quiet cn-delete')+'</div></section>').join('')+'</section>';
 }
 
-function clipThumb(v){
+function clipThumb(v,showPick=true){
   return '<span class="cn-shot"><img src="https://i.ytimg.com/vi/'+v.id+'/hqdefault.jpg" alt="" referrerpolicy="no-referrer" loading="lazy" decoding="async">'+
+    (showPick&&hasBrief(v)?'<em class="cn-pick">추천</em>':'')+
     '<span aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15"><path d="M4 2v12l10-6z" fill="currentColor"/></svg></span></span>';
 }
 function clipRail(list){
@@ -669,10 +672,11 @@ function clipPage(id,playing){
   if(playing)return '<div class="cn-player">'+bar+'<div class="cn-screen"><iframe title="'+e(clipTitle(v))+
     '" src="https://www.youtube.com/embed/'+v.id+'?playsinline=1&amp;autoplay=1&amp;mute=1&amp;rel=0" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>'+
     '<div class="cn-caption"><div>'+clipBy(v)+title+'<div>'+(n>1?'<span>여기를 위아래로 넘겨 보세요</span>':'')+clipLink(v)+'</div></div><div>'+step(-1)+step(1)+'</div></div></div>';
+  const brief=hasBrief(v);
   return '<div class="cn-clip-detail">'+bar+'<div class="cn-overview"><div class="'+(v.short?'cn-split':'cn-landscape')+'">'+
-    btn('play:'+v.id,clipThumb(v),play)+'<div>'+title+clipBy(v)+'<p>'+e(v.summary)+'</p></div></div>'+
-    '<div class="cn-field-note"><b>'+svg('chat')+'현장의 시선</b>'+e(v.tip)+'</div>'+
-    '<div class="cn-play-actions">'+step(-1)+btn('play:'+v.id,play,'','cn-play')+step(1)+'</div><small>제작자 설명 기반 요약</small></div>'+
+    btn('play:'+v.id,clipThumb(v,false),play)+'<div>'+clipKind(v)+title+clipBy(v)+(brief?'<p>'+e(v.summary)+'</p>':'')+'</div></div>'+
+    (brief?'<div class="cn-field-note"><b>'+svg('chat')+'현장의 시선</b>'+e(v.tip)+'</div>':'')+
+    '<div class="cn-play-actions">'+step(-1)+btn('play:'+v.id,play,'','cn-play')+step(1)+'</div>'+(brief?'<small>제작자 설명 기반 요약</small>':'')+'</div>'+
     related(list.filter(x=>x.id!==id))+'</div>';
 }
 function cycleClip(delta){

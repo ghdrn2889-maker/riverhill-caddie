@@ -52,3 +52,14 @@ assert.match(playing,/youtube\.com\/embed\/Abc1234_567\?/);
 assert.match(playing,/\/ 2<\/span>/);
 assert.doesNotMatch(clips([],first.id,true),/<iframe/);
 console.log('Clip display passed: escaped titles, formats, mixed gallery, scoped single player.');
+
+const general={...first,kind:'general',summary:'이전 요약',tip:'이전 팁'};
+assert.match(clips([first]),/cn-pick/);
+assert.match(clips([first],first.id),/추천 클립/);
+assert.doesNotMatch(clips([general]),/cn-pick/);
+const bare=clips([general],first.id);
+assert.match(bare,/일반 클립/);
+assert.match(bare,/쇼츠 재생/);
+assert.doesNotMatch(bare,/이전 요약|이전 팁|현장의 시선|설명 기반 요약|undefined/);
+assert.match(clips([{...other,summary:undefined,tip:undefined}],other.id),/일반 클립/);
+assert.match(clips([general],first.id,true),/youtube\.com\/embed\/Abc1234_567/);
