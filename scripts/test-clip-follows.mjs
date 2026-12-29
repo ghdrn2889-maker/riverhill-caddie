@@ -39,7 +39,7 @@ const api=vm.runInNewContext(source.replace(/\}\)\(\);\s*$/, `
   memory:()=>clipMemory,save:saveClipMemory,home:()=>{view={page:'clip'};plazaOrder=new Map();return clips();},
   stable:()=>clips(),queue:id=>queue(id,true).list,filter:id=>{view.filter='following';view.channel=id;return libraryVideos();},
   star:id=>prefs.wide.add(id),bind:(id,player)=>{view={page:'play',id};observePlay(clipSession={frame:{isConnected:true},player});},
-  next:id=>view.id=id};
+  mix:subscriptionMix,next:id=>view.id=id};
 })();`),{window:events,document:events,performance:{now:()=>ms},URL,setInterval:cb=>{sample=cb;return 1;},
  localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)}});
 const groups=[[0,1,1,2,3,2,3,3,0,0,0,4,0,4,0,4,0,0,5,0,0,5,0,0,5,0,2,0,5,2,2,2,5,2,5,1],
@@ -47,6 +47,11 @@ const groups=[[0,1,1,2,3,2,3,3,0,0,0,4,0,4,0,4,0,0,5,0,0,5,0,0,5,0,2,0,5,2,2,2,5
 const ch=i=>'UC'+String(i).padStart(22,'0');
 const list=groups.flatMap((g,k)=>g.map((c,i)=>({id:String(i+100*k).padStart(11,'0'),by:'동명',channel:ch(c),short:!k,title:'뉴스',published:now-20*864e5})));
 const empty=()=>({enabled:true,played:new Map(),liked:new Map(),served:new Map()});
+const mixed=api.mix(list);
+assert.deepEqual([...mixed.wide],list.filter(v=>!v.short));
+assert.equal(new Set(mixed.shorts.slice(0,6).map(v=>v.channel)).size,6);
+assert.deepEqual(new Set(mixed.shorts),new Set(list.filter(v=>v.short)));
+assert.equal(mixed.shorts.length+mixed.wide.length,list.length);
 api.init(1,list,[ch(0)]);
 assert.equal(api.home()[0].channel,ch(0));
 assert.equal(api.filter(ch(0)).length,15);

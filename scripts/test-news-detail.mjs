@@ -41,11 +41,12 @@ assert.match(closed,/i\.ytimg\.com\/vi\/Abc1234_567\/oar2\.jpg/);
 assert.ok(!closed.includes('<예시>'));
 const all=[first,other,{...first,id:'Ghi1234_567'}, {...other,id:'Jkl1234_567'}, {...other,id:'Mno1234_567'}];
 const htmlClip=clips(all,first.id);
-assert.match(htmlClip,/cn-library-head.*librarySearch.*cn-video-grid/);
+assert.match(htmlClip,/cn-library-head.*librarySearch.*cn-video-wide.*cn-short-shelf.*cn-clip-track/);
 assert.match(htmlClip,/data-cn="libraryTop".*캐디 클립 맨 위로.*cn-pull/);
 assert.doesNotMatch(htmlClip,/cn-overview|cn-play-actions|다른 클립|<예시>/);
 assert.equal((htmlClip.match(/data-cn="play:/g)||[]).length,all.length);
-assert.equal((htmlClip.match(/data-cn="librarySave:/g)||[]).length,all.length);
+assert.equal((htmlClip.match(/data-cn="librarySave:/g)||[]).length,all.filter(v=>!v.short).length);
+assert.equal((htmlClip.match(/data-cn="clipMenu:/g)||[]).length,all.length);
 assert.doesNotMatch(htmlClip,/<iframe/);
 assert.match(clips(all,other.id),/cn-video-wide/);
 const playing=clips(all,first.id,true);
@@ -262,7 +263,7 @@ console.log('Plaza shuffle passed: stable playback, different first cards, origi
     history,clearTimeout,clearInterval,ResizeObserver:class{observe(){}disconnect(){}}
   });
   function deviceBack(state){
-    listeners.cancel({cancelable:false});sheet.close();
+    listeners.cancel({cancelable:false,target:sheet});sheet.close();
     history.state=state;listeners.popstate({state});
   }
   deviceBack({cn:2});
@@ -327,7 +328,7 @@ console.log('Plaza shuffle passed: stable playback, different first cards, origi
 
 const library=vm.runInNewContext(src.replace(/\}\)\(\);\s*$/, `
  return (videos,filter='home',q='')=>{
-   data={videos};view={filter,q,id:'search'};
+   data={videos};view={filter,q,id:q?'search':undefined};
    prefs={shorts:new Set([videos[0]?.id]),wide:new Set([videos[3]?.id])};
    const cards=libraryVideos();
    return [cards.map(v=>v.id).join(','),libraryHome(),shuffleClips(videos)];
@@ -340,6 +341,8 @@ assert.equal(library(sample,'wide')[0],sample.filter(v=>!v.short).map(v=>v.id).j
 assert.equal(library(sample,'home','cADdie 티 샷 채널1')[0],sample[1].id);
 assert.equal(library(sample,'latest')[0],sample.slice().reverse().map(v=>v.id).join(','));
 assert.equal(library(sample,'saved')[0],[sample[0].id,sample[3].id].join(','));
+assert.match(library(sample,'short')[1],/cn-video-grid/);
+assert.doesNotMatch(library(sample,'wide')[1],/cn-short-shelf|cn-video-short/);
 assert.match(library(sample,'wide','토마토')[1],/검색 결과가 없어요/);
 assert.doesNotMatch(library(sample,'home','캐디')[1],/libraryTop|cn-pull/);
 assert.doesNotMatch(library(sample,'home','"><script>')[1],/<script>/);
