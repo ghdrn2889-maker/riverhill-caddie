@@ -208,7 +208,9 @@ assert.doesNotMatch(touchClip(all,first.id),/cn-pan|expandWide|shrinkWide/);
 for(const short of [playing,clips([first],first.id,true),touchClip(all,first.id)]){
   assert.match(short,/&amp;controls=0&amp;fs=0/);
 }
-for(const video of [wide,touchWide])assert.doesNotMatch(video,/&amp;controls=0/);
+assert.doesNotMatch(wide,/&amp;controls=0/);
+assert.match(touchWide,/&amp;controls=0.*cn-transport.*재생 위치.*wideSound.*expandWide/);
+assert.match(touchWide,/watchTab:all.*watchTab:related.*watchTab:picks.*cn-next-video.*cn-short-shelf/);
 assert.match(wide,/data-cn="shrinkWide"/);
 assert.doesNotMatch(playing,/expandWide|shrinkWide|cn-stage/);
 const plaza=vm.runInNewContext(src.replace(/\}\)\(\);\s*$/, `
@@ -367,8 +369,9 @@ const screenHistory={
   back(){this.state=null;wideSession.restore();}
 };
 const hints=[];
+const screenWindow={...events,screen:{orientation}};
 const bindScreen=vm.runInNewContext(src.replace(/\}\)\(\);\s*$/, 'return (session,box)=>{clipSession=session;stack=[];toast=hint;main={scrollTop:24,focus(){}};bindWideScreen(session,box);};})();'),{
-  window:{...events,screen:{orientation}},document:screenDoc,history:screenHistory,clearTimeout,setTimeout,hint:t=>hints.push(t)
+  window:screenWindow,document:screenDoc,history:screenHistory,clearTimeout,setTimeout,hint:t=>hints.push(t)
 });
 const flags=new Set();
 const panEvents=new Map();
@@ -411,6 +414,10 @@ assert.equal(pan.scrollTop,0);
 assert.equal(flags.size,0);
 await drag(98);
 assert.equal(screenDoc.fullscreenElement,box);
+pan.clientHeight=400;pan.scrollHeight=560;
+await drag(-120);
+assert.equal(screenDoc.fullscreenElement,box);
+assert.equal(pan.scrollTop,160);
 assert.equal(rotation.at(-1),'landscape');
 assert.ok(flags.has('cn-expanded'));
 assert.equal(pan.scrollTop,160);
@@ -449,6 +456,16 @@ assert.equal(attempts,2);
 await screenDoc.exitFullscreen();
 assert.equal(flags.size,0);
 assert.equal(rotation.at(-1),'unlock');
+// 일부 기기는 lock 성공 후에도 실제 화면이 세로다. 한 번만 재시도하고 원래 위치로 복원한다.
+Object.assign(screenWindow,{innerWidth:390,innerHeight:844});
+attempts=0;
+orientation.lock=async()=>{attempts++;};
+await wideSession.expand();
+await new Promise(resolve=>setTimeout(resolve,2400));
+assert.equal(attempts,2);
+assert.equal(screenDoc.fullscreenElement,null);
+assert.equal(flags.size,0);
+assert.match(hints.at(-1),/가로 전환/);
 wideSession.disposeWide();
 assert.equal(panEvents.size,0);
 assert.equal(handlers.has('fullscreenchange'),false);
