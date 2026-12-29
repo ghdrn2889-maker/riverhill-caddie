@@ -42,6 +42,7 @@ assert.ok(!closed.includes('<예시>'));
 const all=[first,other,{...first,id:'Ghi1234_567'}, {...other,id:'Jkl1234_567'}, {...other,id:'Mno1234_567'}];
 const htmlClip=clips(all,first.id);
 assert.match(htmlClip,/cn-library-head.*librarySearch.*cn-video-wide.*cn-short-shelf.*cn-clip-track/);
+assert.doesNotMatch(htmlClip,/libraryTab:wide|clipRemember/);
 assert.match(htmlClip,/data-cn="libraryTop".*캐디 클립 맨 위로.*cn-pull/);
 assert.doesNotMatch(htmlClip,/cn-overview|cn-play-actions|다른 클립|<예시>/);
 assert.equal((htmlClip.match(/data-cn="play:/g)||[]).length,all.length);
@@ -203,13 +204,14 @@ const touchClip=vm.runInNewContext(src.replace(/\}\)\(\);\s*$/, 'return (videos,
 const touchWide=touchClip(all,other.id);
 assert.doesNotMatch(touchWide.split('class="cn-screen"')[0],/expandWide|전체화면/);
 assert.match(touchWide,/cn-pan.*<iframe.*&amp;fs=0/);
-assert.match(touchWide,/cn-stage.*<iframe.*data-cn="expandWide".*data-cn="shrinkWide".*cn-view-info/);
+assert.match(touchWide,/cn-stage.*<iframe.*data-cn="shrinkWide".*cn-view-info.*miniDown.*data-cn="expandWide"/);
 assert.doesNotMatch(touchClip(all,first.id),/cn-pan|expandWide|shrinkWide/);
 for(const short of [playing,clips([first],first.id,true),touchClip(all,first.id)]){
   assert.match(short,/&amp;controls=0&amp;fs=0/);
 }
 assert.doesNotMatch(wide,/&amp;controls=0/);
-assert.match(touchWide,/&amp;controls=0.*cn-transport.*재생 위치.*wideSound.*expandWide/);
+assert.match(touchWide,/&amp;controls=1.*expandWide/);
+assert.doesNotMatch(touchWide,/cn-transport|wideSound|wideToggle/);
 assert.match(touchWide,/watchTab:all.*watchTab:related.*watchTab:picks.*cn-next-video.*cn-short-shelf/);
 assert.match(wide,/data-cn="shrinkWide"/);
 assert.doesNotMatch(playing,/expandWide|shrinkWide|cn-stage/);
@@ -410,7 +412,7 @@ const drag=async dy=>{
   await new Promise(resolve=>setImmediate(resolve));
 };
 await drag(22);
-assert.equal(pan.scrollTop,0);
+assert.equal(pan.scrollTop,80);
 assert.equal(flags.size,0);
 await drag(98);
 assert.equal(screenDoc.fullscreenElement,box);
@@ -425,7 +427,7 @@ await drag(-12);
 assert.equal(pan.scrollTop,160);
 await drag(-105);
 assert.equal(flags.size,0);
-assert.equal(pan.scrollTop,0);
+assert.equal(pan.scrollTop,80);
 assert.deepEqual(rotation,['landscape','unlock','landscape','unlock','landscape','unlock']);
 // 스와이프 권한이 거부되면 직접 탭으로 재시도할 수 있어야 한다.
 const nativeRequest=box.requestFullscreen;
@@ -470,3 +472,22 @@ wideSession.disposeWide();
 assert.equal(panEvents.size,0);
 assert.equal(handlers.has('fullscreenchange'),false);
 console.log('Wide screen passed: up/down, jitter, app and embedded fullscreen, unlock, cleanup.');
+const wireGrip=vm.runInNewContext(src.replace(/\}\)\(\);\s*$/, 'return (p,s)=>{clipSession=s;bindCommentGrip(p,s)};})();'),{window:events,document:events});
+const grip={setPointerCapture(){},setAttribute(k,v){this[k]=v;}};
+const screen={offsetHeight:220,style:{removeProperty(){}}};
+const commentHost={querySelector:()=>screen,classList:{contains:()=>false,toggle(){}},style:{removeProperty(){}}};
+const panel={querySelector:()=>grip,closest:()=>commentHost};
+for(const initial of [1,2]){
+  const calls=[];
+  wireGrip(panel,{player:{getPlayerState:()=>initial,pauseVideo:()=>calls.push('pause'),playVideo:()=>calls.push('play')}});
+  const pull=(a,b)=>{
+    grip.onpointerdown({isPrimary:true,clientY:a});
+    grip.onpointermove({clientY:b});
+    grip.onpointerup({clientY:b});
+  };
+  pull(233,110);assert.equal(grip['aria-expanded'],'true');assert.equal(screen.style.marginTop,'-220px');
+  pull(10,122);assert.equal(grip['aria-expanded'],'false');assert.equal(screen.style.marginTop,'0px');
+  assert.deepEqual(calls,initial===1?['pause','play']:['pause']);
+  panel.resetGrip();
+}
+console.log('Comment drag passed: expand, restore and preserve paused playback.');

@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
-import {videoDesk, archiveBatch, playable} from '../src/video-briefs.mjs';
+import {videoDesk, archiveBatch, playable,channelPictures} from '../src/video-briefs.mjs';
 const ch='UCDfXh91L46ycYR2zZbjz2Nw',now=Date.now(),id=n=>'V'+String(n).padStart(10,'0');
+const pic=(id,url)=>({id,snippet:{thumbnails:{default:{url}}}});
+const good='https://yt3.ggpht.com/demo';
+assert.deepEqual(await channelPictures([{channel:ch},{channel:ch}],async(name,params)=>{
+  assert.equal(name,'channels');assert.equal(params.id,ch);
+  return {items:[pic(ch,good),pic('other',good),pic(ch,'https://yt3.ggpht.com.invalid/demo')]};
+}),{[ch]:good});
 const video=n=>({id:id(n),snippet:{channelId:ch,channelTitle:'캐디데이',title:'골프 라운드 기록 '+n,
   publishedAt:new Date(now-3600000).toISOString(),liveBroadcastContent:'none'},
   contentDetails:{duration:'PT8M'},status:{privacyStatus:'public',embeddable:true,uploadStatus:'processed'}});

@@ -166,6 +166,20 @@ export function catalogAPI({key=process.env.YOUTUBE_COMMENTS_KEY,request=fetch,i
     return r.json();
   };
 }
+// One request per 50 active channels. Only keep public thumbnail URLs in process memory.
+export async function channelPictures(videos,api){
+  const ids=[...new Set(videos.map(v=>v.channel).filter(id=>channels.includes(id)))];
+  const pictures={};
+  for(let i=0;i<ids.length;i+=50){
+    const batch=ids.slice(i,i+50);
+    const r=await api('channels',{part:'snippet',id:batch.join(','),maxResults:50,fields:'items(id,snippet/thumbnails/default/url)'});
+    for(const c of r.items||[]){
+      const url=c.snippet?.thumbnails?.default?.url;
+      if(batch.includes(c.id)&&/^https:\/\/yt[0-9]+\.(?:ggpht\.com|googleusercontent\.com)\//.test(url||''))pictures[c.id]=url;
+    }
+  }
+  return pictures;
+}
 export function playable(v){
   const {status:s,contentDetails:d,snippet:n}=v||{};
   const region=d?.regionRestriction;

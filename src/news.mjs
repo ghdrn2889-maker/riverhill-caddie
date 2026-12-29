@@ -1,4 +1,4 @@
-import {videoDesk} from './video-briefs.mjs';
+import {videoDesk,channelPictures,catalogAPI} from './video-briefs.mjs';
 import {commentReader} from './youtube-comments.mjs';
 import {composeBrief,canBrief} from './news-brief.mjs';
 // 뉴스는 근무·정산 데이터와 분리한다. 예약 수집 결과만 원문 검사를 거쳐 자동 게시할 수 있다.
@@ -401,6 +401,18 @@ export function registerNews(app,{requireAuth,requireAdmin,clipWriter,follows,id
   });
   const clipIds=()=>videoOn?videos.list().videos.map(v=>v.id):[];
   const comments=commentReader({catalog:clipIds});
+  let pictures={},pictureTime=0;
+  if(schedule&&videoOn&&process.env.YOUTUBE_COMMENTS_KEY){
+    const refreshPictures=async()=>{
+      if(!localIdle()||pictureTime&&clock()-pictureTime<24*3600000)return;
+      try{
+        pictures=await channelPictures(videos.list().videos,catalogAPI({idle:localIdle}));
+        pictureTime=clock();
+      }catch{ /* fall back to channel initials */ }
+    };
+    setTimeout(refreshPictures,3500).unref();
+    setInterval(refreshPictures,3600000).unref();
+  }
   if(videoOn&&follows){
     follows.register(app,requireAuth,()=>videos.list().videos);
     if(schedule){
@@ -420,6 +432,7 @@ export function registerNews(app,{requireAuth,requireAdmin,clipWriter,follows,id
     const data={ok:true,posts:brief?list.filter(p=>p.at<=Date.now() && Date.now()-p.at<=7*864e5).slice(0,1):list};
     if(!brief&&videoOn)Object.assign(data,videos.list(req.user.role==='admin'),{youtubeWrite:clipWriter?.allowed(req.user)===true});
     if(!brief&&videoOn&&follows){
+      data.channelPictures=pictures;
       try{data.clipFollowing=follows.list(req.user);}
       catch{data.clipFollowing=null;}
     }
