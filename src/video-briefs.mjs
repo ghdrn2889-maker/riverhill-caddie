@@ -1,6 +1,51 @@
 // 캐디 광장. 공식 Atom 피드의 저자 설명만 사용. 응답 속 URL이나 미디어는 요청하지 않는다.
 import {createHash} from 'node:crypto';
+const extraChannels=[
+  'UCDfXh91L46ycYR2zZbjz2Nw', // 캐디데이
+  'UClb3JlLvm7dKUFlLenuOgHw', // 나는야프로캐디
+  'UC2qx4kcXbhbUqRqUX64vVhw', // caddie_gang
+  'UCB4yhht-dbVAuLtLFeciESA', // 캐디하이
+  'UCFrCSl9H8kOOpqM3uqB9m3A', // 정군의캐디광장
+  'UCBFaddLrCEjRM_dzhFzPewQ', // 프로캐디72
+  'UCZc4_MJa3kPZITja5SvHhKw', // 캐디웬디
+  'UClZW2pm-if2U0WxZxPWUGNQ', // 모모캐디
+  'UCiXaQBrcwk4B8Nv8xIM7tMQ', // 캐디몬
+  'UC6-NKzB16CSxlSd2EJK7gtw', // 줌마캐디
+  'UCW259hjdhcg41C0bY8NyDyA', // 캐디세상
+  'UCOcJQcJ1gIxui04iqhq9FIQ', // 캐디와니
+  'UCypM24QZsnmCqPOUBgb8lmQ', // 골프이음
+  'UCJB3pU1qnriuDlGS2iP-mPw', // 투데이버디
+  'UC5fnaz6l3lEMgcQgHv9Ff1Q', // 희블리골프
+  'UCRBgd9dshFpz9yNTNFjbPaA', // 몽땅골프
+  'UCI_UWmf0-5sn7XmP0j06lag', // 아마추어골프다이어리
+  'UCfkHMkxmluCfreij7uv1ycA', // 골프만랩고순이
+  'UCxgbP8bLZrrMgbYn8YASQdA', // 골프좀보소
+  'UCKWGGPd4Luy2WyfC2bZcPew', // 필드한수
+  'UCfi6iYwvJSiSHmIw-vMe5lQ', // 네드골프TV
+  'UCCgn6a16Ba1N9gif8opQXoQ', // 어썸골프
+  'UCeeAIt4l3wnW_AaqYIGdMYw', // 이종훈의2%골프
+  'UCr_vGOCPjmYx3pd1iCFL7Bg', // 백점골프
+  'UCLdLy47SvLDgHkO4F1HcAWw', // 이정웅프로
+  'UC4FHljt0onm5lUeBjUk3zDA', // 정직원골프TV
+  'UCn_-D_ZGAmS49WhF6b99ujA', // L7골프
+  'UCKlMsMNWfyuNWQI3svBZaPA', // 한섭프로
+  'UCXgUaikzIQXgd2nAUcEmyvg', // 무난한골프
+  'UCkYNd9HXJFeYleDI-qSS3Uw', // 이우성프로
+  'UCugk6han9NhFk_TO_75TgSA', // 박하림프로
+  'UC8kfla5HxvZ4wudehbUzagA', // 이대준프로
+  'UCaZVzqDdG-IPb_zVEsezlJQ', // 프로허석
+  'UCePy6A_sYFT-_HLKC7uvqwA', // 오승현프로
+  'UCSWQ9kIcGiivSt8oyvpRJXQ', // 원펏TV
+  'UCBjvvZB1cFxLNM2H7hCFmAQ', // 이건프로
+  'UCQVn712WYOFCXDHSrs0UcdA', // 변기수골프TV
+  'UCgp0KTkZeA9LGE7ooDzA5bA', // 김국진TV
+  'UC3eNWzE-pftCXatCuUAaHGw', // 김구라의뻐꾸기골프TV
+  'UCi84e15hB7R38q4tbwV9nNw', // 장동민골프와의전쟁
+  'UC_wmozZ-vqn15BOmdNL9eFg', // 공치는명훈이
+  'UC50X8q20IV159Ly6dO4VViw', // 요즘골프
+];
 const golfChannels=[
+  ...extraChannels,
   'UCl0l9qu4TLIELa_MCkYwgnQ', // 캐디딸
   'UCFxiS4Q8-l0DuvqJMrXSQDA', // 골피스TV
   'UCRC4xXYG7cBo4AhG-rZzpnQ', // 떼떼골프
@@ -110,6 +155,73 @@ function generalCandidate(v,now){
   const age=now-v.published;
   return v.general&&age<=3*365*day&&(age<=60*day||!dated.test(v.title));
 }
+// 공개 업로드 목록을 채널별로 순회한다. 비공개·방송 예정·지역 제한·삽입 불가 영상은 제외한다.
+export function catalogAPI({key=process.env.YOUTUBE_COMMENTS_KEY,request=fetch,idle=()=>true}={}){
+  let calls=0;
+  return async (name,params)=>{
+    if(!key||!idle()||++calls>310)throw Error('영상 목록 조회 보류');
+    const url='https://www.googleapis.com/youtube/v3/'+name+'?'+new URLSearchParams(params);
+    const r=await request(url,{headers:{'X-Goog-Api-Key':key},redirect:'error',signal:AbortSignal.timeout(9000)});
+    if(!r.ok)throw Error('공개 영상 조회 '+r.status);
+    return r.json();
+  };
+}
+export function playable(v){
+  const {status:s,contentDetails:d,snippet:n}=v||{};
+  const region=d?.regionRestriction;
+  return s?.privacyStatus==='public'&&s.embeddable===true&&s.uploadStatus==='processed'&&
+    n?.liveBroadcastContent==='none'&&d?.contentRating?.ytRating!=='ytAgeRestricted'&&
+    !region?.blocked?.includes('KR')&&(!region?.allowed||region.allowed.includes('KR'));
+}
+function archiveClip(v,channel,now,formats){
+  if(!valid(v.id)||!playable(v)||v.snippet.channelId!==channel)return;
+  const published=Date.parse(v.snippet.publishedAt),title=tidy(v.snippet.title||''),by=tidy(v.snippet.channelTitle||'');
+  const raw=v.snippet.description||'';
+  if(!title||!by||title.length>120||by.length>80||sensitive.test(title+by)||!Number.isFinite(published)||published>now||
+    !generalCandidate({general:generalClip(channel,title,raw),title,published},now))return;
+  const m=/^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/.exec(v.contentDetails.duration);
+  if(!m)return;
+  const seconds=(+m[1]||0)*3600+(+m[2]||0)*60+(+m[3]||0);
+  // 재생시간만으로 쇼츠를 추측하지 않는다. 짧은 영상은 공식 피드에서 확인한 형태만 사용한다.
+  if(!seconds||seconds<=180&&!formats.has(v.id))return;
+  return {id:v.id,by,title,channel,published,short:formats.get(v.id)===true,kind:'general',key:titleKey(title),at:now,checked:now};
+}
+const parts={part:'snippet,status,contentDetails',fields:'items(id,snippet(title,channelId,channelTitle,publishedAt,description,liveBroadcastContent),status(privacyStatus,embeddable,uploadStatus),contentDetails(duration,regionRestriction,contentRating))'};
+export async function archiveBatch({api,now,state,target,feeds=golfChannels,formats=new Map()}){
+  const ids=new Set(state.posts.map(p=>p.id)),keys=new Set(state.posts.flatMap(p=>[p.key,titleKey(p.title)]).concat(state.deleted));
+  const playlist=new Map(),pool=new Map(),tokens=new Map();
+  for(let i=0;i<feeds.length;i+=50){
+    const r=await api('channels',{part:'contentDetails',id:feeds.slice(i,i+50).join(','),maxResults:50,fields:'items(id,contentDetails/relatedPlaylists/uploads)'});
+    for(const c of r.items||[])if(feeds.includes(c.id)&&c.contentDetails?.relatedPlaylists?.uploads)playlist.set(c.id,c.contentDetails.relatedPlaylists.uploads);
+  }
+  const needed=target-ids.size;
+  let count=0;
+  for(let page=0;page<3&&count<needed;page++){
+    for(const [channel,playlistId] of playlist){
+      if(page&&!tokens.get(channel))continue;
+      const r=await api('playlistItems',{part:'contentDetails',playlistId,maxResults:50,fields:'nextPageToken,items(contentDetails/videoId)',...(page?{pageToken:tokens.get(channel)}:{})});
+      tokens.set(channel,r.nextPageToken);
+      const batch=(r.items||[]).map(x=>x.contentDetails?.videoId).filter(id=>id&&valid(id)&&!ids.has(id)&&!keys.has(id));
+      if(!batch.length)continue;
+      const details=await api('videos',{...parts,id:batch.join(',')});
+      for(const v of details.items||[]){
+        if(!batch.includes(v.id)||ids.has(v.id))continue;
+        const p=archiveClip(v,channel,now,formats);
+        if(!p||keys.has(p.key))continue;
+        if(!pool.has(channel))pool.set(channel,[]);
+        pool.get(channel).push(p);ids.add(p.id);keys.add(p.key);count++;
+      }
+    }
+  }
+  const additions=[];
+  for(let n=0;additions.length<Math.min(needed,count);n++){
+    for(const clips of pool.values()){
+      if(clips[n])additions.push(clips[n]);
+      if(additions.length===needed)break;
+    }
+  }
+  return additions;
+}
 const kst=now=>new Date(now+9*hour).toISOString().slice(0,10);
 const filename='plaza-videos.json';
 export function videoDesk({read,save,cpu,idle,clock=Date.now,request=get,feeds=channels}){
@@ -155,7 +267,12 @@ export function videoDesk({read,save,cpu,idle,clock=Date.now,request=get,feeds=c
       update({clipFormat:3,attempt:now,date:today,count,tries,message:'공개 영상 확인 중'});
       // 상태를 다시 읽어 수집 도중 삭제된 영상이 복구되지 않게 한다.
       const entries=new Map();let reached=0;
-      for(const channel of feeds){
+      // 기존 핵심 피드는 매번, 추가 채널은 나눠서 순회한다.
+      const feedStart=(s.feedCursor||0)%extraChannels.length;
+      const cycle=feeds===channels?[...channels.filter(id=>!extraChannels.includes(id)),
+        ...extraChannels.concat(extraChannels).slice(feedStart,feedStart+7)]:feeds;
+      if(feeds===channels)update({feedCursor:(feedStart+7)%extraChannels.length});
+      for(const channel of cycle){
         guard();
         try{
           const r=await request('https://www.youtube.com/feeds/videos.xml?channel_id='+channel);
@@ -271,5 +388,29 @@ export function videoDesk({read,save,cpu,idle,clock=Date.now,request=get,feeds=c
     for(const p of state.posts)if(!p.channel&&missing.has(p.id)){p.channel=missing.get(p.id);changed=true;}
     if(changed)save(filename,state);
   }
-  return {list,remove,tick,resolveChannels};
+  // 초기 채우기도 정기 수집과 같은 실행 잠금, 삭제 기록, 판독 우선순위를 적용한다.
+  async function fill(api){
+    if(running||!idle())return;
+    const state=load(),now=clock();
+    if(state.posts.length>=target||state.archiveAttempt&&now-state.archiveAttempt<24*hour)return;
+    running=true;
+    try{
+      save(filename,{...state,archiveAttempt:now});
+      const formats=new Map();
+      for(const channel of golfChannels){
+        guard();
+        try{
+          const r=await request('https://www.youtube.com/feeds/videos.xml?channel_id='+channel);
+          if(r.status===200)for(const v of parseFeed(r.value,channel,now))formats.set(v.id,v.short);
+        }catch{}
+      }
+      guard();
+      const found=await archiveBatch({api:api||catalogAPI({idle}),now,state,target,formats});
+      guard();
+      const next=load(),added=found.filter(v=>!known(next,v)).slice(0,Math.max(0,target-next.posts.length));
+      if(added.length)save(filename,{...next,posts:[...next.posts,...added],message:'지난 공개 영상 '+added.length+'편을 추가했어요.'});
+      return added.length;
+    }finally{running=false;}
+  }
+  return {list,remove,tick,resolveChannels,fill};
 }

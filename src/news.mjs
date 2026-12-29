@@ -386,6 +386,11 @@ export function registerNews(app,{requireAuth,requireAdmin,clipWriter,follows,id
       const checkVideos=()=>videoTick().catch(()=>console.warn('[광장] 영상 검토 상태를 확인하세요.'));
       setInterval(checkVideos,10*60000).unref();
       setTimeout(checkVideos,25000).unref();
+      if(process.env.YOUTUBE_COMMENTS_KEY){
+        const fillVideos=()=>{if(!writing&&localIdle())videos.fill().catch(()=>console.warn('[광장] 지난 공개 영상 수집 보류'));};
+        setTimeout(fillVideos,9500).unref();
+        setInterval(fillVideos,3600000).unref();
+      }
     }
   }
 
