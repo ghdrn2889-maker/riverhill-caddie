@@ -21,31 +21,38 @@ export function commentReader({catalog,key=process.env.YOUTUBE_COMMENTS_KEY,requ
   }
   async function counts(batch,id){
     const url=new URL('https://www.googleapis.com/youtube/v3/videos');
-    url.searchParams.set('part','statistics');
-    url.searchParams.set('fields','items(id,statistics(commentCount))');
+    url.searchParams.set('part','statistics,contentDetails');
+    url.searchParams.set('fields','items(id,statistics(commentCount,viewCount,likeCount),contentDetails(duration))');
     url.searchParams.set('id',batch.join(','));
-    const result={ok:true,counts:{}};
+    const result={ok:true,counts:{},details:{}};
     try{
       const res=await request(url,{headers:{'X-Goog-Api-Key':key},redirect:'error',signal:AbortSignal.timeout(5000)});
       if(res.ok)for(const v of (await res.json()).items||[]){
-        const n=v.statistics?.commentCount;
-        if(batch.includes(v.id)&&/^\d+$/.test(n))result.counts[v.id]=Number(n);
+        if(!batch.includes(v.id))continue;
+        const {commentCount,viewCount,likeCount}=v.statistics||{};
+        if(/^\d+$/.test(commentCount))result.counts[v.id]=Number(commentCount);
+        const length=/^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/.exec(v.contentDetails?.duration);
+        result.details[v.id]={
+          views:/^\d+$/.test(viewCount)?Number(viewCount):undefined,
+          likes:/^\d+$/.test(likeCount)?Number(likeCount):undefined,
+          seconds:length?Number(length[1]||0)*3600+Number(length[2]||0)*60+Number(length[3]||0):undefined
+        };
       }
     }catch{} // Count failures never suppress the full comments endpoint.
     remember(pages,160,id,{result,until:now()+300000});
     return result;
   }
   async function load(q,cacheId,day){
-    const {video,parent,page}=q;
+    const {video,parent,page,order}=q;
     const url=new URL('https://www.googleapis.com/youtube/v3/'+(parent?'comments':'commentThreads'));
-    const fields='id,snippet(videoId,parentId,textDisplay,authorDisplayName,authorChannelId,publishedAt)';
+    const fields='id,snippet(videoId,parentId,textDisplay,authorDisplayName,authorChannelId,authorProfileImageUrl,likeCount,publishedAt)';
     url.searchParams.set('part','snippet');
     url.searchParams.set('fields','nextPageToken,items('+(parent?fields:'snippet(totalReplyCount,topLevelComment('+fields+'))')+')');
     url.searchParams.set('textFormat','plainText');
     url.searchParams.set('maxResults','20');
     if(page)url.searchParams.set('pageToken',page);
     if(parent)url.searchParams.set('parentId',parent);
-    else{url.searchParams.set('videoId',video);url.searchParams.set('order','relevance');}
+    else{url.searchParams.set('videoId',video);url.searchParams.set('order',order);}
     const res=await request(url,{headers:{'X-Goog-Api-Key':key},redirect:'error',signal:AbortSignal.timeout(7500)});
     const data=await res.json();
     let result;
@@ -63,21 +70,22 @@ export function commentReader({catalog,key=process.env.YOUTUBE_COMMENTS_KEY,requ
         if(!s||!c.id||s.videoId&&s.videoId!==video||parent&&s.parentId!==parent)continue;
         const count=parent?0:Number(item.snippet.totalReplyCount)||0;
         items.push({id:c.id,author:s.authorDisplayName||'YouTube',channel:s.authorChannelId?.value||'',
+          avatar:s.authorProfileImageUrl||'',likes:s.likeCount,
           text:s.textDisplay,date:s.publishedAt,count,replies:count?cursor({video,parent:c.id}):''});
       }
-      result={ok:true,items,next:data.nextPageToken?cursor({video,parent,page:data.nextPageToken}):''};
+      result={ok:true,items,next:data.nextPageToken?cursor({video,parent,page:data.nextPageToken,order}):''};
     }
     remember(pages,160,cacheId,{result,until:now()+300000});
     return result;
   }
-  return async function comments(video,token,user,onlyCounts=false){
+  return async function comments(video,token,user,onlyCounts=false,sort='relevance'){
     try{
       if(!key)return error('unavailable');
       const ids=catalog();
       if(!/^[\w-]{11}$/.test(video)||!ids.includes(video))return error('missing');
-      const q=token?tokens.get(token):{video};
+      const q=token?tokens.get(token):{video,order:sort==='time'?'time':'relevance'};
       if(!q||q.video!==video||q.until<=now())return error('expired');
-      let id=JSON.stringify([video,q.parent,q.page]),batch;
+      let id=JSON.stringify([video,q.parent,q.page,q.order]),batch;
       if(onlyCounts){
         const sorted=ids.slice().sort(),start=Math.floor(sorted.indexOf(video)/50)*50;
         batch=sorted.slice(start,start+50);

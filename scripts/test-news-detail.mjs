@@ -95,8 +95,9 @@ for(const player of [wide,playing]){
 // Inline live regions must remain inside the scrolling comments panel.
 const css=readFileSync(new URL('../public/news.css',import.meta.url),'utf8');
 assert.doesNotMatch(css,/#cn-page\s+\[role=["']?status["']?\][^{]*\{[^}]*position:\s*(absolute|fixed)/);
-assert.match(wide,/cn-clip-bar.*data-cn="wideShare".*data-cn="librarySave:Def1234_567".*cn-screen/);
-assert.match(wide,/cn-view-info.*<h2>.*cn-watch-body.*cn-watch-by.*유튜브에서 보기.*다음 영상/);
+assert.match(wide,/cn-cinema"><div class="cn-screen".*cn-watch-body.*<h2>.*cn-watch-by.*유튜브에서 보기/);
+assert.match(wide,/data-cn="wideShare".*data-cn="librarySave:Def1234_567".*cn-peek.*다음 영상/);
+assert.doesNotMatch(wide,/cn-clip-bar/);
 assert.doesNotMatch(playing,/wideShare|librarySave|cn-watch-body/);
 assert.match(wide,/현장의 시선/);
 assert.match(wide,/watchWide:Jkl1234_567/);

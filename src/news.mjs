@@ -396,7 +396,7 @@ export function registerNews(app,{requireAuth,requireAdmin,idle,localIdle=idle,c
   });
   const comments=commentReader({catalog:()=>videoOn?videos.list().videos.map(v=>v.id):[]});
   app.get('/api/news/comments/:video',requireAuth,async(req,res)=>{
-    const result=await comments(req.params.video,req.query.cursor,req.user.id,req.query.counts==='1');
+    const result=await comments(req.params.video,req.query.cursor,req.user.id,req.query.counts==='1',req.query.order);
     res.set('Cache-Control','private, no-store').json(result);
   });
   app.get('/api/news',requireAuth,(req,res)=>{

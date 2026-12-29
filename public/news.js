@@ -3,6 +3,8 @@
 const topics=['법과 제도','보험','세금','업계 소식'], statuses=['논의 중','확정','시행 중','조사 자료','소식'];
 const links=['바로 적용','조건에 따라','아직 아님','대상 아님','간접 영향'];
 const icons={
+ thumb:'M3 10h4v11H3zM7 11c3-2 5-6 5-9 3 0 4 2 3 7h5q2 0 1 4l-2 7q-.4 1-2 1H7',
+ info:'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M12 11v6m0-10v.3',
  dots:'M4 12h.3m7.5 0h.4m7.5 0h.3',
  close:'M5 5l14 14M19 5 5 19',
  share:'M13 4l9 8-9 8v-5c-5 0-8 1-11 5 1-8 4-11 11-12z',
@@ -57,6 +59,7 @@ function cover(p,detail=false){
 }
 document.addEventListener('error',ev=>{
   const img=ev.target;
+  if(img?.matches?.('.cn-avatar img')){img.remove();return;}
   if(img?.matches?.('.cn-shot img')){
     if(img.src.endsWith('/oar2.jpg'))img.src=img.src.replace('/oar2.jpg','/mqdefault.jpg');
     else img.hidden=true;
@@ -416,6 +419,29 @@ function handle(ev){
   const b=ev.target.closest('[data-cn]');if(!b)return;
   const [act,id]=b.dataset.cn.split(':');
   if(act==='ytComments')return openComments();
+  if(act==='ytSort'){
+    const panel=b.closest('[data-order]');
+    if(panel.dataset.order===id)return;
+    panel.dataset.order=id;
+    for(const option of panel.querySelectorAll('.cn-sort button'))option.setAttribute('aria-pressed',String(option===b));
+    const list=panel.querySelector('.cn-thread');
+    list.innerHTML=commentMore();
+    list.scrollTop=0;
+    return loadComments(list.firstElementChild);
+  }
+  if(act==='ytInfo'){
+    const info=b.closest('[data-order]').querySelector('.cn-sort-info');
+    info.hidden=!info.hidden;
+    b.setAttribute('aria-expanded',String(!info.hidden));
+    return;
+  }
+  if(act==='ytText'){
+    const expanded=b.getAttribute('aria-expanded')==='true';
+    b.previousElementSibling.classList.toggle('cn-folded',expanded);
+    b.setAttribute('aria-expanded',String(!expanded));
+    b.textContent=expanded?'자세히 보기':'접기';
+    return;
+  }
   if(act==='ytMore')return loadComments(b);
   if(act==='ytReplies'){
     const replies=b.nextElementSibling;
@@ -892,17 +918,27 @@ function queue(id,playing){
   return {v,list,i:list.indexOf(v)};
 }
 const touchVideo=()=>!!window.matchMedia?.('(any-pointer: coarse)').matches;
-function widePlayer(v,list,index,bar,screen,title,step){
+function clipAge(at){
+  const days=Math.floor((Date.now()-at)/86400000);
+  return days<1?since(at):days<30?days+'일 전':days<365?Math.floor(days/30)+'개월 전':Math.floor(days/365)+'년 전';
+}
+function widePlayer(v,list,index,screen,step){
   const more=list.slice(index+1).concat(list.slice(0,index));
-  const row=x=>btn('watchWide:'+x.id,clipThumb(x,false)+'<span><b>'+e(clipTitle(x))+'</b>'+clipBy(x)+'</span>','','cn-up-next');
-  const controls=more.length?'<div class="cn-skip">'+step(-1)+step(1)+'</div>':'';
-  const channel='<div class="cn-watch-by">'+channelAvatar(v.by)+'<div><b>'+e(v.by||'YouTube')+'</b><span>'+clipDate.format(v.published)+'</span></div></div>';
-  return '<div class="cn-cinema">'+bar+screen+'<div class="cn-view-info">'+title+
+  const row=x=>btn('watchWide:'+x.id,clipThumb(x,false)+'<span class="cn-rec">'+channelAvatar(x.by)+
+    '<span><b>'+e(clipTitle(x))+'</b><span class="cn-channel">'+e(x.by)+'<span class="cn-views"></span> · '+clipAge(x.published)+'</span></span></span>',
+    '다음 영상 · '+clipTitle(x),'cn-up-next');
+  const bar='<div class="cn-watch-actions"><div class="cn-watch-by">'+channelAvatar(v.by)+'</div>'+
+    '<a class="cn-source" href="https://www.youtube.com/watch?v='+v.id+'" target="_blank" rel="noopener noreferrer" aria-label="유튜브에서 보기">'+clipLogo+'YouTube</a>'+
+    step(-1)+step(1)+btn('wideShare',svg('share'),'영상 공유')+libraryBookmark(v)+'</div>';
+  return '<div class="cn-cinema">'+screen+'<div class="cn-view-info">'+
     '<section class="cn-watch-comments" hidden></section>'+
-    '<div class="cn-watch-body"><div class="cn-channel-line">'+channel+clipLink(v)+'</div>'+
-    btn('ytComments',svg('chat')+'유튜브 댓글<span class="cn-count"></span>'+svg('next'),'유튜브 댓글과 답글 보기','cn-comments-go')+
-    (hasBrief(v)?'<div class="cn-field-note"><b>'+svg('chat')+'핵심 요약</b><p>'+e(v.summary)+'</p><b>현장의 시선</b><p>'+e(v.tip)+'</p></div>':'')+
-    (more.length?'<div class="cn-next-header"><h3>다음 영상 <small>'+more.length+'</small></h3>'+controls+'</div>'+more.map(row).join(''):'')+
+    '<div class="cn-watch-body"><div class="cn-watch-title">'+btn('back',svg('back'),'뒤로')+
+    '<h2>'+e(clipTitle(v))+'</h2></div><details class="cn-watch-details"><summary><span class="cn-by-name">'+e(v.by||'YouTube')+'</span><span class="cn-stats"></span><span class="cn-when">'+clipAge(v.published)+
+    '<b>더보기</b></span></summary><div class="cn-field-note"><strong>'+e(v.title)+'</strong><p>'+e(v.by)+' · '+clipDate.format(v.published)+'</p>'+
+    (hasBrief(v)?'<b>핵심 요약</b><p>'+e(v.summary)+'</p><b>현장의 시선</b><p>'+e(v.tip)+'</p>':'')+'</div></details>'+bar+
+    '<div class="cn-discussion-card">'+btn('ytComments','<span class="cn-preview-label">댓글 <span class="cn-count"></span></span><span class="cn-pips" aria-hidden="true"></span>'+
+    '<span class="cn-peek">'+svg('chat')+'<span>공개 댓글 보기</span></span>','유튜브 댓글과 답글 보기','cn-comments-go')+'</div>'+
+    more.map(row).join('')+
     '</div></div></div>';
 }
 
@@ -1166,7 +1202,7 @@ function selectClip(id,swiped=false,loaded=false){
     template.innerHTML=clipPage(id,true);
     const next=template.content;
     const rail=main.querySelector('.cn-reels');
-    const parts=rail?['.cn-clip-bar','.cn-caption','.cn-neighbor']:['.cn-clip-bar','.cn-view-info'];
+    const parts=rail?['.cn-clip-bar','.cn-caption','.cn-neighbor']:['.cn-view-info'];
     if(!swiped){releaseReels?.();releaseReels=null;}
     for(const selector of parts){
       const nodes=next.querySelectorAll(selector);
@@ -1205,14 +1241,73 @@ function shortCaption(v){
     btn('shortShare',svg('share'),'영상 공유')+'</div>';
 }
 const commentCounts=new Map();
+const compactNumber=n=>n.toLocaleString('ko-KR',{notation:'compact',maximumFractionDigits:1});
+function commentAvatar(c){
+  const badge=channelAvatar(c.author.replace(/^@/,''));
+  if(!/^https:\/\/yt[0-9]+\.(?:ggpht\.com|googleusercontent\.com)\//.test(c.avatar||''))return badge;
+  return badge.replace('</span>','<img loading="lazy" alt="" referrerpolicy="no-referrer" src="'+e(c.avatar)+'"></span>');
+}
+function showVideoDetails(video){
+  const stats=main.querySelector('.cn-stats');
+  if(!stats)return;
+  const {views,likes}=commentCounts.get(video)||{};
+  stats.textContent=(views!=null?'조회수 '+compactNumber(views)+'회 · ':'')+(likes!=null?'좋아요 '+compactNumber(likes)+'개 · ':'');
+  for(const row of main.querySelectorAll('.cn-up-next')){
+    const meta=commentCounts.get(row.dataset.cn.split(':')[1]);
+    if(!meta)continue;
+    if(meta.views!=null)row.querySelector('.cn-views').textContent=' · 조회수 '+compactNumber(meta.views)+'회';
+    if(meta.seconds&&!row.querySelector('time')){
+      const time=document.createElement('time');
+      const n=meta.seconds,pad=x=>String(x).padStart(2,'0');
+      time.textContent=(n>=3600?Math.floor(n/3600)+':'+pad(Math.floor(n/60)%60):Math.floor(n/60))+':'+pad(n%60);
+      row.querySelector('.cn-shot').append(time);
+    }
+  }
+}
+async function showPreview(video,peek){
+  if(commentCounts.get(video)?.n===0){
+    peek.lastElementChild.textContent='아직 공개 댓글이 없어요.';
+    return;
+  }
+  try{
+    const data=await fetchDiscussion(video);
+    if(view.id!==video||!peek.isConnected)return;
+    if(!data.ok||!data.items.length){
+      if(data.ok||data.code==='disabled')peek.lastElementChild.textContent=data.ok?'아직 공개 댓글이 없어요.':'댓글이 꺼져 있어요.';
+      return;
+    }
+    const sample=data.items.slice(0,3);
+    peek.innerHTML=sample.map(c=>'<span class="cn-slide">'+commentAvatar(c)+'<span>'+e(c.text)+'</span></span>').join('');
+    if(sample.length<2)return;
+    const dots=peek.parentElement.querySelector('.cn-pips');
+    dots.innerHTML=sample.map((_,i)=>i?'<i></i>':'<i class="on"></i>').join('');
+    peek.addEventListener('scroll',()=>{
+      const index=Math.round(peek.scrollLeft/peek.clientWidth);
+      Array.from(dots.children).forEach((el,i)=>el.classList.toggle('on',i===index));
+    },{passive:true});
+  }catch{} // The card remains a working link if a preview cannot be loaded.
+}
+const pendingComments=new Map();
+function fetchDiscussion(video,cursor='',order='relevance'){
+  const url='/api/news/comments/'+video+(cursor?'?cursor='+encodeURIComponent(cursor):order==='time'?'?order=time':'');
+  if(!pendingComments.has(url)){
+    const task=fetch(url,{cache:'no-store',signal:AbortSignal.timeout(11000)}).then(r=>r.json()).finally(()=>pendingComments.delete(url));
+    pendingComments.set(url,task);
+  }
+  return pendingComments.get(url);
+}
 function showCommentCount(){
   const label=main.querySelector('.cn-count'),video=view.id;
   if(!label)return;
   const paint=()=>{
+    if(!label.isConnected||view.id!==video)return;
+    showVideoDetails(video);
+    const preview=main.querySelector('.cn-peek');
+    if(preview)showPreview(video,preview);
     const n=commentCounts.get(video)?.n;
-    if(n==null||!label.isConnected||view.id!==video)return;
+    if(n==null)return;
     label.textContent=n.toLocaleString('ko-KR');
-    label.parentElement.setAttribute('aria-label','유튜브 댓글 '+label.textContent+'개와 답글 보기');
+    label.closest('button').setAttribute('aria-label','유튜브 댓글 '+label.textContent+'개와 답글 보기');
   };
   if(commentCounts.get(video)?.until>Date.now())return paint();
   // 재생은 기다리지 않는다. 빠르게 넘긴 영상은 요청을 생략한다.
@@ -1223,7 +1318,9 @@ function showCommentCount(){
       const data=await res.json();
       if(!data.ok||!data.counts)return;
       const until=Date.now()+300000;
-      for(const [id,n] of Object.entries(data.counts))if(Number.isSafeInteger(n))commentCounts.set(id,{n,until});
+      for(const id of new Set([...Object.keys(data.counts),...Object.keys(data.details||{})])){
+        commentCounts.set(id,{...data.details?.[id],n:data.counts[id],until});
+      }
       paint();
     }catch{} // 통계가 없어도 댓글과 답글을 열 수 있다.
   },550);
@@ -1235,9 +1332,13 @@ function commentRow(video,c){
   const name=e(c.author);
   const author=c.channel?'<a target="_blank" rel="noopener noreferrer" href="https://www.youtube.com/channel/'+encodeURIComponent(c.channel)+'">'+name+'</a>':name;
   const url='https://www.youtube.com/watch?v='+video+'&amp;lc='+encodeURIComponent(c.id);
-  return '<article class="cn-comment"><div>'+channelAvatar(c.author.replace(/^@/,''))+'<div><header><b>'+author+'</b>'+
-    '<a target="_blank" rel="noopener noreferrer" aria-label="유튜브 원문 보기" href="'+url+'">'+
-    clipDate.format(new Date(c.date))+svg('out')+'</a></header><p>'+e(c.text)+'</p></div></div>'+
+  const fold=c.text.length>120||c.text.split('\n').length>4;
+  const likes=Number.isSafeInteger(c.likes)?'<span class="cn-likes" aria-label="좋아요 '+c.likes+'개">'+svg('thumb')+compactNumber(c.likes)+'</span>':'';
+  return '<article class="cn-comment"><div>'+commentAvatar(c)+'<div><header><b>'+author+'</b> · '+clipAge(Date.parse(c.date))+
+    '<a target="_blank" rel="noopener noreferrer" aria-label="유튜브 원문 보기" href="'+url+'">'+svg('out')+'</a></header>'+
+    '<p class="'+(fold?'cn-folded':'')+'">'+e(c.text)+'</p>'+
+    (fold?'<button type="button" data-cn="ytText" aria-expanded="false">자세히 보기</button>':'')+
+    likes+'</div></div>'+
     (c.replies?'<button type="button" data-cn="ytReplies" aria-expanded="false">'+svg('down')+'답글 '+e(c.count)+'개</button>'+
       '<section class="cn-replies" hidden>'+commentMore(c.replies,'답글 더 보기')+'</section>':'')+'</article>';
 }
@@ -1252,8 +1353,7 @@ async function loadComments(b){
   b.before(status);b.disabled=b.hidden=true;
   const current=()=>view.id===video&&b.isConnected;
   try{
-    const r=await fetch('/api/news/comments/'+video+(cursor?'?cursor='+encodeURIComponent(cursor):''),{cache:'no-store',signal:AbortSignal.timeout(11000)});
-    const result=await r.json();
+    const result=await fetchDiscussion(video,cursor,b.closest('[data-order]')?.dataset.order);
     if(!current())return;
     if(!result.ok){
       const message={disabled:'이 영상은 유튜브 댓글이 꺼져 있어요.',missing:'지금은 유튜브에서 이 내용을 볼 수 없어요.',
@@ -1285,9 +1385,25 @@ function openComments(){
   history.pushState({cn:stack.length+1,shortPanel:true},'');
   view.shortOpen=true;
   panel.setAttribute('aria-label','유튜브 댓글');
-  panel.innerHTML='<div class="cn-comment-head"><strong>유튜브 댓글</strong>'+clipLink(v)+btn('back',svg('close'),'댓글 닫기')+'</div>'+
-    '<div class="cn-thread">'+commentMore()+'</div>';
+  panel.dataset.order='relevance';
+  panel.innerHTML='<div class="cn-grip"></div><div class="cn-comment-head"><strong>댓글</strong>'+
+    btn('ytInfo',svg('info'),'유튜브 댓글 안내')+btn('back',svg('close'),'댓글 닫기')+'</div>'+
+    '<div class="cn-sort-info" hidden>유튜브 공개 댓글과 답글이에요. 인기순은 유튜브의 관련성 기준이에요. 댓글 작성은 유튜브에서 할 수 있어요.</div>'+
+    '<div class="cn-sort"><button type="button" data-cn="ytSort:relevance" aria-pressed="true">인기순</button>'+
+    '<button type="button" data-cn="ytSort:time" aria-pressed="false">최신순</button></div>'+
+    '<div class="cn-thread">'+commentMore()+'</div>'+
+    '<a class="cn-comment-out" target="_blank" rel="noopener noreferrer" href="https://www.youtube.com/watch?v='+v.id+'">'+svg('edit')+'YouTube에서 댓글 쓰기'+svg('out')+'</a>';
   panel.hidden=false;panel.scrollTop=0;
+  const grip=panel.querySelector('.cn-grip');
+  let startY;
+  grip.addEventListener('pointerdown',ev=>{
+    startY=ev.clientY;
+    grip.setPointerCapture(ev.pointerId);
+  });
+  grip.addEventListener('pointerup',ev=>{
+    if(ev.clientY-startY>36&&view.shortOpen)history.back();
+    startY=undefined;
+  });
   panel.querySelector('[data-cn=back]').focus({preventScroll:true});
   loadComments(panel.querySelector('[data-cn=ytMore]'));
 }
@@ -1307,6 +1423,7 @@ function shortSheet(mode,message=''){
   const {v,list,i}=queue(view.id,true);
   const body=main.querySelector('.cn-short-sheet');
   if(!body||!v?.short)return;
+  delete body.dataset.order;
   const info=mode==='shortInfo';
   if(!view.shortOpen){
     history.pushState({cn:stack.length+1,shortPanel:true},'');
@@ -1384,10 +1501,8 @@ function clipPage(id,playing){
   const {v,list,i}=queue(id,true);
   if(!v)return empty('현재 볼 수 없는 클립이에요','',btn('back','돌아가기','','cn-quiet'));
   const n=list.length;
-  const bar=v.short?shortBar():'<div class="cn-clip-bar">'+btn('back',svg('back'),'뒤로')+
-    '<h1>'+clipLogo+'캐디 클립</h1>'+btn('wideShare',svg('share'),'영상 공유')+libraryBookmark(v)+'</div>';
+  const bar=v.short?shortBar():'';
   const step=dir=>n>1?btn(dir<0?'prevClip':'nextClip',svg('next'),(dir<0?'이전':'다음')+' 클립','cn-step'):'';
-  const title='<h2>'+e(clipTitle(v))+'</h2>';
   const origin=window.location?.origin;
   const control=origin&&/^https?:/.test(origin)?'&amp;enablejsapi=1&amp;origin='+encodeURIComponent(origin):'';
   const swipe=!v.short&&touchVideo();
@@ -1398,7 +1513,7 @@ function clipPage(id,playing){
     (swipe?'<div class="cn-pan">'+embed+'</div>':embed)+
     (swipe?btn('expandWide',svg('expand'),'가로 전체화면','cn-expand'):'')+
     btn('shrinkWide',svg('shrink'),'화면 축소','cn-shrink')+'</div>')+'</div>';
-  if(!v.short)return widePlayer(v,list,i,bar,screen,title,step);
+  if(!v.short)return widePlayer(v,list,i,screen,step);
   const player='<div class="cn-player">'+bar+screen+shortCaption(v)+
     '<section class="cn-short-sheet" hidden></section></div>';
   return shortFeed(player,list,i);

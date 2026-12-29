@@ -52,9 +52,20 @@ const batch=commentReader({...fixture,request:async url=>{
   requests++;
   assert.equal(url.pathname,'/youtube/v3/videos');
   assert.equal(url.searchParams.get('id'),[video,other].join(','));
-  return {ok:true,json:async()=>({items:[{id:video,statistics:{commentCount:'0'}},{id:other,statistics:{commentCount:'15'}}]})};
+  return {ok:true,json:async()=>({items:[{id:video,statistics:{commentCount:'0'}},{id:other,statistics:{commentCount:'15',viewCount:'1012',likeCount:'0'},contentDetails:{duration:'PT1H13S'}}]})};
 }});
 assert.deepEqual((await batch(video,'',1,true)).counts,{[video]:0,[other]:15});
 assert.equal((await batch(other,'',2,true)).counts[other],15);
 assert.equal(requests,1);
+assert.deepEqual((await batch(other,'',2,true)).details[other],{views:1012,likes:0,seconds:3613});
+const orders=[];
+const sorted=commentReader({...fixture,request:async url=>{
+  orders.push(url.searchParams.get('order'));
+  return {ok:true,json:async()=>({items:[],nextPageToken:'next'})};
+}});
+await sorted(video,'',1);
+const byTime=await sorted(video,'',1,false,'time');
+await sorted(video,byTime.next,1);
+await sorted(video,'',1,false,'invalid');
+assert.deepEqual(orders,['relevance','time','time']);
 console.log('YouTube comments: published clips, concurrent cache, reply scoping, pagination, disabled comments, quota and reset passed.');
