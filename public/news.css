@@ -584,7 +584,25 @@ body:has(#cn-page[open]){overflow:hidden}
 #cn-page .cn-thread [data-cn=ytText]{min-height:31px;color:#bbb;display:block}
 #cn-page .cn-comment-out{flex:none;margin:8px var(--inset) 10px;background:#282828;color:#ccc;display:flex;align-items:center;gap:9px;padding:0 15px;min-height:43px;border-radius:24px;font-size:14px;text-decoration:none}
 #cn-page .cn-comment-out svg{width:18px;height:18px}
-#cn-page .cn-comment-out svg:last-child{margin-left:auto}
+#cn-page button.cn-comment-out{justify-content:flex-start;width:calc(100% - 2 * var(--inset))}
+#cn-page .cn-compose{flex:none}
+#cn-page .cn-reactions{display:flex;align-items:center;gap:14px;margin:4px 0 -5px}
+#cn-page .cn-reactions .cn-likes{margin:0}
+#cn-page .cn-reactions button{font-size:13px;color:#ddd;min-height:35px}
+#cn-page [data-order]:has(.cn-compose.editing) :is(.cn-grip,.cn-comment-head,.cn-sort-info,.cn-sort,.cn-thread){display:none}
+#cn-page .cn-compose.editing{flex:1;padding:10px var(--inset) 14px;min-height:0;overflow:auto;overscroll-behavior:contain;scroll-padding:14px}
+#cn-page .cn-writing,#cn-page .cn-authorize{display:flex;align-items:center;gap:8px;justify-content:space-between}
+#cn-page .cn-writing strong{font-size:17px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+#cn-page .cn-writing .cn-cancel,#cn-page .cn-authorize button{font-size:14px;color:#ccc}
+#cn-page .cn-compose textarea{display:block;background:#272727;color:#fff;border:1px solid #454545;padding:12px 13px;font:400 16px/1.45 system-ui;width:100%;resize:vertical;border-radius:14px;min-height:66px;max-height:20dvh;outline-offset:2px}
+#cn-page .cn-compose textarea:focus{outline:2px solid #91c5ff}
+#cn-page .cn-notice,#cn-page .cn-receipt,#cn-page .cn-authorize{font-size:13px;line-height:1.55;color:#ccc;overflow-wrap:anywhere}
+#cn-page .cn-notice:not(:empty){padding:10px 0 4px;color:#c4dfff}
+#cn-page .cn-receipt{padding:8px var(--inset) 0}
+#cn-page .cn-authorize{flex-wrap:wrap;padding-top:6px}
+#cn-page .cn-authorize a,#cn-page .cn-sort-info a{color:#9ccdff;text-decoration:underline}
+#cn-page .cn-authorize button.cn-publish{margin-left:auto;padding:0 18px;background:#abdaff;color:#071d30;font-weight:700;border-radius:22px}
+#cn-page .cn-compose textarea::placeholder{color:#aaa}
 @media(prefers-reduced-motion:no-preference){
  #cn-page .cn-watch-comments:not([hidden]),#cn-page .cn-short-sheet[data-order]:not([hidden]){animation:cn-comments-in .19s ease-out}
 }

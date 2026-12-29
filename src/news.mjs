@@ -209,7 +209,7 @@ export async function newsroom(options,policy=collect,press=collectPress){
   return {article,stats};
 }
 
-export function registerNews(app,{requireAuth,requireAdmin,idle,localIdle=idle,cpu=withNewsCPU,ready,run=ask,writer=runWriter,collectNews=newsroom,capture=capturePhoto,stock=pickStock,clock=Date.now,schedule=true}){
+export function registerNews(app,{requireAuth,requireAdmin,clipWriter,idle,localIdle=idle,cpu=withNewsCPU,ready,run=ask,writer=runWriter,collectNews=newsroom,capture=capturePhoto,stock=pickStock,clock=Date.now,schedule=true}){
   let writing='',err='';
   // 하나의 서버 프로세스에서 예약 작업과 관리자 요청이 같은 잠금·작성 예산을 쓴다.
   const prune=()=>{
@@ -394,7 +394,9 @@ export function registerNews(app,{requireAuth,requireAdmin,idle,localIdle=idle,c
     if(req.user.role==='admin')visible.push(...drafts());
     return servePhoto(req.params.key,visible,res);
   });
-  const comments=commentReader({catalog:()=>videoOn?videos.list().videos.map(v=>v.id):[]});
+  const clipIds=()=>videoOn?videos.list().videos.map(v=>v.id):[];
+  const comments=commentReader({catalog:clipIds});
+  clipWriter?.register(app,requireAuth,clipIds,comments.refresh);
   app.get('/api/news/comments/:video',requireAuth,async(req,res)=>{
     const result=await comments(req.params.video,req.query.cursor,req.user.id,req.query.counts==='1',req.query.order);
     res.set('Cache-Control','private, no-store').json(result);

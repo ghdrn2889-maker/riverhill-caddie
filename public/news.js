@@ -418,6 +418,7 @@ function sendForm(f,amend=false){
 function handle(ev){
   const b=ev.target.closest('[data-cn]');if(!b)return;
   const [act,id]=b.dataset.cn.split(':');
+  if(act==='ytDraft')return beginDraft(b);
   if(act==='ytComments')return openComments();
   if(act==='ytSort'){
     const panel=b.closest('[data-order]');
@@ -1328,7 +1329,130 @@ function showCommentCount(){
 function commentMore(cursor='',label='댓글 더 보기'){
   return '<button type="button" data-cn="ytMore" data-cursor="'+e(cursor)+'">'+label+'</button>';
 }
-function commentRow(video,c){
+async function ytWrite(action,body={}){
+  try{
+    const r=await fetch('/api/news/youtube/'+action,{method:'POST',headers:{'Content-Type':'application/json'},
+      cache:'no-store',body:JSON.stringify(body),signal:AbortSignal.timeout(25000)});
+    if(r.status===401)return {code:'login'};
+    if(!r.ok&&r.status>=500)throw Error();
+    return await r.json();
+  }catch{return {code:action==='publish'?'uncertain':'unavailable'};}
+}
+function writeEntry(message=''){
+  return (message?'<div class="cn-receipt" role="status">'+e(message)+'</div>':'')+
+    '<button type="button" class="cn-comment-out" data-cn="ytDraft">'+svg('edit')+'댓글 추가…</button>';
+}
+function beginDraft(b){
+  const panel=b.closest('[data-order]'),video=view.id,box=panel.querySelector('.cn-compose');
+  if(box.classList.contains('editing'))return;
+  const parent=b.dataset.parent||'',label=parent?'답글':'댓글';
+  const to=parent?b.closest('article').querySelector('header b').textContent:'';
+  let nonce=crypto.randomUUID(),grant='',sending=false,cycle=0;
+  box.classList.add('editing');
+  box.innerHTML='<div class="cn-writing"><strong>'+e(parent?to+'님에게 답글':'댓글 작성')+'</strong>'+
+    '<button type="button" class="cn-cancel">취소</button></div>'+
+    '<textarea rows="2" maxlength="10000" aria-label="'+label+'" placeholder="'+label+'을 입력하세요"></textarea>'+
+    '<div class="cn-notice" role="status"></div><div class="cn-authorize"></div>';
+  const area=box.querySelector('textarea'),notice=box.querySelector('.cn-notice'),actions=box.querySelector('.cn-authorize'),cancel=box.querySelector('.cn-cancel');
+  const current=()=>view.id===video&&area.isConnected&&!panel.hidden;
+  const tell=code=>({
+    login:'구글 계정으로 로그인한 회원만 작성할 수 있어요.',account:'앱에 로그인한 구글 계정으로 연결해 주세요.',
+    permission:'댓글을 작성하려면 YouTube 권한이 필요해요.',cancel:'연결을 취소했어요.',channel:'이 계정의 YouTube 채널을 확인할 수 없어요.',
+    disabled:'댓글이 꺼진 영상이에요.',missing:'영상 또는 원댓글을 확인할 수 없어요.',quota:'오늘의 작성 한도를 다 썼어요.',
+    forbidden:'YouTube에서 이 작업을 허용하지 않았어요.',slow:'잠시 후 다시 시도해 주세요.',invalid:'댓글 내용과 작성 대상을 확인해 주세요.',
+    duplicate:'같은 내용을 이미 전송했어요. 먼저 댓글을 확인해 주세요.',uncertain:'게시 결과를 확인하지 못했어요. 다시 보내기 전에 댓글을 확인해 주세요.'
+  })[code]||'연결을 확인하지 못했어요. 잠시 후 다시 시도해 주세요.';
+  function close(message=''){
+    cycle++;
+    box.classList.remove('editing');box.innerHTML=writeEntry(message);
+    if(!message&&b.isConnected)b.focus({preventScroll:true});
+  }
+  cancel.onclick=()=>{if(!sending)close();};
+  area.oninput=()=>{
+    nonce=crypto.randomUUID();
+    const send=actions.querySelector('.cn-publish');
+    if(send)send.disabled=!area.value.trim();
+  };
+  function button(text,fn,cls=''){
+    const el=document.createElement('button');el.type='button';el.textContent=text;el.className=cls;
+    el.onclick=fn;actions.append(el);return el;
+  }
+  function render(data){
+    if(!current())return;
+    cycle++;actions.replaceChildren();
+    if(!data.ok||!data.grant){
+      grant='';
+      notice.textContent=['connect','pending'].includes(data.code)?'':tell(data.code);
+      if(data.code==='login'||data.code==='quota')return;
+      actions.innerHTML='<div>앱에 로그인한 Google 계정으로 연결하세요. YouTube 관리 권한은 채널 확인과 직접 누른 댓글·답글 게시에만 사용해요. 연결은 최대 1시간 유지돼요. '+
+        '<a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener noreferrer">YouTube 약관</a> · '+
+        '<a href="/privacy.html#clips" target="_blank" rel="noopener noreferrer">개인정보처리방침</a></div>';
+      button('Google로 YouTube 연결',connect,'cn-publish');return;
+    }
+    grant=data.grant;
+    notice.textContent=data.channel+(data.handle?' · '+data.handle:'')+' 채널로 YouTube에 공개돼요.';
+    button('연결 끊기',async()=>{
+      if(sending)return;
+      actions.replaceChildren();
+      const r=await ytWrite('release');
+      if(current())render(r.ok?{code:'connect'}:r);
+    });
+    button(label+' 게시',publish,'cn-publish').disabled=!area.value.trim();
+  }
+  async function connect(){
+    const turn=++cycle;
+    const popup=window.open('about:blank','_blank');
+    if(popup)popup.opener=null;
+    actions.replaceChildren();notice.textContent='연결을 준비하고 있어요…';
+    const r=await ytWrite('connect');
+    if(!current()||turn!==cycle||!r.url){popup?.close();if(turn===cycle)render(r);return;}
+    if(popup)popup.location.replace(r.url);
+    else{
+      const link=document.createElement('a');link.href=r.url;link.target='_blank';link.rel='noopener noreferrer';
+      link.textContent='Google 동의 화면 열기';actions.append(link);
+    }
+    notice.textContent='구글에서 승인한 뒤 이 화면으로 돌아와 주세요. 작성한 글은 유지돼요.';
+    async function check(manual=false){
+      if(!current()||turn!==cycle)return;
+      const info=await ytWrite('status');
+      if(!current()||turn!==cycle)return;
+      if(info.code!=='pending')return render(info);
+      if(manual)notice.textContent='아직 승인을 기다리고 있어요.';
+    }
+    button('다시 연결',connect);button('연결 확인',()=>check(true),'cn-publish');
+    for(let i=0;i<120&&current()&&turn===cycle;i++){
+      await new Promise(resolve=>setTimeout(resolve,i<12?1500:5000));
+      if(!document.hidden)await check();
+    }
+  }
+  async function publish(){
+    if(!current()||sending||!area.value.trim()||!grant)return;
+    sending=true;area.readOnly=true;cancel.disabled=true;
+    actions.querySelectorAll('button').forEach(x=>x.disabled=true);
+    notice.textContent=label+'을 게시하고 있어요…';
+    const r=await ytWrite('publish',{video,parent,text:area.value,grant,nonce});
+    if(!current())return;
+    sending=false;area.readOnly=false;cancel.disabled=false;
+    if(r.ok){
+      close(label+'을 YouTube에 보냈어요. 검토 후 표시될 수 있어요.');
+      commentCounts.delete(video);
+      const order=parent?panel.dataset.order:'time';
+      panel.dataset.order=order;
+      for(const opt of panel.querySelectorAll('.cn-sort button'))opt.setAttribute('aria-pressed',String(opt.dataset.cn==='ytSort:'+order));
+      const list=panel.querySelector('.cn-thread');
+      list.innerHTML=commentMore();list.scrollTop=0;loadComments(list.firstElementChild);
+    }else if(r.code==='connect')render(r);
+    else{
+      actions.querySelectorAll('button').forEach(x=>x.disabled=false);
+      notice.textContent=tell(r.code);
+      if(['uncertain','duplicate'].includes(r.code))actions.querySelector('.cn-publish').disabled=true;
+    }
+  }
+  area.focus({preventScroll:true});
+  notice.textContent='채널 확인 중…';
+  ytWrite('status').then(render);
+}
+function commentRow(video,c,reply=false){
   const name=e(c.author);
   const author=c.channel?'<a target="_blank" rel="noopener noreferrer" href="https://www.youtube.com/channel/'+encodeURIComponent(c.channel)+'">'+name+'</a>':name;
   const url='https://www.youtube.com/watch?v='+video+'&amp;lc='+encodeURIComponent(c.id);
@@ -1338,7 +1462,7 @@ function commentRow(video,c){
     '<a target="_blank" rel="noopener noreferrer" aria-label="유튜브 원문 보기" href="'+url+'">'+svg('out')+'</a></header>'+
     '<p class="'+(fold?'cn-folded':'')+'">'+e(c.text)+'</p>'+
     (fold?'<button type="button" data-cn="ytText" aria-expanded="false">자세히 보기</button>':'')+
-    likes+'</div></div>'+
+    '<div class="cn-reactions">'+likes+(reply?'':'<button type="button" data-cn="ytDraft" data-parent="'+e(c.id)+'">답글</button>')+'</div></div></div>'+
     (c.replies?'<button type="button" data-cn="ytReplies" aria-expanded="false">'+svg('down')+'답글 '+e(c.count)+'개</button>'+
       '<section class="cn-replies" hidden>'+commentMore(c.replies,'답글 더 보기')+'</section>':'')+'</article>';
 }
@@ -1360,13 +1484,14 @@ async function loadComments(b){
         expired:'목록이 만료됐어요. 댓글을 닫고 다시 열어 주세요.',quota:'오늘의 댓글 조회 한도를 다 썼어요. 유튜브에서 확인해 주세요.',
         unavailable:'유튜브에서 댓글을 확인해 주세요.'}[result.code];
       if(!message)throw Error();
+      if(result.code==='disabled'&&!replies)b.closest('[data-order]').querySelector('.cn-compose').hidden=true;
       status.textContent=message;b.remove();return;
     }
     if(!result.items.length&&!result.next){
       status.textContent=replies?'표시할 답글이 없어요.':cursor?'댓글을 모두 확인했어요.':'아직 공개 댓글이 없어요.';
       if(!replies&&!cursor)status.insertAdjacentHTML('afterbegin',svg('chat'));
     }else{
-      const rows=result.items.map(c=>commentRow(video,c)).join('');
+      const rows=result.items.map(c=>commentRow(video,c,replies)).join('');
       b.insertAdjacentHTML('beforebegin',rows+(result.next?commentMore(result.next,replies?'답글 더 보기':'댓글 더 보기'):''));
       status.remove();
     }
@@ -1388,11 +1513,11 @@ function openComments(){
   panel.dataset.order='relevance';
   panel.innerHTML='<div class="cn-grip"></div><div class="cn-comment-head"><strong>댓글</strong>'+
     btn('ytInfo',svg('info'),'유튜브 댓글 안내')+btn('back',svg('close'),'댓글 닫기')+'</div>'+
-    '<div class="cn-sort-info" hidden>유튜브 공개 댓글과 답글이에요. 인기순은 유튜브의 관련성 기준이에요. 댓글 작성은 유튜브에서 할 수 있어요.</div>'+
+    '<div class="cn-sort-info" hidden>유튜브 공개 댓글과 답글이에요. 인기순은 유튜브의 관련성 기준이에요. 댓글은 연결한 채널로 공개돼요. 연결을 끊으면 앱의 임시 권한을 지워요. <a target="_blank" rel="noopener noreferrer" href="https://myaccount.google.com/connections">Google 권한 관리</a></div>'+
     '<div class="cn-sort"><button type="button" data-cn="ytSort:relevance" aria-pressed="true">인기순</button>'+
     '<button type="button" data-cn="ytSort:time" aria-pressed="false">최신순</button></div>'+
     '<div class="cn-thread">'+commentMore()+'</div>'+
-    '<a class="cn-comment-out" target="_blank" rel="noopener noreferrer" href="https://www.youtube.com/watch?v='+v.id+'">'+svg('edit')+'YouTube에서 댓글 쓰기'+svg('out')+'</a>';
+    '<div class="cn-compose">'+writeEntry()+'</div>';
   panel.hidden=false;panel.scrollTop=0;
   const grip=panel.querySelector('.cn-grip');
   let startY;

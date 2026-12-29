@@ -78,7 +78,14 @@ export function commentReader({catalog,key=process.env.YOUTUBE_COMMENTS_KEY,requ
     remember(pages,160,cacheId,{result,until:now()+300000});
     return result;
   }
-  return async function comments(video,token,user,onlyCounts=false,sort='relevance'){
+  function refresh(video){
+    for(const id of new Set([...pages.keys(),...active.keys()])){
+      if(!id.includes(video))continue;
+      pages.delete(id);
+      active.get(id)?.then(()=>pages.delete(id));
+    }
+  }
+  async function comments(video,token,user,onlyCounts=false,sort='relevance'){
     try{
       if(!key)return error('unavailable');
       const ids=catalog();
@@ -110,4 +117,5 @@ export function commentReader({catalog,key=process.env.YOUTUBE_COMMENTS_KEY,requ
       return job;
     }catch{return error('busy');}
   };
+  return Object.assign(comments,{refresh});
 }
