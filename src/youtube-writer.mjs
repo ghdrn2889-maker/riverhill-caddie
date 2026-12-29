@@ -49,7 +49,11 @@ export function youtubeWriter({env=process.env,request=fetch,now=Date.now,sessio
     if(res.status===404)fail('missing');
     fail(res.status===403?'forbidden':res.status===400?'invalid':'unavailable');
   }
+  const connected=g=>({ok:true,channel:g.channel,handle:g.handle,grant:g.grant});
   function start(req,k){
+    // A retried connect (or another tab) must not invalidate an active channel.
+    const current=grants.get(k);
+    if(current?.grant&&current.sub===req.user.google_id)return connected(current);
     let r=rates.get(req.user.id);
     if(!r)rates.set(req.user.id,r={count:0,until:now()+60000});
     if(++r.count>5||pending.size>=300)fail('slow');
@@ -148,8 +152,10 @@ export function youtubeWriter({env=process.env,request=fetch,now=Date.now,sessio
         switch(req.params.action){
           case 'connect':return res.json(start(req,k));
           case 'release':clear(k);return res.json({ok:true});
-          case 'status':return res.json(g?.grant?{ok:true,channel:g.channel,handle:g.handle,grant:g.grant}:
-            error(g?.code||(g?'pending':'connect')));
+          case 'status':
+            if(g?.grant)return res.json(g.sub===req.user.google_id?connected(g):error('account'));
+            if(g?.code)return res.json({...error(g.code),authorizationFailed:true});
+            return res.json(error(g?'pending':'connect'));
           case 'publish':return res.json(await publish(req,k,g,catalog,refresh));
           default:return res.sendStatus(404);
         }

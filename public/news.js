@@ -1371,12 +1371,27 @@ function beginDraft(b){
   cancel.onclick=()=>{if(!sending)close();};
   area.oninput=()=>{
     nonce=crypto.randomUUID();
-    const send=actions.querySelector('.cn-publish');
+    const send=grant&&actions.querySelector('.cn-publish');
     if(send)send.disabled=!area.value.trim();
   };
   function button(text,fn,cls=''){
     const el=document.createElement('button');el.type='button';el.textContent=text;el.className=cls;
     el.onclick=fn;actions.append(el);return el;
+  }
+  async function checkConnection(){
+    const turn=++cycle;
+    actions.replaceChildren();
+    notice.textContent='채널 확인 중…';
+    let info=await ytWrite('status');
+    if(!current()||turn!==cycle)return;
+    if(info.code==='unavailable'&&!info.authorizationFailed){
+      await new Promise(resolve=>setTimeout(resolve,650));
+      if(!current()||turn!==cycle)return;
+      info=await ytWrite('status');
+    }
+    if(!current()||turn!==cycle)return;
+    if(info.code==='pending')return waitForChannel(turn);
+    render(info);
   }
   function render(data){
     if(!current())return;
@@ -1386,6 +1401,9 @@ function beginDraft(b){
       notice.textContent=['connect','pending'].includes(data.code)?'':tell(data.code);
       if(data.code==='review'){notice.textContent='현재는 YouTube에서 작성할 수 있어요.';return;}
       if(data.code==='login'||data.code==='quota')return;
+      if(!data.authorizationFailed&&(['unavailable','slow','forbidden'].includes(data.code)||!data.code)){
+        button('연결 상태 다시 확인',checkConnection,'cn-publish');return;
+      }
       actions.innerHTML='<div>앱에 로그인한 Google 계정으로 연결하세요. YouTube 관리 권한은 채널 확인과 직접 누른 댓글·답글 게시에만 사용해요. 연결은 최대 1시간 유지돼요. '+
         '<a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener noreferrer">YouTube 약관</a> · '+
         '<a href="/privacy.html#clips" target="_blank" rel="noopener noreferrer">개인정보처리방침</a></div>';
@@ -1397,7 +1415,10 @@ function beginDraft(b){
       if(sending)return;
       actions.replaceChildren();
       const r=await ytWrite('release');
-      if(current())render(r.ok?{code:'connect'}:r);
+      if(current()){
+        if(r.ok)render({code:'connect'});
+        else checkConnection();
+      }
     });
     button(label+' 게시',publish,'cn-publish').disabled=!area.value.trim();
   }
@@ -1413,6 +1434,9 @@ function beginDraft(b){
       const link=document.createElement('a');link.href=r.url;link.target='_blank';link.rel='noopener noreferrer';
       link.textContent='Google 동의 화면 열기';actions.append(link);
     }
+    waitForChannel(turn);
+  }
+  async function waitForChannel(turn){
     notice.textContent='구글에서 승인한 뒤 이 화면으로 돌아와 주세요. 작성한 글은 유지돼요.';
     async function check(manual=false){
       if(!current()||turn!==cycle)return;
@@ -1443,7 +1467,7 @@ function beginDraft(b){
       for(const opt of panel.querySelectorAll('.cn-sort button'))opt.setAttribute('aria-pressed',String(opt.dataset.cn==='ytSort:'+order));
       const list=panel.querySelector('.cn-thread');
       list.innerHTML=commentMore();list.scrollTop=0;loadComments(list.firstElementChild);
-    }else if(r.code==='connect')render(r);
+    }else if(r.code==='connect')await checkConnection();
     else{
       actions.querySelectorAll('button').forEach(x=>x.disabled=false);
       notice.textContent=tell(r.code);
@@ -1451,8 +1475,7 @@ function beginDraft(b){
     }
   }
   area.focus({preventScroll:true});
-  notice.textContent='채널 확인 중…';
-  ytWrite('status').then(render);
+  checkConnection();
 }
 function commentRow(video,c,reply=false){
   const name=e(c.author);
