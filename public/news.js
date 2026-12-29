@@ -423,6 +423,11 @@ function handle(ev){
     return;
   }
   if(act.startsWith('short'))return shortAction(act,id,b);
+  if(act==='wideShare'&&view.page==='play'){
+    const v=clips().find(x=>x.id===view.id&&!x.short);
+    if(v)return shareClip(v,b);
+    return;
+  }
   if(act==='expandWide')return clipSession?.expand?.();
   if(act==='shrinkWide')return clipSession?.shrink?.();
   if(act==='continueNews')return navigate('continued');
@@ -454,7 +459,7 @@ function handle(ev){
     if(save)set.add(id);else set.delete(id);
     toast(save?'저장한 영상에 담았어요.':'저장을 취소했어요.');
     persist();
-    if(view.filter==='saved')refreshLibrary(false);
+    if(view.page==='clip'&&view.filter==='saved')refreshLibrary(false);
     else b.outerHTML=libraryBookmark(v);
     return;
   }
@@ -882,11 +887,12 @@ function widePlayer(v,list,index,bar,screen,title,step){
   const more=list.slice(index+1).concat(list.slice(0,index));
   const row=x=>btn('watchWide:'+x.id,clipThumb(x,false)+'<span><b>'+e(clipTitle(x))+'</b>'+clipBy(x)+'</span>','','cn-up-next');
   const controls=more.length?'<div class="cn-skip">'+step(-1)+step(1)+'</div>':'';
+  const channel='<div class="cn-watch-by">'+channelAvatar(v.by)+'<div><b>'+e(v.by||'YouTube')+'</b><span>'+clipDate.format(v.published)+'</span></div></div>';
   return '<div class="cn-cinema">'+bar+screen+'<div class="cn-view-info">'+title+
-    '<div class="cn-channel-line">'+clipBy(v)+clipLink(v)+'</div>'+
-    (hasBrief(v)?'<p>'+e(v.summary)+'</p><div class="cn-field-note"><b>'+svg('chat')+'현장의 시선</b>'+e(v.tip)+'</div>':'')+
-    (more.length?'<div class="cn-next-header"><h3>다음 영상</h3>'+controls+'</div>'+more.map(row).join(''):'')+
-    '</div></div>';
+    '<div class="cn-watch-body"><div class="cn-channel-line">'+channel+clipLink(v)+'</div>'+
+    (hasBrief(v)?'<div class="cn-field-note"><b>'+svg('chat')+'핵심 요약</b><p>'+e(v.summary)+'</p><b>현장의 시선</b><p>'+e(v.tip)+'</p></div>':'')+
+    (more.length?'<div class="cn-next-header"><h3>다음 영상 <small>'+more.length+'</small></h3>'+controls+'</div>'+more.map(row).join(''):'')+
+    '</div></div></div>';
 }
 
 // 영상 위에서 시작한 스크롤도 브라우저가 상위 목록으로 전달한다.
@@ -1224,6 +1230,23 @@ function shortSheet(mode,message=''){
   }
   body.querySelector(mode==='shortSearch'?'input':'[data-cn=back]').focus({preventScroll:true});
 }
+async function shareClip(v,b){
+  const url='https://www.youtube.com/'+(v.short?'shorts/':'watch?v=')+v.id;
+  try{
+    if(navigator.share)return await navigator.share({title:clipTitle(v),url});
+    await navigator.clipboard.writeText(url);
+    if(view.id===v.id&&b.isConnected){
+      b.innerHTML=svg('check');
+      setTimeout(()=>{if(b.isConnected)b.innerHTML=svg('share');},1500);
+      if(!v.short)toast('영상 링크를 복사했어요.');
+    }
+  }catch(err){
+    if(err.name==='AbortError'||!b.isConnected)return;
+    const hint='유튜브에서 열어 공유해 주세요.';
+    if(v.short)shortSheet('shortInfo',hint);
+    else toast(hint);
+  }
+}
 async function shortAction(act,id,b){
   const {v,list}=queue(view.id,true);
   if(view.page!=='play'||!v?.short)return;
@@ -1241,20 +1264,7 @@ async function shortAction(act,id,b){
     b.innerHTML=svg('save',saved);
     return;
   }
-  if(act==='shortShare'){
-    const url='https://www.youtube.com/shorts/'+v.id;
-    try{
-      if(navigator.share)return await navigator.share({title:clipTitle(v),url});
-      await navigator.clipboard.writeText(url);
-      if(view.id===v.id&&b.isConnected){
-        b.innerHTML=svg('check');
-        setTimeout(()=>{if(b.isConnected)b.innerHTML=svg('share');},1500);
-      }
-    }catch(err){
-      if(err.name!=='AbortError'&&b.isConnected)shortSheet('shortInfo','유튜브에서 열어 공유해 주세요.');
-    }
-    return;
-  }
+  if(act==='shortShare')return shareClip(v,b);
   if(act==='shortAll'||act==='shortSaved'){
     for(const el of main.querySelectorAll('.cn-short-filter button'))el.setAttribute('aria-pressed',String(el===b));
     shortResults();return;
@@ -1273,7 +1283,8 @@ function clipPage(id,playing){
   const {v,list,i}=queue(id,true);
   if(!v)return empty('현재 볼 수 없는 클립이에요','',btn('back','돌아가기','','cn-quiet'));
   const n=list.length;
-  const bar=v.short?shortBar():'<div class="cn-clip-bar">'+btn('back',svg('back'),'뒤로')+'<h1>'+clipLogo+'캐디 클립</h1></div>';
+  const bar=v.short?shortBar():'<div class="cn-clip-bar">'+btn('back',svg('back'),'뒤로')+
+    '<h1>'+clipLogo+'캐디 클립</h1>'+btn('wideShare',svg('share'),'영상 공유')+libraryBookmark(v)+'</div>';
   const step=dir=>n>1?btn(dir<0?'prevClip':'nextClip',svg('next'),(dir<0?'이전':'다음')+' 클립','cn-step'):'';
   const title='<h2>'+e(clipTitle(v))+'</h2>';
   const origin=window.location?.origin;
