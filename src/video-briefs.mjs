@@ -118,15 +118,15 @@ export function videoDesk({read,save,cpu,idle,clock=Date.now,request=get,feeds=c
     if(!s||!Array.isArray(s.posts)||!Array.isArray(s.deleted))throw Error('영상 기록 확인 필요');
     return s;
   };
-  const target=100;
+  const target=500;
   const recent=(s,now)=>s.posts.filter(v=>now-v.checked<36*hour);
   function list(admin=false){
     try{
       const state=load(),now=clock();
-      const posts=(admin?state.posts:recent(state,now)).map(({id,title,by,published,summary,tip,short=false,kind})=>{
+      const posts=(admin?state.posts:recent(state,now)).map(({id,title,by,channel,published,summary,tip,short=false,kind})=>{
         // 기존 게시분에는 종류가 없어도 검증된 요약과 팁이 함께 저장되어 있다.
         const rich=kind!=='general'&&summary&&tip;
-        return {id,title,by,published,short,...(rich?{kind:'recommended',summary,tip}:{kind:'general'})};
+        return {id,title,by,published,short,...(channels.includes(channel)?{channel}:{}),...(rich?{kind:'recommended',summary,tip}:{kind:'general'})};
       });
       return {videos:posts,...(admin?{videoStatus:{target,at:state.last,count:state.count||0,message:state.message}}:{})};
     }catch{return {videos:[]};}
@@ -183,7 +183,7 @@ export function videoDesk({read,save,cpu,idle,clock=Date.now,request=get,feeds=c
       }
       guard();
       update({posts:load().posts.filter(p=>checks.get(p.id)!==false).map(p=>({
-        ...p,short:entries.get(p.id)?.short??p.short??false,
+        ...p,short:entries.get(p.id)?.short??p.short??false,channel:entries.get(p.id)?.channel??p.channel,
         ...(checks.has(p.id)?{tried:now}:{}),...(checks.get(p.id)?{checked:now}:{})
       }))});
       // 일반 클립의 공개 확인과 게시에는 모델이나 일일 추천 한도를 쓰지 않는다.
@@ -196,8 +196,8 @@ export function videoDesk({read,save,cpu,idle,clock=Date.now,request=get,feeds=c
         const ok=await visible(v.id,request);
         if(ok===null)break; // 일시적인 연결 오류나 요청 제한 때는 다음 주기에 재시도
         if(!ok)continue;
-        const {id,by,title,key,published,short}=v;
-        additions.push({id,by,title,key,published,short,kind:'general',at:now,checked:now});
+        const {id,by,title,channel,key,published,short}=v;
+        additions.push({id,by,title,channel,key,published,short,kind:'general',at:now,checked:now});
       }
       guard();
       // 공개 확인 중 관리자가 지운 영상은 복원하지 않는다. 한 번에 저장하고 채널을 섞는다.
@@ -243,8 +243,8 @@ export function videoDesk({read,save,cpu,idle,clock=Date.now,request=get,feeds=c
       }
       const latest=load(),previous=upgrade(latest,v);
       if(today!==kst(clock())||(!previous&&(known(latest,v)||upgrade(state,v))))return;
-      const {id,by,title,key,published:date,short}=v;
-      const post={id,by,title,key,published:date,short,kind:'recommended',...result,at:clock(),checked:previous?.checked||now};
+      const {id,by,title,channel,key,published:date,short}=v;
+      const post={id,by,title,channel,key,published:date,short,kind:'recommended',...result,at:clock(),checked:previous?.checked||now};
       update({last:now,count:count+1,posts:[post,...latest.posts.filter(p=>p.id!==id)],message:'추천 클립을 게시했어요.',found,reached});
       return post;
     }catch{
@@ -252,5 +252,24 @@ export function videoDesk({read,save,cpu,idle,clock=Date.now,request=get,feeds=c
       update({message:busy?'판독 후 재시도해요.':'수집 또는 요약을 다시 확인해요.',...(busy?{tries}:{last:now})});
     }finally{running=false;}
   }
-  return {list,remove,tick};
+  // Resolve legacy items by video ID only. Never infer identities from display names.
+  async function resolveChannels(comments){
+    if(running||!idle())return;
+    const sorted=list().videos.sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);
+    const missing=new Map();
+    for(let i=0;i<sorted.length;i+=50){
+      if(!idle()||running)break;
+      const row=sorted.slice(i,i+50).find(v=>!v.channel);
+      if(!row)continue;
+      const result=await comments(row.id,'','clip-catalog',true);
+      if(!result.ok)break;
+      for(const [id,d] of Object.entries(result.details||{}))if(channels.includes(d.channel))missing.set(id,d.channel);
+    }
+    if(!missing.size||running||!idle())return;
+    const state=load();
+    let changed=false;
+    for(const p of state.posts)if(!p.channel&&missing.has(p.id)){p.channel=missing.get(p.id);changed=true;}
+    if(changed)save(filename,state);
+  }
+  return {list,remove,tick,resolveChannels};
 }

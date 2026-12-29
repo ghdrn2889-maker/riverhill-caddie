@@ -1,0 +1,93 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
+import {DatabaseSync} from 'node:sqlite';
+import {clipFollows} from '../src/clip-follows.mjs';
+import {videoDesk} from '../src/video-briefs.mjs';
+const db=new DatabaseSync(':memory:');
+db.exec('PRAGMA foreign_keys=ON;CREATE TABLE users(id INTEGER PRIMARY KEY);INSERT INTO users VALUES(1),(2);');
+const feeds=clipFollows(()=>db);
+const user={id:1,role:'member',status:'active'},other={...user,id:2};
+const channel='UCRC4xXYG7cBo4AhG-rZzpnQ',id='Abc1234_567';
+let handle,visible=[{channel,id,by:'옛 이름'}];
+feeds.register({post:(path,auth,fn)=>handle=fn},()=>{},()=>visible);
+const res={set(){},sendStatus:n=>n,json:x=>x,status(){return this;}};
+const follow=(who,yes=true,ch=channel,site='same-origin')=>handle({user:who,body:{channel:ch,follow:yes,user_id:2},is:()=>true,headers:{'sec-fetch-site':site}},res);
+assert.equal(follow(user,true,channel,'cross-site'),403);
+assert.equal(follow({...user,status:'pending'}),403);assert.equal(follow({...user,role:'tester'}),403);
+assert.equal(follow(user,true,'bad'),400);assert.equal(follow(user,true,'UC'+'x'.repeat(22)),404);
+assert.deepEqual(follow(user).following,[channel]);
+visible[0].by='새 이름';
+assert.deepEqual(follow(user).following,[channel]);assert.deepEqual(feeds.list(other),[]);
+visible=[];assert.deepEqual(follow(user,false).following,[]);
+visible=[{channel,id}];follow(user);db.exec('DELETE FROM users WHERE id=1');assert.deepEqual(feeds.list(user),[]);
+db.close();
+const now=Date.now();
+let state={posts:[{id,checked:now,by:'동명'},{id:'Zbc1234_567',checked:now,by:'동명'}],deleted:[]};
+const desk=videoDesk({clock:()=>now,idle:()=>true,read:()=>structuredClone(state),save:(_,s)=>state=s});
+await desk.resolveChannels(async()=>({ok:true,details:{[id]:{channel}}}));
+assert.equal(desk.list().videos[0].channel,channel);
+assert.equal(desk.list().videos[1].channel,undefined);
+await desk.resolveChannels(async()=>{desk.remove('Zbc1234_567',true);return {ok:true,details:{Zbc1234_567:{channel}}};});
+assert.equal(desk.list().videos.length,1);
+const source=readFileSync(new URL('../public/news.js',import.meta.url),'utf8');
+const events={addEventListener(){}},storage=new Map();
+let sample,ms=100;
+function advance(seconds){for(let i=0;i<seconds*2;i++){ms+=500;sample();}}
+const api=vm.runInNewContext(source.replace(/\}\)\(\);\s*$/, `
+ return {rank:personalizedOrder,init:(id,list,subs)=>{owner=id;prefs={shorts:new Set(),wide:new Set()};data={videos:list,clipFollowing:subs};openClipMemory();},
+  memory:()=>clipMemory,save:saveClipMemory,home:()=>{view={page:'clip'};plazaOrder=new Map();return clips();},
+  stable:()=>clips(),queue:id=>queue(id,true).list,filter:id=>{view.filter='following';view.channel=id;return libraryVideos();},
+  star:id=>prefs.wide.add(id),bind:(id,player)=>{view={page:'play',id};observePlay(clipSession={frame:{isConnected:true},player});},
+  next:id=>view.id=id};
+})();`),{window:events,document:events,performance:{now:()=>ms},URL,setInterval:cb=>{sample=cb;return 1;},
+ localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)}});
+const groups=[[0,1,1,2,3,2,3,3,0,0,0,4,0,4,0,4,0,0,5,0,0,5,0,0,5,0,2,0,5,2,2,2,5,2,5,1],
+ [0,1,2,1,3,3,1,3,1,3,3,1,3,1,4,3,1,4,3,1,4,2,1,2,2,2,2,5]];
+const ch=i=>'UC'+String(i).padStart(22,'0');
+const list=groups.flatMap((g,k)=>g.map((c,i)=>({id:String(i+100*k).padStart(11,'0'),by:'동명',channel:ch(c),short:!k,title:'뉴스',published:now-20*864e5})));
+const empty=()=>({enabled:true,played:new Map(),liked:new Map(),served:new Map()});
+api.init(1,list,[ch(0)]);
+assert.equal(api.home()[0].channel,ch(0));
+assert.equal(api.filter(ch(0)).length,15);
+assert.equal(api.filter(ch(1)).length,0);
+const seed=api.memory();seed.enabled=true;seed.played.set(list[0].id,now);api.save();
+api.init(2,list,[]);assert.equal(api.memory().played.size,0);assert.equal(api.memory().enabled,false);
+api.init(1,list,[ch(0)]);assert.equal(api.memory().played.size,1);
+const stable=api.home();assert.equal(stable.at(35).id,list[0].id);
+assert.deepEqual(api.stable(),stable);
+for(const following of [[],[ch(0)],[ch(5)]]){
+  const memory=empty(),seen=new Set();
+  for(let i=0;i<5;i++){
+    const ordered=api.rank(list,memory,following);
+    assert.equal(new Set(ordered.map(v=>v.id)).size,list.length);
+    const front=[...ordered.filter(v=>v.short).slice(0,4),...ordered.filter(v=>!v.short).slice(0,3)];
+    for(const v of front){assert.ok(!seen.has(v.id));seen.add(v.id);memory.served.set(v.id,now+i);}
+    memory.played.set(front[0].id,now+i);
+  }
+  assert.equal(seen.size,35);
+}
+assert.equal(api.rank([],empty(),[]).length,0);
+const balanced=Array.from({length:40},(_,i)=>({id:String(i).padStart(11,'0'),channel:ch(i),
+  title:i%4===1?'퍼트 연습':'뉴스',published:i%4===2?now:now-30*864e5,short:false}));
+api.init(3,balanced,[]);
+api.star(balanced[1].id);
+const ranked=api.rank(balanced,empty(),balanced.filter((_,i)=>i%4===0).map(v=>v.channel));
+assert.deepEqual([0,1,2,3].map(i=>ranked.slice(0,10).filter(v=>Number(v.id)%4===i).length),[4,3,2,1]);
+assert.equal(api.rank(list.slice(0,1),empty(),[]).length,1);
+const many=Array.from({length:500},(_,i)=>({...list[i%64],id:String(i).padStart(11,'0')}));
+assert.equal(new Set(api.rank(many,empty(),[ch(1)]).map(v=>v.id)).size,500);
+api.init(4,list,[]);
+let active=list[0].id,playing=1;
+const player={getVideoUrl:()=>'https://www.youtube.com/watch?v='+active,getDuration:()=>60,getPlayerState:()=>playing};
+api.bind(active,player);
+assert.equal(sample,undefined);
+const memory=api.memory();memory.enabled=true;api.bind(active,player);
+events.hidden=true;advance(10);events.hidden=false;playing=2;advance(10);playing=1;
+advance(2);assert.equal(memory.played.size,0);
+advance(1);assert.ok(memory.played.has(active));assert.equal(memory.liked.size,0);
+advance(10);assert.ok(memory.liked.has(active));
+api.next(list[36].id);advance(10);active=list[36].id;advance(8);
+assert.equal(memory.played.size,1);advance(1);assert.ok(memory.played.has(active));
+advance(35);assert.ok(memory.liked.has(active));
+console.log('Clip follows passed: auth, isolation, idempotency, identity, FK deletion, backfill, sparse feeds, stable order, 5 distinct batches, 500-item synthetic feed.');

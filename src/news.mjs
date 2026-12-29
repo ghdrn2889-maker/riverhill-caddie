@@ -209,7 +209,7 @@ export async function newsroom(options,policy=collect,press=collectPress){
   return {article,stats};
 }
 
-export function registerNews(app,{requireAuth,requireAdmin,clipWriter,idle,localIdle=idle,cpu=withNewsCPU,ready,run=ask,writer=runWriter,collectNews=newsroom,capture=capturePhoto,stock=pickStock,clock=Date.now,schedule=true}){
+export function registerNews(app,{requireAuth,requireAdmin,clipWriter,follows,idle,localIdle=idle,cpu=withNewsCPU,ready,run=ask,writer=runWriter,collectNews=newsroom,capture=capturePhoto,stock=pickStock,clock=Date.now,schedule=true}){
   let writing='',err='';
   // 하나의 서버 프로세스에서 예약 작업과 관리자 요청이 같은 잠금·작성 예산을 쓴다.
   const prune=()=>{
@@ -396,6 +396,14 @@ export function registerNews(app,{requireAuth,requireAdmin,clipWriter,idle,local
   });
   const clipIds=()=>videoOn?videos.list().videos.map(v=>v.id):[];
   const comments=commentReader({catalog:clipIds});
+  if(videoOn&&follows){
+    follows.register(app,requireAuth,()=>videos.list().videos);
+    if(schedule){
+      const backfill=()=>videos.resolveChannels(comments).catch(()=>console.warn('[클립] 채널 확인 지연'));
+      setTimeout(backfill,6000).unref();
+      setInterval(backfill,6*3600000).unref();
+    }
+  }
   clipWriter?.register(app,requireAuth,clipIds,comments.refresh);
   app.get('/api/news/comments/:video',requireAuth,async(req,res)=>{
     const result=await comments(req.params.video,req.query.cursor,req.user.id,req.query.counts==='1',req.query.order);
@@ -406,6 +414,10 @@ export function registerNews(app,{requireAuth,requireAdmin,clipWriter,idle,local
     const list=posts();
     const data={ok:true,posts:brief?list.filter(p=>p.at<=Date.now() && Date.now()-p.at<=7*864e5).slice(0,1):list};
     if(!brief&&videoOn)Object.assign(data,videos.list(req.user.role==='admin'),{youtubeWrite:clipWriter?.allowed(req.user)===true});
+    if(!brief&&videoOn&&follows){
+      try{data.clipFollowing=follows.list(req.user);}
+      catch{data.clipFollowing=null;}
+    }
     if(!brief && req.user.role==='admin') Object.assign(data,{admin:true,automation:status(),drafts:drafts(),writing,err,left:left(),enabled,hosts:[...publishers]});
     res.set('Cache-Control','no-store').json(data);
   });

@@ -21,8 +21,8 @@ export function commentReader({catalog,key=process.env.YOUTUBE_COMMENTS_KEY,requ
   }
   async function counts(batch,id){
     const url=new URL('https://www.googleapis.com/youtube/v3/videos');
-    url.searchParams.set('part','statistics,contentDetails');
-    url.searchParams.set('fields','items(id,statistics(commentCount,viewCount,likeCount),contentDetails(duration))');
+    url.searchParams.set('part','statistics,contentDetails,snippet');
+    url.searchParams.set('fields','items(id,snippet(channelId),statistics(commentCount,viewCount,likeCount),contentDetails(duration))');
     url.searchParams.set('id',batch.join(','));
     const result={ok:true,counts:{},details:{}};
     try{
@@ -33,6 +33,7 @@ export function commentReader({catalog,key=process.env.YOUTUBE_COMMENTS_KEY,requ
         if(/^\d+$/.test(commentCount))result.counts[v.id]=Number(commentCount);
         const length=/^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/.exec(v.contentDetails?.duration);
         result.details[v.id]={
+          ...(/^UC[\w-]{22}$/.test(v.snippet?.channelId)?{channel:v.snippet.channelId}:{}),
           views:/^\d+$/.test(viewCount)?Number(viewCount):undefined,
           likes:/^\d+$/.test(likeCount)?Number(likeCount):undefined,
           seconds:length?Number(length[1]||0)*3600+Number(length[2]||0)*60+Number(length[3]||0):undefined

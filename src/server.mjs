@@ -1,4 +1,5 @@
 import { registerNews } from './news.mjs';
+import { clipFollows } from './clip-follows.mjs';
 import { youtubeWriter } from './youtube-writer.mjs';
 import { clipReview } from './clip-review.mjs';
 import { userForSession as youtubeSession } from './users.mjs';
@@ -583,7 +584,7 @@ let receiptReaders=0;
 const agentIdle=()=>!mainReadActive()&&!_auditBusy&&!recheckBusy&&!receiptReaders;
 app.get('/api/admin/clip-review',requireAdmin,reviewGate.status);
 app.post('/api/admin/clip-review',requireAdmin,reviewGate.change);
-registerNews(app, { requireAuth, requireAdmin, clipWriter, localIdle:agentIdle, idle: () => agentIdle() && claudeBudgetLeft() >= 10,
+registerNews(app, { requireAuth, requireAdmin, clipWriter, follows:clipFollows(didiDB), localIdle:agentIdle, idle: () => agentIdle() && claudeBudgetLeft() >= 10,
   ready: () => broadcastOps({ bypassQuiet:false, title: '캐디 뉴스', body: '검토할 새 초안이 있어요.', url: '/?news=1', level: 'normal' }) });
 registerWorkRules(app, {dataDir: DATA_DIR, requireAuth, latestSnapshot,
   localPlan:input=>didiInterpreter.rules(input,agentIdle),memberNames:()=>activeMembers().map(m=>m.board_name)});

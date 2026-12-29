@@ -52,7 +52,7 @@ const archive=Array.from({length:100},(_,i)=>({...state.posts[0],id:String(i).pa
   checked:time-8*hour,at:time-100*24*hour,published:time-125*24*hour}));
 state={posts:archive,deleted:[]};gets=0;xml=feed();await desk.tick();
 assert.equal(desk.list().videos.length,101);
-assert.equal(desk.list(true).videoStatus.target,100);
+assert.equal(desk.list(true).videoStatus.target,500);
 assert.ok(gets<=15);
 assert.equal(state.posts.filter(p=>p.checked===now).length,14);
 for(let i=1;i<=7;i++){now+=2*hour;await desk.tick();}
