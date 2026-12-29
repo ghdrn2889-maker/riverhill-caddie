@@ -56,6 +56,9 @@ body:has(#cn-page[open]){overflow:hidden}
 #cn-page .cn-h{font-size:20px;font-weight:760;padding:20px 0 0;letter-spacing:-.04em}
 #cn-page .cn-title{margin:24px 0}
 
+#cn-page .cn-reactions a{display:inline-flex;align-items:center;gap:4px;color:#bddfff;text-decoration:none;font-size:13px;min-height:40px}
+#cn-page .cn-reactions a svg{width:14px;height:14px}
+#cn-page a.cn-comment-out svg:last-child{margin-left:auto}
 #cn-page .cn-detail h2,#cn-page .cn-lead .cn-story h2{
   font-size:clamp(25px,7.35vw,32px);margin:9px 0 2px;letter-spacing:-.041em;font-weight:735;line-height:1.32;text-wrap:balance
 }

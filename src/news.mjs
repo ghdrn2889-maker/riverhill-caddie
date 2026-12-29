@@ -405,7 +405,7 @@ export function registerNews(app,{requireAuth,requireAdmin,clipWriter,idle,local
     const brief=req.query?.brief==='1';
     const list=posts();
     const data={ok:true,posts:brief?list.filter(p=>p.at<=Date.now() && Date.now()-p.at<=7*864e5).slice(0,1):list};
-    if(!brief&&videoOn)Object.assign(data,videos.list(req.user.role==='admin'));
+    if(!brief&&videoOn)Object.assign(data,videos.list(req.user.role==='admin'),{youtubeWrite:clipWriter?.allowed(req.user)===true});
     if(!brief && req.user.role==='admin') Object.assign(data,{admin:true,automation:status(),drafts:drafts(),writing,err,left:left(),enabled,hosts:[...publishers]});
     res.set('Cache-Control','no-store').json(data);
   });

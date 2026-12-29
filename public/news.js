@@ -1339,6 +1339,7 @@ async function ytWrite(action,body={}){
   }catch{return {code:action==='publish'?'uncertain':'unavailable'};}
 }
 function writeEntry(message=''){
+  if(data?.youtubeWrite!==true)return '<a class="cn-comment-out" href="https://www.youtube.com/watch?v='+encodeURIComponent(view.id)+'" target="_blank" rel="noopener noreferrer">'+svg('edit')+'YouTube에서 댓글 쓰기'+svg('out')+'</a>';
   return (message?'<div class="cn-receipt" role="status">'+e(message)+'</div>':'')+
     '<button type="button" class="cn-comment-out" data-cn="ytDraft">'+svg('edit')+'댓글 추가…</button>';
 }
@@ -1383,6 +1384,7 @@ function beginDraft(b){
     if(!data.ok||!data.grant){
       grant='';
       notice.textContent=['connect','pending'].includes(data.code)?'':tell(data.code);
+      if(data.code==='review'){notice.textContent='현재는 YouTube에서 작성할 수 있어요.';return;}
       if(data.code==='login'||data.code==='quota')return;
       actions.innerHTML='<div>앱에 로그인한 Google 계정으로 연결하세요. YouTube 관리 권한은 채널 확인과 직접 누른 댓글·답글 게시에만 사용해요. 연결은 최대 1시간 유지돼요. '+
         '<a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener noreferrer">YouTube 약관</a> · '+
@@ -1462,7 +1464,8 @@ function commentRow(video,c,reply=false){
     '<a target="_blank" rel="noopener noreferrer" aria-label="유튜브 원문 보기" href="'+url+'">'+svg('out')+'</a></header>'+
     '<p class="'+(fold?'cn-folded':'')+'">'+e(c.text)+'</p>'+
     (fold?'<button type="button" data-cn="ytText" aria-expanded="false">자세히 보기</button>':'')+
-    '<div class="cn-reactions">'+likes+(reply?'':'<button type="button" data-cn="ytDraft" data-parent="'+e(c.id)+'">답글</button>')+'</div></div></div>'+
+    '<div class="cn-reactions">'+likes+(reply?'':data?.youtubeWrite!==true?
+      '<a href="'+url+'" target="_blank" rel="noopener noreferrer">YouTube에서 답글'+svg('out')+'</a>':'<button type="button" data-cn="ytDraft" data-parent="'+e(c.id)+'">답글</button>')+'</div></div></div>'+
     (c.replies?'<button type="button" data-cn="ytReplies" aria-expanded="false">'+svg('down')+'답글 '+e(c.count)+'개</button>'+
       '<section class="cn-replies" hidden>'+commentMore(c.replies,'답글 더 보기')+'</section>':'')+'</article>';
 }
@@ -1513,7 +1516,8 @@ function openComments(){
   panel.dataset.order='relevance';
   panel.innerHTML='<div class="cn-grip"></div><div class="cn-comment-head"><strong>댓글</strong>'+
     btn('ytInfo',svg('info'),'유튜브 댓글 안내')+btn('back',svg('close'),'댓글 닫기')+'</div>'+
-    '<div class="cn-sort-info" hidden>유튜브 공개 댓글과 답글이에요. 인기순은 유튜브의 관련성 기준이에요. 댓글은 연결한 채널로 공개돼요. 연결을 끊으면 앱의 임시 권한을 지워요. <a target="_blank" rel="noopener noreferrer" href="https://myaccount.google.com/connections">Google 권한 관리</a></div>'+
+    '<div class="cn-sort-info" hidden>유튜브 공개 댓글과 답글이에요. 인기순은 유튜브의 관련성 기준이에요. '+
+    (data?.youtubeWrite===true?'댓글은 연결한 채널로 공개돼요. 연결을 끊으면 앱의 임시 권한을 지워요. <a target="_blank" rel="noopener noreferrer" href="https://myaccount.google.com/connections">Google 권한 관리</a>':'댓글과 답글은 YouTube에서 작성할 수 있어요.')+'</div>'+
     '<div class="cn-sort"><button type="button" data-cn="ytSort:relevance" aria-pressed="true">인기순</button>'+
     '<button type="button" data-cn="ytSort:time" aria-pressed="false">최신순</button></div>'+
     '<div class="cn-thread">'+commentMore()+'</div>'+

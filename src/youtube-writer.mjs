@@ -13,8 +13,10 @@ const fail=code=>{throw Object.assign(new Error('YouTube'),{reason:code});};
 export function youtubeWriter({env=process.env,request=fetch,now=Date.now,session,
   read=()=>loadJSON(counter,{}),write=data=>saveJSON(counter,data),limit=4000}){
   const grants=new Map(),pending=new Map(),recent=new Map(),rates=new Map();
-  const {GOOGLE_CLIENT_ID:client_id,GOOGLE_CLIENT_SECRET:client_secret,GOOGLE_CALLBACK:redirect_uri}=env;
+  // Keep YouTube grants separate from the shared login client. Default to admin preview.
+  const {YOUTUBE_OAUTH_CLIENT_ID:client_id,YOUTUBE_OAUTH_CLIENT_SECRET:client_secret,GOOGLE_CALLBACK:redirect_uri}=env;
   const enabled=env.YOUTUBE_WRITE!=='0'&&client_id&&client_secret&&redirect_uri?.startsWith('https://');
+  const allowed=user=>!!enabled&&(user?.role==='admin'||(env.YOUTUBE_WRITE_REVIEW==='approved'&&user?.role==='member'));
   const key=req=>digest(req._sessionToken+'|'+req.user.id);
   function clear(k){
     grants.delete(k);
@@ -129,13 +131,13 @@ export function youtubeWriter({env=process.env,request=fetch,now=Date.now,sessio
   function valid(req){
     if(!req._sessionToken||!req.user?.google_id||req.user.role==='tester')return false;
     const u=session(req._sessionToken);
-    return u?.id===req.user.id&&u.status==='active'&&u.google_id===req.user.google_id;
+    return u?.id===req.user.id&&u.status==='active'&&u.google_id===req.user.google_id&&allowed(u);
   }
   function register(app,auth,catalog,refresh){
     app.post('/api/news/youtube/:action',auth,async(req,res)=>{
       res.set('Cache-Control','private, no-store');
       try{
-        if(!enabled)return res.json(error('unavailable'));
+        if(!allowed(req.user))return res.status(403).json(error('review'));
         if(!req.is('application/json')||!req.body||req.headers.origin!==new URL(redirect_uri).origin)return res.status(403).json(error('forbidden'));
         if(!valid(req))return res.status(403).json(error('login'));
         prune();
@@ -151,5 +153,5 @@ export function youtubeWriter({env=process.env,request=fetch,now=Date.now,sessio
       }catch(ex){return res.json(error(ex.reason||'unavailable'));}
     });
   }
-  return {callback,register,logout(req){if(req.user&&req._sessionToken)clear(key(req));}};
+  return {allowed,callback,register,logout(req){if(req.user&&req._sessionToken)clear(key(req));}};
 }

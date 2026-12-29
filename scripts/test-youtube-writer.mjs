@@ -3,8 +3,8 @@ import {createHash,randomUUID} from 'node:crypto';
 import {youtubeWriter} from '../src/youtube-writer.mjs';
 
 const scope='https://www.googleapis.com/auth/youtube.force-ssl',origin='https://clips.example';
-const env={GOOGLE_CLIENT_ID:'test',GOOGLE_CLIENT_SECRET:'secret',GOOGLE_CALLBACK:origin+'/api/auth/google/callback'};
-const video='ABCDEFGHIJK',parent='Ugz123',user={id:42,status:'active',google_id:'sub42'};
+const env={YOUTUBE_OAUTH_CLIENT_ID:'test',YOUTUBE_OAUTH_CLIENT_SECRET:'secret',GOOGLE_CALLBACK:origin+'/api/auth/google/callback'};
+const video='ABCDEFGHIJK',parent='Ugz123',user={id:42,status:'active',google_id:'sub42',role:'admin'};
 let time=Date.now(),cost={},sub=user.google_id,granted=true,verifiedVideo=video,refreshed=[],route,challenge,timeout=false;
 const posts=[];
 const response=json=>({ok:true,json:async()=>json});
@@ -45,7 +45,11 @@ const start=async()=>{
 const finish=(state,code='code')=>w.callback({query:{code,state}},res());
 assert.equal((await run('connect',{},{headers:{origin:'https://elsewhere.example'}})).code,'forbidden');
 assert.equal((await run('connect',{},{_sessionToken:'invalid'})).code,'login');
-assert.equal((await run('connect',{},{user:{...user,role:'tester'}})).code,'login');
+for(const role of ['tester','member',undefined]){
+  for(const op of ['connect','publish','status'])assert.equal((await run(op,{},{user:{...user,role}})).code,'review');
+}
+assert.equal(youtubeWriter({env:{GOOGLE_CLIENT_ID:'basic',GOOGLE_CLIENT_SECRET:'basic',GOOGLE_CALLBACK:env.GOOGLE_CALLBACK}}).allowed(user),false);
+assert.equal(youtubeWriter({env:{...env,YOUTUBE_WRITE_REVIEW:'approved'}}).allowed({role:'member'}),true);
 assert.equal(await finish('yt_fake'),400);
 const cancelled=await start();
 assert.equal(await finish(cancelled,''),303);
