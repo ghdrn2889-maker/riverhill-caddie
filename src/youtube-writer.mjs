@@ -106,9 +106,11 @@ export function youtubeWriter({env=process.env,request=fetch,now=Date.now,sessio
       const base='https://www.googleapis.com/youtube/v3/';
       if(parent){
         spend(1);
-        const info=await call(base+'comments?part=snippet&id='+encodeURIComponent(parent)+'&fields=items(id,snippet(videoId,parentId))',{headers:g.headers});
-        const row=info.items?.[0];
-        if(row?.id!==parent||row.snippet?.parentId||row.snippet?.videoId!==video)fail('missing');
+        // comments.list(id) can omit videoId. Verify the thread and its root together.
+        const info=await call(base+'commentThreads?part=snippet&id='+encodeURIComponent(parent)+'&fields=items(id,snippet(videoId,topLevelComment(id),canReply))',{headers:g.headers});
+        const row=info.items?.[0],thread=row?.snippet;
+        if(row?.id!==parent||thread?.topLevelComment?.id!==parent||thread.videoId!==video)fail('missing');
+        if(thread.canReply!==true)fail('forbidden');
       }
       if(grants.get(k)!==g||g.until<=now()||!valid(req))fail('connect');
       if(!catalog().includes(video))fail('missing');

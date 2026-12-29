@@ -7,6 +7,7 @@ const env={YOUTUBE_OAUTH_CLIENT_ID:'test',YOUTUBE_OAUTH_CLIENT_SECRET:'secret',G
 const video='ABCDEFGHIJK',parent='Ugz123',user={id:42,status:'active',google_id:'sub42',role:'admin'};
 let time=Date.now(),cost={},sub=user.google_id,granted=true,verifiedVideo=video,refreshed=[],route,challenge,timeout=false;
 const posts=[];
+let root=parent,canReply=true;
 const response=json=>({ok:true,json:async()=>json});
 async function request(url,opts){
   if(url==='https://oauth2.googleapis.com/token'){
@@ -23,7 +24,9 @@ async function request(url,opts){
     return response({id:'posted'});
   }
   assert.equal(new URL(url).searchParams.get('id'),parent);
-  return response({items:[{id:parent,snippet:{videoId:verifiedVideo}}]});
+  assert.equal(new URL(url).pathname,'/youtube/v3/commentThreads');
+  assert.equal(new URL(url).searchParams.get('fields'),'items(id,snippet(videoId,topLevelComment(id),canReply))');
+  return response({items:[{id:parent,snippet:{videoId:verifiedVideo,topLevelComment:{id:root},canReply}}]});
 }
 const w=youtubeWriter({env,request,now:()=>time,session:t=>t==='s'||t==='other'?user:null,
   read:()=>cost,write:n=>cost=n,limit:110});
@@ -71,6 +74,10 @@ assert.equal((await send({grant:'other'})).code,'connect');
 verifiedVideo='another';assert.equal((await send({parent})).code,'missing');time+=5000;
 assert.equal(posts.length,0);
 verifiedVideo=video;
+root='unrelated';assert.equal((await send({parent})).code,'missing');time+=5000;
+root=parent;canReply=false;assert.equal((await send({parent})).code,'forbidden');time+=5000;
+canReply=true;
+assert.equal(posts.length,0);
 const [a,b]=await Promise.all([send(),send()]);
 assert.equal(a.ok,true);assert.equal(b.code,'duplicate');
 assert.equal((await send({nonce:randomUUID()})).code,'duplicate');
@@ -79,7 +86,7 @@ time+=5000;
 assert.ok((await send({nonce:randomUUID(),parent})).ok);
 assert.deepEqual(posts[1],['comments',{snippet:{parentId:parent,textOriginal:'감사합니다.'}}]);
 assert.deepEqual(refreshed,[video,video]);
-assert.equal(cost.n,103);
+assert.equal(cost.n,105);
 time+=5000;
 assert.equal((await send({nonce:randomUUID(),text:'한도 확인'})).code,'quota');
 assert.equal(posts.length,2);
