@@ -89,8 +89,12 @@ const wide=clips(all,other.id,true);
 assert.match(wide,/cn-cinema/);
 for(const player of [wide,playing]){
   assert.equal(player.match(/data-cn="ytComments"/g).length,1);
+  assert.match(player,/class="cn-count"/);
   assert.doesNotMatch(player,/\/api\/news\/comments/);
 }
+// Inline live regions must remain inside the scrolling comments panel.
+const css=readFileSync(new URL('../public/news.css',import.meta.url),'utf8');
+assert.doesNotMatch(css,/#cn-page\s+\[role=["']?status["']?\][^{]*\{[^}]*position:\s*(absolute|fixed)/);
 assert.match(wide,/cn-clip-bar.*data-cn="wideShare".*data-cn="librarySave:Def1234_567".*cn-screen/);
 assert.match(wide,/cn-view-info.*<h2>.*cn-watch-body.*cn-watch-by.*유튜브에서 보기.*다음 영상/);
 assert.doesNotMatch(playing,/wideShare|librarySave|cn-watch-body/);

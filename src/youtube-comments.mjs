@@ -6,7 +6,7 @@ import {loadJSON,saveJSON} from './store.mjs';
 const pacific=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Los_Angeles',year:'numeric',month:'2-digit',day:'2-digit'});
 const counter='youtube-comments-count.json';
 const error=code=>({ok:false,code});
-export function commentReader({published,key=process.env.YOUTUBE_COMMENTS_KEY,request=fetch,now=Date.now,
+export function commentReader({catalog,key=process.env.YOUTUBE_COMMENTS_KEY,request=fetch,now=Date.now,
   read=()=>loadJSON(counter,{}),write=x=>saveJSON(counter,x),limit=8000}){
   const pages=new Map(),tokens=new Map(),active=new Map(),rates=new Map();
   let exhausted='',retryAt=0;
@@ -18,6 +18,22 @@ export function commentReader({published,key=process.env.YOUTUBE_COMMENTS_KEY,re
     const id=randomUUID();
     remember(tokens,12000,id,{...query,until:now()+3600000});
     return id;
+  }
+  async function counts(batch,id){
+    const url=new URL('https://www.googleapis.com/youtube/v3/videos');
+    url.searchParams.set('part','statistics');
+    url.searchParams.set('fields','items(id,statistics(commentCount))');
+    url.searchParams.set('id',batch.join(','));
+    const result={ok:true,counts:{}};
+    try{
+      const res=await request(url,{headers:{'X-Goog-Api-Key':key},redirect:'error',signal:AbortSignal.timeout(5000)});
+      if(res.ok)for(const v of (await res.json()).items||[]){
+        const n=v.statistics?.commentCount;
+        if(batch.includes(v.id)&&/^\d+$/.test(n))result.counts[v.id]=Number(n);
+      }
+    }catch{} // Count failures never suppress the full comments endpoint.
+    remember(pages,160,id,{result,until:now()+300000});
+    return result;
   }
   async function load(q,cacheId,day){
     const {video,parent,page}=q;
@@ -54,13 +70,20 @@ export function commentReader({published,key=process.env.YOUTUBE_COMMENTS_KEY,re
     remember(pages,160,cacheId,{result,until:now()+300000});
     return result;
   }
-  return async function comments(video,token,user){
+  return async function comments(video,token,user,onlyCounts=false){
     try{
       if(!key)return error('unavailable');
-      if(!/^[\w-]{11}$/.test(video)||!published(video))return error('missing');
+      const ids=catalog();
+      if(!/^[\w-]{11}$/.test(video)||!ids.includes(video))return error('missing');
       const q=token?tokens.get(token):{video};
       if(!q||q.video!==video||q.until<=now())return error('expired');
-      const id=JSON.stringify([video,q.parent,q.page]),cached=pages.get(id);
+      let id=JSON.stringify([video,q.parent,q.page]),batch;
+      if(onlyCounts){
+        const sorted=ids.slice().sort(),start=Math.floor(sorted.indexOf(video)/50)*50;
+        batch=sorted.slice(start,start+50);
+        id='counts:'+batch.join(',');
+      }
+      const cached=pages.get(id);
       if(cached?.until>now())return cached.result;
       if(active.has(id))return active.get(id);
       const day=pacific.format(now());
@@ -74,7 +97,7 @@ export function commentReader({published,key=process.env.YOUTUBE_COMMENTS_KEY,re
       const last=read(),n=last.day===day?last.n:0;
       if(!Number.isInteger(n)||n>=limit)return error('quota');
       write({day,n:n+1});
-      const job=load(q,id,day).catch(()=>error('busy')).finally(()=>active.delete(id));
+      const job=(onlyCounts?counts(batch,id):load(q,id,day)).catch(()=>error('busy')).finally(()=>active.delete(id));
       active.set(id,job);
       return job;
     }catch{return error('busy');}

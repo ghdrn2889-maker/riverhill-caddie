@@ -3,7 +3,7 @@ import {commentReader} from '../src/youtube-comments.mjs';
 let time=Date.parse('2026-12-28T18:00:00Z'),count={},calls=0,reason;
 const video='X1234567890',other='Y1234567890';
 const comment={id:'top',snippet:{videoId:video,authorDisplayName:'이름',textDisplay:'<br> & "hello"',publishedAt:new Date().toISOString()}};
-const fixture={key:'test-only',published:v=>[video,other].includes(v),read:()=>count,write:x=>count=x,now:()=>time,
+const fixture={key:'test-only',catalog:()=>[video,other],read:()=>count,write:x=>count=x,now:()=>time,
   async request(url,options){
     calls++;
     assert.equal(url.origin,'https://www.googleapis.com');
@@ -47,4 +47,14 @@ assert.equal((await get(video)).code,'quota');
 assert.equal((await get(other)).code,'quota');
 assert.equal(count.n,2);
 assert.equal((await commentReader({...fixture,key:''})(video)).code,'unavailable');
+let requests=0;
+const batch=commentReader({...fixture,request:async url=>{
+  requests++;
+  assert.equal(url.pathname,'/youtube/v3/videos');
+  assert.equal(url.searchParams.get('id'),[video,other].join(','));
+  return {ok:true,json:async()=>({items:[{id:video,statistics:{commentCount:'0'}},{id:other,statistics:{commentCount:'15'}}]})};
+}});
+assert.deepEqual((await batch(video,'',1,true)).counts,{[video]:0,[other]:15});
+assert.equal((await batch(other,'',2,true)).counts[other],15);
+assert.equal(requests,1);
 console.log('YouTube comments: published clips, concurrent cache, reply scoping, pagination, disabled comments, quota and reset passed.');

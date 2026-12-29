@@ -900,7 +900,7 @@ function widePlayer(v,list,index,bar,screen,title,step){
   return '<div class="cn-cinema">'+bar+screen+'<div class="cn-view-info">'+title+
     '<section class="cn-watch-comments" hidden></section>'+
     '<div class="cn-watch-body"><div class="cn-channel-line">'+channel+clipLink(v)+'</div>'+
-    btn('ytComments',svg('chat')+'유튜브 댓글'+svg('next'),'유튜브 댓글과 답글 보기','cn-comments-go')+
+    btn('ytComments',svg('chat')+'유튜브 댓글<span class="cn-count"></span>'+svg('next'),'유튜브 댓글과 답글 보기','cn-comments-go')+
     (hasBrief(v)?'<div class="cn-field-note"><b>'+svg('chat')+'핵심 요약</b><p>'+e(v.summary)+'</p><b>현장의 시선</b><p>'+e(v.tip)+'</p></div>':'')+
     (more.length?'<div class="cn-next-header"><h3>다음 영상 <small>'+more.length+'</small></h3>'+controls+'</div>'+more.map(row).join(''):'')+
     '</div></div></div>';
@@ -1144,6 +1144,7 @@ function bindWideScreen(session,box){
   };
 }
 function attachPlayer(frame){
+  showCommentCount();
   const session=clipSession={frame};
   const box=frame.closest?.('.cn-cinema .cn-screen');
   if(box)bindWideScreen(session,box);
@@ -1172,6 +1173,7 @@ function selectClip(id,swiped=false,loaded=false){
       main.querySelectorAll(selector).forEach((node,i)=>node.replaceWith(nodes[i]));
     }
     main.scrollTop=0;
+    showCommentCount();
     if(rail&&!swiped)releaseReels=bindReels(rail);
     session.frame.title=next.querySelector('iframe').title;
     if(!loaded){
@@ -1198,9 +1200,33 @@ function shortCaption(v){
   const text='<b class="cn-short-title">'+e(headline)+'</b><span class="cn-short-author">'+
     channelAvatar(by)+'<span aria-live="polite">'+e(by)+'</span></span>';
   return '<div class="cn-caption">'+btn('shortInfo',text,'영상 정보 · '+title+' · '+by,'cn-short-meta')+
-    btn('ytComments',svg('chat'),'유튜브 댓글과 답글 보기')+
+    btn('ytComments',svg('chat')+'<span class="cn-count"></span>','유튜브 댓글과 답글 보기')+
     btn('shortSave',svg('save',saved),saved?'저장 취소':'쇼츠 저장','cn-short-save'+(saved?' picked':''))+
     btn('shortShare',svg('share'),'영상 공유')+'</div>';
+}
+const commentCounts=new Map();
+function showCommentCount(){
+  const label=main.querySelector('.cn-count'),video=view.id;
+  if(!label)return;
+  const paint=()=>{
+    const n=commentCounts.get(video)?.n;
+    if(n==null||!label.isConnected||view.id!==video)return;
+    label.textContent=n.toLocaleString('ko-KR');
+    label.parentElement.setAttribute('aria-label','유튜브 댓글 '+label.textContent+'개와 답글 보기');
+  };
+  if(commentCounts.get(video)?.until>Date.now())return paint();
+  // 재생은 기다리지 않는다. 빠르게 넘긴 영상은 요청을 생략한다.
+  setTimeout(async()=>{
+    if(!label.isConnected||view.id!==video)return;
+    try{
+      const res=await fetch('/api/news/comments/'+video+'?counts=1',{cache:'no-store'});
+      const data=await res.json();
+      if(!data.ok||!data.counts)return;
+      const until=Date.now()+300000;
+      for(const [id,n] of Object.entries(data.counts))if(Number.isSafeInteger(n))commentCounts.set(id,{n,until});
+      paint();
+    }catch{} // 통계가 없어도 댓글과 답글을 열 수 있다.
+  },550);
 }
 function commentMore(cursor='',label='댓글 더 보기'){
   return '<button type="button" data-cn="ytMore" data-cursor="'+e(cursor)+'">'+label+'</button>';
@@ -1238,6 +1264,7 @@ async function loadComments(b){
     }
     if(!result.items.length&&!result.next){
       status.textContent=replies?'표시할 답글이 없어요.':cursor?'댓글을 모두 확인했어요.':'아직 공개 댓글이 없어요.';
+      if(!replies&&!cursor)status.insertAdjacentHTML('afterbegin',svg('chat'));
     }else{
       const rows=result.items.map(c=>commentRow(video,c)).join('');
       b.insertAdjacentHTML('beforebegin',rows+(result.next?commentMore(result.next,replies?'답글 더 보기':'댓글 더 보기'):''));
@@ -1500,7 +1527,7 @@ function openNews(id,manage,fromHome){
   data=fromHome?.post?{posts:[fromHome.post]}:null;
   stack=[];view={page:fromHome?'edition':manage?'admin':'feed'};
   dialog=document.createElement('dialog');dialog.id='cn-page';dialog.setAttribute('aria-label','오늘의 뉴스');
-  dialog.innerHTML='<header></header><main tabindex="-1"></main><nav aria-label="뉴스 탭"></nav><div role="status"></div>';
+  dialog.innerHTML='<header></header><main tabindex="-1"></main><nav aria-label="뉴스 탭"></nav><div class="cn-toast" role="status"></div>';
   [head,main,nav,notice]=dialog.children;
   document.body.append(dialog);
   history.pushState({cn:1},'');
