@@ -202,6 +202,13 @@ const touchClip=vm.runInNewContext(src.replace(/\}\)\(\);\s*$/, 'return (videos,
   window:{...events,matchMedia:()=>({matches:true})},document:events
 });
 const touchWide=touchClip(all,other.id);
+for(const navigator of [{maxTouchPoints:5},{userAgent:'Mozilla/5.0 (Linux; Android 14)'}]){
+  const detect=vm.runInNewContext(src.replace(/\}\)\(\);\s*$/, 'return touchVideo;})();'),{
+    window:{...events,navigator,matchMedia:()=>({matches:false})},document:events
+  });
+  assert.equal(detect(),true);
+}
+assert.match(touchWide,/cn-watch-by.*cn-watch-actions.*wideShare.*librarySave.*유튜브에서 보기/);
 assert.doesNotMatch(touchWide.split('class="cn-screen"')[0],/expandWide|전체화면/);
 assert.match(touchWide,/cn-pan.*<iframe.*&amp;fs=0/);
 assert.match(touchWide,/cn-stage.*<iframe.*data-cn="shrinkWide".*cn-view-info.*miniDown.*data-cn="expandWide"/);
@@ -472,6 +479,25 @@ wideSession.disposeWide();
 assert.equal(panEvents.size,0);
 assert.equal(handlers.has('fullscreenchange'),false);
 console.log('Wide screen passed: up/down, jitter, app and embedded fullscreen, unlock, cleanup.');
+{
+  const handlers={},corners=new Set();
+  let opened=0;
+  const grip={addEventListener(n,f){handlers[n]=f;},setPointerCapture(){},click(){opened++;}};
+  const box={querySelector:()=>grip,style:{},classList:{toggle(k,on){if(on)corners.add(k);else corners.delete(k);}},
+    getBoundingClientRect(){return {left:this.style.transform?10:150,top:this.style.transform?30:500,width:210,height:244};}};
+  vm.runInNewContext(src.replace(/\}\)\(\);\s*$/, 'return bindMiniMove;})();'),{
+    window:events,document:events,innerWidth:370,innerHeight:800
+  })(box);
+  const finger={isPrimary:true,button:0,pointerId:1,clientX:205,clientY:725,type:'pointerup'};
+  const end={cancelable:true,touches:[],changedTouches:[{}],preventDefault(){}};
+  handlers.pointerdown(finger);
+  handlers.pointermove({...finger,clientX:65,clientY:255});
+  handlers.pointerup(finger);handlers.touchend(end);
+  assert.equal(opened,0);
+  assert.deepEqual([...corners],['cn-mini-left','cn-mini-top']);
+  handlers.pointerdown(finger);handlers.pointerup(finger);handlers.touchend(end);
+  assert.equal(opened,1);
+}
 const wireGrip=vm.runInNewContext(src.replace(/\}\)\(\);\s*$/, 'return (p,s)=>{clipSession=s;bindCommentGrip(p,s)};})();'),{window:events,document:events});
 const grip={setPointerCapture(){},setAttribute(k,v){this[k]=v;}};
 const screen={offsetHeight:220,style:{removeProperty(){}}};
