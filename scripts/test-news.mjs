@@ -8,7 +8,7 @@ import { setImmediate as tick } from 'node:timers/promises';
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'caddie-news-'));
 try {
   fs.mkdirSync(path.join(dir,'src'));
-  for(const file of ['news','news-source','news-press','news-photo','news-local','video-briefs','news-brief','news-stock','news-writer','caddie-facts','env','store'])
+  for(const file of ['news','news-source','news-press','news-photo','news-local','video-briefs','youtube-comments','news-brief','news-stock','news-writer','caddie-facts','env','store'])
     fs.copyFileSync(new URL('../src/'+file+'.mjs',import.meta.url),path.join(dir,'src',file+'.mjs'));
   process.env.NEWS_AI='1';process.env.NEWS_AUTO='0';
   process.env.NEWS_DAILY_MAX='2';
@@ -30,7 +30,8 @@ try {
     return res.data;
   }
   const member=()=>call('',{},'member');
-  assert.equal(routes.size,9);
+  assert.equal(routes.size,10);
+  assert.equal(routes.get('/api/news/comments/:video').gate,requireAuth);
   assert.equal(call('deleteVideo',{id:'missing',confirmed:true}).ok,false);
   assert.deepEqual(member(),{ok:true,posts:[]});
   for(const u of ['file:///tmp/x','https://127.0.0.1/a','http://www.nts.go.kr/example','https://www.nts.go.kr.evil.example/a','https://www.nts.go.kr@localhost/x','https://[::1]/x','javascript:void(0)']){

@@ -1,4 +1,5 @@
 import {videoDesk} from './video-briefs.mjs';
+import {commentReader} from './youtube-comments.mjs';
 import {composeBrief,canBrief} from './news-brief.mjs';
 // 뉴스는 근무·정산 데이터와 분리한다. 예약 수집 결과만 원문 검사를 거쳐 자동 게시할 수 있다.
 import {withNewsCPU} from './news-local.mjs';
@@ -392,6 +393,11 @@ export function registerNews(app,{requireAuth,requireAdmin,idle,localIdle=idle,c
     const visible=posts();
     if(req.user.role==='admin')visible.push(...drafts());
     return servePhoto(req.params.key,visible,res);
+  });
+  const comments=commentReader({published:id=>videoOn&&videos.list().videos.some(v=>v.id===id)});
+  app.get('/api/news/comments/:video',requireAuth,async(req,res)=>{
+    const result=await comments(req.params.video,req.query.cursor,req.user.id);
+    res.set('Cache-Control','private, no-store').json(result);
   });
   app.get('/api/news',requireAuth,(req,res)=>{
     const brief=req.query?.brief==='1';

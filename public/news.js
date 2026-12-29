@@ -415,6 +415,15 @@ function sendForm(f,amend=false){
 function handle(ev){
   const b=ev.target.closest('[data-cn]');if(!b)return;
   const [act,id]=b.dataset.cn.split(':');
+  if(act==='ytComments')return openComments();
+  if(act==='ytMore')return loadComments(b);
+  if(act==='ytReplies'){
+    const replies=b.nextElementSibling;
+    replies.hidden=!replies.hidden;
+    b.setAttribute('aria-expanded',String(!replies.hidden));
+    if(!replies.hidden&&replies.firstElementChild?.dataset.cn==='ytMore')loadComments(replies.firstElementChild);
+    return;
+  }
   if(act==='rotateNews'){
     view.newsPaused=!view.newsPaused;
     b.setAttribute('aria-label',rotationLabel(view.newsPaused));
@@ -889,7 +898,9 @@ function widePlayer(v,list,index,bar,screen,title,step){
   const controls=more.length?'<div class="cn-skip">'+step(-1)+step(1)+'</div>':'';
   const channel='<div class="cn-watch-by">'+channelAvatar(v.by)+'<div><b>'+e(v.by||'YouTube')+'</b><span>'+clipDate.format(v.published)+'</span></div></div>';
   return '<div class="cn-cinema">'+bar+screen+'<div class="cn-view-info">'+title+
+    '<section class="cn-watch-comments" hidden></section>'+
     '<div class="cn-watch-body"><div class="cn-channel-line">'+channel+clipLink(v)+'</div>'+
+    btn('ytComments',svg('chat')+'유튜브 댓글'+svg('next'),'유튜브 댓글과 답글 보기','cn-comments-go')+
     (hasBrief(v)?'<div class="cn-field-note"><b>'+svg('chat')+'핵심 요약</b><p>'+e(v.summary)+'</p><b>현장의 시선</b><p>'+e(v.tip)+'</p></div>':'')+
     (more.length?'<div class="cn-next-header"><h3>다음 영상 <small>'+more.length+'</small></h3>'+controls+'</div>'+more.map(row).join(''):'')+
     '</div></div></div>';
@@ -1187,8 +1198,71 @@ function shortCaption(v){
   const text='<b class="cn-short-title">'+e(headline)+'</b><span class="cn-short-author">'+
     channelAvatar(by)+'<span aria-live="polite">'+e(by)+'</span></span>';
   return '<div class="cn-caption">'+btn('shortInfo',text,'영상 정보 · '+title+' · '+by,'cn-short-meta')+
+    btn('ytComments',svg('chat'),'유튜브 댓글과 답글 보기')+
     btn('shortSave',svg('save',saved),saved?'저장 취소':'쇼츠 저장','cn-short-save'+(saved?' picked':''))+
     btn('shortShare',svg('share'),'영상 공유')+'</div>';
+}
+function commentMore(cursor='',label='댓글 더 보기'){
+  return '<button type="button" data-cn="ytMore" data-cursor="'+e(cursor)+'">'+label+'</button>';
+}
+function commentRow(video,c){
+  const name=e(c.author);
+  const author=c.channel?'<a target="_blank" rel="noopener noreferrer" href="https://www.youtube.com/channel/'+encodeURIComponent(c.channel)+'">'+name+'</a>':name;
+  const url='https://www.youtube.com/watch?v='+video+'&amp;lc='+encodeURIComponent(c.id);
+  return '<article class="cn-comment"><div>'+channelAvatar(c.author.replace(/^@/,''))+'<div><header><b>'+author+'</b>'+
+    '<a target="_blank" rel="noopener noreferrer" aria-label="유튜브 원문 보기" href="'+url+'">'+
+    clipDate.format(new Date(c.date))+svg('out')+'</a></header><p>'+e(c.text)+'</p></div></div>'+
+    (c.replies?'<button type="button" data-cn="ytReplies" aria-expanded="false">'+svg('down')+'답글 '+e(c.count)+'개</button>'+
+      '<section class="cn-replies" hidden>'+commentMore(c.replies,'답글 더 보기')+'</section>':'')+'</article>';
+}
+async function loadComments(b){
+  if(b.disabled)return;
+  const video=view.id,cursor=b.dataset.cursor,replies=!!b.closest('.cn-replies');
+  const status=document.createElement('p');
+  status.className='cn-comment-status';
+  status.setAttribute('role','status');
+  status.textContent=replies?'답글을 불러오는 중…':'댓글을 불러오는 중…';
+  if(b.previousElementSibling?.classList.contains('cn-comment-status'))b.previousElementSibling.remove();
+  b.before(status);b.disabled=b.hidden=true;
+  const current=()=>view.id===video&&b.isConnected;
+  try{
+    const r=await fetch('/api/news/comments/'+video+(cursor?'?cursor='+encodeURIComponent(cursor):''),{cache:'no-store',signal:AbortSignal.timeout(11000)});
+    const result=await r.json();
+    if(!current())return;
+    if(!result.ok){
+      const message={disabled:'이 영상은 유튜브 댓글이 꺼져 있어요.',missing:'지금은 유튜브에서 이 내용을 볼 수 없어요.',
+        expired:'목록이 만료됐어요. 댓글을 닫고 다시 열어 주세요.',quota:'오늘의 댓글 조회 한도를 다 썼어요. 유튜브에서 확인해 주세요.',
+        unavailable:'유튜브에서 댓글을 확인해 주세요.'}[result.code];
+      if(!message)throw Error();
+      status.textContent=message;b.remove();return;
+    }
+    if(!result.items.length&&!result.next){
+      status.textContent=replies?'표시할 답글이 없어요.':cursor?'댓글을 모두 확인했어요.':'아직 공개 댓글이 없어요.';
+    }else{
+      const rows=result.items.map(c=>commentRow(video,c)).join('');
+      b.insertAdjacentHTML('beforebegin',rows+(result.next?commentMore(result.next,replies?'답글 더 보기':'댓글 더 보기'):''));
+      status.remove();
+    }
+    b.remove();
+  }catch{
+    if(!current())return;
+    status.textContent='잠시 후 다시 시도해 주세요.';
+    b.disabled=b.hidden=false;b.textContent='다시 불러오기';
+  }
+}
+function openComments(){
+  const v=clips().find(x=>x.id===view.id);
+  if(!v||view.page!=='play'||view.shortOpen)return;
+  const panel=main.querySelector(v.short?'.cn-short-sheet':'.cn-watch-comments');
+  if(!panel)return;
+  history.pushState({cn:stack.length+1,shortPanel:true},'');
+  view.shortOpen=true;
+  panel.setAttribute('aria-label','유튜브 댓글');
+  panel.innerHTML='<div class="cn-comment-head"><strong>유튜브 댓글</strong>'+clipLink(v)+btn('back',svg('close'),'댓글 닫기')+'</div>'+
+    '<div class="cn-thread">'+commentMore()+'</div>';
+  panel.hidden=false;panel.scrollTop=0;
+  panel.querySelector('[data-cn=back]').focus({preventScroll:true});
+  loadComments(panel.querySelector('[data-cn=ytMore]'));
 }
 function shortResults(){
   const body=main.querySelector('.cn-short-sheet');
@@ -1480,9 +1554,10 @@ function openNews(id,manage,fromHome){
     if(ev.state?.cn&&!sheet.open)sheet.showModal();
     if(view.shortOpen&&ev.state?.cn===stack.length+1){
       view.shortOpen=false;
-      const body=main.querySelector('.cn-short-sheet');
+      const body=main.querySelector('.cn-short-sheet,.cn-watch-comments');
+      const comments=body?.querySelector('.cn-thread');
       if(body){body.hidden=true;body.replaceChildren();}
-      main.focus({preventScroll:true});return;
+      (comments?main.querySelector('[data-cn=ytComments]'):main)?.focus({preventScroll:true});return;
     }
     if(clipSession?.inlineFull&&ev.state?.cn===stack.length+1){
       clipSession.restore?.();return;

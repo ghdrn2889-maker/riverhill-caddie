@@ -87,6 +87,10 @@ assert.match(clips([other]),/hqdefault\.jpg/);
 assert.doesNotMatch(clips([other]),/portrait/);
 const wide=clips(all,other.id,true);
 assert.match(wide,/cn-cinema/);
+for(const player of [wide,playing]){
+  assert.equal(player.match(/data-cn="ytComments"/g).length,1);
+  assert.doesNotMatch(player,/\/api\/news\/comments/);
+}
 assert.match(wide,/cn-clip-bar.*data-cn="wideShare".*data-cn="librarySave:Def1234_567".*cn-screen/);
 assert.match(wide,/cn-view-info.*<h2>.*cn-watch-body.*cn-watch-by.*유튜브에서 보기.*다음 영상/);
 assert.doesNotMatch(playing,/wideShare|librarySave|cn-watch-body/);

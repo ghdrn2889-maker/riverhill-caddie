@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 const dir=fs.mkdtempSync(join(tmpdir(),'caddie-photo-'));
 try{
   fs.mkdirSync(join(dir,'src'));
-  for(const f of ['news','news-photo','news-local','video-briefs','news-brief','news-stock','news-source','news-press','news-writer','store','env','caddie-facts'])
+  for(const f of ['news','news-photo','news-local','video-briefs','youtube-comments','news-brief','news-stock','news-source','news-press','news-writer','store','env','caddie-facts'])
     fs.copyFileSync(new URL('../src/'+f+'.mjs',import.meta.url),join(dir,'src',f+'.mjs'));
   const load=f=>import(pathToFileURL(join(dir,'src',f+'.mjs')));
   const {findPhoto,capturePhoto}=await load('news-photo');
