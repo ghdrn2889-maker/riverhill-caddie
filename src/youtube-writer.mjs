@@ -11,12 +11,13 @@ const fail=code=>{throw Object.assign(new Error('YouTube'),{reason:code});};
 
 // One process, short-lived credentials only. No refresh tokens or OAuth grants in the DB.
 export function youtubeWriter({env=process.env,request=fetch,now=Date.now,session,
+  membersEnabled=()=>env.YOUTUBE_WRITE_REVIEW==='approved',
   read=()=>loadJSON(counter,{}),write=data=>saveJSON(counter,data),limit=4000}){
   const grants=new Map(),pending=new Map(),recent=new Map(),rates=new Map();
   // Keep YouTube grants separate from the shared login client. Default to admin preview.
   const {YOUTUBE_OAUTH_CLIENT_ID:client_id,YOUTUBE_OAUTH_CLIENT_SECRET:client_secret,GOOGLE_CALLBACK:redirect_uri}=env;
   const enabled=env.YOUTUBE_WRITE!=='0'&&client_id&&client_secret&&redirect_uri?.startsWith('https://');
-  const allowed=user=>!!enabled&&(user?.role==='admin'||(env.YOUTUBE_WRITE_REVIEW==='approved'&&user?.role==='member'));
+  const allowed=user=>!!enabled&&(user?.role==='admin'||(user?.role==='member'&&membersEnabled()));
   const key=req=>digest(req._sessionToken+'|'+req.user.id);
   function clear(k){
     grants.delete(k);

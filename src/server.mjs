@@ -1,5 +1,6 @@
 import { registerNews } from './news.mjs';
 import { youtubeWriter } from './youtube-writer.mjs';
+import { clipReview } from './clip-review.mjs';
 import { userForSession as youtubeSession } from './users.mjs';
 // 서버: PWA 파일 서빙 + 구독 API + 크롤러 구동 + 새 일정글 발생 시 푸시.
 import { loadEnv, ROOT_DIR } from './env.mjs';
@@ -185,7 +186,9 @@ app.use(express.static(path.join(ROOT_DIR, 'public')));
 app.get('/api/auth/naver', beginNaverLogin);
 app.get('/api/auth/naver/callback', naverCallback);
 app.get('/api/auth/google', beginGoogleLogin);
-const clipWriter=youtubeWriter({session:youtubeSession});
+const reviewGate=clipReview({session:youtubeSession});
+const clipWriter=youtubeWriter({session:youtubeSession,membersEnabled:reviewGate.enabled});
+app.get('/clip-review',reviewGate.page);
 app.get('/api/auth/google/callback', (req,res)=>typeof req.query.state==='string'&&req.query.state.startsWith('yt_')
   ?clipWriter.callback(req,res):googleCallback(req,res));
 app.post('/api/logout', (req,res)=>{
@@ -578,6 +581,8 @@ app.use('/api', (req, res, next) => {
 const didiInterpreter=createInterpreter();
 let receiptReaders=0;
 const agentIdle=()=>!mainReadActive()&&!_auditBusy&&!recheckBusy&&!receiptReaders;
+app.get('/api/admin/clip-review',requireAdmin,reviewGate.status);
+app.post('/api/admin/clip-review',requireAdmin,reviewGate.change);
 registerNews(app, { requireAuth, requireAdmin, clipWriter, localIdle:agentIdle, idle: () => agentIdle() && claudeBudgetLeft() >= 10,
   ready: () => broadcastOps({ bypassQuiet:false, title: '캐디 뉴스', body: '검토할 새 초안이 있어요.', url: '/?news=1', level: 'normal' }) });
 registerWorkRules(app, {dataDir: DATA_DIR, requireAuth, latestSnapshot,

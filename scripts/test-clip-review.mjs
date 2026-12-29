@@ -1,0 +1,63 @@
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+import {once} from 'node:events';
+import {clipReview} from '../src/clip-review.mjs';
+import {youtubeWriter} from '../src/youtube-writer.mjs';
+const express=createRequire(import.meta.url)('express');
+const origin='https://riverhill.solar-lend.com';
+const env={YOUTUBE_OAUTH_CLIENT_ID:'504619057018-41vvq2kr0mrro6d26l71g7g1b15bb3vv.apps.googleusercontent.com',
+ YOUTUBE_OAUTH_CLIENT_SECRET:'mock',GOOGLE_CALLBACK:origin+'/api/auth/google/callback'};
+const owner={id:1,google_id:'test',status:'active',role:'admin'};
+const member={...owner,id:2,role:'member'};
+const users={owner,other:{...owner,id:3},member,inactive:{...owner,status:'pending'},second:owner};
+let time=0,stored=null,fail=false;
+const deps={env,session:t=>users[t],now:()=>time,read:()=>stored,write:value=>{if(fail)throw Error();stored=value;}};
+const gate=clipReview(deps);
+const writer=youtubeWriter({env,session:deps.session,membersEnabled:gate.enabled});
+const app=express();
+app.use(express.json());
+app.use((req,res,next)=>{req._sessionToken=req.headers['x-session'];req.user=users[req._sessionToken]||owner;next();});
+app.get('/clip-review',gate.page);
+app.get('/api/admin/clip-review',gate.status);
+app.post('/api/admin/clip-review',gate.change);
+const server=app.listen(0,'127.0.0.1');
+await once(server,'listening');
+const base='http://127.0.0.1:'+server.address().port;
+const call=(who,body,src=origin)=>fetch(base+'/api/admin/clip-review',{headers:{origin:src,'x-session':who,'content-type':'application/json'},method:body?'POST':'GET',body:JSON.stringify(body)});
+const ticket=async()=> (await (await call('owner')).json()).token;
+const open=token=>({token,decision:'approved',confirmedScope:'youtube.force-ssl'});
+try{
+ const page=await fetch(base+'/clip-review');
+ assert.equal(page.status,200);
+ assert.match(page.headers.get('cache-control'),/no-store/);
+ assert.match(await page.text(),/id="action" disabled/);
+ for(const who of ['','inactive','member','other']){
+   assert.equal((await call(who)).status,403);
+   assert.equal((await call(who,open('junk'))).status,403);
+ }
+ assert.equal(writer.allowed(member),false);
+ assert.equal(writer.allowed(owner),true);
+ const a=await ticket();
+ assert.equal((await call('owner',open(a),'https://unrelated.example')).status,403);
+ assert.equal((await call('second',open(a))).status,409);
+ assert.equal((await call('owner',{token:a,decision:'approved'})).status,400);
+ assert.equal((await call('owner',open(a))).status,409);
+ const b=await ticket();
+ time+=601000;
+ assert.equal((await call('owner',open(b))).status,409);
+ fail=true;assert.equal((await call('owner',open(await ticket()))).status,503);fail=false;
+ assert.equal(stored,null);
+ const stale=await ticket(),valid=await ticket();
+ assert.equal((await call('owner',open(valid))).status,200);
+ assert.equal(writer.allowed(member),true);
+ assert.equal(writer.allowed({...member,role:'tester'}),false);
+ assert.equal(clipReview(deps).enabled(),true);
+ assert.equal(clipReview({...deps,env:{...env,YOUTUBE_OAUTH_CLIENT_ID:'other'}}).enabled(),false);
+ assert.equal(clipReview({...deps,env:{...env,YOUTUBE_WRITE:'0'}}).enabled(),false);
+ assert.equal((await call('owner',open(valid))).status,409);
+ assert.equal((await call('owner',{token:await ticket(),decision:'closed'})).status,200);
+ assert.equal((await call('owner',open(stale))).status,409);
+ assert.equal(writer.allowed(member),false);
+ assert.equal(writer.allowed(owner),true);
+ console.log('Clip review: owner, session, origin, confirmation, timeout, replay, restart, client scope, persistence failure and rollback passed. No live writes.');
+}finally{server.close();}

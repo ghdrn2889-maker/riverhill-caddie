@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ko"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>댓글 작성 관리 · 캐디 총무</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6f9;color:#162940;font:16px/1.6 system-ui,sans-serif;word-break:keep-all;overflow-wrap:anywhere}
+main{max-width:500px;margin:auto;padding:calc(22px + env(safe-area-inset-top)) 20px 40px}
+header,section label,.brand,nav{display:flex;align-items:center;gap:10px}
+header{justify-content:space-between;margin-bottom:34px;font-weight:700}
+.brand img{width:32px;height:32px;border-radius:9px}
+header a{color:#47566d;font-size:14px;text-decoration:none}
+h1{font-size:27px;letter-spacing:-1px;margin:5px 0 22px}
+small{color:#51677e;font-weight:600;font-size:14px}
+section{background:white;border:1px solid #dde4eb;padding:22px;border-radius:20px}
+h2{font-size:22px;margin:8px 0 6px;letter-spacing:-.6px}
+p{color:#465b70;margin:6px 0 15px;font-size:15px}
+nav{flex-wrap:wrap;gap:6px 18px}
+nav a{font-size:14px;color:#07589b;text-underline-offset:4px;min-height:40px;display:inline-flex;align-items:center}
+label{padding:18px 0;border-top:1px solid #e1e6ed;font-size:15px;font-weight:650;margin-top:14px;cursor:pointer}
+input{accent-color:#123956;width:22px;flex:none;height:22px;margin:0}
+button,.cta{display:block;text-decoration:none;font:inherit;font-weight:700;background:#102f4d;color:white;border:0;border-radius:13px;width:100%;padding:14px;text-align:center;cursor:pointer;margin-top:10px}
+button:disabled{background:#e4eaf0;color:#586a7e;cursor:default}
+#tag{color:#754b0b;background:#fff2cf;border-radius:6px;padding:4px 9px;font-size:13px;font-weight:700}
+#tag.open{background:#dcf4e9;color:#116548}
+#hint{margin:18px 6px;color:#516277;font-size:14px}
+#message{font-size:14px;color:#8d370f}
+#message:empty,[hidden]{display:none!important}
+</style></head><body>
+<main>
+<header><span class="brand"><img alt="" src="/icon-192.png">캐디 총무</span><a href="/">홈으로</a></header>
+<small>캐디 클립 · 운영자 전용</small><h1>댓글과 답글 작성 관리</h1>
+<section>
+<span id="tag">상태 확인 중</span>
+<h2 id="title" aria-live="polite">설정을 불러오고 있어요</h2>
+<p id="desc"></p>
+<a id="login" class="cta" hidden href="/api/auth/google?returnTo=clip-review">Google 계정으로 로그인</a>
+<div id="controls" hidden>
+<nav><a target="_blank" rel="noopener noreferrer" href="https://console.cloud.google.com/auth/verification?project=caddie-clips">Google 인증 센터 ↗</a>
+<a target="_blank" rel="noopener noreferrer" href="https://console.cloud.google.com/auth/scopes?project=caddie-clips">승인 범위 보기 ↗</a></nav>
+<label id="confirm"><input type="checkbox" id="check" autocomplete="off">Caddie Clips의 YouTube 댓글 작성 권한(youtube.force-ssl)이 최종 승인된 것을 확인했습니다.</label>
+<button id="action" disabled>일반 회원에게 작성 열기</button>
+</div>
+<p role="status" id="message"></p>
+<button id="retry" hidden>상태 다시 확인</button>
+</section>
+<p id="hint" hidden>회원마다 본인의 Google 계정을 연결하고 직접 게시해야 해요. 작성 기능을 닫아도 기존 댓글과 답글은 남아요.</p>
+</main><script src="/clip-review.js"></script>
+</body></html>

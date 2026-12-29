@@ -172,7 +172,9 @@ function googleCallbackURL(req) {
 export function beginGoogleLogin(req, res) {
   if (!googleConfigured()) return res.status(503).json({ error: '구글 로그인이 아직 설정되지 않았습니다(.env)' });
   // ★설치형 PWA는 ?h=<nonce> 로 핸드오프를 건다 → state에 연결(콜백에서 이 nonce에 완료 기록).
-  const state = newOAuthState(req.query.h ? String(req.query.h) : null);
+  // A fixed destination outside the base64url handoff nonce namespace.
+  const state = newOAuthState(req.query.h ? String(req.query.h) :
+    req.query.returnTo === 'clip-review' ? '/clip-review' : null);
   const params = new URLSearchParams({
     response_type: 'code',
     client_id: process.env.GOOGLE_CLIENT_ID,
@@ -222,6 +224,7 @@ export async function googleCallback(req, res) {
     setSessionCookie(req, res, sessTok);
     // ★설치형 PWA 핸드오프: 이 로그인은 '브라우저'에서 일어났으므로 앱은 아직 세션이 없다.
     //  이 nonce에 완료를 기록해 두면, 대기 중인 앱이 폴링으로 감지→교환해 앱 컨텍스트에 세션을 심는다.
+    if (stx.handoff === '/clip-review') return res.redirect('/clip-review');
     if (stx.handoff) {
       completeLoginHandoff(stx.handoff, user.id);
       return res.send(handoffDonePage());
