@@ -518,16 +518,26 @@ assert.equal(handlers.has('fullscreenchange'),false);
 console.log('Wide screen passed: up/down, jitter, app and embedded fullscreen, unlock, cleanup.');
 {
   const remote=vm.runInNewContext(src.replace(/\}\)\(\);\s*$/, 'return miniControls;})();'),{window:events,document:events});
-  const controls=remote({title:'티샷 <연습>'});
-  assert.deepEqual([...controls.matchAll(/data-cn="([^"]+)"/g)].map(m=>m[1]),['miniPlay','miniOpen','miniClose']);
-  assert.match(controls,/<button [^>]+data-cn="miniOpen"[^>]*><svg [^>]+>.*?<\/svg><\/button>/);
+  const controls=remote({title:'티샷 <연습>',id:'123456789ab'});
+  assert.deepEqual([...controls.matchAll(/data-cn="([^"]+)"/g)].map(m=>m[1]),['miniOpen','miniOpen','miniClose']);
+  assert.match(controls,/cn-mini-poster.*123456789ab\/mqdefault\.jpg/);
   assert.match(controls,/티샷 &lt;연습&gt; 재생 화면과 추천 영상으로 돌아가기/);
-  const handlers={},corners=new Set(),session={};
+  assert.doesNotMatch(controls,/<iframe|<video|miniPlay/);
+  const position=vm.runInNewContext(src.replace(/\}\)\(\);\s*$/, 'return miniPosition;})();'),{window:events,document:events});
+  const player={getCurrentTime:()=>127.83,getPlayerState:()=>1,getVideoData:()=>({video_id:other.id})};
+  assert.equal(position({player,ready:true},other.id),127);
+  assert.equal(position({player,ready:true},first.id),0);
+  assert.equal(position({player,ready:false,resumeAt:31},other.id),31);
+  assert.equal(position({player:{...player,getPlayerState:()=>0},ready:true},other.id),0);
+  const resume=vm.runInNewContext(src.replace(/\}\)\(\);\s*$/, 'return (videos,id,t)=>{data={videos};return clipPage(id,true,t);};})();'),{window:events,document:events});
+  assert.match(resume(all,other.id,127),/&amp;start=127"/);
+  assert.doesNotMatch(resume(all,first.id,127),/&amp;start=/);
+  assert.doesNotMatch(resume(all,other.id,NaN),/&amp;start=/);
+  const handlers={},corners=new Set(),session={mini:{}};
   let clicks=0;
   const grip={addEventListener(){},setAttribute(){},setPointerCapture(){},click(){clicks++;},
     closest(sel){return sel==='[data-cn]'||sel==='.cn-mini-grip'?this:null;}};
-  const play={setAttribute(k,v){this[k]=v;},closest(sel){return sel==='.cn-mini-play'?this:null;}};
-  const tools={addEventListener(n,f){handlers[n]=f;},querySelector:s=>s==='.cn-mini-play'?play:grip,classList:{add(){},remove(){},toggle(){}}};
+  const tools={addEventListener(n,f){handlers[n]=f;}};
   const style=new Map(),layout={setProperty:(k,v)=>style.set(k,v),removeProperty:k=>style.delete(k)};
   const box={isConnected:true,
     querySelector:()=>tools,style:layout,classList:{contains:k=>corners.has(k),toggle(k,on){if(on)corners.add(k);else corners.delete(k);}},
@@ -536,53 +546,27 @@ console.log('Wide screen passed: up/down, jitter, app and embedded fullscreen, u
     window:events,document:events,innerWidth:370,innerHeight:800,getComputedStyle:()=>({width:'230px'}),setTimeout(){},clearTimeout(){}
   })(box,session);
   assert.equal(style.get('--mini-height'),'200px');
-  assert.equal(style.get('--mini-base'),'368px');
-  assert.equal(Number(style.get('--mini-scale')),300/368);
-  assert.equal(play.disabled,true);
-  let playing=1;
-  session.player={getPlayerState:()=>playing,pauseVideo(){playing=2;},playVideo(){playing=1;}};
-  session.ready=true;
-  session.syncMini();
-  assert.equal(play.disabled,false);
-  assert.equal(play['aria-label'],'일시정지');
-  const clickPlay=()=>handlers.click({target:play,stopPropagation(){}});
-  clickPlay();
-  assert.equal(playing,2);
-  session.syncMini(playing);
-  assert.equal(play['aria-label'],'재생');
-  clickPlay();
-  assert.equal(playing,1);
-  session.syncMini(3);
-  assert.equal(play['aria-label'],'일시정지');
   const finger={target:grip,button:0,pointerId:1,clientX:205,clientY:725,type:'pointerup'};
   const end={cancelable:true,target:grip,touches:[],changedTouches:[{}],preventDefault(){}};
   handlers.pointerdown(finger);
   handlers.pointermove({...finger,clientX:65,clientY:255});
   handlers.pointerup(finger);handlers.touchend(end);
   assert.equal(clicks,0);
-  assert.deepEqual([...corners],['cn-mini-left','cn-mini-top']);
-  // The browser may hand off iframe scrolling instead of sending pointer events.
-  session.shiftMini(-176,-352);
-  assert.equal(box.style.transform,'translate(-150px,-352px)');
-  session.snapMini();
-  assert.equal(box.style.transform,'');
+  assert.deepEqual([...corners],['cn-mini-left']);
+  assert.equal(style.get('--mini-y'),'30px');
   handlers.pointerdown(finger);handlers.pointerup(finger);handlers.touchend(end);
   assert.equal(clicks,1);
   const second={...finger,pointerId:2,clientX:305};
   handlers.pointerdown(finger);handlers.pointerdown(second);
-  for(const [clientX,width] of [[255,200],[285,240],[355,370]]){
+  for(const [clientX,width] of [[245,144],[285,240],[355,346]]){
     handlers.pointermove({...second,clientX});
-    assert.equal(session.miniWidth,width);
+    assert.equal(session.mini.cardLayout.width,width);
   }
   handlers.pointerup(second);handlers.pointerup(finger);handlers.touchend(end);
   assert.equal(clicks,1);
   session.disposeMini();
   assert.equal(session.disposeMini,null);
-  assert.equal(session.snapMini,null);
-  assert.equal(session.shiftMini,null);
-  assert.equal(style.has('--mini-scale'),false);
-  assert.equal(style.has('--mini-base'),false);
-  assert.equal(session.syncMini,null);
+  assert.equal(style.has('--mini-height'),false);
 }
 const wireGrip=vm.runInNewContext(src.replace(/\}\)\(\);\s*$/, 'return (p,s)=>{clipSession=s;bindCommentGrip(p,s)};})();'),{window:events,document:events});
 const grip={setPointerCapture(){},setAttribute(k,v){this[k]=v;}};

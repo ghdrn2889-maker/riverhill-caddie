@@ -506,8 +506,6 @@ body:has(#cn-page[open]){overflow:hidden}
 /* 주소창·기기 회전으로 뷰포트가 바뀌어도 스크롤 중립점은 고정한다. */
 #cn-page .cn-pan::after{content:"";display:block;height:720px}
 #cn-page .cn-pan{overscroll-behavior:contain}
-#cn-page .cn-docked .cn-pan::after{width:calc(100% + 900px);height:1600px}
-#cn-page .cn-docked .cn-pan iframe{left:0}
 #cn-page .cn-cinema:is(:fullscreen,:-webkit-full-screen){background:#fff;width:100%;height:100%}
 #cn-page .cn-watch-title,#cn-page .cn-shrink{touch-action:pan-x;user-select:none}
 #cn-page .cn-cinema:has(.cn-rotate-offer) .cn-expand{visibility:hidden}
@@ -528,67 +526,33 @@ body:has(#cn-page[open]){overflow:hidden}
 #cn-page .cn-player.cn-reading:not(.cn-grabbing) .cn-short-sheet[data-order]:not([hidden]){height:100%}
 #cn-page .cn-player.cn-reading.cn-grabbing .cn-short-sheet[data-order]:not([hidden]){align-self:end}
 #cn-page .cn-player:not(.cn-grabbing) .cn-short-sheet[data-order]{transition:height .2s ease-out}
-#cn-page[data-section=clip] main:has(.cn-docked){padding-bottom:calc(var(--mini-height,250px) + 18px + env(safe-area-inset-bottom))}
-/* The remote stays below the iframe. Keep the feed interactive outside the dock. */
-#cn-page .cn-cinema.cn-docked{
-  --video-width:clamp(212px,56vw,264px);
-  --room:calc(100dvw - env(safe-area-inset-left) - env(safe-area-inset-right) - 4px);
-  --limit:calc((100dvh - 74px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * 16 / 9);
-  --width:max(200px,min(var(--video-width),var(--room),var(--limit)));
-  --edge:clamp(2px,(var(--room) - var(--width)) / 2 + 2px,10px);
-  position:fixed;inset:auto calc(env(safe-area-inset-right) + var(--edge)) env(safe-area-inset-bottom) auto;
-  z-index:5;display:flex;flex-direction:column;width:var(--width);height:auto;
-  min-height:0;padding:0;background:transparent;pointer-events:none;align-items:center;gap:0;
+#cn-page[data-section=clip] main:has(.cn-docked){padding-bottom:calc(var(--mini-height,148px) + 24px + env(safe-area-inset-bottom))}
+/* The entire floating card is a thumbnail. There is no embedded player behind it. */
+#cn-page .cn-docked{
+  --edge:max(12px,(100dvw - 620px) / 2 + 12px);
+  --mini-limit:max(144px,(100dvh - var(--mini-head,96px) - 64px - env(safe-area-inset-bottom)) * 16 / 9);
+  --mini-width:min(var(--video-width,184px),var(--mini-limit),calc(100dvw - 2 * var(--edge) - env(safe-area-inset-left) - env(safe-area-inset-right)));
+  --mini-bottom:calc(100dvh - var(--mini-width) * 9 / 16 - 58px - env(safe-area-inset-bottom));
+  position:fixed;z-index:5;right:calc(var(--edge) + env(safe-area-inset-right));
+  top:min(var(--mini-bottom),max(var(--mini-head,96px) + 6px,var(--mini-y,var(--mini-bottom))));
+  width:var(--mini-width);background:#19202a;color:white;border-radius:13px;
+  overflow:hidden;box-shadow:0 2px 5px #0002,0 7px 24px #0815234d;
 }
-#cn-page .cn-cinema.cn-mini-left{left:calc(env(safe-area-inset-left) + var(--edge));right:auto}
-#cn-page .cn-cinema.cn-mini-top{
-  top:clamp(0px,calc(var(--mini-head,100px) + 2px),calc(100dvh - var(--mini-height,250px) - 10px - env(safe-area-inset-bottom)));
-  bottom:auto;
-}
-#cn-page .cn-library:has(+ .cn-mini-top) .cn-library-list{padding-top:calc(var(--mini-height,250px) + 14px)}
-#cn-page .cn-cinema.cn-docked .cn-screen{
-  position:relative;flex:none;width:100%;height:auto;max-width:none;min-height:0;aspect-ratio:16/9;
-  pointer-events:auto;border-radius:0;box-shadow:0 1px 3px #0002,0 4px 14px #0003;
-}
-/* Scale the entire preview, including the native controls, without cropping the frame. */
-#cn-page .cn-cinema.cn-docked .cn-stage{
-  inset:0 auto auto 0;width:max(var(--mini-base),100%);aspect-ratio:16/9;
-  transform-origin:top left;transform:scale(var(--mini-scale,1));
-}
-#cn-page .cn-docked .cn-view-info{display:none}
-/* A shallow tab directly under the picture, with full-height touch targets. */
-#cn-page .cn-mini-controls{
-  position:relative;display:flex;flex:0 0 44px;width:156px;
-  pointer-events:auto;user-select:none;touch-action:none;color:white;
-}
-#cn-page .cn-mini-controls::before{
-  content:"";position:absolute;inset:0 0 12px;pointer-events:none;
-  background:rgba(18,24,32,.90);border-radius:0 0 16px 16px;
-  -webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);
-  box-shadow:inset 0 -1px #ffffff20,0 2px 6px #0a111c26;
-}
-#cn-page .cn-mini-controls button{
-  position:relative;width:46px;flex:none;touch-action:none;color:inherit;
-  padding:0 0 12px;border-radius:0 0 14px 14px;
-}
-#cn-page .cn-mini-controls svg{
-  width:18px;height:18px;stroke-width:2;pointer-events:none;
-}
-#cn-page .cn-mini-play svg{width:15px;height:15px;stroke-width:1.4}
-#cn-page .cn-mini-controls .cn-mini-grip{flex:1}
-#cn-page .cn-mini-grip::before{
-  content:"";position:absolute;inset:9px 0 auto;height:13px;
-  border-inline:1px solid #ffffff2e;pointer-events:none;
-}
-#cn-page .cn-mini-grip svg{width:22px;height:22px;transform:rotate(180deg);stroke-width:2.1}
-#cn-page .cn-mini-controls button:active{opacity:.75;transform:scale(.94)}
-#cn-page .cn-mini-controls .cn-mini-grip:active{cursor:grabbing}
+#cn-page .cn-docked.cn-mini-left{left:calc(var(--edge) + env(safe-area-inset-left));right:auto}
+#cn-page .cn-mini-controls{display:grid;grid-template-columns:minmax(0,1fr) 44px;touch-action:none;user-select:none;-webkit-touch-callout:none}
+#cn-page .cn-mini-controls button{touch-action:none;color:inherit}
 #cn-page .cn-mini-controls :focus-visible{outline-offset:-4px}
-@media(prefers-reduced-motion:no-preference){
-  #cn-page .cn-mini-controls{animation:cn-remote-in .23s cubic-bezier(.2,.72,.18,1) .08s backwards}
-  #cn-page .cn-mini-controls button{transition:transform .12s}
+#cn-page .cn-mini-controls svg{pointer-events:none;flex:none}
+#cn-page .cn-mini-poster{position:relative;grid-column:1/-1;width:100%;aspect-ratio:16/9;background:#263240}
+#cn-page .cn-mini-poster img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none}
+#cn-page .cn-mini-poster svg{
+  position:relative;width:36px;height:36px;border-radius:50%;background:#0b121bc7;
+  border:1px solid #ffffff6e;padding:9px 8px 9px 10px;
 }
-@keyframes cn-remote-in{from{opacity:0;transform:translateY(-5px)}}
+#cn-page .cn-mini-title{justify-content:flex-start;gap:6px;padding-left:10px;min-width:0;font-size:12px;font-weight:640}
+#cn-page .cn-mini-title span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#cn-page .cn-mini-title svg{width:20px;height:15px}
+#cn-page .cn-mini-close svg{width:18px;height:18px}
 #cn-page .cn-cinema .cn-shrink{display:none}
 #cn-page .cn-cinema .cn-screen.cn-expanded{
   position:fixed;inset:0;z-index:10;width:100vw;height:100vh;width:100dvw;height:100dvh;
