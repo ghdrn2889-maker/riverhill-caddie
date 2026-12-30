@@ -519,168 +519,56 @@ console.log('Wide screen passed: up/down, jitter, app and embedded fullscreen, u
 {
   const remote=vm.runInNewContext(src.replace(/\}\)\(\);\s*$/, 'return miniControls;})();'),{window:events,document:events});
   const controls=remote({title:'티샷 <연습>',id:'123456789ab'});
-  assert.deepEqual([...controls.matchAll(/data-cn="([^"]+)"/g)].map(m=>m[1]),['miniOpen','miniOpen','miniClose']);
-  assert.match(controls,/cn-mini-poster.*123456789ab\/mqdefault\.jpg/);
+  assert.deepEqual([...controls.matchAll(/data-cn="([^"]+)"/g)].map(m=>m[1]),['miniOpen','miniClose']);
   assert.match(controls,/티샷 &lt;연습&gt; 재생 화면과 추천 영상으로 돌아가기/);
-  assert.doesNotMatch(controls,/<iframe|<video|miniPlay/);
-  // 작은 기기에서는 재생 영역이 썸네일보다 세로로 길어도 접는 도중에 이미지가 늘어나지 않는다.
-  const fly=vm.runInNewContext(src.replace(/\}\)\(\);\s*$/, 'return flyClip;})();'),{
-    window:{...events,matchMedia:()=>({matches:false})},document:events
-  });
-  let motion;
-  fly({getBoundingClientRect:()=>({left:120,top:450,width:184,height:147.5}),
-    animate(frames){motion=frames;}},{left:0,top:100,width:320,height:200},215,true);
-  assert.ok(motion[0].transform.endsWith('scale('+320/184+','+320/184+')'));
-  assert.equal(motion[0].clipPath,'inset(0 0 44px round 13px)');
-  assert.equal(motion[1].transform,'none');
-  const position=vm.runInNewContext(src.replace(/\}\)\(\);\s*$/, 'return miniPosition;})();'),{window:events,document:events});
-  const player={getCurrentTime:()=>127.83,getPlayerState:()=>1,getVideoData:()=>({video_id:other.id})};
-  assert.equal(position({player,ready:true},other.id),127);
-  assert.equal(position({player,ready:true},first.id),0);
-  assert.equal(position({player,ready:false,resumeAt:31},other.id),31);
-  assert.equal(position({player:{...player,getPlayerState:()=>0},ready:true},other.id),0);
-  // 접힌 카드에서는 정지된 동일 영상만 재사용한다. 재생 신호가 오면 즉시 폐기한다.
-  let callbacks,removed=0;
-  let state=2,pauses=0,timer,delay;
-  const idle={...player,getPlayerState:()=>state,pauseVideo(){pauses++;},destroy(){removed++;}};
-  const miniApi=vm.runInNewContext(src.replace(/\}\)\(\);\s*$/, `
-    main={querySelector:()=>null};view={page:'play'};
-    return {attachPlayer,pausedVideo,pauseForMini,releasePlayer,session:()=>clipSession,
-      resume(id){view.id=id;resumeMini(clipSession,id);},cancel(){cancelMiniResume(clipSession);}};
-  })();`),{innerHeight:800,setTimeout(fn,ms){delay=ms;return timer=fn;},clearTimeout(fn){if(fn===timer)timer=null;},
-  window:{...events,YT:{Player:class{
-    constructor(node,{events}){callbacks=events;return idle;}
-  }}},document:events});
-  const node={isConnected:true,closest(){return null;},remove(){this.isConnected=false;}};
-  miniApi.attachPlayer(node);
-  await Promise.resolve();
-  const parked=miniApi.session();
-  assert.equal(miniApi.pausedVideo(parked,other.id),false);
-  parked.ready=true;
-  assert.equal(miniApi.pausedVideo(parked,other.id),true);
-  assert.equal(miniApi.pausedVideo(parked,first.id),false);
-  // playVideo 직후의 이전 정지값, 버퍼링 중 지연, 뒤늦은 재생 신호를 순서대로 재현한다.
-  const results=[];
-  const fold=()=>miniApi.pauseForMini(parked,other.id,()=>results.push(miniApi.pausedVideo(parked,other.id)));
-  const signal=value=>{state=value;callbacks.onStateChange({data:value});};
-  parked.playPending=true;
-  fold();
-  assert.equal(pauses,1);
-  signal(3);
-  const expired=timer;
-  timer();
-  const bufferingWait=delay;
-  assert.equal(pauses,2);
-  signal(1);
-  signal(1);
-  assert.equal(pauses,3);
-  assert.deepEqual(results,[]);
-  signal(2);
-  assert.deepEqual(results,[true]);
-  assert.equal(timer,null);
-  signal(1);
-  fold();
-  expired();
-  assert.equal(pauses,4);
-  timer();
-  assert.ok(delay<bufferingWait);
-  timer();
-  assert.deepEqual(results,[true,false]);
-  signal(2);
-  fold();
-  assert.deepEqual(results,[true,false,true]);
-  assert.equal(timer,null);
-  parked.ready=false;
-  state=3;
-  fold();
-  const pending=timer;
-  callbacks.onReady();
-  signal(2);
-  assert.deepEqual(results,[true,false,true,true]);
-  parked.playPending=true;
-  fold();
-  pending();
-  callbacks.onError();
-  assert.deepEqual(results,[true,false,true,true,false]);
-  assert.equal(timer,null);
-  parked.ready=true;
-  signal(2);
-  let plays=0;
-  node.getBoundingClientRect=()=>({top:0,bottom:216,height:216,width:384});
-  idle.playVideo=()=>{plays++;};
-  miniApi.resume(other.id);
-  assert.equal(plays,1);
-  signal(2);
-  parked.quickUntil=Date.now()+2000;
+  assert.doesNotMatch(controls,/<iframe|<video|<img|miniPlay/);
+  // 같은 화면의 표시 방식만 바꾼다. 재생/정지 호출, iframe 교체, 숨김을 허용하지 않는다.
+  const classes=new Set(),node={isConnected:true};
+  let toolbar='',destroyed=0;
+  const cinema={
+    classList:{add:k=>classes.add(k),remove:k=>classes.delete(k)},
+    contains:()=>false,remove(){node.isConnected=false;},
+    insertAdjacentHTML(pos,html){toolbar=html;},
+    querySelector(sel){
+      if(sel==='.cn-screen')return {getBoundingClientRect:()=>({width:390,height:220})};
+      if(sel==='.cn-mini-controls')return {remove(){toolbar='';}};
+    }
+  };
+  const library={inert:true};
+  const host={
+    scrollTop:0,focus(){},querySelectorAll:()=>[],querySelector(sel){
+      if(sel==='.cn-library')return library;
+      if(sel.startsWith('.cn-cinema'))return cinema;
+      return null;
+    }
+  };
+  const api=vm.runInNewContext(src.replace(/\}\)\(\);\s*$/, `
+    return (mainNode,video,frame,player)=>{
+      data={videos:[video]};view={page:'play',id:video.id};
+      main=mainNode;dialog={dataset:{},classList:{add(){},remove(){}},setAttribute(){}};
+      stack=[{page:'clip'}];
+      const original=clipSession={frame,player,homeList:{source:data,root:main.querySelector('.cn-library')}};
+      return {dockVideo,undockVideo,original,current:()=>clipSession};
+    };
+  })();`),{window:events,document:events,history:{state:{cn:2},back(){},pushState(){}}});
+  const player={destroy(){destroyed++;}};
+  const mini=api(host,other,node,player);
   for(let i=0;i<10;i++){
-    miniApi.resume(other.id);
-    assert.equal(plays,1);
-    miniApi.cancel();
-    assert.equal(timer,null);
+    mini.dockVideo();
+    assert.ok(classes.has('cn-docked')&&toolbar&&!cinema.hidden&&!library.inert);
+    assert.equal(mini.current(),mini.original);
+    assert.equal(mini.current().mini.id,other.id);
+    mini.undockVideo();
+    assert.ok(!classes.has('cn-docked')&&!toolbar&&library.inert);
+    assert.equal(mini.current().frame,node);
+    assert.equal(mini.current().player,player);
+    assert.equal(destroyed,0);
   }
-  miniApi.resume(other.id);
-  timer();
-  assert.equal(plays,2);
-  signal(2);
-  miniApi.resume(other.id);
-  signal(3);
-  assert.equal(timer,null);
-  assert.equal(plays,2);
-  signal(2);
-  console.log('Rapid clip reopen passed: stale pause, buffering, retry, timeout and immediate pause.');
-  parked.mini={id:other.id};
-  callbacks.onStateChange({data:2});
-  const beforeBuffer=pauses;
-  signal(3);
-  signal(3);
-  assert.equal(pauses,beforeBuffer+1);
-  assert.ok(timer);
-  signal(2);
-  assert.equal(timer,null);
-  assert.equal(removed,0);
-  callbacks.onStateChange({data:1});
-  assert.equal(removed,1);
+  mini.dockVideo();
+  mini.undockVideo(true);
+  assert.equal(destroyed,1);
   assert.equal(node.isConnected,false);
-  miniApi.releasePlayer();
-  assert.equal(removed,1);
-  const resume=vm.runInNewContext(src.replace(/\}\)\(\);\s*$/, 'return (videos,id,t)=>{data={videos};return clipPage(id,true,t);};})();'),{window:events,document:events});
-  assert.match(resume(all,other.id,127),/&amp;start=127"/);
-  assert.doesNotMatch(resume(all,first.id,127),/&amp;start=/);
-  assert.doesNotMatch(resume(all,other.id,NaN),/&amp;start=/);
-  const handlers={},corners=new Set(),session={mini:{}};
-  let clicks=0;
-  const grip={addEventListener(){},setAttribute(){},setPointerCapture(){},click(){clicks++;},
-    closest(sel){return sel==='[data-cn]'||sel==='.cn-mini-grip'?this:null;}};
-  const tools={addEventListener(n,f){handlers[n]=f;}};
-  const style=new Map(),layout={setProperty:(k,v)=>style.set(k,v),removeProperty:k=>style.delete(k)};
-  const box={isConnected:true,
-    querySelector:()=>tools,style:layout,classList:{contains:k=>corners.has(k),toggle(k,on){if(on)corners.add(k);else corners.delete(k);}},
-    getBoundingClientRect(){return {left:this.style.transform?10:150,top:this.style.transform?30:500,width:300,height:200};}};
-  vm.runInNewContext(src.replace(/\}\)\(\);\s*$/, 'return (box,session)=>{main={style:box.style};bindMiniMove(box,session);};})();'),{
-    window:events,document:events,innerWidth:370,innerHeight:800,getComputedStyle:()=>({width:'230px'}),setTimeout(){},clearTimeout(){}
-  })(box,session);
-  assert.equal(style.get('--mini-height'),'200px');
-  const finger={target:grip,button:0,pointerId:1,clientX:205,clientY:725,type:'pointerup'};
-  const end={cancelable:true,target:grip,touches:[],changedTouches:[{}],preventDefault(){}};
-  handlers.pointerdown(finger);
-  handlers.pointermove({...finger,clientX:65,clientY:255});
-  handlers.pointerup(finger);handlers.touchend(end);
-  assert.equal(clicks,0);
-  assert.deepEqual([...corners],['cn-mini-left']);
-  assert.equal(style.get('--mini-y'),'30px');
-  handlers.pointerdown(finger);handlers.pointerup(finger);handlers.touchend(end);
-  assert.equal(clicks,1);
-  const second={...finger,pointerId:2,clientX:305};
-  handlers.pointerdown(finger);handlers.pointerdown(second);
-  for(const [clientX,width] of [[245,144],[285,240],[355,346]]){
-    handlers.pointermove({...second,clientX});
-    assert.equal(session.mini.cardLayout.width,width);
-  }
-  handlers.pointerup(second);handlers.pointerup(finger);handlers.touchend(end);
-  assert.equal(clicks,1);
-  session.disposeMini();
-  assert.equal(session.disposeMini,null);
-  assert.equal(style.has('--mini-height'),false);
+  console.log('Fixed mini player passed: same visible frame, ten folds, close once.');
 }
 const wireGrip=vm.runInNewContext(src.replace(/\}\)\(\);\s*$/, 'return (p,s)=>{clipSession=s;bindCommentGrip(p,s)};})();'),{window:events,document:events});
 const grip={setPointerCapture(){},setAttribute(k,v){this[k]=v;}};
