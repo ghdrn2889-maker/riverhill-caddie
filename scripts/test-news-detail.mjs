@@ -480,23 +480,35 @@ assert.equal(panEvents.size,0);
 assert.equal(handlers.has('fullscreenchange'),false);
 console.log('Wide screen passed: up/down, jitter, app and embedded fullscreen, unlock, cleanup.');
 {
-  const handlers={},corners=new Set();
-  let opened=0;
-  const grip={addEventListener(n,f){handlers[n]=f;},setPointerCapture(){},click(){opened++;}};
-  const box={querySelector:()=>grip,style:{},classList:{toggle(k,on){if(on)corners.add(k);else corners.delete(k);}},
-    getBoundingClientRect(){return {left:this.style.transform?10:150,top:this.style.transform?30:500,width:210,height:244};}};
-  vm.runInNewContext(src.replace(/\}\)\(\);\s*$/, 'return bindMiniMove;})();'),{
-    window:events,document:events,innerWidth:370,innerHeight:800
-  })(box);
-  const finger={isPrimary:true,button:0,pointerId:1,clientX:205,clientY:725,type:'pointerup'};
-  const end={cancelable:true,touches:[],changedTouches:[{}],preventDefault(){}};
+  const handlers={},corners=new Set(),session={};
+  let clicks=0;
+  const grip={addEventListener(){},setAttribute(){},setPointerCapture(){},click(){clicks++;},
+    closest(sel){return sel==='button'||sel==='.cn-mini-grip'?this:null;}};
+  const tools={addEventListener(n,f){handlers[n]=f;},querySelector:()=>grip,classList:{add(){},remove(){},toggle(){}}};
+  const box={querySelector:()=>tools,style:{setProperty(){}},classList:{contains:k=>corners.has(k),toggle(k,on){if(on)corners.add(k);else corners.delete(k);}},
+    getBoundingClientRect(){return {left:this.style.transform?10:150,top:this.style.transform?30:500,width:300,height:200};}};
+  vm.runInNewContext(src.replace(/\}\)\(\);\s*$/, 'return (box,session)=>{main={style:{removeProperty(){}}};bindMiniMove(box,session);};})();'),{
+    window:events,document:events,innerWidth:370,innerHeight:800,setTimeout(){},clearTimeout(){}
+  })(box,session);
+  const finger={target:grip,button:0,pointerId:1,clientX:205,clientY:725,type:'pointerup'};
+  const end={cancelable:true,target:grip,touches:[],changedTouches:[{}],preventDefault(){}};
   handlers.pointerdown(finger);
   handlers.pointermove({...finger,clientX:65,clientY:255});
   handlers.pointerup(finger);handlers.touchend(end);
-  assert.equal(opened,0);
+  assert.equal(clicks,0);
   assert.deepEqual([...corners],['cn-mini-left','cn-mini-top']);
   handlers.pointerdown(finger);handlers.pointerup(finger);handlers.touchend(end);
-  assert.equal(opened,1);
+  assert.equal(clicks,1);
+  const second={...finger,pointerId:2,clientX:305};
+  handlers.pointerdown(finger);handlers.pointerdown(second);
+  for(const [clientX,width] of [[255,200],[285,240],[355,370]]){
+    handlers.pointermove({...second,clientX});
+    assert.equal(session.miniWidth,width);
+  }
+  handlers.pointerup(second);handlers.pointerup(finger);handlers.touchend(end);
+  assert.equal(clicks,1);
+  session.disposeMini();
+  assert.equal(session.disposeMini,null);
 }
 const wireGrip=vm.runInNewContext(src.replace(/\}\)\(\);\s*$/, 'return (p,s)=>{clipSession=s;bindCommentGrip(p,s)};})();'),{window:events,document:events});
 const grip={setPointerCapture(){},setAttribute(k,v){this[k]=v;}};

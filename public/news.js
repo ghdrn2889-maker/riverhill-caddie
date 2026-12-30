@@ -9,6 +9,7 @@ const icons={
  close:'M5 5l14 14M19 5 5 19',
  share:'M13 4l9 8-9 8v-5c-5 0-8 1-11 5 1-8 4-11 11-12z',
  expand:'M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5',
+ resize:'M3 12h18M8 7l-5 5 5 5m8-10 5 5-5 5',
  shrink:'M4 9h5V4m6 0v5h5m0 6h-5v5m-6 0v-5H4',
  chat:'M4 4h16v12H9l-5 4zM8 9h8M8 12h5',
  flag:'M5 21V4m0 1c5-5 9 4 15 0v10c-6 4-10-5-15 0',
@@ -1461,6 +1462,7 @@ function releasePlayer(){
   const session=clipSession;
   clipSession=null;
   if(session?.watchTimer)clearInterval(session.watchTimer);
+  session?.disposeMini?.();
   session?.disposeWide?.();
   try{session?.player?.destroy();}catch{session.frame.remove();}
 }
@@ -1645,49 +1647,105 @@ function bindWideScreen(session,box){
   };
 }
 // Keep the original iframe mounted during transitions. Moving it would reload YouTube.
-// iframe 위를 덮지 않고 제목 줄을 손잡이로 쓴다. 위치는 회전 뒤에도 모서리에 고정한다.
-function bindMiniMove(box){
-  const grip=box.querySelector('.cn-mini-restore');
-  let start=null,moved=false;
-  grip.addEventListener('pointerdown',ev=>{
-    if(!ev.isPrimary||ev.button!==0)return;
-    moved=false;
-    start={id:ev.pointerId,x:ev.clientX,y:ev.clientY,r:box.getBoundingClientRect()};
-    grip.setPointerCapture(ev.pointerId);
+// YouTube 내부는 직접 조작할 수 있도록 두고 외부 손잡이에서만 제스처를 받는다.
+function bindMiniMove(box,session){
+  const tools=box.querySelector('.cn-mini-controls'),grip=tools.querySelector('.cn-mini-grip');
+  const points=new Map();
+  let start,dragged=false,timer;
+  function reveal(open=true){
+    clearTimeout(timer);
+    tools.classList.toggle('cn-awake',open);
+    grip.setAttribute('aria-expanded',String(open));
+    if(open&&!points.size)timer=setTimeout(()=>reveal(false),3200);
+  }
+  function resize(width){
+    session.miniWidth=Math.max(200,Math.min(innerWidth,640,width));
+    box.style.setProperty('--video-width',session.miniWidth+'px');
+  }
+  if(session.miniWidth)resize(session.miniWidth);
+  const distance=()=>{
+    const [a,b]=points.values();
+    return Math.max(1,Math.hypot(a.x-b.x,a.y-b.y));
+  };
+  tools.addEventListener('pointerdown',ev=>{
+    if(ev.button!==0||points.size>=2)return;
+    clearTimeout(timer);
+    const {pointerId:id,clientX:x,clientY:y}=ev;
+    points.set(id,{x,y});
+    ev.target.closest('button').setPointerCapture(id);
+    tools.classList.add('cn-active');
+    if(points.size===2){
+      dragged=true;
+      box.style.transform='';
+      start={mode:'pinch',span:distance(),width:box.getBoundingClientRect().width};
+      return;
+    }
+    dragged=false;
+    const mode=ev.target.closest('.cn-mini-size')?'resize':ev.target.closest('.cn-mini-grip')?'move':'button';
+    start={mode,x,y,r:box.getBoundingClientRect(),sign:box.classList.contains('cn-mini-left')?1:-1};
   });
-  grip.addEventListener('pointermove',ev=>{
-    if(start?.id!==ev.pointerId)return;
-    const {r,x,y}=start;
-    const dx=ev.clientX-x,dy=ev.clientY-y;
-    if(!moved&&Math.hypot(dx,dy)<7)return;
-    moved=true;
+  tools.addEventListener('pointermove',ev=>{
+    if(!points.has(ev.pointerId)||!start)return;
+    const x=ev.clientX,y=ev.clientY;
+    points.set(ev.pointerId,{x,y});
+    if(start.mode==='pinch')return resize(start.width*distance()/start.span);
+    const {r,mode}=start,dx=x-start.x,dy=y-start.y;
+    if(!dragged&&Math.hypot(dx,dy)<5)return;
+    dragged=true;
+    if(mode==='resize')return resize(r.width+dx*start.sign);
+    if(mode!=='move')return;
     const left=Math.max(0,Math.min(innerWidth-r.width,r.left+dx));
     const top=Math.max(0,Math.min(innerHeight-r.height,r.top+dy));
     box.style.transform='translate('+(left-r.left)+'px,'+(top-r.top)+'px)';
   });
   function finish(ev){
-    if(start?.id!==ev.pointerId)return;
+    if(!points.delete(ev.pointerId))return;
+    const moving=dragged&&start?.mode==='move';
     start=null;
-    if(!moved)return;
-    const r=box.getBoundingClientRect();
-    box.style.transform='';
-    if(ev.type==='pointerup'){
-      box.classList.toggle('cn-mini-left',r.left+r.width/2<innerWidth/2);
-      box.classList.toggle('cn-mini-top',r.top+r.height/2<innerHeight/2);
+    if(points.size)return;
+    tools.classList.remove('cn-active');
+    if(moving){
+      const r=box.getBoundingClientRect();
+      box.style.transform='';
+      if(ev.type==='pointerup'){
+        box.classList.toggle('cn-mini-left',r.left+r.width/2<innerWidth/2);
+        box.classList.toggle('cn-mini-top',r.top+r.height/2<innerHeight/2);
+      }
+      if(box.animate&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+        const to=box.getBoundingClientRect();
+        box.animate([{transform:'translate('+(r.left-to.left)+'px,'+(r.top-to.top)+'px)'},{transform:'none'}],{duration:190,easing:'ease-out'});
+      }
     }
-    if(box.animate&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
-      const to=box.getBoundingClientRect();
-      box.animate([{transform:'translate('+(r.left-to.left)+'px,'+(r.top-to.top)+'px)'},{transform:'none'}],{duration:190,easing:'ease-out'});
-    }
+    reveal();
   }
-  for(const event of ['pointerup','pointercancel','lostpointercapture'])grip.addEventListener(event,finish);
-  // 위치가 바뀐 직후 Chrome이 합성 click을 생략하더라도 한 번 탭으로 복귀한다.
-  grip.addEventListener('touchend',ev=>{
+  for(const event of ['pointerup','pointercancel','lostpointercapture'])tools.addEventListener(event,finish);
+  // 위치가 바뀐 직후 Chromium이 합성 클릭을 생략할 수 있어 단일 탭만 직접 처리한다.
+  tools.addEventListener('touchend',ev=>{
     if(!ev.cancelable||ev.touches.length)return;
     ev.preventDefault();
-    if(!moved&&ev.changedTouches.length===1)grip.click();
+    if(!dragged&&ev.changedTouches.length===1)ev.target.closest('button')?.click();
   },{passive:false});
-  grip.addEventListener('click',ev=>{if(moved&&ev.detail){ev.preventDefault();ev.stopPropagation();}});
+  tools.addEventListener('click',ev=>{
+    if(dragged&&ev.detail){ev.preventDefault();ev.stopPropagation();return;}
+    if(ev.target.closest('.cn-mini-grip,.cn-mini-size'))ev.stopPropagation();
+    if(ev.target.closest('.cn-mini-size')){
+      resize(box.getBoundingClientRect().width>260?220:200*16/9);
+    }
+    reveal();
+  });
+  grip.addEventListener('focus',()=>reveal());
+  const observer=typeof ResizeObserver==='function'?new ResizeObserver(()=>{
+    if(box.isConnected)main.style.setProperty('--mini-height',box.offsetHeight+'px');
+  }):null;
+  observer?.observe(box);
+  session.disposeMini=()=>{
+    clearTimeout(timer);
+    observer?.disconnect();
+    main.style.removeProperty('--mini-height');
+    points.clear();
+    session.disposeMini=null;
+  };
+  reveal();
 }
 function dockVideo(){
   const session=clipSession,cinema=main.querySelector('.cn-cinema');
@@ -1700,14 +1758,16 @@ function dockVideo(){
   dialog.dataset.section='clip';
   dialog.setAttribute('aria-label','캐디 클립 · 미니플레이어');
   cinema.classList.add('cn-docked');
-  cinema.insertAdjacentHTML('beforeend','<div class="cn-mini-controls">'+
-    btn('miniOpen',svg('expand')+'<strong>'+e(clipTitle(v))+'</strong>','영상 크게 보기 · '+clipTitle(v),'cn-mini-restore')+
-    btn('miniClose',svg('close'),'미니플레이어 닫기')+'</div>');
-  bindMiniMove(cinema);
+  cinema.insertAdjacentHTML('beforeend','<div class="cn-mini-controls" role="group" aria-label="미니플레이어 조절">'+
+    btn('miniTools','','미니플레이어 조절 · 한 손가락으로 이동, 두 손가락으로 크기 조절','cn-mini-grip')+
+    btn('miniSize',svg('resize'),'크기 변경 · 좌우로 끌거나 눌러서 전환','cn-mini-size')+
+    btn('miniOpen',svg('expand'),'영상 크게 보기 · '+clipTitle(v),'cn-mini-restore')+
+    btn('miniClose',svg('close'),'미니플레이어 닫기','cn-mini-close')+'</div>');
+  bindMiniMove(cinema,session);
   main.insertAdjacentHTML('afterbegin',libraryHome());
   bindLibraryPull(main.firstElementChild);
   main.scrollTop=0;
-  main.querySelector('.cn-mini-restore').focus({preventScroll:true});
+  main.querySelector('.cn-mini-grip').focus({preventScroll:true});
   session.rebase?.();
 }
 function undockVideo(close=false){
@@ -1725,6 +1785,8 @@ function undockVideo(close=false){
     history.pushState({cn:stack.length+1},'');
   }
   view=session.mini;session.mini=null;
+  session.disposeMini?.();
+  cinema.style.removeProperty('--video-width');
   main.querySelector('.cn-library').remove();
   cinema.querySelector('.cn-mini-controls').remove();
   cinema.classList.remove('cn-docked','cn-mini-left','cn-mini-top');
