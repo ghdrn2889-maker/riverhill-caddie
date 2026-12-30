@@ -757,12 +757,13 @@ console.log('Wide screen passed: up/down, jitter, app and embedded fullscreen, u
       assert.ok(mini.original.mini,'짧게 아래로 당겨도 닫히지 않음');
       area.scrollTop+=35;area.scroll();
       assert.equal(mini.original.mini,null,'손을 떼기 전에 즉시 복귀');
-      assert.equal(area.style.overflow,'clip');
-      frames.shift()();
+      // 같은 손가락이 여러 프레임 동안 계속 올라가도 새 전체화면 입력이 아니다.
+      while(frames.length)frames.shift()();
+      area.scrollTop+=108;area.scroll();
       area.scrollTop+=158;area.scroll();
       assert.equal(expanded,0,'남은 관성으로 전체화면까지 이동하면 안 됨');
       area.scrollend();
-      frames.shift()();
+      assert.equal(area.scrollTop,360);
       assert.equal(area.style.overflow,undefined);
     }else if(i===1){
       const target={closest:s=>s==='.cn-mini-title',setPointerCapture(){}};

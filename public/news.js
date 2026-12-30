@@ -286,6 +286,7 @@ function editor(d){
     (d.id?btn('amend','수정한 초안 저장','','cn-quiet'):'')+'<p role="alert"></p><button class="cn-primary">'+(d.id?'확인하고 게시':'초안 저장')+'</button>'+(d.id?btn('drop:'+d.id,'초안 삭제','','cn-quiet'):'')+'</form>';
 }
 function render(y=0,homeList=null){
+  if(keptClipRoot&&view.page!=='clip'&&(view.page!=='play'||clips().some(v=>v.id===view.id&&v.short)))releaseClipRoot();
   if(notice?.parentNode===main)dialog.append(notice);
   dialog.querySelector('.cn-card-menu')?.close();
   clearTimeout(poll);
@@ -1478,7 +1479,12 @@ function bindReels(rail){
 }
 
 // 재생을 요청할 때만 공식 IFrame API를 연결한다. 스크립트가 없어도 기본 임베드는 재생된다.
-let youtubeReady,clipSession,foldDepth;
+let youtubeReady,clipSession,foldDepth,keptClipRoot;
+function releaseClipRoot(){
+  const root=keptClipRoot;
+  keptClipRoot=null;
+  if(root&&document.fullscreenElement===root)document.exitFullscreen().catch(()=>{});
+}
 function pushClipHistory(){
   // 브라우저가 이전 기록으로 이동 중이면 새 화면부터 열고 popstate에서 기록만 맞춘다.
   if(!foldDepth)history.pushState({cn:stack.length+1},'');
@@ -1546,7 +1552,7 @@ function flyClip(node,from,duration=235,docking=false){
 }
 function bindWideSwipe(session,pan){
   const surface=pan.closest?.('.cn-screen'),host=pan.closest?.('.cn-cinema');
-  let full=false,timeout,baseHeight,baseWidth,track,last,velocity=0,offset=0,lifting=false,liftFrame;
+  let full=false,timeout,baseHeight,baseWidth,track,last,velocity=0,offset=0,lifting=false,liftTimer;
   const rest=()=>Math.round((pan.scrollHeight-pan.clientHeight)*(full?1:.5));
   let drop,dropY=0,folding=false,landing;
   function releaseFold(){
@@ -1598,6 +1604,7 @@ function bindWideSwipe(session,pan){
     };
   }
   function cancelDrop(){
+    if(drop&&!drop.rebound)pan.style?.removeProperty('overflow');
     drop?.cancel();
     drop=null;
     if(dropY)host.style.transform='';
@@ -1614,6 +1621,8 @@ function bindWideSwipe(session,pan){
     const flight=drop=host.animate([{transform:'translateY('+y+'px)'},{transform:'translateY('+end+'px)'}],
       {duration:close?155:165,easing:close?'cubic-bezier(.35,0,.8,.55)':'ease-out',fill:'both'});
     flight.rebound=!close;
+    // 닫기를 확정한 뒤에도 관성이 남으면 다음 목록 탭이 스크롤 정지에 소비된다.
+    if(close&&pan.style)pan.style.overflow='hidden';
     flight.onfinish=()=>{
       if(drop!==flight)return;
       cancelDrop();
@@ -1680,25 +1689,33 @@ function bindWideSwipe(session,pan){
   }
   function liftMini(scrolling=false){
     track=null;
-    // 터치 대상인 iframe은 그대로 두고 한 프레임 동안 이전 스크롤 컨테이너만 해제한다.
+    // 화면만 즉시 복귀시키고 같은 손가락의 스크롤 체인은 끝까지 미니가 소비한다.
+    // overflow를 바꾸면 Chromium이 중간 scrollend를 보내고 남은 이동을 새 입력으로 처리한다.
     lifting=scrolling;
-    if(lifting&&pan.style){
-      pan.style.overflow='clip';
-      liftFrame=requestAnimationFrame(()=>{liftFrame=requestAnimationFrame(finishLift);});
-    }
     undockVideo();
+    if(lifting)waitForLiftEnd();
+  }
+  function waitForLiftEnd(){
+    clearTimeout(liftTimer);
+    // 안드로이드에서 스크롤 한계에 닿거나 앱을 전환하면 scrollend가 누락되기도 한다.
+    // 화면 처리가 밀려도 다음 scroll 이벤트보다 먼저 타이머가 복귀를 확정하지 않게 한다.
+    const at=pan.scrollTop;
+    liftTimer=setTimeout(()=>{
+      if(!lifting)return;
+      if(at!==pan.scrollTop)return waitForLiftEnd();
+      finishLift();
+    },'onscrollend' in pan?650:340);
   }
   function finishLift(){
     if(!lifting)return;
-    if(liftFrame)cancelAnimationFrame(liftFrame);
-    liftFrame=null;lifting=false;
-    pan.style?.removeProperty('overflow');
+    clearTimeout(liftTimer);
+    lifting=false;
     reset(full);
   }
   function settle(){
     clearTimeout(timeout);
     if(folding)return;
-    if(lifting){if(!liftFrame)finishLift();return;}
+    if(lifting)return finishLift();
     if(session!==clipSession||!pan.isConnected||track)return;
     if(baseHeight!==pan.clientHeight||baseWidth!==pan.clientWidth)return reset(full);
     const dy=offset;
@@ -1747,7 +1764,11 @@ function bindWideSwipe(session,pan){
       if(!drop.rebound||Math.abs(rest()-pan.scrollTop)<2)return;
       cancelDrop();
     }
-    if(lifting)return;
+    if(lifting){
+      // 반대 방향으로 충분히 되돌린 경우에만 다음 축소 입력으로 넘긴다.
+      if(pan.scrollTop>=rest()-2)return waitForLiftEnd();
+      clearTimeout(liftTimer);lifting=false;
+    }
     if(session.turningBack?.())return;
     if(!full&&session.isWide?.())return reset(false);
     const y=rest()-pan.scrollTop;
@@ -1803,7 +1824,7 @@ function bindWideSwipe(session,pan){
       }
     }
     track=null;
-    if(ev.type==='pointercancel')return reset(full);
+    if(ev.type==='pointercancel'||ev.type==='lostpointercapture')return reset(full);
     if(!last)return;
     const stopClick=e=>{if(e.detail&&e.target===ev.target){e.stopPropagation();e.preventDefault();}};
     host.addEventListener('click',stopClick,true);
@@ -1820,7 +1841,7 @@ function bindWideSwipe(session,pan){
     if(!frame)frame=requestAnimationFrame(()=>{frame=null;resized();});
   }):null;
   resize?.observe(pan);
-  const events={pointerdown:down,pointermove:move,pointerup:up,pointercancel:up};
+  const events={pointerdown:down,pointermove:move,pointerup:up,pointercancel:up,lostpointercapture:up};
   for(const [name,fn] of Object.entries(events))host?.addEventListener(name,fn);
   pan.addEventListener('scroll',scroll,{passive:true});
   pan.addEventListener('scrollend',settle);
@@ -1869,6 +1890,8 @@ function bindWideScreen(session,box){
   };
   let lock,opening=false,disposed=false,returnY=0,retry,verify,leaving=false,active=false,failed=false;
   let enteredPortrait=false,returnTimer,exitTimer,suspended=false,needsResume=false;
+  let hadRoot=inCinema(),backTimer;
+  if(keptClipRoot===root)keptClipRoot=null;
   session.turningBack=()=>leaving||!!returnTimer;
   const portrait=()=>pan&&window.innerWidth>0&&
     (window.innerHeight>=window.innerWidth||(/^portrait/.test(orientation?.type)&&/Android/i.test(window.navigator?.userAgent||'')));
@@ -1994,11 +2017,26 @@ function bindWideScreen(session,box){
   function sync(){
     if(disposed)return;
     const full=current();
+    const lostRoot=hadRoot&&!full;
+    hadRoot=inCinema();
     if(inCinema()){
+      clearTimeout(backTimer);
       needsResume=false;
       clearOffer();
       if(!active)unlock();
       return;
+    }
+    // 설치형 Android의 첫 뒤로가기는 popstate 대신 전체화면 해제로만 전달된다.
+    // 앱 전환이나 실제 가로 재생 종료는 일반 재생의 뒤로가기가 아니다.
+    if(lostRoot&&!active&&!leaving&&!suspended&&!document.hidden&&!session.mini&&!session.inlineFull){
+      const previous=view;
+      const panel=view.shortOpen;
+      backTimer=setTimeout(()=>{
+        if(disposed||suspended||document.hidden||current()||session!==clipSession||
+          previous!==view||view.shortOpen!==panel||session.isWide()||session.mini)return;
+        if(panel)history.back();
+        else dockVideo();
+      },100);
     }
     if(leaving){if(!full&&!session.inlineFull)restore();return;}
     if(full===target||session.inlineFull){
@@ -2083,6 +2121,8 @@ function bindWideScreen(session,box){
   session.isWide=()=>active||opening||leaving||!!returnTimer;
   function suspend(){
     if(disposed)return;
+    clearTimeout(backTimer);
+    hadRoot=false;
     suspended=true;
     if(session.startCinema)needsResume=true;
     if(returnTimer)finishReturn();
@@ -2093,6 +2133,7 @@ function bindWideScreen(session,box){
   function resume(){
     if(disposed||!suspended||document.hidden||session!==clipSession)return;
     suspended=false;
+    hadRoot=inCinema();
     if(!current()&&!session.inlineFull){
       opening=false;
       if(active||leaving)restore();
@@ -2117,6 +2158,7 @@ function bindWideScreen(session,box){
   window.visualViewport?.addEventListener('resize',measure);
   session.disposeWide=()=>{
     disposed=true;
+    clearTimeout(backTimer);
     clearTimeout(exitTimer);exitTimer=null;
     host?.classList.remove('cn-turning','cn-returning');
     clearTimeout(returnTimer);
@@ -2131,7 +2173,12 @@ function bindWideScreen(session,box){
     window.visualViewport?.removeEventListener('resize',measure);
     unlock();
     if(current()===target)document.exitFullscreen().catch(()=>{});
-    else if(inCinema())session.releaseCinema?.();
+    else if(inCinema()){
+      // 미니 종료 시 전체화면을 해제했다 곧바로 다시 열면 Android가 다음 입력을 잃는다.
+      // 재생기는 폐기하고 목록의 화면만 유지한다. 클립을 벗어날 때 해제한다.
+      if(session.mini&&view.page==='clip')keptClipRoot=root;
+      else session.releaseCinema?.();
+    }
   };
 }
 // 축소 중에도 같은 iframe을 화면에 둔다. 부모를 옮기거나 src를 바꾸면 재생이 끊긴다.
@@ -2141,7 +2188,7 @@ function miniControls(v){
     btn('miniOpen',svg('down')+'<span>'+e(title)+'</span>',title+' 재생 화면과 추천 영상으로 돌아가기','cn-mini-title')+
     btn('miniClose',svg('close'),'미니플레이어 닫기','cn-mini-close')+'</div>';
 }
-function dockVideo(from,landed=false){
+function dockVideo(from,landed=false,popped=false){
   const session=clipSession,cinema=main.querySelector('.cn-cinema');
   if(!session||session.mini||session.isWide?.()||view.page!=='play'||!cinema)return;
   const v=clips().find(x=>x.id===view.id);
@@ -2160,7 +2207,7 @@ function dockVideo(from,landed=false){
   // 접기 전의 플레이어 폭을 유지해 재생 중인 영상에 작은 화면용 조작부가 다시 뜨지 않게 한다.
   const baseWidth=Math.max(356,screen.clientWidth);
   const parent=stack.at(-1);
-  const back=parent?.page==='clip'&&!parent.id&&(foldDepth||history.state?.cn===stack.length+1);
+  const back=parent?.page==='clip'&&!parent.id&&(popped||foldDepth||history.state?.cn===stack.length+1);
   const cached=session.homeList?.source===data?session.homeList:null;
   session.homeList=null;
   session.mini=view;
@@ -2191,6 +2238,11 @@ function dockVideo(from,landed=false){
     [{transform:'translateY(-10px)',opacity:0},{transform:'none',opacity:1}],{duration:120,easing:'ease-out'});
   if(cinema.cnFlight)cinema.cnFlight.dockWidth=window.innerWidth;
   if(back)stack.pop();
+  if(popped){
+    // 광장에서 직접 연 영상이면 이번 기록을 클립 목록으로 교체해 다음 뒤로가기로 광장에 복귀한다.
+    if(!back)pushClipHistory();
+    return;
+  }
   // 댓글은 재생 화면 위에 한 단계 더 쌓인다. 한 번에 이동해 중간 화면 렌더를 피한다.
   const steps=Number(!!back)+Number(!!comments&&!!history.state?.shortPanel);
   if(steps&&!foldDepth){
@@ -3097,6 +3149,11 @@ function openNews(id,manage,fromHome){
       clipSession.restore?.();return;
     }
     if(depth===stack.length+1)return;
+    if(depth===stack.length&&depth>0&&view.page==='play'&&!view.shortOpen&&
+        clipSession?.rebase&&!clipSession.isWide?.()&&!clipSession.mini){
+      dockVideo(null,false,true);
+      if(clipSession.mini)return;
+    }
     if(Number.isInteger(depth)&&depth>0&&depth<=stack.length){
       view=stack[depth-1];stack.length=depth-1;
       if('deck' in view)plazaOrder=view.deck;
@@ -3105,6 +3162,7 @@ function openNews(id,manage,fromHome){
       return;
     }
     window.removeEventListener('popstate',pop);
+    releaseClipRoot();
     sizing.disconnect();stopHeadlines();releaseReels?.();releaseReels=null;
     seq++;clearTimeout(poll);releaseManual?.();releaseManual=null;
     releasePlayer();

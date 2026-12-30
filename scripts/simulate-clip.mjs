@@ -48,6 +48,11 @@ const cases={
  swipeClose:'first drag miniNudge miniDrop first fold titleDrop',
  dismissComments:'deep comments drag miniDrop first drag open',
  flickBack:'first drag miniLift wide shrink drag miniLift next drag close',
+ phoneBack:'deep comments back phoneDock miniLift phoneDock miniDrop first drag open',
+ dropSwitch:'first drag miniDrop deep drag miniLift drag miniDrop first drag close',
+ backSwitch:'first phoneDock miniDrop deep phoneDock open drag titleDrop',
+ systemBack:'first exitRoot open fold miniDrop deep drag open',
+ liftTail:'first drag longLift drag longLift wide pullDown drag close',
  cancelDrop:'first fold abortDrop open fold titleDrop',
  reducedDrop:'first reduce drag miniDrop first fold miniLift drag titleDrop',
  fastMini:'first rushSwitch drag deep rushOpen closeMini',
@@ -155,6 +160,26 @@ async function run(name,script,index){
  open:()=>tap('miniOpen'),close:()=>tap('miniClose'),closeMini:async()=>{await tap('miniDown');await sleep(260);await tap('miniClose')},
  suspend:()=>p.evaluate(async()=>{window.dispatchEvent(new Event('pagehide'));if(document.fullscreenElement)await document.exitFullscreen();window.dispatchEvent(new Event('pageshow'))}),
  back:()=>p.goBack(),wait:()=>sleep(720),waitLong:()=>sleep(5300),
+ phoneDock:async()=>{await p.goBack();await p.waitForSelector('.cn-docked')},
+ exitRoot:async()=>{
+   if(await p.evaluate(()=>!!document.fullscreenElement))await p.evaluate(()=>document.exitFullscreen());
+   else await p.keyboard.press('Escape');
+   await p.waitForSelector('.cn-docked');
+ },
+ longLift:async()=>{
+   await p.locator('.cn-pan').evaluate(async el=>{
+     const end=e=>e.stopImmediatePropagation();
+     el.addEventListener('scrollend',end,true);
+     try{
+       for(const d of [38,24,37,40,56,67]){
+         el.scrollTop+=d;
+         // 느린 화면에서 첫 복귀 프레임과 나머지 스크롤 사이가 벌어지는 경우.
+         await new Promise(r=>setTimeout(r,d===38?238:41));
+       }
+     }finally{el.removeEventListener('scrollend',end,true)}
+     el.dispatchEvent(new Event('scrollend'));
+   });
+ },
  slow:()=>p.evaluate(()=>{window.lab.delay=540}),
  burst:()=>p.evaluate(()=>{for(const key of ['nextClip','nextClip','prevClip'])document.querySelector('[data-cn='+key+']').click()}),
  fastOpen:()=>p.evaluate(()=>{document.querySelector('.cn-comment-head [data-cn=miniDown]').click();document.querySelector('[data-cn=miniOpen]').click()}),
@@ -204,7 +229,7 @@ async function run(name,script,index){
  return {page:view.page,tab:view.filter||'home',id:s?.mini?.id||view.id,actual:player?.getVideoData().video_id,state:player?.getPlayerState(),live:lab.live,
  frames:main.querySelectorAll('iframe').length,mini:!!s?.mini,inert:!!lib?.inert,scroll:main.scrollTop,top:Math.round(rect?.top),
  fold:!!q('.cn-folding'),reading:!!q('.cn-reading'),panel:!!panel,open:!!(s?.mini||view).shortOpen,ready:!!s?.ready,
- depth:history.state?.cn,expected:stack.length+1,blocked:!!q('[data-cn=retryClip]'),title:q('.cn-watch-title h2')?.textContent,short:!!q('.cn-reels')};
+ wide:!!s?.isWide?.(),depth:history.state?.cn,expected:stack.length+1,blocked:!!q('[data-cn=retryClip]'),title:q('.cn-watch-title h2')?.textContent,short:!!q('.cn-reels')};
  };window.newsOpen();window.loaded=()=>!!data?.videos;window.goClips=()=>navigate('clip');})();`});
  await p.waitForSelector('#cn-page[open]');await p.waitForFunction(()=>loaded());await p.evaluate(()=>goClips());
  for(const op of script.split(' ')){
@@ -227,7 +252,7 @@ async function run(name,script,index){
      if(x.reading&&x.ready)check(x.state!==1,'hidden-playing');
    }
    if(wanted)check(playing&&x.id===wanted,'selection');
-   if(op==='fold'||op==='drag'){
+   if(['fold','drag','phoneDock','exitRoot'].includes(op)){
      check(x.mini,'not-docked');
      if(fromFilter)check(x.tab===fromFilter,'filter-lost');
      if(lastScroll)check(Math.abs(lastScroll-x.scroll)<80,'position-lost '+lastScroll+' -> '+x.scroll);
@@ -261,7 +286,7 @@ async function run(name,script,index){
      check(!x.frames&&!x.live&&!x.mini&&x.page==='clip','swipe-close');
    }
    if(['miniNudge','abortDrop'].includes(op))check(x.mini&&x.live===1,'accidental-close');
-   if(op==='miniLift')check(playing&&!x.mini&&x.id===former.id,'mini-lift');
+   if(['miniLift','longLift'].includes(op))check(playing&&!x.mini&&!x.wide&&x.id===former.id,'mini-lift');
    if(op==='close'||op==='closeMini')check(!x.frames&&!x.mini,'not-closed');
    former=x;
    if(errors.length)break;
