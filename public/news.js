@@ -358,6 +358,7 @@ function navigate(page,id,extra={}){
   if(page==='clip'&&!id)plazaOrder=new Map();
   const order=page==='play'?(view.page==='clip'?playbackOrder():clips().filter(v=>!clipExcluded(v))).map(v=>v.id):null;
   view={page,id,q:'',order,...extra};
+  if(page==='play'&&data?.videos?.some(v=>v.short&&v.id===id))startReelOrder(id);
   pushClipHistory();
   render(0,homeList);
   (main.querySelector('.cn-query input')||main).focus({preventScroll:true});
@@ -577,6 +578,7 @@ function handleAction(ev,b,act,id){
   }
   if(act==='clipForget'){
     for(const k of ['served','played','liked'])clipMemory[k].clear();
+    clipMemory.resumeShort=null;
     const saved=saveClipMemory();
     plazaOrder=new Map();refreshLibrary();
     toast(saved?'추천 기록을 지웠어요. 구독과 저장은 유지돼요.':'이 창의 기록만 지웠어요.');return;
@@ -599,9 +601,8 @@ function handleAction(ev,b,act,id){
     if(id==='short'&&view.page==='clip'&&!view.id){
       const reels=clips().filter(x=>x.short&&!clipExcluded(x));
       if(!reels.length)return toast('지금 볼 수 있는 쇼츠가 없어요.');
-      const next=reels.find(x=>!clipMemory?.played.has(x.id)&&x.id!==view.lastReel)||
-        reels.find(x=>x.id!==view.lastReel)||reels[0];
-      view.lastReel=next.id;
+      const next=reels.find(x=>x.id===clipMemory?.resumeShort?.[0])||
+        reels.find(x=>!clipMemory?.played.has(x.id))||reels[0];
       navigate('play',next.id,{order:reels.map(x=>x.id)});return;
     }
     switchLibrary(id);return;
@@ -843,7 +844,8 @@ function openClipMemory(){
   if(owner)try{saved=JSON.parse(localStorage.getItem(clipMemoryKey()));}catch{}
   const valid=rows=>new Map((Array.isArray(rows)?rows:[]).filter(r=>Array.isArray(r)&&/^[\w-]{11}$/.test(r[0])&&
     Number.isFinite(r[1])&&r[1]>until&&r[1]<=Date.now()+60000).slice(-500));
-  clipMemory={enabled:!!owner,served:valid(saved?.served),played:valid(saved?.played),liked:valid(saved?.liked)};
+  const resumeShort=valid([saved?.resumeShort]).entries().next().value;
+  clipMemory={enabled:!!owner,served:valid(saved?.served),played:valid(saved?.played),liked:valid(saved?.liked),resumeShort};
   if(saved&&['served','played','liked'].some(k=>saved[k]?.length>clipMemory[k].size))saveClipMemory();
   followBusy=false;
 }
@@ -852,7 +854,8 @@ function saveClipMemory(){
   const recent=map=>[...map].filter(([,at])=>at>Date.now()-28*86400000).sort((a,b)=>a[1]-b[1]).slice(-500);
   const {enabled,served,played,liked}=clipMemory;
   try{localStorage.setItem(clipMemoryKey(),JSON.stringify({enabled,served:recent(served),
-    played:enabled?recent(played):[],liked:enabled?recent(liked):[]}));}catch{return false;}
+    played:enabled?recent(played):[],liked:enabled?recent(liked):[],
+    resumeShort:enabled?clipMemory.resumeShort:null}));}catch{return false;}
   return true;
 }
 function topicOfClip(title){
@@ -1325,6 +1328,14 @@ function refreshLibrary(reset=true){
   main.querySelector('.cn-library-list').innerHTML=libraryResults();
   if(reset)main.scrollTop=0;else restoreLibrary(pos);
 }
+// 새로 연 쇼츠를 1번으로 둔다. 추천 순위와 방금 시작한 세션의 이동 이력은 별개다.
+function startReelOrder(id){
+  const order=view.order||[];
+  const at=order.indexOf(id);
+  if(at>0)view.order=order.slice(at).concat(order.slice(0,at));
+  else if(at<0)view.order=[id,...order];
+  view.shortDepth=0;
+}
 function queue(id,playing){
   let all=clips();
   const v=all.find(x=>x.id===id);
@@ -1394,6 +1405,7 @@ function widePlayer(v,list,index,screen,step){
 function shortFeed(player,list,i){
   if(list.length<2)return player;
   const neighbor=dir=>{
+    if(dir<0&&view?.shortDepth===0)return '<div class="cn-neighbor" aria-hidden="true"></div>';
     const v=list[(i+dir+list.length)%list.length];
     return '<div class="cn-neighbor" aria-hidden="true">'+clipThumb(v,false)+'</div>';
   };
@@ -1411,12 +1423,16 @@ function bindReels(rail){
     motion?.cancel();motion=null;
     const next=target;
     target=null;
-    if(next)selectClip(next.id,true,next.loaded);
+    if(next){
+      view.shortDepth=(view.shortDepth||0)+next.step;
+      selectClip(next.id,true,next.loaded);
+    }
     else center();
   }
   function start(offset){
     locked=true;
     const step=Math.sign(offset);
+    if(step<0&&!view.shortDepth)return;
     const {list,i}=queue(view.id,true);
     const id=list[(i+step+list.length)%list.length].id;
     // 다음 영상의 썸네일도 같은 영상 칸 안에 맞춰 메뉴 위치에서 크기가 튀지 않게 한다.
@@ -1435,7 +1451,7 @@ function bindReels(rail){
     if(clipSession?.ready&&clipSession.frame.isConnected){
       try{clipSession.player.loadVideoById(id);loaded=true;}catch{}
     }
-    target={id,loaded};
+    target={id,loaded,step};
     // 실제 스크롤은 방향 감지에만 쓴다. 관성을 JS로 상쇄하면 프레임마다 화면이 흔들린다.
     if(reduced())return finish();
     // 빠른 넘김은 첫 손 이동만큼 이어서 출발한다. 다음 영상 요청은 기다리지 않는다.
@@ -2456,7 +2472,7 @@ function bindShortControls(session){
   const root=session.frame.closest('.cn-player'),player=session.player;
   const seek=root.querySelector('.cn-reel-seek');
   if(!seek)return;
-  let dragging=false,activeId;
+  let dragging=false,activeId,remembered;
   const paint=value=>{
     seek.value=String(value);
     seek.style.setProperty('--played',(value/10)+'%');
@@ -2476,6 +2492,12 @@ function bindShortControls(session){
       }
     }
     if(dragging||player.getVideoData?.()?.video_id!==activeId)return;
+    // 로딩 중 넘겨 버린 영상은 제외하고, 실제 재생된 마지막 쇼츠만 기기에 기록한다.
+    if(clipMemory?.enabled&&remembered!==activeId&&player.getPlayerState?.()===1){
+      remembered=activeId;
+      clipMemory.resumeShort=[activeId,Date.now()];
+      saveClipMemory();
+    }
     const total=player.getDuration?.(),at=player.getCurrentTime?.();
     seek.disabled=!player.seekTo||!(total>0);
     if(total>0&&Number.isFinite(at)){
@@ -2947,7 +2969,7 @@ function shortSheet(mode,message=''){
     history.pushState({cn:stack.length+1,shortPanel:true},'');
     view.shortOpen=true;
   }
-  const skip=list.length>1?btn('shortPrev',svg('back'),'이전 쇼츠')+
+  const skip=list.length>1?(view.shortDepth?btn('shortPrev',svg('back'),'이전 쇼츠'):'')+
     '<span>'+(i+1)+' / '+list.length+'</span>'+btn('shortNext',svg('next'),'다음 쇼츠'):'';
   const title=info?'영상 정보':'쇼츠 목록';
   body.setAttribute('aria-label',title);
@@ -3011,7 +3033,7 @@ async function shortAction(act,id,b){
     if(act==='shortPick'&&!list.some(x=>x.id===id))return;
     history.back();
     if(act!=='shortPick')cycleClip(act==='shortPrev'?-1:1);
-    else if(id!==v.id)selectClip(id);
+    else if(id!==v.id){startReelOrder(id);selectClip(id);}
     return;
   }
   shortSheet(act);
@@ -3040,8 +3062,12 @@ function clipPage(id,playing){
   return shortFeed(player,list,i);
 }
 function cycleClip(delta){
-  const {i,list}=queue(view.id,view.page==='play');
+  const {i,list,v}=queue(view.id,view.page==='play');
   if(i<0||list.length<2)return;
+  if(v.short){
+    if(delta<0&&!view.shortDepth)return;
+    view.shortDepth=(view.shortDepth||0)+delta;
+  }
   selectClip(list[(i+delta+list.length)%list.length].id);
 }
 const gateIcon='<svg viewBox="0 0 40 12" aria-hidden="true" width="40" height="12"><path d="M3 9L20 3L37 9" stroke="currentColor" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';

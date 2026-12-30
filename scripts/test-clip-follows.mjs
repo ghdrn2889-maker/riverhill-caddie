@@ -56,9 +56,13 @@ api.init(1,list,[ch(0)]);
 assert.equal(api.home()[0].channel,ch(0));
 assert.equal(api.filter(ch(0)).length,15);
 assert.equal(api.filter(ch(1)).length,0);
-const seed=api.memory();seed.enabled=true;seed.played.set(list[0].id,now);api.save();
+const seed=api.memory();seed.enabled=true;seed.played.set(list[0].id,now);seed.resumeShort=[list[0].id,now];api.save();
 api.init(2,list,[]);assert.equal(api.memory().played.size,0);assert.equal(api.memory().enabled,true);
+assert.equal(api.memory().resumeShort,undefined);
 api.init(1,list,[ch(0)]);assert.equal(api.memory().played.size,1);
+assert.equal(api.memory().resumeShort[0],list[0].id);
+api.memory().resumeShort=[list[1].id,now-29*864e5];api.save();api.init(1,list,[ch(0)]);
+assert.equal(api.memory().resumeShort,undefined);
 const stable=api.home();assert.equal(stable.at(35).id,list[0].id);
 assert.deepEqual(api.stable(),stable);
 for(const following of [[],[ch(0)],[ch(5)]]){

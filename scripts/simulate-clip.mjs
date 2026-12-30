@@ -63,6 +63,9 @@ const cases={
  shortControls:'shorts shortDown shortUp comments dismiss shortDown shortUp back',
  shortPlaza:'plazaShort shortDown shortUp shortDown shortUp',
  shortFromWide:'first recommendShort shortDown shortUp shortDown shortUp',
+ shortResume:'shorts firstEdge shortDown shortDown back resumeShort firstEdge shortDown shortUp firstEdge',
+ shortNewEntry:'shorts shortDown back thumbnail firstEdge shortDown shortUp firstEdge back resumeShort',
+ shortResumeError:'shorts shortError back resumeShort firstEdge',
  shortFail:'shorts shortError retry',
  returnTab:'latest deep fold first drag',
  history:'first fold search back open fold close',
@@ -133,6 +136,16 @@ async function run(name,script,index){
    await dispatch('touchEnd');
  };
  const actions={
+ firstEdge:async()=>{await swipeShort(-1);wanted=former.id;await sleep(320)},
+ resumeShort:async()=>{
+   wanted=steps.slice(0,-1).reverse().find(s=>s.snapshot.short&&s.snapshot.state===1&&!s.snapshot.blocked).snapshot.id;
+   await p.evaluate(()=>window.reloadMemory());
+   await tap('libraryTab:short');
+ },
+ thumbnail:async()=>{
+   const el=p.locator('.cn-library .cn-video-short .cn-open-video').nth(3);
+   wanted=(await el.getAttribute('data-cn')).split(':')[1];await el.tap();
+ },
  plazaShort:async()=>{await p.evaluate(()=>window.goPlaza());await tap('.cn-strip .cn-tile.portrait')},
  shortLayout:async()=>{
   for(const [w,h] of [[320,568],[320,690],[360,640],[360,696],[360,720],[360,800],[390,844],[412,915],[430,932],[800,360],[640,320],[width,800]]){
@@ -275,7 +288,8 @@ async function run(name,script,index){
  frames:main.querySelectorAll('iframe').length,mini:!!s?.mini,inert:!!lib?.inert,scroll:main.scrollTop,top:Math.round(rect?.top),
  fold:!!q('.cn-folding'),reading:!!q('.cn-reading'),panel:!!panel,open:!!(s?.mini||view).shortOpen,ready:!!s?.ready,
  wide:!!s?.isWide?.(),depth:history.state?.cn,expected:stack.length+1,blocked:!!q('[data-cn=retryClip]'),title:q('.cn-watch-title h2')?.textContent,short:!!q('.cn-reels')};
- };window.adjacent=direction=>{const {list,i}=queue(view.id,true);return list[(i+direction+list.length)%list.length].id};
+ };window.reloadMemory=openClipMemory;
+ window.adjacent=direction=>{const {list,i}=queue(view.id,true);return list[(i+direction+list.length)%list.length].id};
  window.newsOpen();window.loaded=()=>!!data?.videos;window.goClips=()=>navigate('clip');window.goPlaza=()=>navigate('edition');})();`});
  await p.waitForSelector('#cn-page[open]');await p.waitForFunction(()=>loaded());await p.evaluate(()=>goClips());
  for(const op of script.split(' ')){
@@ -304,6 +318,10 @@ async function run(name,script,index){
      if(x.reading&&x.ready)check(x.state!==1,'hidden-playing');
    }
    if(wanted)check(playing&&x.id===wanted,'selection');
+   if(['thumbnail','resumeShort','firstEdge'].includes(op)){
+     check(x.state===1&&x.actual===wanted,'wrong video after re-entry');
+     check(!await p.locator('.cn-neighbor:first-child img').count(),'unexpected earlier short');
+   }
    if(['fold','drag','phoneDock','exitRoot'].includes(op)){
      check(x.mini,'not-docked');
      if(fromFilter)check(x.tab===fromFilter,'filter-lost');
