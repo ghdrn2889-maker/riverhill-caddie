@@ -1494,7 +1494,7 @@ function flyClip(node,from,duration=235){
   const to=node.getBoundingClientRect();
   if(!to.width||!to.height)return;
   const dx=from.left-to.left,dy=from.top-to.top;
-  const scale=Math.max(200/to.width,200/to.height,from.width/to.width);
+  const scale=from.width/to.width;
   node.cnFlight=node.animate([
     {transform:'translate3d('+dx+'px,'+dy+'px,0) scale('+scale+')',transformOrigin:'0 0'},
     {transform:'none',transformOrigin:'0 0'}

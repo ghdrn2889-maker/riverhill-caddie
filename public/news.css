@@ -534,21 +534,20 @@ body:has(#cn-page[open]){overflow:hidden}
 #cn-page .cn-player.cn-reading:not(.cn-grabbing) .cn-short-sheet[data-order]:not([hidden]){height:100%}
 #cn-page .cn-player.cn-reading.cn-grabbing .cn-short-sheet[data-order]:not([hidden]){align-self:end}
 #cn-page .cn-player:not(.cn-grabbing) .cn-short-sheet[data-order]{transition:height .2s ease-out}
-/* 16:9 재생 영역의 높이를 200px 이상 확보하고 작은 화면은 좌우 여백부터 줄인다. */
-#cn-page[data-section=clip] main:has(.cn-docked){padding-bottom:calc(268px + env(safe-area-inset-bottom))}
+/* 하단 조작부와 영상이 마지막 목록 항목을 가리지 않게 스크롤 여유를 둔다. */
+#cn-page[data-section=clip] main:has(.cn-docked){padding-bottom:calc(172px + env(safe-area-inset-bottom))}
 #cn-page .cn-cinema.cn-docked{
-  --mini-edge:max(0px,min(12px,(100dvw - 356px) / 2));
-  position:fixed;inset:auto calc(var(--mini-edge) + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) auto;
-  z-index:5;display:flex;width:min(356px,calc(100dvw - env(safe-area-inset-left) - env(safe-area-inset-right)));
-  height:auto;min-height:0;padding:0;background:#10141a;color:#fff;box-shadow:0 3px 24px #08152347;border-radius:0 0 13px 13px
+  position:fixed;inset:auto calc(12px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) auto;
+  z-index:5;display:flex;width:min(184px,calc(100dvw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right)));
+  height:auto;min-height:0;padding:0;background:#10141a;color:#fff;box-shadow:0 3px 20px #08152347;border-radius:12px;overflow:hidden
 }
-#cn-page .cn-docked>.cn-screen{max-width:none}
+#cn-page .cn-cinema.cn-docked>.cn-screen{max-width:none;min-height:0;aspect-ratio:16/9}
 #cn-page .cn-docked>.cn-view-info,#cn-page .cn-docked .cn-pan::after{display:none}
 #cn-page .cn-docked .cn-pan{overflow:hidden}
 #cn-page .cn-mini-controls{display:flex;align-items:center;min-width:0}
 #cn-page .cn-mini-controls button{color:inherit;height:44px;touch-action:manipulation}
 #cn-page .cn-mini-controls :focus-visible{outline-offset:-4px}
-#cn-page .cn-mini-title{flex:1;justify-content:flex-start;gap:9px;padding-left:12px;min-width:0;font-size:13px;font-weight:600}
+#cn-page .cn-mini-title{flex:1;justify-content:flex-start;gap:5px;padding:0 0 0 8px;min-width:0;font-size:12px;font-weight:600}
 #cn-page .cn-mini-title span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #cn-page .cn-mini-title svg{width:18px;height:18px;transform:rotate(180deg);flex:none}
 #cn-page .cn-mini-close{width:44px;flex:none}
