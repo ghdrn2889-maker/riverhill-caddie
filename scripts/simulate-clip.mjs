@@ -45,6 +45,11 @@ const cases={
  resumeTurn:'first fold landscape portrait open suspend wide shrink fold open wide shrink',
  swipeReturn:'first wide pullDown fold open wide pullDown',
  rotateBurst:'deep fold landscape portrait open fold landscape portrait open drag close',
+ swipeClose:'first drag miniNudge miniDrop first fold titleDrop',
+ dismissComments:'deep comments drag miniDrop first drag open',
+ flickBack:'first drag miniLift wide shrink drag miniLift next drag close',
+ cancelDrop:'first fold abortDrop open fold titleDrop',
+ reducedDrop:'first reduce drag miniDrop first fold miniLift drag titleDrop',
  fastMini:'first rushSwitch drag deep rushOpen closeMini',
  commentsRotate:'first comments grip landscape portrait fold open dismiss',
  commentsBack:'deep comments grip dismiss next',
@@ -135,6 +140,18 @@ async function run(name,script,index){
  save:()=>tap('.cn-watch-actions .cn-mark'),saveHome:()=>p.locator('.cn-library .cn-video-wide .cn-mark').nth(8).tap(),
  comments:()=>tap('ytComments'),grip:()=>tap('.cn-grip'),sort:()=>tap('ytSort:time'),dismiss:()=>tap('.cn-comment-head [data-cn=back]'),
  fold:()=>tap('.cn-cinema [data-cn=miniDown]:visible'),drag:()=>pan(-125),partial:()=>pan(-22),
+ reduce:()=>p.emulateMedia({reducedMotion:'reduce'}),
+ miniDrop:()=>pan(-150),miniNudge:()=>pan(-28),miniLift:()=>pan(38),
+ titleDrop:()=>p.locator('.cn-mini-title').evaluate(el=>{
+   const fire=(type,y)=>el.dispatchEvent(new PointerEvent(type,{pointerId:6,isPrimary:true,clientX:200,clientY:y,bubbles:true}));
+   el.setPointerCapture=()=>{};
+   fire('pointerdown',610);fire('pointermove',652);fire('pointerup',686);
+ }),
+ abortDrop:()=>p.locator('.cn-mini-title').evaluate(el=>{
+   el.setPointerCapture=()=>{};
+   for(const [type,clientY] of [['pointerdown',610],['pointermove',682],['pointercancel',682]])
+     el.dispatchEvent(new PointerEvent(type,{isPrimary:true,pointerId:7,clientX:185,clientY,bubbles:true}));
+ }),
  open:()=>tap('miniOpen'),close:()=>tap('miniClose'),closeMini:async()=>{await tap('miniDown');await sleep(260);await tap('miniClose')},
  suspend:()=>p.evaluate(async()=>{window.dispatchEvent(new Event('pagehide'));if(document.fullscreenElement)await document.exitFullscreen();window.dispatchEvent(new Event('pageshow'))}),
  back:()=>p.goBack(),wait:()=>sleep(720),waitLong:()=>sleep(5300),
@@ -193,7 +210,9 @@ async function run(name,script,index){
  for(const op of script.split(' ')){
    const step={op};steps.push(step);wanted=null;
    await actions[op]();
-   await sleep(op==='partial'?10:['drag','open','fold','shortDown','shortUp','fastOpen','grip'].includes(op)?355:145);
+   if(op==='drag')await p.waitForSelector('.cn-docked',{timeout:1800});
+   if(['miniDrop','titleDrop'].includes(op))await p.waitForSelector('.cn-docked',{state:'detached',timeout:1200});
+   await sleep(op==='partial'?10:op==='miniNudge'?75:['drag','open','fold','shortDown','shortUp','fastOpen','grip'].includes(op)?355:145);
    const x=step.snapshot=await read();
    const check=(ok,msg)=>{if(!ok)errors.push(op+' '+msg)};
    const playing=x.page==='play';
@@ -238,6 +257,11 @@ async function run(name,script,index){
    }
    if(['retry','wait'].includes(op)&&!x.reading)check(x.id===x.actual&&x.state===1,'not-playing');
    if(op==='suspend')check(!x.fold,'stuck-motion');
+   if(['miniDrop','titleDrop'].includes(op)){
+     check(!x.frames&&!x.live&&!x.mini&&x.page==='clip','swipe-close');
+   }
+   if(['miniNudge','abortDrop'].includes(op))check(x.mini&&x.live===1,'accidental-close');
+   if(op==='miniLift')check(playing&&!x.mini&&x.id===former.id,'mini-lift');
    if(op==='close'||op==='closeMini')check(!x.frames&&!x.mini,'not-closed');
    former=x;
    if(errors.length)break;

@@ -749,11 +749,13 @@ console.log('Wide screen passed: up/down, jitter, app and embedded fullscreen, u
     assert.equal(mini.current().mini.id,other.id);
     assert.equal(props.get('--mini-base'),'390px');
     assert.equal(Number(props.get('--mini-scale')),184/390);
-    assert.equal(area.scrollTop,0);
+    assert.equal(area.scrollTop,360);
     if(i===0){
-      area.scrollTop=12;area.scroll();area.scrollend();
+      area.scrollTop+=12;area.scroll();area.scrollend();
       assert.ok(mini.original.mini);
-      area.scrollTop=35;area.scroll();
+      area.scrollTop-=43;area.scroll();area.scrollend();
+      assert.ok(mini.original.mini,'짧게 아래로 당겨도 닫히지 않음');
+      area.scrollTop+=35;area.scroll();
       assert.equal(mini.original.mini,null,'손을 떼기 전에 즉시 복귀');
       assert.equal(area.style.overflow,'clip');
       frames.shift()();
@@ -791,7 +793,7 @@ console.log('Wide screen passed: up/down, jitter, app and embedded fullscreen, u
     assert.equal(destroyed,0);
   }
   mini.openPanel();
-  area.scrollTop-=78;area.scroll();area.scrollend();
+  area.scrollTop-=125;area.scroll();area.scrollend();
   assert.ok(classes.has('cn-docked'));
   assert.equal(collapsed,1);
   assert.equal(miniHistory.moves.at(-1),-2);
@@ -805,8 +807,10 @@ console.log('Wide screen passed: up/down, jitter, app and embedded fullscreen, u
   assert.equal(destroyed,0);
   mini.dockVideo();
   assert.equal(miniHistory.moves.at(-1),-2);
+  mini.settled();
+  area.scrollTop-=132;area.scroll();area.scrollend();
+  assert.equal(mini.current(),null,'아래로 내려 재생 종료');
   swipe.dispose();
-  mini.undockVideo(true);
   assert.equal(destroyed,1);
   assert.equal(node.isConnected,false);
   console.log('Fixed mini player passed: same visible frame, ten folds, close once.');
