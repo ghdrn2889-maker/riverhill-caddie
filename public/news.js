@@ -1757,8 +1757,11 @@ function bindMiniMove(box,session){
     if(ev.target===box)tools.querySelector('.cn-mini-grip').click();
   }
   box.addEventListener('click',openFromShelf);
-  // Keep the last feed item reachable even when a compact player is taller than 9/16.
-  function fit(height){
+  // Use layout dimensions so the transition transform is never counted twice.
+  const base=368;
+  box.style.setProperty('--mini-base',base+'px');
+  function fit({width,height}){
+    if(width)box.style.setProperty('--mini-scale',String(Math.min(1,width/base)));
     if(height)main.style.setProperty('--mini-height',height+'px');
   }
   function resize(width){
@@ -1766,7 +1769,7 @@ function bindMiniMove(box,session){
     box.style.setProperty('--video-width',session.miniWidth+'px');
   }
   if(session.miniWidth)resize(session.miniWidth);
-  if(box.isConnected)fit(box.getBoundingClientRect().height);
+  if(box.isConnected)fit(box.getBoundingClientRect());
   let origin;
   function moveBy(r,dx,dy){
     const left=Math.max(0,Math.min(innerWidth-r.width,r.left+dx));
@@ -1854,7 +1857,7 @@ function bindMiniMove(box,session){
   const observer=typeof ResizeObserver==='function'?new ResizeObserver(entries=>{
     if(!box.isConnected||!session.disposeMini)return;
     for(const entry of entries){
-      if(entry.target===box)fit(entry.contentRect.height);
+      if(entry.target===box)fit(entry.contentRect);
       if(entry.target===header)main.style.setProperty('--mini-head',header.offsetHeight+'px');
     }
   }):null;
@@ -1869,6 +1872,8 @@ function bindMiniMove(box,session){
   observer?.observe(box);
   session.disposeMini=()=>{
     box.removeEventListener('click',openFromShelf);
+    box.style.removeProperty('--mini-base');
+    box.style.removeProperty('--mini-scale');
     box.cnFlight?.cancel();
     session.snapMini=session.shiftMini=session.syncMini=session.trackMiniHeader=null;
     observer?.disconnect();

@@ -536,7 +536,8 @@ console.log('Wide screen passed: up/down, jitter, app and embedded fullscreen, u
     window:events,document:events,innerWidth:370,innerHeight:800,getComputedStyle:()=>({width:'230px'}),setTimeout(){},clearTimeout(){}
   })(box,session);
   assert.equal(style.get('--mini-height'),'200px');
-  assert.equal(style.has('--mini-scale'),false);
+  assert.equal(style.get('--mini-base'),'368px');
+  assert.equal(Number(style.get('--mini-scale')),300/368);
   assert.equal(play.disabled,true);
   let playing=1;
   session.player={getPlayerState:()=>playing,pauseVideo(){playing=2;},playVideo(){playing=1;}};
@@ -585,6 +586,7 @@ console.log('Wide screen passed: up/down, jitter, app and embedded fullscreen, u
   assert.equal(session.snapMini,null);
   assert.equal(session.shiftMini,null);
   assert.equal(style.has('--mini-scale'),false);
+  assert.equal(style.has('--mini-base'),false);
   assert.equal(session.syncMini,null);
 }
 const wireGrip=vm.runInNewContext(src.replace(/\}\)\(\);\s*$/, 'return (p,s)=>{clipSession=s;bindCommentGrip(p,s)};})();'),{window:events,document:events});

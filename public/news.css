@@ -547,8 +547,13 @@ body:has(#cn-page[open]){overflow:hidden}
 }
 #cn-page .cn-library:has(+ .cn-mini-top) .cn-library-list{padding-top:calc(var(--mini-height,250px) + 14px)}
 #cn-page .cn-cinema.cn-docked .cn-screen{
-  position:relative;flex:none;width:100%;height:auto;max-width:none;min-height:200px;aspect-ratio:16/9;
+  position:relative;flex:none;width:100%;height:auto;max-width:none;min-height:0;aspect-ratio:16/9;
   pointer-events:auto;border-radius:0;box-shadow:0 2px 6px #0003,0 8px 22px #0003;
+}
+/* Scale the entire preview, including the native controls, without cropping the frame. */
+#cn-page .cn-cinema.cn-docked .cn-stage{
+  inset:0 auto auto 0;width:max(var(--mini-base),100%);aspect-ratio:16/9;
+  transform-origin:top left;transform:scale(var(--mini-scale,1));
 }
 #cn-page .cn-docked .cn-view-info{display:none}
 #cn-page .cn-docked:not(.cn-mini-top)::before{
