@@ -569,7 +569,7 @@ console.log('Wide screen passed: up/down, jitter, app and embedded fullscreen, u
   assert.equal(clicks,1);
   const second={...finger,pointerId:2,clientX:305};
   handlers.pointerdown(finger);handlers.pointerdown(second);
-  for(const [clientX,width] of [[255,256],[285,256],[355,370]]){
+  for(const [clientX,width] of [[255,200],[285,240],[355,370]]){
     handlers.pointermove({...second,clientX});
     assert.equal(session.miniWidth,width);
   }

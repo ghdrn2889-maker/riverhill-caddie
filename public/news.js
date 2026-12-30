@@ -1762,7 +1762,7 @@ function bindMiniMove(box,session){
     if(height)main.style.setProperty('--mini-height',height+'px');
   }
   function resize(width){
-    session.miniWidth=Math.max(Math.min(256,innerWidth),Math.min(innerWidth,640,width));
+    session.miniWidth=Math.max(200,Math.min(innerWidth,640,width));
     box.style.setProperty('--video-width',session.miniWidth+'px');
   }
   if(session.miniWidth)resize(session.miniWidth);
