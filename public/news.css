@@ -536,9 +536,9 @@ body:has(#cn-page[open]){overflow:hidden}
   --limit:calc((100dvh - 74px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * 16 / 9);
   --width:max(200px,min(var(--video-width),var(--room),var(--limit)));
   --edge:clamp(2px,(var(--room) - var(--width)) / 2 + 2px,10px);
-  position:fixed;inset:auto calc(env(safe-area-inset-right) + var(--edge)) calc(10px + env(safe-area-inset-bottom)) auto;
+  position:fixed;inset:auto calc(env(safe-area-inset-right) + var(--edge)) env(safe-area-inset-bottom) auto;
   z-index:5;display:flex;flex-direction:column;width:var(--width);height:auto;
-  min-height:0;padding:0;background:transparent;pointer-events:none;align-items:center;gap:6px;
+  min-height:0;padding:0;background:transparent;pointer-events:none;align-items:center;gap:0;
 }
 #cn-page .cn-cinema.cn-mini-left{left:calc(env(safe-area-inset-left) + var(--edge));right:auto}
 #cn-page .cn-cinema.cn-mini-top{
@@ -548,7 +548,7 @@ body:has(#cn-page[open]){overflow:hidden}
 #cn-page .cn-library:has(+ .cn-mini-top) .cn-library-list{padding-top:calc(var(--mini-height,250px) + 14px)}
 #cn-page .cn-cinema.cn-docked .cn-screen{
   position:relative;flex:none;width:100%;height:auto;max-width:none;min-height:0;aspect-ratio:16/9;
-  pointer-events:auto;border-radius:0;box-shadow:0 2px 6px #0003,0 8px 22px #0003;
+  pointer-events:auto;border-radius:0;box-shadow:0 1px 3px #0002,0 4px 14px #0003;
 }
 /* Scale the entire preview, including the native controls, without cropping the frame. */
 #cn-page .cn-cinema.cn-docked .cn-stage{
@@ -556,42 +556,39 @@ body:has(#cn-page[open]){overflow:hidden}
   transform-origin:top left;transform:scale(var(--mini-scale,1));
 }
 #cn-page .cn-docked .cn-view-info{display:none}
-#cn-page .cn-docked:not(.cn-mini-top)::before{
-  --fade:clamp(0px,(100vw - var(--width) - 6px) * 1.5,22%);
-  content:"";position:absolute;bottom:calc(-10px - env(safe-area-inset-bottom));inset-inline:-2px;
-  height:calc(60px + env(safe-area-inset-bottom));pointer-events:auto;cursor:pointer;
-  background:linear-gradient(to bottom,#ffffffa6,#f6f8fbe6 66%,#fff);
-  -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
-  mask-image:linear-gradient(90deg,transparent,#000 var(--fade),#000 calc(100% - var(--fade)),transparent);
-}
+/* A shallow tab directly under the picture, with full-height touch targets. */
 #cn-page .cn-mini-controls{
-  position:relative;display:flex;align-items:stretch;flex:0 0 44px;width:min(192px,100%);
-  pointer-events:auto;border-radius:32px;user-select:none;touch-action:none;
-  color:#17202d;background:rgba(255,255,255,.95);
-  -webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);
-  box-shadow:inset 0 0 0 1px #ffffffbd,0 0 0 1px #19233617,0 2px 5px #0c15211c,0 6px 18px #0c152125;
+  position:relative;display:flex;flex:0 0 44px;width:156px;
+  pointer-events:auto;user-select:none;touch-action:none;color:white;
+}
+#cn-page .cn-mini-controls::before{
+  content:"";position:absolute;inset:0 0 12px;pointer-events:none;
+  background:rgba(18,24,32,.90);border-radius:0 0 16px 16px;
+  -webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);
+  box-shadow:inset 0 -1px #ffffff20,0 2px 6px #0a111c26;
 }
 #cn-page .cn-mini-controls button{
-  width:44px;flex:none;touch-action:none;color:inherit;padding:0;border-radius:28px;
+  position:relative;width:46px;flex:none;touch-action:none;color:inherit;
+  padding:0 0 12px;border-radius:0 0 14px 14px;
 }
 #cn-page .cn-mini-controls svg{
-  width:21px;height:21px;stroke-width:2;pointer-events:none;
+  width:18px;height:18px;stroke-width:2;pointer-events:none;
 }
-#cn-page .cn-mini-play svg{width:18px;height:18px;stroke-width:1.4}
-#cn-page .cn-mini-controls .cn-mini-grip{
-  position:relative;isolation:isolate;flex:1;gap:4px;font-size:14px;font-weight:700;
-  letter-spacing:-.035em;white-space:nowrap;color:#fff;
+#cn-page .cn-mini-play svg{width:15px;height:15px;stroke-width:1.4}
+#cn-page .cn-mini-controls .cn-mini-grip{flex:1}
+#cn-page .cn-mini-grip::before{
+  content:"";position:absolute;inset:9px 0 auto;height:13px;
+  border-inline:1px solid #ffffff2e;pointer-events:none;
 }
-#cn-page .cn-mini-grip::before{content:"";position:absolute;inset:5px 0;background:#182d46;border-radius:25px;z-index:-1}
-#cn-page .cn-mini-grip svg{width:18px;height:18px;transform:rotate(180deg);stroke-width:2.4}
-#cn-page .cn-mini-controls button:active{opacity:1;transform:scale(.94)}
+#cn-page .cn-mini-grip svg{width:22px;height:22px;transform:rotate(180deg);stroke-width:2.1}
+#cn-page .cn-mini-controls button:active{opacity:.75;transform:scale(.94)}
 #cn-page .cn-mini-controls .cn-mini-grip:active{cursor:grabbing}
 #cn-page .cn-mini-controls :focus-visible{outline-offset:-4px}
 @media(prefers-reduced-motion:no-preference){
   #cn-page .cn-mini-controls{animation:cn-remote-in .23s cubic-bezier(.2,.72,.18,1) .08s backwards}
   #cn-page .cn-mini-controls button{transition:transform .12s}
 }
-@keyframes cn-remote-in{from{opacity:0;transform:translateY(7px)}}
+@keyframes cn-remote-in{from{opacity:0;transform:translateY(-5px)}}
 #cn-page .cn-cinema .cn-shrink{display:none}
 #cn-page .cn-cinema .cn-screen.cn-expanded{
   position:fixed;inset:0;z-index:10;width:100vw;height:100vh;width:100dvw;height:100dvh;

@@ -1752,11 +1752,6 @@ function bindMiniMove(box,session){
     play.innerHTML=svg(playing?'pause':'resume',true);
   };
   session.syncMini();
-  // The dock itself only receives hits on the blurred shelf, never on the iframe.
-  function openFromShelf(ev){
-    if(ev.target===box)tools.querySelector('.cn-mini-grip').click();
-  }
-  box.addEventListener('click',openFromShelf);
   // Use layout dimensions so the transition transform is never counted twice.
   const base=368;
   box.style.setProperty('--mini-base',base+'px');
@@ -1871,7 +1866,6 @@ function bindMiniMove(box,session){
   session.trackMiniHeader();
   observer?.observe(box);
   session.disposeMini=()=>{
-    box.removeEventListener('click',openFromShelf);
     box.style.removeProperty('--mini-base');
     box.style.removeProperty('--mini-scale');
     box.cnFlight?.cancel();
@@ -1886,7 +1880,7 @@ function bindMiniMove(box,session){
 function miniControls(v){
   return '<div class="cn-mini-controls" role="group" aria-label="미니플레이어 조절">'+
     btn('miniPlay',svg('resume',true),'재생','cn-mini-play')+
-    btn('miniOpen',svg('down')+'재생 화면',clipTitle(v)+' 재생 화면과 추천 영상으로 돌아가기','cn-mini-grip')+
+    btn('miniOpen',svg('down'),clipTitle(v)+' 재생 화면과 추천 영상으로 돌아가기','cn-mini-grip')+
     btn('miniClose',svg('close'),'미니플레이어 닫기','cn-mini-close')+'</div>';
 }
 function dockVideo(from){
