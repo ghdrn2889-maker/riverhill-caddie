@@ -75,6 +75,7 @@ const cases={
  shortFit:'shorts shortLayout shortDown shortUp comments grip grip dismiss list pick',
  shortInfoFit:'shorts seekScreens shortDown shortUp',
  shortControls:'shorts shortDown shortUp comments dismiss shortDown shortUp back',
+ shortMomentum:'shorts residualScroll shortDown shortUp shortUp firstEdge',
  shortPlaza:'plazaShort shortDown shortUp shortDown shortUp',
  shortFromWide:'first recommendShort shortDown shortUp shortDown shortUp',
  shortResume:'shorts firstEdge shortDown shortDown back resumeShort firstEdge shortDown shortUp firstEdge',
@@ -462,6 +463,23 @@ async function run(name,script,index){
  burst:()=>p.evaluate(()=>{for(const key of ['nextClip','nextClip','prevClip'])document.querySelector('[data-cn='+key+']').click()}),
  fastOpen:()=>p.evaluate(()=>{document.querySelector('.cn-comment-head [data-cn=miniDown]').click();document.querySelector('[data-cn=miniOpen]').click()}),
  shorts:()=>tap('libraryTab:short'),shortDown:()=>swipeShort(1),shortUp:()=>swipeShort(-1),
+ residualScroll:async()=>{
+   wanted=await p.evaluate(()=>{
+     const rail=document.querySelector('.cn-reels');
+     const next=window.adjacent(1);
+     window.lab.requests=[];
+     // 같은 전환이 끝나기 전에 스크롤 종료와 관성 이동이 연달아 전달되는 경우.
+     for(const offset of [55,18]){
+       rail.scrollTop=rail.clientHeight+offset;
+       rail.dispatchEvent(new Event('scroll'));
+       rail.dispatchEvent(new Event('scrollend'));
+     }
+     return next;
+   });
+   await p.waitForFunction(id=>window.snap().id===id,wanted);
+   const loads=await p.evaluate(()=>window.lab.requests);
+   if(loads.length!==1||loads[0]!==wanted)throw Error('unexpected player requests '+loads);
+ },
  recommendShort:()=>tap('.cn-suggestions .cn-video-short .cn-open-video'),
  list:()=>tap('shortList'),pick:()=>p.locator('.cn-short-row').nth(3).tap(),
  filmBrowse:async()=>{
@@ -513,6 +531,7 @@ async function run(name,script,index){
     playVideo(){this.started=performance.now();this.set(1)}
     pauseVideo(){this.set(2)}
     loadVideoById(id){
+      lab.requests?.push(id);
       const f=lab.fault;lab.fault=null;
       if(f==='ignore')return;
       const seq=++this.request;this.id=id;this.set(3);

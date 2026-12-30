@@ -1765,7 +1765,7 @@ function bindReels(rail){
     }
     else center();
   }
-  function start(offset){
+  function start(offset,timeStamp){
     locked=true;
     const step=Math.sign(offset);
     if(step<0&&!view.shortDepth)return;
@@ -1787,7 +1787,7 @@ function bindReels(rail){
     if(clipSession?.ready&&clipSession.frame.isConnected){
       try{clipSession.player.loadVideoById(id);loaded=true;}catch{}
     }
-    target={id,loaded,step};
+    target={id,loaded,step,timeStamp};
     // 실제 스크롤은 방향 감지에만 쓴다. 관성을 JS로 상쇄하면 프레임마다 화면이 흔들린다.
     if(reduced())return finish();
     // 빠른 넘김은 첫 손 이동만큼 이어서 출발한다. 다음 영상 요청은 기다리지 않는다.
@@ -1796,7 +1796,7 @@ function bindReels(rail){
       {duration:Math.abs(offset)>height*.13?165:205,easing:'cubic-bezier(.24,.56,.25,1)',fill:'forwards'});
     motion.onfinish=finish;
   }
-  function scroll(){
+  function scroll(event){
     if(disposed||!height||!rail.isConnected)return;
     // 주소창과 전체화면이 바뀌면 resize 관찰보다 먼저 scroll이 올 수 있다.
     if(height!==rail.clientHeight){reflow();return;}
@@ -1819,10 +1819,13 @@ function bindReels(rail){
       settle();
     },end?420:180);
     if(!locked&&Math.abs(offset)>=10){
-      // 다음 스와이프가 직전 애니메이션보다 빠르면 먼저 현재 순서를 확정한다.
+      // 같은 방향의 연속 스크롤이 한 번의 터치 안에서 두 요청으로 나뉘는 경우만 막는다.
+      // 처리 시각 대신 이벤트 발생 시각을 비교해 밀린 두 번째 스와이프는 살린다.
+      const elapsed=event?.timeStamp-target?.timeStamp;
+      if(target?.step===Math.sign(offset)&&elapsed>=0&&elapsed<65){locked=true;return;}
       if(target)finish();
       if(disposed)return;
-      start(offset);
+      start(offset,event?.timeStamp);
     }
   }
   function settle(){

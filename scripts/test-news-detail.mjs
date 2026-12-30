@@ -173,8 +173,8 @@ rail.scrollTop-=16;rail.scroll();rail.scrollend();animation.onfinish();
 assert.deepEqual(requests,[all[2].id,first.id]);
 assert.deepEqual(moves[1],[first.id,true,true]);
 // 손을 두 번 연속으로 밀면 애니메이션이 겹쳐도 두 칸 이동해야 한다.
-rail.scrollTop+=35;rail.scroll();rail.scrollend();
-rail.scrollTop+=37;rail.scroll();rail.scrollend();animation.onfinish();
+rail.scrollTop+=35;rail.scroll({timeStamp:500});rail.scrollend();
+rail.scrollTop+=37;rail.scroll({timeStamp:605});rail.scrollend();animation.onfinish();
 assert.deepEqual(moves.slice(2),[[all[2].id,true,true],[first.id,true,true]]);
 rail.scrollTop+=130;rail.scroll();
 const staleListener=rail.scrollend;unmount();assert.equal(rail.scrollend,undefined);staleListener();animation.onfinish();
