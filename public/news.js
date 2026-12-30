@@ -2456,7 +2456,10 @@ function clipPage(id,playing){
   const origin=window.location?.origin;
   const control=origin&&/^https?:/.test(origin)?'&amp;enablejsapi=1&amp;origin='+encodeURIComponent(origin):'';
   const swipe=!v.short&&touchVideo();
-  const display=v.short?'&amp;controls=0&amp;fs=0':swipe?'&amp;controls=1&amp;fs=0':'&amp;controls=1';
+  // Android Chrome can hand YouTube's own fullscreen playback to system PiP on Home.
+  // Keep the existing app fullscreen gesture and in-page mini player independent.
+  const nativeFullscreen=swipe&&/Android/i.test(window.navigator?.userAgent||'');
+  const display=v.short?'&amp;controls=0&amp;fs=0':swipe?'&amp;controls=1&amp;fs='+(nativeFullscreen?'1':'0'):'&amp;controls=1';
   const embed='<iframe title="'+e(clipTitle(v))+
     '" src="https://www.youtube.com/embed/'+v.id+'?playsinline=1&amp;autoplay=1&amp;mute=0&amp;rel=0'+display+control+'" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>';
   const screen='<div class="cn-screen">'+(v.short?embed:'<div class="cn-stage">'+

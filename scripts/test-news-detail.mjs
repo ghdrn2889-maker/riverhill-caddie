@@ -211,6 +211,13 @@ for(const navigator of [{maxTouchPoints:5},{userAgent:'Mozilla/5.0 (Linux; Andro
 assert.match(touchWide,/cn-watch-by.*cn-watch-actions.*wideShare.*librarySave.*유튜브에서 보기/);
 assert.doesNotMatch(touchWide.split('class="cn-screen"')[0],/expandWide|전체화면/);
 assert.match(touchWide,/cn-pan.*<iframe.*&amp;fs=0/);
+const androidClip=vm.runInNewContext(src.replace(/\}\)\(\);\s*$/, 'return (videos,id)=>{data={videos};return clipPage(id,true);};})();'),{
+  window:{...events,navigator:{userAgent:'Mozilla/5.0 (Linux; Android 14) Chrome/149.0.0.0 Mobile'},matchMedia:()=>({matches:false})},document:events
+});
+const androidWide=androidClip(all,other.id);
+assert.equal(androidWide,touchWide.replace('&amp;fs=0','&amp;fs=1'));
+assert.match(androidWide,/allow="[^"]*picture-in-picture; fullscreen" allowfullscreen/);
+assert.match(androidClip(all,first.id),/&amp;controls=0&amp;fs=0/);
 assert.match(touchWide,/cn-stage.*<iframe.*data-cn="shrinkWide".*cn-view-info.*miniDown.*data-cn="expandWide"/);
 assert.doesNotMatch(touchClip(all,first.id),/cn-pan|expandWide|shrinkWide/);
 for(const short of [playing,clips([first],first.id,true),touchClip(all,first.id)]){
