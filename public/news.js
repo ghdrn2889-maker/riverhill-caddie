@@ -11,6 +11,7 @@ const icons={
  expand:'M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5',
  resize:'M3 12h18M8 7l-5 5 5 5m8-10 5 5-5 5',
  shrink:'M4 9h5V4m6 0v5h5m0 6h-5v5m-6 0v-5H4',
+ mini:'M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Zm7 7h8v6h-8z',
  chat:'M4 4h16v12H9l-5 4zM8 9h8M8 12h5',
  flag:'M5 21V4m0 1c5-5 9 4 15 0v10c-6 4-10-5-15 0',
  book:'M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14',
@@ -1567,7 +1568,7 @@ function bindWideSwipe(session,pan){
     }
     const from=surface?.getBoundingClientRect();
     const commit=Math.abs(dy)>=42||(Math.abs(dy)>=17&&velocity*Math.sign(dy)>.48);
-    if(commit&&!full&&dy>0&&!view?.shortOpen)return dockVideo(from);
+    if(commit&&!full&&dy>0)return dockVideo(from);
     reset(full);
     if(commit&&full&&dy>0){
       // 아래로 밀어 닫을 때 화면이 원점까지 튕겨 올라가지 않도록 한다.
@@ -1849,9 +1850,16 @@ function miniControls(v){
 }
 function dockVideo(from){
   const session=clipSession,cinema=main.querySelector('.cn-cinema');
-  if(!session||session.mini||session.isWide?.()||view.page!=='play'||view.shortOpen||!cinema)return;
+  if(!session||session.mini||session.isWide?.()||view.page!=='play'||!cinema)return;
   const v=clips().find(x=>x.id===view.id);
   if(!v||v.short)return;
+  const comments=view.shortOpen&&cinema.querySelector('.cn-watch-comments:not([hidden])');
+  if(view.shortOpen&&!comments)return;
+  if(comments){
+    // 댓글 DOM과 작성 중인 글을 유지한다. 확장하면서 멈춘 영상만 다시 재생한다.
+    comments.collapseForMini?.();
+    session.commentY=comments.querySelector('.cn-thread').scrollTop;
+  }
   const keyboardFocus=cinema.contains(document.activeElement)&&document.activeElement.matches(':focus-visible');
   const screen=cinema.querySelector('.cn-screen');
   from=from||screen.getBoundingClientRect();
@@ -1881,12 +1889,13 @@ function dockVideo(from){
   session.rebase?.();
   (keyboardFocus?cinema.querySelector('.cn-mini-title'):main).focus({preventScroll:true});
   flyClip(cinema,from,215);
-  if(back){
-    stack.pop();
-    if(!foldDepth){
-      foldDepth=stack.length+1;
-      history.back();
-    }
+  if(back)stack.pop();
+  // 댓글은 재생 화면 위에 한 단계 더 쌓인다. 한 번에 이동해 중간 화면 렌더를 피한다.
+  const steps=Number(!!back)+Number(!!comments&&!!history.state?.shortPanel);
+  if(steps&&!foldDepth){
+    foldDepth=stack.length+1;
+    if(steps===1)history.back();
+    else history.go(-steps);
   }
 }
 function undockVideo(close=false){
@@ -1908,6 +1917,12 @@ function undockVideo(close=false){
   session.mini=null;
   cinema.querySelector('.cn-mini-controls').remove();
   cinema.classList.remove('cn-docked');
+  if(view.shortOpen){
+    if(!foldDepth)history.pushState({cn:stack.length+1,shortPanel:true},'');
+    const thread=cinema.querySelector('.cn-thread');
+    if(thread)thread.scrollTop=session.commentY||0;
+    delete session.commentY;
+  }
   screen.style?.removeProperty('--mini-base');
   screen.style?.removeProperty('--mini-scale');
   if(session.homeList)session.homeList.root.inert=true;
@@ -2085,6 +2100,8 @@ async function ytWrite(action,body={}){
     return await r.json();
   }catch{return {code:action==='publish'?'uncertain':'unavailable'};}
 }
+const discussionVideo=()=>clipSession?.mini?.id??view.id;
+const commentMiniButton=()=>btn('miniDown',svg('mini'),'미니플레이어로 내리기');
 function writeEntry(message=''){
   if(data?.youtubeWrite!==true)return '<a class="cn-comment-out" href="https://www.youtube.com/watch?v='+encodeURIComponent(view.id)+'" target="_blank" rel="noopener noreferrer">'+svg('edit')+'YouTube에서 댓글 쓰기'+svg('out')+'</a>';
   return (message?'<div class="cn-receipt" role="status">'+e(message)+'</div>':'')+
@@ -2098,11 +2115,12 @@ function beginDraft(b){
   let nonce=crypto.randomUUID(),grant='',sending=false,cycle=0;
   box.classList.add('editing');
   box.innerHTML='<div class="cn-writing"><strong>'+e(parent?to+'님에게 답글':'댓글 작성')+'</strong>'+
+    (panel.classList.contains('cn-watch-comments')?commentMiniButton():'')+
     '<button type="button" class="cn-cancel">취소</button></div>'+
     '<textarea rows="2" maxlength="10000" aria-label="'+label+'" placeholder="'+label+'을 입력하세요"></textarea>'+
     '<div class="cn-notice" role="status"></div><div class="cn-authorize"></div>';
   const area=box.querySelector('textarea'),notice=box.querySelector('.cn-notice'),actions=box.querySelector('.cn-authorize'),cancel=box.querySelector('.cn-cancel');
-  const current=()=>view.id===video&&area.isConnected&&!panel.hidden;
+  const current=()=>discussionVideo()===video&&area.isConnected&&!panel.hidden;
   const tell=code=>({
     login:'구글 계정으로 로그인한 회원만 작성할 수 있어요.',account:'앱에 로그인한 구글 계정으로 연결해 주세요.',
     permission:'댓글을 작성하려면 YouTube 권한이 필요해요.',cancel:'연결을 취소했어요.',channel:'이 계정의 YouTube 채널을 확인할 수 없어요.',
@@ -2241,14 +2259,14 @@ function commentRow(video,c,reply=false){
 }
 async function loadComments(b){
   if(b.disabled)return;
-  const video=view.id,cursor=b.dataset.cursor,replies=!!b.closest('.cn-replies');
+  const video=discussionVideo(),cursor=b.dataset.cursor,replies=!!b.closest('.cn-replies');
   const status=document.createElement('p');
   status.className='cn-comment-status';
   status.setAttribute('role','status');
   status.textContent=replies?'답글을 불러오는 중…':'댓글을 불러오는 중…';
   if(b.previousElementSibling?.classList.contains('cn-comment-status'))b.previousElementSibling.remove();
   b.before(status);b.disabled=b.hidden=true;
-  const current=()=>view.id===video&&b.isConnected;
+  const current=()=>discussionVideo()===video&&b.isConnected;
   try{
     const result=await fetchDiscussion(video,cursor,b.closest('[data-order]')?.dataset.order);
     if(!current())return;
@@ -2318,10 +2336,15 @@ function bindCommentGrip(panel,session){
   };
   grip.onpointercancel=()=>{start=null;set(expanded);};
   grip.onclick=ev=>{if(!ev.detail)set(!expanded);};
+  panel.collapseForMini=()=>{
+    start=null;
+    set(false);
+    screen.style.removeProperty('margin-top');
+  };
   panel.resetGrip=()=>{
     grip.onpointercancel=null;grip.onpointerup=null;
     set(false);screen.style.removeProperty('margin-top');host.style.removeProperty('--sheet-lift');
-    delete panel.resetGrip;
+    delete panel.collapseForMini;delete panel.resetGrip;
   };
 }
 function openComments(){
@@ -2329,11 +2352,12 @@ function openComments(){
   if(!v||view.page!=='play'||view.shortOpen)return;
   const panel=main.querySelector(v.short?'.cn-short-sheet':'.cn-watch-comments');
   if(!panel)return;
-  history.pushState({cn:stack.length+1,shortPanel:true},'');
+  if(!foldDepth)history.pushState({cn:stack.length+1,shortPanel:true},'');
   view.shortOpen=true;
   panel.setAttribute('aria-label','유튜브 댓글');
   panel.dataset.order='relevance';
   panel.innerHTML='<button type="button" class="cn-grip" aria-label="댓글 크게 보기" aria-expanded="false"></button><div class="cn-comment-head"><strong>댓글</strong>'+
+    (v.short?'':commentMiniButton())+
     btn('ytInfo',svg('info'),'유튜브 댓글 안내')+btn('back',svg('close'),'댓글 닫기')+'</div>'+
     '<div class="cn-sort-info" hidden>유튜브 공개 댓글과 답글이에요. 인기순은 유튜브의 관련성 기준이에요. '+
     (data?.youtubeWrite===true?'댓글은 연결한 채널로 공개돼요. 연결을 끊으면 앱의 임시 권한을 지워요. <a target="_blank" rel="noopener noreferrer" href="https://myaccount.google.com/connections">Google 권한 관리</a>':'댓글과 답글은 YouTube에서 작성할 수 있어요.')+'</div>'+
@@ -2642,6 +2666,16 @@ function openNews(id,manage,fromHome){
     // 기기 뒤로가기가 취소 불가능한 cancel을 보내면 브라우저가 대화창 전체를
     // 닫는다. 광장 안으로 돌아오는 경우에만 같은 창을 다시 열어 이전 화면을 그린다.
     if(ev.state?.cn&&!sheet.open)sheet.showModal();
+    const depth=ev.state?.cn;
+    if(foldDepth){
+      const expected=foldDepth;
+      foldDepth=null;
+      if(depth===expected){
+        for(let cn=depth+1;cn<=stack.length+1;cn++)history.pushState({cn},'');
+        if(view.shortOpen)history.pushState({cn:stack.length+1,shortPanel:true},'');
+        return;
+      }
+    }
     if(view.shortOpen&&ev.state?.cn===stack.length+1){
       view.shortOpen=false;
       const body=main.querySelector('.cn-short-sheet,.cn-watch-comments');
@@ -2651,15 +2685,6 @@ function openNews(id,manage,fromHome){
     }
     if(clipSession?.inlineFull&&ev.state?.cn===stack.length+1){
       clipSession.restore?.();return;
-    }
-    const depth=ev.state?.cn;
-    if(foldDepth){
-      const expected=foldDepth;
-      foldDepth=null;
-      if(depth===expected){
-        for(let cn=depth+1;cn<=stack.length+1;cn++)history.pushState({cn},'');
-        return;
-      }
     }
     if(depth===stack.length+1)return;
     if(Number.isInteger(depth)&&depth>0&&depth<=stack.length){

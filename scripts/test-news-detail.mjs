@@ -641,6 +641,13 @@ console.log('Wide screen passed: up/down, jitter, app and embedded fullscreen, u
   assert.doesNotMatch(controls,/<iframe|<video|<img|miniPlay/);
   // 같은 화면의 표시 방식만 바꾼다. 재생/정지 호출, iframe 교체, 숨김을 허용하지 않는다.
   const classes=new Set(),node={isConnected:true};
+  const thread={scrollTop:435};
+  let collapsed=0;
+  const comments={collapseForMini(){collapsed++;},querySelector:()=>thread};
+  const miniHistory={
+    state:{cn:2},moves:[],pushState(s){this.state=s;},
+    back(){this.go(-1);},go(delta){this.moves.push(delta);this.state={cn:1};}
+  };
   let toolbar='',destroyed=0;
   const props=new Map(),listeners=new Map();
   const miniScreen={
@@ -656,6 +663,8 @@ console.log('Wide screen passed: up/down, jitter, app and embedded fullscreen, u
     insertAdjacentHTML(pos,html){toolbar=html;},
     querySelector(sel){
       if(sel==='.cn-screen')return miniScreen;
+      if(sel==='.cn-watch-comments:not([hidden])')return comments;
+      if(sel==='.cn-thread')return thread;
       if(sel==='.cn-mini-controls')return {remove(){toolbar='';}};
     }
   };
@@ -673,9 +682,11 @@ console.log('Wide screen passed: up/down, jitter, app and embedded fullscreen, u
       main=mainNode;dialog={dataset:{},classList:{add(){},remove(){}},setAttribute(){}};
       stack=[{page:'clip'}];
       const original=clipSession={frame,player,homeList:{source:data,root:main.querySelector('.cn-library')}};
-      return {dockVideo,undockVideo,original,current:()=>clipSession,bindWideSwipe};
+      return {dockVideo,undockVideo,original,current:()=>clipSession,bindWideSwipe,discussionVideo,
+        settled:()=>{foldDepth=null;},
+        openPanel:()=>{view.shortOpen=true;history.pushState({cn:2,shortPanel:true},'');}};
     };
-  })();`),{window:events,document:events,clearTimeout,setTimeout,history:{state:{cn:2},back(){},pushState(){}}});
+  })();`),{window:events,document:events,clearTimeout,setTimeout,history:miniHistory});
   const player={destroy(){destroyed++;}};
   const mini=api(host,other,node,player);
   const area={
@@ -689,6 +700,7 @@ console.log('Wide screen passed: up/down, jitter, app and embedded fullscreen, u
   mini.original.expand=()=>{expanded++;};
   for(let i=0;i<10;i++){
     mini.dockVideo();
+    mini.settled();
     assert.ok(classes.has('cn-docked')&&toolbar&&!cinema.hidden&&!library.inert);
     assert.equal(mini.current(),mini.original);
     assert.equal(mini.current().mini.id,other.id);
@@ -723,7 +735,21 @@ console.log('Wide screen passed: up/down, jitter, app and embedded fullscreen, u
     assert.equal(mini.current().player,player);
     assert.equal(destroyed,0);
   }
+  mini.openPanel();
+  area.scrollTop-=78;area.scroll();area.scrollend();
+  assert.ok(classes.has('cn-docked'));
+  assert.equal(collapsed,1);
+  assert.equal(miniHistory.moves.at(-1),-2);
+  assert.equal(mini.discussionVideo(),other.id);
+  thread.scrollTop=0;
+  mini.settled();
+  mini.undockVideo();
+  assert.equal(thread.scrollTop,435);
+  assert.equal(miniHistory.state.shortPanel,true);
+  assert.equal(mini.current().frame,node);
+  assert.equal(destroyed,0);
   mini.dockVideo();
+  assert.equal(miniHistory.moves.at(-1),-2);
   swipe.dispose();
   mini.undockVideo(true);
   assert.equal(destroyed,1);
@@ -744,8 +770,9 @@ for(const initial of [1,2]){
     grip.onpointerup({clientY:b});
   };
   pull(233,110);assert.equal(grip['aria-expanded'],'true');assert.equal(screen.style.marginTop,'-220px');
-  pull(10,122);assert.equal(grip['aria-expanded'],'false');assert.equal(screen.style.marginTop,'0px');
+  panel.collapseForMini();assert.equal(grip['aria-expanded'],'false');assert.equal(screen.style.marginTop,'0px');
   assert.deepEqual(calls,initial===1?['pause','play']:['pause']);
+  pull(233,110);pull(10,122);assert.equal(grip['aria-expanded'],'false');
   panel.resetGrip();
 }
 console.log('Comment drag passed: expand, restore and preserve paused playback.');

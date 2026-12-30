@@ -681,6 +681,7 @@ body:has(#cn-page[open]){overflow:hidden}
 #cn-page .cn-compose.editing{flex:1;padding:10px var(--inset) 14px;min-height:0;overflow:auto;overscroll-behavior:contain;scroll-padding:14px}
 #cn-page .cn-writing,#cn-page .cn-authorize{display:flex;align-items:center;gap:8px;justify-content:space-between}
 #cn-page .cn-writing strong{font-size:17px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+#cn-page .cn-writing [data-cn="miniDown"]{margin-left:auto;flex:none}
 #cn-page .cn-writing .cn-cancel,#cn-page .cn-authorize button{font-size:14px;color:#465362}
 #cn-page .cn-compose textarea{display:block;background:#f7f8fa;color:#141619;border:1px solid #d7dce3;padding:12px 13px;font:400 16px/1.45 system-ui;width:100%;resize:vertical;border-radius:14px;min-height:66px;max-height:20dvh;outline-offset:2px}
 #cn-page .cn-compose textarea:focus{outline:2px solid #91c5ff}
