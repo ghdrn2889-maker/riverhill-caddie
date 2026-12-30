@@ -1024,10 +1024,18 @@ const subscriptions=()=>Array.isArray(data?.clipFollowing)?data.clipFollowing:nu
 const clipLikes=()=>Array.isArray(data?.clipLikes)?data.clipLikes:null;
 const liking=new Set();
 let recommendationsChanged=false;
+const hasPublicLikes=n=>Number.isSafeInteger(n)&&n>=0;
+const publicLikeLabel=n=>hasPublicLikes(n)?'YouTube 좋아요 '+n.toLocaleString('ko-KR')+'개':'';
+const publicLikeCount=n=>hasPublicLikes(n)?n.toLocaleString('ko-KR',{
+  notation:'compact',useGrouping:false,maximumFractionDigits:n>=1000000&&n<100000000?0:1
+}):'';
+const clipLikeLabel=(on,n)=>['캐디 클립 좋아요'+(on?' 취소':''),publicLikeLabel(n)].filter(Boolean).join(' · ');
+const publicLikeDetail=id=>'<p class="cn-yt-like-detail" data-yt-likes="'+id+'">'+publicLikeLabel(commentCounts.get(id)?.likes)+'</p>';
 function likeButton(v){
-  if(!clipLikes())return '';
-  const on=clipLikes().includes(v.id);
-  return '<button type="button" class="cn-like" data-cn="clipLike:'+v.id+'" aria-pressed="'+on+'" aria-label="캐디 클립 좋아요'+(on?' 취소':'')+'">'+svg('thumb',on)+'</button>';
+  const on=clipLikes()?.includes(v.id),n=commentCounts.get(v.id)?.likes;
+  const number='<span class="cn-yt-like-count" data-yt-likes="'+v.id+'" title="'+publicLikeLabel(n)+'">'+publicLikeCount(n)+'</span>';
+  if(on==null)return '<span class="cn-like cn-like-readonly" role="img" aria-label="'+publicLikeLabel(n)+'">'+svg('thumb')+number+'</span>';
+  return '<button type="button" class="cn-like" data-cn="clipLike:'+v.id+'" aria-pressed="'+on+'" aria-label="'+clipLikeLabel(on,n)+'">'+svg('thumb',on)+number+'</button>';
 }
 async function toggleLike(id){
   const source=data,sheet=dialog,video=source?.videos?.find(v=>v.id===id);
@@ -1037,8 +1045,8 @@ async function toggleLike(id){
   const paint=on=>{
     for(const b of main.querySelectorAll('.cn-like[data-cn="clipLike:'+id+'"]')){
       b.setAttribute('aria-pressed',String(on));
-      b.setAttribute('aria-label','캐디 클립 좋아요'+(on?' 취소':''));
-      b.innerHTML=svg('thumb',on);
+      b.setAttribute('aria-label',clipLikeLabel(on,commentCounts.get(id)?.likes));
+      b.querySelector('svg').setAttribute('fill',on?'currentColor':'none');
     }
   };
   paint(like);
@@ -1728,7 +1736,7 @@ function widePlayer(v,list,index,screen,step){
     '<div class="cn-watch-body"><div class="cn-watch-title">'+btn('miniDown',svg('down'),'미니플레이어로 내리기')+
     '<h2>'+e(clipTitle(v))+'</h2>'+(touchVideo()?btn('expandWide',svg('expand'),'가로 전체화면','cn-expand'):'')+'</div><details class="cn-watch-details"><summary><strong>'+e(v.by||'YouTube')+'</strong><span class="cn-stats"></span><span class="cn-when">'+clipAge(v.published)+
     '<b>더보기</b></span></summary><div class="cn-field-note"><strong>'+e(v.title)+'</strong><p>'+e(v.by)+' · '+clipDate.format(v.published)+'</p>'+
-    (hasBrief(v)?'<b>핵심 요약</b><p>'+e(v.summary)+'</p><b>현장의 시선</b><p>'+e(v.tip)+'</p>':'')+'</div></details>'+bar+
+    publicLikeDetail(v.id)+(hasBrief(v)?'<b>핵심 요약</b><p>'+e(v.summary)+'</p><b>현장의 시선</b><p>'+e(v.tip)+'</p>':'')+'</div></details>'+bar+
     '<div class="cn-discussion-card">'+btn('ytComments','<span class="cn-preview-label">댓글 <span class="cn-count"></span></span><span class="cn-pips" aria-hidden="true"></span>'+
     '<span class="cn-peek">'+svg('chat')+'<span>공개 댓글 보기</span></span>','유튜브 댓글과 답글 보기','cn-comments-go')+'</div>'+
     '<section class="cn-suggestions">'+suggestions(v,list,index)+'</section>'+
@@ -1800,6 +1808,13 @@ function bindReels(rail){
     // 주소창과 전체화면이 바뀌면 resize 관찰보다 먼저 scroll이 올 수 있다.
     if(height!==rail.clientHeight){reflow();return;}
     const offset=rail.scrollTop-height;
+    // 댓글과 답글에 초점이 이동할 때 바깥 레일의 스크롤을 영상 넘김으로 처리하지 않는다.
+    if(view.shortOpen){
+      clearTimeout(timer);
+      locked=false;
+      if(Math.abs(offset)>=1)center();
+      return;
+    }
     if(!locked&&Math.abs(offset)<1)return;
     // Android가 iframe 스크롤을 취소하면 scrollend를 지원해도 종료 이벤트가 빠진다.
     // 관성이 멎은 다음에도 다음 제스처를 계속 막지 않게 한다.
@@ -2908,10 +2923,19 @@ function commentAvatar(c){
   return badge.replace('</span>','<img loading="lazy" alt="" referrerpolicy="no-referrer" src="'+e(c.avatar)+'"></span>');
 }
 function showVideoDetails(video){
+  const {views,likes}=commentCounts.get(video)||{};
+  // Public YouTube numbers never change when the app-only like is toggled.
+  for(const el of main.querySelectorAll('[data-yt-likes="'+video+'"]')){
+    const button=el.closest('.cn-like');
+    if(!button){el.textContent=publicLikeLabel(likes);continue;}
+    el.textContent=publicLikeCount(likes);
+    el.title=publicLikeLabel(likes);
+    button.setAttribute('aria-label',button.hasAttribute('aria-pressed')?
+      clipLikeLabel(button.getAttribute('aria-pressed')==='true',likes):publicLikeLabel(likes));
+  }
   const stats=main.querySelector('.cn-stats');
   if(!stats)return;
-  const {views,likes}=commentCounts.get(video)||{};
-  stats.textContent=(views!=null?'조회수 '+compactNumber(views)+'회 · ':'')+(likes!=null?'YouTube 좋아요 '+compactNumber(likes)+'개 · ':'');
+  stats.textContent=views!=null?'조회수 '+compactNumber(views)+'회':'';
   for(const row of main.querySelectorAll('.cn-up-next')){
     const meta=commentCounts.get(row.dataset.cn.split(':')[1]);
     if(!meta)continue;
@@ -3145,7 +3169,7 @@ function commentRow(video,c,reply=false){
   const author=c.channel?'<a target="_blank" rel="noopener noreferrer" href="https://www.youtube.com/channel/'+encodeURIComponent(c.channel)+'">'+name+'</a>':name;
   const url='https://www.youtube.com/watch?v='+video+'&amp;lc='+encodeURIComponent(c.id);
   const fold=c.text.length>120||c.text.split('\n').length>4;
-  const likes=Number.isSafeInteger(c.likes)?'<span class="cn-likes" aria-label="좋아요 '+c.likes+'개">'+svg('thumb')+compactNumber(c.likes)+'</span>':'';
+  const likes=hasPublicLikes(c.likes)?'<span class="cn-likes" role="img" aria-label="'+publicLikeLabel(c.likes)+'" title="'+publicLikeLabel(c.likes)+'">'+svg('thumb')+c.likes.toLocaleString('ko-KR')+'</span>':'';
   return '<article class="cn-comment"><div>'+commentAvatar(c)+'<div><header><b>'+author+'</b> · '+clipAge(Date.parse(c.date))+
     '<a target="_blank" rel="noopener noreferrer" aria-label="유튜브 원문 보기" href="'+url+'">'+svg('out')+'</a></header>'+
     '<p class="'+(fold?'cn-folded':'')+'">'+e(c.text)+'</p>'+
@@ -3378,7 +3402,7 @@ function shortSheet(mode,message=''){
   const title=info?'영상 정보':'쇼츠 목록';
   body.setAttribute('aria-label',title);
   body.innerHTML=info?'<div class="cn-short-head"><strong>'+title+'</strong>'+btn('back',svg('close'),'닫기')+'</div>'+
-    '<div class="cn-short-notes"><h2>'+e(clipTitle(v))+'</h2>'+clipBy(v)+
+    '<div class="cn-short-notes"><h2>'+e(clipTitle(v))+'</h2>'+clipBy(v)+publicLikeDetail(v.id)+
        (hasBrief(v)?'<p>'+e(v.summary)+'</p><p>'+e(v.tip)+'</p>':'')+
        (message?'<p>'+e(message)+'</p>':'')+'<div>'+clipLink(v)+skip+'</div></div>':
       btn('shortLayout','','목록 크기 변경','cn-film-grip')+

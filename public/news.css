@@ -593,7 +593,19 @@ body:has(#cn-page[open]){overflow:hidden}
 #cn-page .cn-watch-actions :is(button,a){position:static;display:flex;align-items:center;justify-content:center;color:#171717;min-width:0;min-height:44px;flex:1;padding:0;background:transparent}
 #cn-page .cn-watch-actions :is(button,a) svg{width:22px;height:22px}
 #cn-page .cn-watch-actions .cn-mark.picked{color:#125bb2}
-#cn-page .cn-watch-actions .cn-like[aria-pressed=true] svg{color:#111;background:#eef0f4;box-shadow:0 0 0 6px #eef0f4;border-radius:5px}
+#cn-page .cn-like-readonly{display:flex;align-items:center;justify-content:center}
+#cn-page .cn-like-readonly:not(:has(.cn-yt-like-count:not(:empty))),#cn-page .cn-yt-like-detail:empty,#cn-page .cn-yt-like-count:empty{display:none}
+#cn-page .cn-yt-like-count{white-space:nowrap;font-size:12.5px;font-weight:670;letter-spacing:-.025em;line-height:1.14;font-variant-numeric:tabular-nums}
+#cn-page .cn-watch-actions .cn-like{position:relative;isolation:isolate;flex:0 0 auto;gap:5px;min-width:38px;min-height:44px;padding:0 9px}
+#cn-page .cn-watch-actions .cn-like:before{content:"";position:absolute;z-index:-1;inset:5px 0;background:#f1f2f4;border-radius:22px}
+#cn-page .cn-watch-actions .cn-like[aria-pressed=true]:before{background:#e4e7eb}
+#cn-page .cn-watch-actions .cn-like svg{width:20px;height:20px}
+#cn-page .cn-yt-like-detail{font-variant-numeric:tabular-nums}
+@container(max-width:322px){
+ #cn-page .cn-watch-actions .cn-like{flex-direction:column;gap:1px;padding:0 2px;min-width:40px}
+ #cn-page .cn-watch-actions .cn-like:before{display:none}
+ #cn-page .cn-watch-actions .cn-yt-like-count{font-size:11px}
+}
 @media(prefers-reduced-motion:no-preference){
  #cn-page .cn-like:focus[aria-pressed=true] svg{animation:cn-thumb-pop .29s ease-out}
 }
@@ -806,9 +818,9 @@ body:has(#cn-page[open]){overflow:hidden}
  #cn-page .cn-short-title{-webkit-line-clamp:2}
 }
 /* 브라우저 상하단 표시줄로 높이가 줄면 제목과 내비게이션을 한 줄로 모은다. */
-@container shorts (aspect-ratio < 4/5){
- #cn-page .cn-reel-actions .cn-count:not(:empty){position:absolute;top:0;right:0;padding:1px 4px;border-radius:10px;background:#25272e;color:#fff;font-size:11px}
-}
+#cn-page .cn-reel-actions :is(.cn-like,[data-cn=ytComments]){flex-direction:column;gap:2px;min-width:0;flex:1.1}
+#cn-page .cn-reel-actions :is(.cn-yt-like-count,.cn-count){font-size:11px;line-height:1.12;letter-spacing:-.03em;white-space:nowrap;font-weight:650;font-variant-numeric:tabular-nums}
+#cn-page .cn-reel-actions :is(.cn-like,[data-cn=ytComments]):has(span:not(:empty)) svg{width:22px;height:22px}
 @container shorts (min-aspect-ratio: 47/100) and (aspect-ratio < 4/5){
  #cn-page .cn-player:not(:has(.cn-short-sheet:not([hidden]))){
    grid-template-columns:44px minmax(0,1fr) clamp(68px,22cqw,92px) 44px 44px;
@@ -929,8 +941,8 @@ body:has(#cn-page[open]){overflow:hidden}
 #cn-page .cn-comment-out svg{width:18px;height:18px}
 #cn-page button.cn-comment-out{justify-content:flex-start;width:calc(100% - 2 * var(--inset))}
 #cn-page .cn-compose{flex:none}
-#cn-page .cn-reactions{display:flex;align-items:center;gap:14px;margin:4px 0 -5px}
-#cn-page .cn-reactions .cn-likes{margin:0}
+#cn-page .cn-reactions{display:flex;align-items:center;flex-wrap:wrap;gap:2px 14px;margin:4px 0 -5px}
+#cn-page .cn-reactions .cn-likes{margin:0;min-height:32px;white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:580}
 #cn-page .cn-reactions button{font-size:13px;color:#485263;min-height:35px}
 #cn-page [data-order]:has(.cn-compose.editing) :is(.cn-grip,.cn-comment-head,.cn-sort-info,.cn-sort,.cn-thread){display:none}
 #cn-page .cn-compose.editing{flex:1;padding:10px var(--inset) 14px;min-height:0;overflow:auto;overscroll-behavior:contain;scroll-padding:14px}

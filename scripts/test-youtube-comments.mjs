@@ -2,18 +2,19 @@ import assert from 'node:assert/strict';
 import {commentReader} from '../src/youtube-comments.mjs';
 let time=Date.parse('2026-12-28T18:00:00Z'),count={},calls=0,reason;
 const video='X1234567890',other='Y1234567890';
-const comment={id:'top',snippet:{videoId:video,authorDisplayName:'이름',textDisplay:'<br> & "hello"',publishedAt:new Date().toISOString()}};
+const comment={id:'top',snippet:{videoId:video,authorDisplayName:'이름',textDisplay:'<br> & "hello"',publishedAt:new Date().toISOString(),likeCount:1234}};
 const fixture={key:'test-only',catalog:()=>[video,other],read:()=>count,write:x=>count=x,now:()=>time,
   async request(url,options){
     calls++;
     assert.equal(url.origin,'https://www.googleapis.com');
     assert.equal(url.searchParams.get('textFormat'),'plainText');
+    assert.ok(url.searchParams.get('fields').includes('likeCount'));
     assert.equal(options.headers['X-Goog-Api-Key'],'test-only');
     assert.ok(!url.href.includes('test-only'));
     if(reason)return {ok:false,status:403,json:async()=>({error:{errors:[{reason}]}})};
     if(url.pathname.endsWith('/comments')){
       assert.equal(url.searchParams.get('parentId'),'top');
-      return {ok:true,json:async()=>({items:[{...comment,id:'reply',snippet:{...comment.snippet,parentId:'top'}},{id:'wrong',snippet:{...comment.snippet,parentId:'other'}}]})};
+      return {ok:true,json:async()=>({items:[{...comment,id:'reply',snippet:{...comment.snippet,parentId:'top',likeCount:0}},{id:'wrong',snippet:{...comment.snippet,parentId:'other'}}]})};
     }
     assert.equal(url.searchParams.get('videoId'),video);
     if(url.searchParams.has('pageToken')){
@@ -27,12 +28,13 @@ assert.equal((await get('A1234567890')).code,'missing');
 assert.equal((await get(video,'unknown')).code,'expired');
 const [first,second]=await Promise.all([get(video),get(video)]);
 assert.equal(first,second);
+assert.equal(first.items[0].likes,1234);
 assert.equal((await get(video)).items[0].text,comment.snippet.textDisplay);
 assert.equal(calls,1);
 assert.ok(!JSON.stringify(first).includes('secret-token'));
 assert.equal((await get(other,first.next)).code,'expired');
 assert.equal((await get(video,first.next)).items.length,0);
-assert.deepEqual((await get(video,first.items[0].replies)).items.map(x=>x.id),['reply']);
+assert.deepEqual((await get(video,first.items[0].replies)).items.map(x=>[x.id,x.likes]),[['reply',0]]);
 assert.equal(count.n,3);
 get=commentReader({...fixture,limit:3});
 assert.equal((await get(video)).code,'quota');

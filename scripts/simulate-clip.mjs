@@ -18,6 +18,7 @@ const asset=file=>ref?execFileSync('git',['show',ref+':public/'+file],{cwd:root,
 const js=asset('news.js'),css=asset('news.css');
 const videos=Array.from({length:500},(_,i)=>({id:'v'+String(i).padStart(10,'0'),by:'QA '+i%12,channel:'UC'+String(i%12).padStart(22,'0'),title:'테스트 영상 '+i,short:i%3===2,published:Date.now()-i*60000}));
 const cases={
+ publicCounts:'first checkPublic like checkPublic comments checkReplies dismiss next checkZero next checkMissing fold close shorts checkPublic like checkPublic comments checkReplies dismiss shortDown checkZero shortDown checkMissing',
  likes:'first failLike like fold mine close likesList checkLike removeLike returnMine shorts like shortDown like back mine likesList checkShorts',
  likesPlay:'mine likesList playLikes endLike endLike endLike',
  myPage:'seedMine mine records checkRecords returnMine savedMine returnMine following home shorts shortDown back',
@@ -102,6 +103,7 @@ async function run(name,script,index){
  p.setDefaultTimeout(4000);
  const errors=[],steps=[];let failComments=false;
  let likes=name==='likesPlay'?[0,1,2,3].map(i=>videos[i].id):[],failLike=false;
+ const publicVideos=new Map();
  p.on('pageerror',e=>errors.push(e.message));
  await p.route('**/*',async route=>{
    const u=new URL(route.request().url());
@@ -115,6 +117,16 @@ async function run(name,script,index){
      return route.fulfill({json:{ok:true,likes}});
    }
    const id=u.pathname.split('/').at(-1);
+   if(name==='publicCounts'&&u.pathname.includes('comments')){
+     if(u.searchParams.has('counts')){
+       if(!publicVideos.has(id))publicVideos.set(id,[12345,0,undefined][publicVideos.size%3]);
+       const value=publicVideos.get(id);
+       return route.fulfill({json:{ok:true,counts:{[id]:2},details:{[id]:{views:34567,likes:value}}}});
+     }
+     const reply=u.searchParams.has('cursor');
+     return route.fulfill({json:{ok:true,items:[{id:reply?'reply':'top',author:'QA',date:new Date().toISOString(),
+       text:'내용 '+id,likes:reply?0:1234,count:reply?0:1,replies:reply?'':'cursor'}]}});
+   }
    if(failComments&&u.pathname.includes('comments')&&!u.search){failComments=false;return route.fulfill({json:{ok:false}})}
    if(u.pathname.includes('comments'))await new Promise(f=>setTimeout(f,u.search?25:180));
    return route.fulfill({json:{ok:true,items:[{id:'QA',text:'내용 '+id,author:'QA',date:new Date().toISOString(),likes:2}],following:[]}}).catch(()=>{});
@@ -162,6 +174,31 @@ async function run(name,script,index){
    window.reloadMemory();
  }),
  mine:()=>tap('libraryTab:my'),home:()=>tap('libraryTab:home'),
+ checkPublic:async()=>{
+   await p.waitForFunction(()=>document.querySelector('.cn-yt-like-count')?.textContent==='1.2만');
+   if(!await p.locator('.cn-like').evaluate(b=>b.getAttribute('aria-label').includes('YouTube 좋아요 12,345개')))throw Error('missing public count');
+   const fit=await p.locator('.cn-yt-like-count').evaluate(el=>{
+     const box=el.getBoundingClientRect(),parent=el.parentElement.getBoundingClientRect();
+     return box.width>0&&box.left>=parent.left-1&&box.right<=parent.right+1&&box.top>=parent.top-1&&box.bottom<=parent.bottom+1;
+   });
+   if(!fit)throw Error('public count clipped');
+   if(artifacts)await p.screenshot({path:join(artifacts,index+'-'+((await read()).short?'short':'wide')+'.png')});
+ },
+ checkReplies:async()=>{
+   const video=(await read()).id;
+   await p.waitForSelector('.cn-comment .cn-likes');
+   if(await p.locator('.cn-comment .cn-likes').first().textContent()!=='1,234')throw Error('comment likes');
+   await tap('ytReplies');
+   await p.waitForSelector('.cn-replies .cn-likes');
+   if(await p.locator('.cn-replies .cn-likes').first().textContent()!=='0')throw Error('reply likes');
+   if((await read()).id!==video)throw Error('reply opened for a different video');
+   if(artifacts)await p.screenshot({path:join(artifacts,index+'-comments.png')});
+ },
+ checkZero:()=>p.waitForFunction(()=>document.querySelector('.cn-yt-like-count')?.textContent==='0'),
+ checkMissing:async()=>{
+   await p.waitForFunction(()=>document.querySelector('.cn-count')?.textContent==='2');
+   if(await p.locator('.cn-yt-like-count').textContent()!=='')throw Error('missing likes displayed as zero');
+ },
  like:async()=>{
    const before=await read();
    await tap('.cn-like');await sleep(100);
@@ -468,7 +505,7 @@ async function run(name,script,index){
    // 기존 가로 영상 댓글의 margin-top 복귀 시간은 230ms다. 중간 프레임을 최종 위치로 검사하지 않는다.
    if(op==='dismiss')await p.waitForFunction(()=>!document.querySelector('.cn-reading')&&
       Math.abs(document.querySelector('.cn-cinema .cn-screen')?.getBoundingClientRect().top||0)<5,null,{timeout:1100});
-   if(op==='drag')await p.waitForSelector('.cn-docked',{timeout:1800});
+   if(op==='drag'||op==='fold')await p.waitForSelector('.cn-docked',{timeout:1800});
    if(op==='back'&&former?.page==='play'&&!former.short&&!former.open&&!former.wide)
      await p.waitForFunction(()=>!window.snap().mini||window.snap().top>350,null,{timeout:1200});
    if(['miniDrop','titleDrop'].includes(op))await p.waitForSelector('.cn-docked',{state:'detached',timeout:1200});
