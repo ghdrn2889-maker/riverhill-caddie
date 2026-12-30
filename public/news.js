@@ -1472,6 +1472,8 @@ function youtubeAPI(){
 }
 function destroyVideo(session){
   if(session.pauseTimer)clearTimeout(session.pauseTimer);
+  cancelMiniResume(session);
+  session.docking=null;
   if(session.watchTimer)clearInterval(session.watchTimer);
   session.disposeWide?.();
   session.disposeWide=null;
@@ -1893,7 +1895,7 @@ function miniPosition(session,id){
 function pausedVideo(session,id){
   try{
     const p=session.player;
-    return !!(session.ready&&session.frame?.isConnected&&p.getPlayerState()===2&&
+    return !!(session.ready&&!session.playPending&&session.frame?.isConnected&&p.getPlayerState()===2&&
       p.getVideoData()?.video_id===id);
   }catch{return false;}
 }
@@ -1902,11 +1904,93 @@ function discardParked(session){
   destroyVideo(session);
   cinema?.remove();
 }
+function verifyParked(session,state){
+  if(state===2&&pausedVideo(session,session.mini.id)){
+    if(session.pauseTimer)clearTimeout(session.pauseTimer);
+    session.pauseTimer=null;
+    return;
+  }
+  // 정지 직후 같은 시점에서 버퍼링만 다시 보고될 수 있다. 재생 신호는 즉시 폐기한다.
+  try{
+    const p=session.player;
+    if(state===3&&p.getPlayerState()===3&&p.getVideoData()?.video_id===session.mini.id){
+      if(session.pauseTimer)return;
+      session.pauseTimer=setTimeout(()=>{
+        if(clipSession===session&&session.mini)discardParked(session);
+      },420);
+      p.pauseVideo();
+      return;
+    }
+  }catch{}
+  discardParked(session);
+}
+// 복귀 직후에는 조회값 2가 이전 정지 상태일 수 있다. 새 재생 요청의 응답을 기다리고,
+// 버퍼링이 풀리며 재생이 먼저 시작되면 정지를 다시 요청한다.
+function pauseForMini(session,id,finish){
+  let retriedOnPlay=false,buffering=false;
+  function complete(){
+    if(session.docking!==update)return;
+    clearTimeout(session.pauseTimer);
+    session.pauseTimer=null;
+    session.docking=null;
+    finish();
+  }
+  function pause(){
+    if(!session.ready)return;
+    try{session.player.pauseVideo();}catch{complete();}
+  }
+  function update(state){
+    if(session.docking!==update)return;
+    if(state==='error'){
+      session.ready=false;
+      return complete();
+    }
+    if(state===2&&pausedVideo(session,id))return complete();
+    if(state===3)buffering=true;
+    if(state==='ready')pause();
+    if(state===1&&!retriedOnPlay){
+      retriedOnPlay=true;
+      pause();
+    }
+  }
+  session.docking=update;
+  if(pausedVideo(session,id))return complete();
+  // 정상 응답은 즉시 처리한다. 늦은 응답만 한 번 더 기다리되 정지 확인 전에는 숨기지 않는다.
+  session.pauseTimer=setTimeout(()=>{
+    if(session.docking!==update)return;
+    if(pausedVideo(session,id))return complete();
+    // 복귀 중 버퍼링은 1초 이상 걸릴 수 있다. 반복 신호가 와도 기한을 다시 늘리지는 않는다.
+    session.pauseTimer=setTimeout(complete,buffering||session.playPending?1580:850);
+    pause();
+  },420);
+  pause();
+}
+function cancelMiniResume(session){
+  if(session.resumeTimer)clearTimeout(session.resumeTimer);
+  session.resumeTimer=null;
+}
+function resumeMini(session,id){
+  function play(){
+    session.resumeTimer=null;
+    if(session!==clipSession||session.docking||session.mini||view.id!==id||
+      view.page!=='play'||document.hidden||!pausedVideo(session,id))return;
+    const r=session.frame.getBoundingClientRect();
+    if(r.width<200||r.height<200||Math.min(innerHeight,r.bottom)-Math.max(0,r.top)<=r.height/2)return;
+    session.playPending=true;
+    try{session.player.playVideo();}catch{render(0,session.resumeAt);}
+  }
+  // 재생되기도 전에 다시 접는 동작이 이어질 때만 마지막 복귀 요청을 실행한다.
+  // 화면은 즉시 열고, 보통의 단일 탭에는 대기를 넣지 않는다.
+  if(Date.now()<session.quickUntil)session.resumeTimer=setTimeout(play,400);
+  else play();
+}
 function dockVideo(from){
   const session=clipSession,cinema=main.querySelector('.cn-cinema');
   if(!session||session.docking||session.mini||session.isWide?.()||view.page!=='play'||view.shortOpen||!cinema)return;
   const v=clips().find(x=>x.id===view.id);
   if(!v||v.short)return;
+  const interrupted=session.playPending||session.resumeTimer!=null;
+  cancelMiniResume(session);
   const keyboardFocus=cinema.contains(document.activeElement)&&document.activeElement.matches(':focus-visible');
   const screen=cinema.querySelector('.cn-screen');
   from=from||screen.getBoundingClientRect();
@@ -1926,18 +2010,17 @@ function dockVideo(from){
     session.fade=info.animate([{opacity:0,transform:'translateY(110%)'}],timing);
   }
   function finish(){
-    if(session!==clipSession||session.docking!==finish)return;
-    clearTimeout(session.pauseTimer);
+    if(session!==clipSession)return;
     from=screen.getBoundingClientRect();
     screen.cnFlight?.cancel();
     session.fade?.cancel();
     cinema.classList.remove('cn-folding');
-    session.docking=null;
     if(view.id!==v.id||view.page!=='play'||view.shortOpen){
       session.rebase?.();return;
     }
     session.mini=view;
     if(pausedVideo(session,v.id)){
+      session.quickUntil=interrupted?Date.now()+2000:0;
       session.resumeAt=miniPosition(session,v.id);
       cinema.hidden=true;
     }else discardParked(session);
@@ -1969,10 +2052,7 @@ function dockVideo(from){
       }
     }
   }
-  session.docking=finish;
-  if(!session.ready||pausedVideo(session,v.id))return finish();
-  session.pauseTimer=setTimeout(finish,420);
-  try{session.player.pauseVideo();}catch{finish();}
+  pauseForMini(session,v.id,finish);
 }
 function undockVideo(close=false){
   const session=clipSession;
@@ -1989,6 +2069,8 @@ function undockVideo(close=false){
   view=session.mini;
   session.mini=null;
   if(cinema&&pausedVideo(session,view.id)){
+    if(session.pauseTimer)clearTimeout(session.pauseTimer);
+    session.pauseTimer=null;
     session.disposeMini?.();
     session.poster?.remove();
     card.remove();
@@ -2001,11 +2083,7 @@ function undockVideo(close=false){
     if(!session.homeList)main.scrollTop=0;
     session.rebase?.();
     // 사용자가 카드를 누르고 원래 화면이 보이는 상태에서만 재생한다.
-    const r=session.frame.getBoundingClientRect();
-    if(!document.hidden&&r.width>=200&&r.height>=200&&
-      Math.min(innerHeight,r.bottom)-Math.max(0,r.top)>r.height/2){
-      try{session.player.playVideo();}catch{render(0,session.resumeAt);}
-    }
+    resumeMini(session,view.id);
   }else render(0,session.resumeAt);
   main.focus({preventScroll:true});
 }
@@ -2025,19 +2103,32 @@ function attachPlayer(frame,resumeAt=0){
   youtubeAPI().then(api=>{
     if(!api||session!==clipSession||!frame.isConnected)return;
     session.player=new api.Player(frame,{events:{
-      onReady:()=>{session.ready=true;if(session===clipSession)observePlay(session);},
+      onReady:()=>{
+        if(session!==clipSession||!frame.isConnected)return;
+        session.ready=true;
+        observePlay(session);
+        if(session.player)session.docking?.('ready');
+      },
       onStateChange:({data:state})=>{
         if(session!==clipSession||!session.player)return;
-        if(session.mini&&state!==2)discardParked(session);
-        else if(state===2)session.docking?.();
+        if(state!==2&&session.resumeTimer!=null)cancelMiniResume(session);
+        if(state===1||state===2)session.playPending=false;
+        if(session.mini)verifyParked(session,state);
+        else session.docking?.(state);
       },
-      onError:()=>{if(session===clipSession&&session.mini)discardParked(session);}
+      onError:()=>{
+        if(session!==clipSession)return;
+        if(session.mini)discardParked(session);
+        else session.docking?.('error');
+      }
     }});
+    if(session.ready)session.docking?.('ready');
   }).catch(()=>{session.ready=false;});
 }
 function selectClip(id,swiped=false,loaded=false){
   const session=clipSession;
   if(session?.docking)return;
+  if(session)cancelMiniResume(session);
   view.watchTab='all';view.watchLimit=12;
   if(view.order&&!view.order.includes(id))view.order=null;
   view.id=id;

@@ -541,11 +541,14 @@ console.log('Wide screen passed: up/down, jitter, app and embedded fullscreen, u
   assert.equal(position({player:{...player,getPlayerState:()=>0},ready:true},other.id),0);
   // 접힌 카드에서는 정지된 동일 영상만 재사용한다. 재생 신호가 오면 즉시 폐기한다.
   let callbacks,removed=0;
-  const idle={...player,getPlayerState:()=>2,destroy(){removed++;}};
+  let state=2,pauses=0,timer,delay;
+  const idle={...player,getPlayerState:()=>state,pauseVideo(){pauses++;},destroy(){removed++;}};
   const miniApi=vm.runInNewContext(src.replace(/\}\)\(\);\s*$/, `
     main={querySelector:()=>null};view={page:'play'};
-    return {attachPlayer,pausedVideo,releasePlayer,session:()=>clipSession};
-  })();`),{window:{...events,YT:{Player:class{
+    return {attachPlayer,pausedVideo,pauseForMini,releasePlayer,session:()=>clipSession,
+      resume(id){view.id=id;resumeMini(clipSession,id);},cancel(){cancelMiniResume(clipSession);}};
+  })();`),{innerHeight:800,setTimeout(fn,ms){delay=ms;return timer=fn;},clearTimeout(fn){if(fn===timer)timer=null;},
+  window:{...events,YT:{Player:class{
     constructor(node,{events}){callbacks=events;return idle;}
   }}},document:events});
   const node={isConnected:true,closest(){return null;},remove(){this.isConnected=false;}};
@@ -556,8 +559,84 @@ console.log('Wide screen passed: up/down, jitter, app and embedded fullscreen, u
   parked.ready=true;
   assert.equal(miniApi.pausedVideo(parked,other.id),true);
   assert.equal(miniApi.pausedVideo(parked,first.id),false);
+  // playVideo 직후의 이전 정지값, 버퍼링 중 지연, 뒤늦은 재생 신호를 순서대로 재현한다.
+  const results=[];
+  const fold=()=>miniApi.pauseForMini(parked,other.id,()=>results.push(miniApi.pausedVideo(parked,other.id)));
+  const signal=value=>{state=value;callbacks.onStateChange({data:value});};
+  parked.playPending=true;
+  fold();
+  assert.equal(pauses,1);
+  signal(3);
+  const expired=timer;
+  timer();
+  const bufferingWait=delay;
+  assert.equal(pauses,2);
+  signal(1);
+  signal(1);
+  assert.equal(pauses,3);
+  assert.deepEqual(results,[]);
+  signal(2);
+  assert.deepEqual(results,[true]);
+  assert.equal(timer,null);
+  signal(1);
+  fold();
+  expired();
+  assert.equal(pauses,4);
+  timer();
+  assert.ok(delay<bufferingWait);
+  timer();
+  assert.deepEqual(results,[true,false]);
+  signal(2);
+  fold();
+  assert.deepEqual(results,[true,false,true]);
+  assert.equal(timer,null);
+  parked.ready=false;
+  state=3;
+  fold();
+  const pending=timer;
+  callbacks.onReady();
+  signal(2);
+  assert.deepEqual(results,[true,false,true,true]);
+  parked.playPending=true;
+  fold();
+  pending();
+  callbacks.onError();
+  assert.deepEqual(results,[true,false,true,true,false]);
+  assert.equal(timer,null);
+  parked.ready=true;
+  signal(2);
+  let plays=0;
+  node.getBoundingClientRect=()=>({top:0,bottom:216,height:216,width:384});
+  idle.playVideo=()=>{plays++;};
+  miniApi.resume(other.id);
+  assert.equal(plays,1);
+  signal(2);
+  parked.quickUntil=Date.now()+2000;
+  for(let i=0;i<10;i++){
+    miniApi.resume(other.id);
+    assert.equal(plays,1);
+    miniApi.cancel();
+    assert.equal(timer,null);
+  }
+  miniApi.resume(other.id);
+  timer();
+  assert.equal(plays,2);
+  signal(2);
+  miniApi.resume(other.id);
+  signal(3);
+  assert.equal(timer,null);
+  assert.equal(plays,2);
+  signal(2);
+  console.log('Rapid clip reopen passed: stale pause, buffering, retry, timeout and immediate pause.');
   parked.mini={id:other.id};
   callbacks.onStateChange({data:2});
+  const beforeBuffer=pauses;
+  signal(3);
+  signal(3);
+  assert.equal(pauses,beforeBuffer+1);
+  assert.ok(timer);
+  signal(2);
+  assert.equal(timer,null);
   assert.equal(removed,0);
   callbacks.onStateChange({data:1});
   assert.equal(removed,1);
