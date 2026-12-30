@@ -528,65 +528,49 @@ body:has(#cn-page[open]){overflow:hidden}
 #cn-page .cn-player.cn-reading:not(.cn-grabbing) .cn-short-sheet[data-order]:not([hidden]){height:100%}
 #cn-page .cn-player.cn-reading.cn-grabbing .cn-short-sheet[data-order]:not([hidden]){align-self:end}
 #cn-page .cn-player:not(.cn-grabbing) .cn-short-sheet[data-order]{transition:height .2s ease-out}
-#cn-page[data-section=clip] main:has(.cn-docked){padding-bottom:calc(var(--mini-height,200px) + 64px + env(safe-area-inset-bottom))}
-/* The player occupies its own uncropped rectangle. Only the shell and tabs are rounded. */
+#cn-page[data-section=clip] main:has(.cn-docked){padding-bottom:calc(var(--mini-height,244px) + 18px + env(safe-area-inset-bottom))}
+/* The entire app-owned touch surface is inside the dock, in its own row above the iframe. */
 #cn-page .cn-cinema.cn-docked{
   --video-width:clamp(356px,52vw,448px);
   --room:calc(100dvw - env(safe-area-inset-left) - env(safe-area-inset-right) - 4px);
   --limit:calc((100dvh - 62px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * 16 / 9);
   --width:max(200px,min(var(--video-width),var(--room),var(--limit)));
   --edge:clamp(2px,(var(--room) - var(--width)) / 2 + 2px,10px);
-  --shell:#17191d;
   position:fixed;inset:auto calc(env(safe-area-inset-right) + var(--edge)) calc(10px + env(safe-area-inset-bottom)) auto;
-  z-index:5;display:block;width:var(--width);height:auto;aspect-ratio:16/9;
-  min-height:200px;padding:0;background:#000;color:#fff;border-radius:0;overflow:visible;
-  box-shadow:0 0 0 2px var(--shell),0 3px 7px #0003,0 10px 24px #0003;
+  z-index:5;display:flex;flex-direction:column;width:var(--width);height:auto;
+  min-height:0;padding:0;background:transparent;color:#fff;
 }
 #cn-page .cn-cinema.cn-mini-left{left:calc(env(safe-area-inset-left) + var(--edge));right:auto}
 #cn-page .cn-cinema.cn-mini-top{
-  top:clamp(44px,calc(var(--mini-head,100px) + 46px),calc(100dvh - var(--mini-height,200px) - 10px - env(safe-area-inset-bottom)));
+  top:clamp(0px,calc(var(--mini-head,100px) + 2px),calc(100dvh - var(--mini-height,244px) - 10px - env(safe-area-inset-bottom)));
   bottom:auto;
 }
-#cn-page .cn-library:has(+ .cn-mini-top) .cn-library-list{padding-top:calc(var(--mini-height,200px) + 60px)}
+#cn-page .cn-library:has(+ .cn-mini-top) .cn-library-list{padding-top:calc(var(--mini-height,244px) + 14px)}
 #cn-page .cn-cinema.cn-docked .cn-screen{
-  position:absolute;inset:0;width:100%;height:100%;max-width:none;min-height:0;border-radius:0;
+  position:relative;flex:none;width:100%;height:auto;max-width:none;min-height:200px;aspect-ratio:16/9;
+  border-radius:0;box-shadow:0 2px 6px #0003,0 8px 22px #0003;
 }
 #cn-page .cn-docked .cn-view-info{display:none}
 #cn-page .cn-mini-controls{
-  position:absolute;inset:auto -2px 100%;height:44px;display:flex;align-items:end;justify-content:space-between;
-  pointer-events:none;user-select:none;
+  order:-1;display:flex;align-items:stretch;flex:0 0 44px;
+  border-radius:16px 16px 0 0;user-select:none;touch-action:none;
+  background:linear-gradient(180deg,#252930dd,#14161afa);
+  -webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);
+  box-shadow:inset 0 1px #ffffff28,0 -3px 12px #0001;
 }
 #cn-page .cn-mini-controls button{
-  position:relative;width:44px;height:44px;min-height:0;flex:none;touch-action:none;pointer-events:auto;color:white;
-  padding:0;align-items:end;justify-content:center;background:none;border:0;
+  width:44px;height:44px;min-height:0;flex:none;touch-action:none;color:white;padding:0;border-radius:14px;
 }
-#cn-page .cn-mini-controls button:focus-visible{outline-offset:-4px;border-radius:12px}
 #cn-page .cn-mini-controls svg{
-  box-sizing:border-box;width:32px;height:32px;padding:8px;
-  background:var(--shell);border-radius:50% 50% 0 0;stroke-width:2.25;pointer-events:none;
+  box-sizing:border-box;width:27px;height:27px;padding:6px;
+  background:#0005;border-radius:50%;stroke-width:2.25;pointer-events:none;
 }
-#cn-page .cn-mini-controls .cn-mini-play{justify-content:flex-start}
-#cn-page .cn-mini-controls .cn-mini-close{justify-content:flex-end}
 #cn-page .cn-mini-play svg{stroke-width:1.4}
-#cn-page .cn-mini-close svg{padding:7px}
-#cn-page .cn-mini-controls :is(.cn-mini-play,.cn-mini-close)::after{
-  content:"";position:absolute;bottom:2px;width:12px;height:12px;pointer-events:none;
-  background:radial-gradient(circle at 100% 0,transparent 11.5px,var(--shell) 12px);
-}
-#cn-page .cn-mini-play::after{left:32px}
-#cn-page .cn-mini-close::after{right:32px;transform:scaleX(-1)}
-#cn-page .cn-mini-controls button:active svg{color:#9bdaca}
-#cn-page .cn-mini-controls .cn-mini-grip{flex:1;max-width:158px;cursor:grab}
-#cn-page .cn-mini-grip:active{cursor:grabbing}
-#cn-page .cn-mini-controls :is(.cn-mini-size,.cn-mini-restore){
-  position:absolute;bottom:0;opacity:0;visibility:hidden;pointer-events:none;
-}
-#cn-page .cn-mini-size{left:44px;cursor:ew-resize}
-#cn-page .cn-mini-restore{right:44px}
-#cn-page .cn-mini-controls.cn-awake :is(.cn-mini-size,.cn-mini-restore){opacity:1;visibility:visible;pointer-events:auto}
-@media(prefers-reduced-motion:no-preference){
- #cn-page .cn-mini-controls :is(.cn-mini-size,.cn-mini-restore){transition:opacity .14s ease-out}
-}
+#cn-page .cn-mini-close svg{padding:5px}
+#cn-page .cn-mini-controls button:active svg{background:#ffffff30}
+#cn-page .cn-mini-controls .cn-mini-grip{flex:1;cursor:pointer;touch-action:none;-webkit-tap-highlight-color:transparent}
+#cn-page .cn-mini-controls .cn-mini-grip:active{cursor:grabbing}
+#cn-page .cn-mini-controls :focus-visible{outline-offset:-4px;border-radius:12px}
 #cn-page .cn-cinema .cn-shrink{display:none}
 #cn-page .cn-cinema .cn-screen.cn-expanded{
   position:fixed;inset:0;z-index:10;width:100vw;height:100vh;width:100dvw;height:100dvh;

@@ -1739,7 +1739,7 @@ function bindWideScreen(session,box){
 function bindMiniMove(box,session){
   const tools=box.querySelector('.cn-mini-controls'),grip=tools.querySelector('.cn-mini-grip');
   const points=new Map();
-  let start,dragged=false,timer,openTools=false;
+  let start,dragged=false;
   const play=tools.querySelector('.cn-mini-play');
   function playbackState(){
     if(!session.ready||!session.player?.getPlayerState)return null;
@@ -1752,15 +1752,6 @@ function bindMiniMove(box,session){
     play.innerHTML=svg(playing?'pause':'resume',true);
   };
   session.syncMini();
-  function reveal(open=true){
-    clearTimeout(timer);
-    openTools=open;
-    tools.classList.toggle('cn-awake',open);
-    grip.setAttribute('aria-expanded',String(open));
-    if(open&&!points.size)timer=setTimeout(()=>{
-      if(!tools.querySelector(':focus-visible'))reveal(false);
-    },3200);
-  }
   // Keep the last feed item reachable even when a compact player is taller than 9/16.
   function fit(height){
     if(height)main.style.setProperty('--mini-height',height+'px');
@@ -1774,7 +1765,7 @@ function bindMiniMove(box,session){
   let origin;
   function moveBy(r,dx,dy){
     const left=Math.max(0,Math.min(innerWidth-r.width,r.left+dx));
-    const top=Math.max(44,Math.min(innerHeight-r.height,r.top+dy));
+    const top=Math.max(0,Math.min(innerHeight-r.height,r.top+dy));
     box.style.transform='translate('+(left-r.left)+'px,'+(top-r.top)+'px)';
   }
   function snap(commit){
@@ -1797,7 +1788,7 @@ function bindMiniMove(box,session){
   session.snapMini=()=>{
     if(!origin)return;
     origin=null;
-    snap(true);reveal(false);
+    snap(true);
   };
   const distance=()=>{
     const [a,b]=points.values();
@@ -1807,11 +1798,9 @@ function bindMiniMove(box,session){
     if(ev.button!==0||points.size>=2)return;
     if(origin){origin=null;box.style.transform='';session.rebase?.();}
     box.cnFlight?.cancel();
-    clearTimeout(timer);
     const {pointerId:id,clientX:x,clientY:y}=ev;
     points.set(id,{x,y});
-    ev.target.closest('button').setPointerCapture(id);
-    tools.classList.add('cn-active');
+    ev.target.closest('[data-cn]').setPointerCapture(id);
     if(points.size===2){
       dragged=true;
       box.style.transform='';
@@ -1819,19 +1808,16 @@ function bindMiniMove(box,session){
       return;
     }
     dragged=false;
-    const mode=ev.target.closest('.cn-mini-size')?'resize':'move';
-    start={mode,x,y,r:box.getBoundingClientRect(),sign:box.classList.contains('cn-mini-left')?1:-1};
+    start={mode:'move',x,y,r:box.getBoundingClientRect()};
   });
   tools.addEventListener('pointermove',ev=>{
     if(!points.has(ev.pointerId)||!start)return;
     const x=ev.clientX,y=ev.clientY;
     points.set(ev.pointerId,{x,y});
     if(start.mode==='pinch')return resize(start.width*distance()/start.span);
-    const {r,mode}=start,dx=x-start.x,dy=y-start.y;
+    const {r}=start,dx=x-start.x,dy=y-start.y;
     if(!dragged&&Math.hypot(dx,dy)<5)return;
     dragged=true;
-    if(mode==='resize')return resize(r.width+dx*start.sign);
-    if(mode!=='move')return;
     moveBy(r,dx,dy);
   });
   function finish(ev){
@@ -1839,16 +1825,15 @@ function bindMiniMove(box,session){
     const moving=dragged&&start?.mode==='move';
     start=null;
     if(points.size)return;
-    tools.classList.remove('cn-active');
     if(moving)snap(ev.type==='pointerup');
-    if(dragged||ev.type==='pointercancel')reveal(openTools);
+    if(ev.type==='pointercancel')dragged=true;
   }
   for(const event of ['pointerup','pointercancel','lostpointercapture'])tools.addEventListener(event,finish);
   // 위치가 바뀐 직후 Chromium이 합성 클릭을 생략할 수 있어 단일 탭만 직접 처리한다.
   tools.addEventListener('touchend',ev=>{
     if(!ev.cancelable||ev.touches.length)return;
     ev.preventDefault();
-    if(!dragged&&ev.changedTouches.length===1)ev.target.closest('button')?.click();
+    if(!dragged&&ev.changedTouches.length===1)ev.target.closest('[data-cn]')?.click();
   },{passive:false});
   tools.addEventListener('click',ev=>{
     if(dragged&&ev.detail){ev.preventDefault();ev.stopPropagation();return;}
@@ -1858,22 +1843,11 @@ function bindMiniMove(box,session){
       if(state==null)return;
       if(state===1||state===3)session.player.pauseVideo();
       else session.player.playVideo();
-      reveal(false);
-      return;
-    }
-    if(ev.target.closest('.cn-mini-grip,.cn-mini-size'))ev.stopPropagation();
-    if(ev.target.closest('.cn-mini-grip'))return reveal(!openTools);
-    if(ev.target.closest('.cn-mini-size')){
-      resize(box.getBoundingClientRect().width>280?256:Math.min(480,innerWidth-4));
-      reveal(false);
     }
   });
-  tools.addEventListener('keydown',ev=>{
-    if(ev.key!=='Escape'||!openTools)return;
-    ev.preventDefault();ev.stopPropagation();
-    grip.focus({preventScroll:true});reveal(false);
+  grip.addEventListener('keydown',ev=>{
+    if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();grip.click();}
   });
-  tools.addEventListener('focusout',ev=>{if(!tools.contains(ev.relatedTarget))reveal(false);});
   let header;
   const observer=typeof ResizeObserver==='function'?new ResizeObserver(entries=>{
     if(!box.isConnected||!session.disposeMini)return;
@@ -1894,14 +1868,12 @@ function bindMiniMove(box,session){
   session.disposeMini=()=>{
     box.cnFlight?.cancel();
     session.snapMini=session.shiftMini=session.syncMini=session.trackMiniHeader=null;
-    clearTimeout(timer);
     observer?.disconnect();
     main.style.removeProperty('--mini-height');
     main.style.removeProperty('--mini-head');
     points.clear();
     session.disposeMini=null;
   };
-  reveal(false);
 }
 function dockVideo(from){
   const session=clipSession,cinema=main.querySelector('.cn-cinema');
@@ -1921,9 +1893,7 @@ function dockVideo(from){
   cinema.classList.add('cn-docked');
   cinema.insertAdjacentHTML('beforeend','<div class="cn-mini-controls" role="group" aria-label="미니플레이어 조절">'+
     btn('miniPlay',svg('resume',true),'재생','cn-mini-play')+
-    btn('miniTools','','미니플레이어 메뉴 · 한 손가락으로 이동, 두 손가락으로 크기 조절','cn-mini-grip')+
-    btn('miniSize',svg('resize'),'크기 변경 · 좌우로 끌거나 눌러서 전환','cn-mini-size')+
-    btn('miniOpen',svg('expand'),'영상 크게 보기 · '+clipTitle(v),'cn-mini-restore')+
+    '<div class="cn-mini-grip" data-cn="miniOpen" role="link" tabindex="0" aria-label="'+e(clipTitle(v))+' 재생 화면과 추천 영상으로 돌아가기"></div>'+
     btn('miniClose',svg('close'),'미니플레이어 닫기','cn-mini-close')+'</div>');
   main.insertAdjacentHTML('afterbegin',libraryHome());
   bindMiniMove(cinema,session);
@@ -1960,6 +1930,7 @@ function undockVideo(close=false){
   dialog.dataset.section='play';
   dialog.setAttribute('aria-label','영상 재생');
   main.scrollTop=0;
+  cinema.querySelector('.cn-watch-body').scrollTop=0;
   session.rebase?.();
   flyClip(screen,from);
   main.focus({preventScroll:true});
@@ -2487,12 +2458,11 @@ function clipPage(id,playing){
   const origin=window.location?.origin;
   const control=origin&&/^https?:/.test(origin)?'&amp;enablejsapi=1&amp;origin='+encodeURIComponent(origin):'';
   const swipe=!v.short&&touchVideo();
-  // Android Chrome can hand YouTube's own fullscreen playback to system PiP on Home.
-  // Keep the existing app fullscreen gesture and in-page mini player independent.
-  const nativeFullscreen=swipe&&/Android/i.test(window.navigator?.userAgent||'');
-  const display=v.short?'&amp;controls=0&amp;fs=0':swipe?'&amp;controls=1&amp;fs='+(nativeFullscreen?'1':'0'):'&amp;controls=1';
+  // Use app fullscreen on touch devices. Keep YouTube's controls and the same iframe when docking.
+  const pip=!v.short?"picture-in-picture 'none'":"picture-in-picture";
+  const display=v.short?'&amp;controls=0&amp;fs=0':swipe?'&amp;controls=1&amp;fs=0':'&amp;controls=1';
   const embed='<iframe title="'+e(clipTitle(v))+
-    '" src="https://www.youtube.com/embed/'+v.id+'?playsinline=1&amp;autoplay=1&amp;mute=0&amp;rel=0'+display+control+'" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>';
+    '" src="https://www.youtube.com/embed/'+v.id+'?playsinline=1&amp;autoplay=1&amp;mute=0&amp;rel=0'+display+control+'" allow="autoplay; encrypted-media; '+pip+'; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>';
   const screen='<div class="cn-screen">'+(v.short?embed:'<div class="cn-stage">'+
     (swipe?'<div class="cn-pan">'+embed+'</div>':embed)+
     btn('shrinkWide',svg('shrink'),'화면 축소','cn-shrink')+'</div>')+'</div>';

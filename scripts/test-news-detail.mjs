@@ -215,8 +215,10 @@ const androidClip=vm.runInNewContext(src.replace(/\}\)\(\);\s*$/, 'return (video
   window:{...events,navigator:{userAgent:'Mozilla/5.0 (Linux; Android 14) Chrome/149.0.0.0 Mobile'},matchMedia:()=>({matches:false})},document:events
 });
 const androidWide=androidClip(all,other.id);
-assert.equal(androidWide,touchWide.replace('&amp;fs=0','&amp;fs=1'));
-assert.match(androidWide,/allow="[^"]*picture-in-picture; fullscreen" allowfullscreen/);
+assert.equal(androidWide,touchWide);
+assert.match(androidWide,/allow="[^"]*picture-in-picture 'none'; fullscreen" allowfullscreen/);
+assert.match(androidWide,/controls=1&amp;fs=0/);
+assert.match(androidClip(all,first.id),/picture-in-picture; fullscreen/);
 assert.match(androidClip(all,first.id),/&amp;controls=0&amp;fs=0/);
 assert.match(touchWide,/cn-stage.*<iframe.*data-cn="shrinkWide".*cn-view-info.*miniDown.*data-cn="expandWide"/);
 assert.doesNotMatch(touchClip(all,first.id),/cn-pan|expandWide|shrinkWide/);
@@ -518,7 +520,7 @@ console.log('Wide screen passed: up/down, jitter, app and embedded fullscreen, u
   const handlers={},corners=new Set(),session={};
   let clicks=0;
   const grip={addEventListener(){},setAttribute(){},setPointerCapture(){},click(){clicks++;},
-    closest(sel){return sel==='button'||sel==='.cn-mini-grip'?this:null;}};
+    closest(sel){return sel==='[data-cn]'||sel==='.cn-mini-grip'?this:null;}};
   const play={setAttribute(k,v){this[k]=v;},closest(sel){return sel==='.cn-mini-play'?this:null;}};
   const tools={addEventListener(n,f){handlers[n]=f;},querySelector:s=>s==='.cn-mini-play'?play:grip,classList:{add(){},remove(){},toggle(){}}};
   const style=new Map(),layout={setProperty:(k,v)=>style.set(k,v),removeProperty:k=>style.delete(k)};
