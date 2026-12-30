@@ -42,6 +42,9 @@ const cases={
  deepClose:'first fold deep fold close first',
  rotate:'deep wide shrink drag open wide shrink next',
  rotateMini:'deep fold landscape portrait open',
+ resumeTurn:'first fold landscape portrait open suspend wide shrink fold open wide shrink',
+ swipeReturn:'first wide pullDown fold open wide pullDown',
+ rotateBurst:'deep fold landscape portrait open fold landscape portrait open drag close',
  fastMini:'first rushSwitch drag deep rushOpen closeMini',
  commentsRotate:'first comments grip landscape portrait fold open dismiss',
  commentsBack:'deep comments grip dismiss next',
@@ -104,6 +107,21 @@ async function run(name,script,index){
  landscape:()=>p.setViewportSize({width:800,height:width}),portrait:()=>p.setViewportSize({width,height:800}),
  wide:async()=>{await tap('expandWide');await actions.landscape();await p.waitForSelector('.cn-expanded')},
  shrink:async()=>{await tap('shrinkWide');await actions.portrait();await p.waitForSelector('.cn-expanded',{state:'detached'})},
+ pullDown:async()=>{
+   await pan(-185);
+   await actions.portrait();
+   await p.waitForSelector('.cn-expanded',{state:'detached'});
+   // Check every painted frame, not just the stable layout after FLIP completes.
+   await p.evaluate(async()=>{
+     const el=document.querySelector('.cn-cinema .cn-screen');
+     const start=performance.now();
+     do{
+       const r=el.getBoundingClientRect();
+       if(r.width>innerWidth+1||r.x<-1||r.right>innerWidth+1)throw Error('portrait overflow '+r.width+' / '+innerWidth);
+       await new Promise(resolve=>requestAnimationFrame(resolve));
+     }while(performance.now()-start<300);
+   });
+ },
  rushOpen:()=>p.evaluate(()=>{document.querySelector('[data-cn=miniDown]').click();document.querySelector('[data-cn=miniOpen]').click()}),
  rushSwitch:()=>p.evaluate(()=>{document.querySelector('[data-cn=miniDown]').click();document.querySelectorAll('.cn-library .cn-video-wide .cn-open-video')[1].click()}),
  shortRace:async()=>{await actions.shortDown();await sleep(38);await p.evaluate(()=>document.querySelector('[data-cn=ytComments]').click());await sleep(550)},
@@ -196,6 +214,19 @@ async function run(name,script,index){
      if(lastScroll)check(Math.abs(lastScroll-x.scroll)<80,'position-lost '+lastScroll+' -> '+x.scroll);
    }
    if(op==='open'||op==='fastOpen')check(playing&&!x.mini,'not-restored');
+   if(op==='wide'||op==='shrink'||op==='pullDown'||op==='open'){
+     const bounds=await p.evaluate(()=>{
+       const box=document.querySelector('.cn-cinema .cn-screen'),r=box?.getBoundingClientRect();
+       if(!r)return null;
+       return {x:r.x,y:r.y,w:r.width,h:r.height,vw:innerWidth,vh:innerHeight,full:box.classList.contains('cn-expanded')};
+     });
+     step.bounds=bounds;
+     if(bounds){
+       const {x,y,w,h,vw,vh,full}=bounds;
+       check(Math.abs(x)<3&&Math.abs(y)<3&&Math.abs(vw-w)<3,'clipped-width');
+       check(full===(op==='wide')&&Math.abs(h-(full?vh:Math.max(200,vw*9/16)))<3,'clipped-height');
+     }else check(false,'missing-screen');
+   }
    if(['comments','list'].includes(op))check(x.panel,'panel-closed');
    if(['pick','dismiss'].includes(op))check(!x.open,'panel-stuck');
    if(['shortDown','shortUp','next','prev','recommend'].includes(op))check(x.id!==former?.id,'not-switched');

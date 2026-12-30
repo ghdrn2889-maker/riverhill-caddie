@@ -452,7 +452,7 @@ body:has(#cn-page[open]){overflow:hidden}
 #cn-page .cn-library[inert]+.cn-cinema{position:absolute;inset:0;z-index:4;overflow:hidden}
 /* 설치 앱에서 main이 전체화면이면 스크롤한 목록이 절대 위치의 기준이 된다. */
 #cn-page main:is(:fullscreen,:-webkit-full-screen)>.cn-library[inert]+.cn-cinema{position:fixed}
-#cn-page.cn-wide-mode[data-section=play] .cn-library[inert]+.cn-cinema.cn-folding{background:rgb(0 0 0 / calc(.45 - var(--cn-progress,0) * .38))}
+#cn-page.cn-wide-mode[data-section=play] .cn-library[inert]+.cn-cinema.cn-folding{background:rgb(255 255 255 / calc(1 - var(--cn-progress,0) * .94))}
 #cn-page .cn-cinema.cn-folding .cn-screen{will-change:transform}
 #cn-page .cn-cinema{height:100%;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top);--gap:clamp(12px,3.6vw,20px)}
 #cn-page .cn-cinema[hidden]{display:none!important}
@@ -524,7 +524,7 @@ body:has(#cn-page[open]){overflow:hidden}
 #cn-page main:fullscreen{background:#fff}
 #cn-page .cn-watch-title h2{pointer-events:none}
 #cn-page .cn-watch-title,#cn-page .cn-shrink{touch-action:pan-x;user-select:none}
-#cn-page .cn-cinema.cn-folding .cn-view-info{opacity:calc(1 - var(--cn-progress,0) * .8)}
+#cn-page .cn-cinema.cn-folding .cn-view-info{opacity:calc(1 - var(--cn-progress,0) * 1.35)}
 @media(orientation:portrait){
  #cn-page .cn-cinema[style*="--cn-travel"] .cn-view-info{transform:translateY(var(--cn-travel))}
 }
@@ -571,8 +571,23 @@ body:has(#cn-page[open]){overflow:hidden}
 #cn-page .cn-mini-close svg{width:18px;height:18px}
 #cn-page .cn-cinema .cn-shrink{display:none}
 #cn-page .cn-cinema .cn-screen.cn-expanded{
-  position:fixed;inset:0;z-index:10;width:100vw;height:100vh;width:100dvw;height:100dvh;
+  position:fixed;inset:0;z-index:10;width:auto;height:auto;
   max-width:none;min-height:0;aspect-ratio:auto;overflow:hidden;background:#000;
+}
+/* Chrome은 기기 방향, 주소창 크기, CSS 뷰포트를 각각 갱신한다.
+   회전 요청부터 영상만 표시하고, 첫 가로 프레임에서 즉시 가용 공간을 채운다. */
+#cn-page .cn-cinema.cn-turning,
+#cn-page .cn-cinema.cn-returning,
+#cn-page .cn-cinema:fullscreen{background:#000}
+#cn-page .cn-cinema.cn-turning>.cn-view-info{visibility:hidden}
+#cn-page .cn-cinema.cn-turning>.cn-screen:not(.cn-expanded){
+  position:fixed;inset:0;width:auto;height:auto;min-height:0;max-width:none;
+  aspect-ratio:auto;overflow:hidden;align-self:stretch;justify-self:stretch;
+}
+#cn-page .cn-cinema>.cn-screen.cn-expanded{align-self:stretch;justify-self:stretch}
+@media(orientation:portrait){
+ #cn-page .cn-turning>.cn-screen:not(.cn-expanded) .cn-stage{inset:0;margin:auto;height:min(56.25vw,100%);min-height:min(200px,100%)}
+ #cn-page .cn-returning>.cn-screen.cn-expanded{transform:none!important;border-radius:0!important}
 }
 /* 화면이 긴 휴대폰은 남는 폭만 써서 영상 중앙과 화면 중앙을 맞춘다. */
 #cn-page .cn-expanded .cn-stage::before{content:"";flex:0 0 clamp(0px,100cqw - 100cqh * 16 / 9 - 44px,44px)}
@@ -590,7 +605,7 @@ body:has(#cn-page[open]){overflow:hidden}
 @media(orientation:landscape) and (min-width:600px){
  #cn-page.cn-wide-mode{width:min(100%,1120px);max-width:none}
  #cn-page .cn-cinema{display:grid;grid-template-columns:minmax(0,1fr) clamp(290px,36%,400px);grid-template-rows:100%;--gap:12px}
- #cn-page .cn-cinema .cn-screen{align-self:center;max-width:calc((100dvh - env(safe-area-inset-top)) * 16 / 9);justify-self:center}
+ #cn-page .cn-cinema:not(.cn-turning) .cn-screen:not(.cn-expanded){align-self:center;max-width:calc((100dvh - env(safe-area-inset-top)) * 16 / 9);justify-self:center}
  #cn-page .cn-cinema.cn-reading{grid-template-columns:0 100%}
  #cn-page .cn-cinema.cn-reading .cn-screen{visibility:hidden}
  #cn-page .cn-player.cn-reading{grid-template-columns:0 100%;grid-template-rows:100%}
@@ -599,7 +614,7 @@ body:has(#cn-page[open]){overflow:hidden}
  #cn-page .cn-watch-title{position:static}
 }
 @media(max-height:440px) and (max-width:599px){
- #cn-page .cn-cinema:not(.cn-docked) .cn-screen:not(.cn-expanded){height:200px}
+ #cn-page .cn-cinema:not(.cn-docked,.cn-turning) .cn-screen:not(.cn-expanded){height:200px}
  #cn-page .cn-cinema{min-height:450px}
  #cn-page .cn-watch-title{position:static}
 }

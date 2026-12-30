@@ -430,6 +430,8 @@ const drag=async dy=>{
 await drag(22);
 assert.equal(pan.scrollTop,80);
 assert.equal(flags.size,0);
+// Chrome may deliver the first user scroll after a layout change but before ResizeObserver.
+pan.clientHeight+=4;pan.scrollHeight+=4;
 await drag(98);
 assert.equal(screenDoc.fullscreenElement,box);
 pan.clientHeight=400;pan.scrollHeight=560;
@@ -579,7 +581,10 @@ assert.equal(handlers.has('fullscreenchange'),false);
     assert.equal(installed.isWide(),true,'a pause during a drag must not start a second fold');
     pan.scrollTop-=70;
     panEvents.get('scroll')({timeStamp:190});
-    panEvents.get('scrollend')();
+    if(i===3){
+      // Missing scrollend on Android should not leave the video stranded mid-drag.
+      await new Promise(resolve=>setTimeout(resolve,490));
+    }else panEvents.get('scrollend')();
     delete pan.onscrollend;
     assert.equal(flags.size,0);
     assert.equal(screenDoc.fullscreenElement,root);
@@ -764,6 +769,12 @@ console.log('Wide screen passed: up/down, jitter, app and embedded fullscreen, u
       listeners.get('pointermove')({...pointer,clientY:482});
       assert.equal(mini.original.mini,null);
       listeners.get('pointerup')(pointer);
+    }else if(i===2){
+      const target={closest:s=>s==='.cn-mini-title',setPointerCapture(){}};
+      const pointer={target,isPrimary:true,button:0,pointerId:3,clientY:520,clientX:38};
+      listeners.get('pointerdown')(pointer);
+      listeners.get('pointerup')({...pointer,type:'pointerup',clientY:500});
+      assert.equal(mini.original.mini,null,'coalesced pointer movement');
     }else mini.undockVideo();
     if(i<2){
       // 복귀 후 중립점으로 이동할 때 발생하는 이벤트와 새 손동작을 구별한다.

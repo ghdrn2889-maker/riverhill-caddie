@@ -1517,17 +1517,33 @@ function releasePlayer(){
 function clipMotion(node){
   return node?.animate&&!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 }
-function flyClip(node,from,duration=235){
+function flyClip(node,from,duration=235,docking=false){
   if(!from||!clipMotion(node))return;
   node.cnFlight?.cancel();
   const to=node.getBoundingClientRect();
   if(!to.width||!to.height)return;
   const dx=from.left-to.left,dy=from.top-to.top;
   const scale=from.width/to.width;
-  node.cnFlight=node.animate([
-    {transform:'translate3d('+dx+'px,'+dy+'px,0) scale('+scale+')',transformOrigin:'0 0'},
-    {transform:'none',transformOrigin:'0 0'}
-  ],{duration,easing:'cubic-bezier(.2,.72,.18,1)'});
+  const pose=(x,y,s)=>({transform:'translate3d('+x+'px,'+y+'px,0) scale('+s+')',transformOrigin:'0 0'});
+  const frames=[pose(dx,dy,scale)];
+  // 먼저 아래로 이동한 뒤 오른쪽에 안착한다. 하단의 조작부는 마지막에 펼친다.
+  if(docking){
+    const cut='inset(0 0 44px 0 round 10px)';
+    frames[0].clipPath=cut;
+    frames.push({...pose(.55*dx,.39*dy,1+.44*(scale-1)),offset:.5,clipPath:cut},
+      {...pose(.09*dx,.045*dy,1+.06*(scale-1)),offset:.87,clipPath:cut});
+  }
+  frames.push({...pose(0,0,1),...(docking?{clipPath:'inset(0 0 0px 0 round 12px)'}:{})});
+  const flight=node.cnFlight=node.animate(frames,
+    {duration,easing:docking?'cubic-bezier(.21,.52,.29,1)':'cubic-bezier(.2,.72,.18,1)'});
+  // 첫 합성 프레임이 회전 때문에 늦어져도 예전 좌표에서 다시 출발하지 않는다.
+  const start=node.ownerDocument?.timeline?.currentTime;
+  if(start!=null)flight.startTime=start;
+  setTimeout(()=>{
+    if(node.cnFlight!==flight)return;
+    flight.cancel();
+    node.cnFlight=null;
+  },duration+50);
 }
 function bindWideSwipe(session,pan){
   const surface=pan.closest?.('.cn-screen'),host=pan.closest?.('.cn-cinema');
@@ -1559,10 +1575,9 @@ function bindWideSwipe(session,pan){
     surface.cnFlight?.cancel();
     if(full){
       // 영상이 손가락을 따라 내려오되 긴 관성 이동으로 화면 밖으로 날아가지 않게 한다.
-      const progress=1-Math.exp(-Math.max(0,dy)/(baseHeight*.53));
-      const travel=progress*baseHeight*.34;
-      surface.style.transform='translate3d(0,'+travel+'px,0) scale('+(1-.20*progress)+')';
-      surface.style.borderRadius=progress*22+'px';
+      const limit=baseHeight*.17;
+      const travel=limit*Math.tanh(Math.max(0,dy)/limit);
+      surface.style.transform='translate3d(0,'+travel+'px,0)';
       return;
     }
     // 가로로 바뀌기 전까지는 영상의 아래쪽 경계를 제목과 붙여 둔다.
@@ -1575,8 +1590,9 @@ function bindWideSwipe(session,pan){
       return;
     }
     const travel=Math.min(dy,window.innerHeight*.72);
-    const p=Math.min(1,travel/Math.max(140,baseHeight));
-    surface.style.transform='translate3d(0,'+travel+'px,0) scale('+Math.max(200/baseHeight,200/baseWidth,1-p*.16)+')';
+    const p=Math.min(1,travel/Math.max(160,baseHeight));
+    surface.style.transform='translate3d(0,'+travel+'px,0) scale('+(1-p*.12)+')';
+    surface.style.borderRadius=(p*16)+'px';
     host.classList.toggle('cn-folding',dy>0);
     host.style.setProperty('--cn-progress',String(p));
     host.style.setProperty('--cn-travel',travel+'px');
@@ -1617,7 +1633,10 @@ function bindWideSwipe(session,pan){
       if(commit)session.returnRect=from;
     }
     reset(full);
-    if(commit&&full&&dy>0)return session.shrink();
+    if(commit&&full&&dy>0){
+      if(session.returnFrame)surface.style.transform=session.returnFrame.transform;
+      return session.shrink();
+    }
     if(session.returnFrame){
       surface.cnFlight=surface.animate([session.returnFrame,{transform:'none',borderRadius:'0px'}],
         {duration:155,easing:'cubic-bezier(.2,.8,.25,1)'});
@@ -1628,24 +1647,30 @@ function bindWideSwipe(session,pan){
   function scroll(ev){
     if(track)return;
     if(lifting)return;
+    if(session.turningBack?.())return;
     if(!full&&session.isWide?.())return reset(false);
-    if(baseHeight!==pan.clientHeight||baseWidth!==pan.clientWidth)return reset(full);
     const y=rest()-pan.scrollTop;
+    // 주소창이 접히거나 앱 복귀 직후 첫 프레임의 크기가 달라도 사용자 이동을 버리지 않는다.
+    // 회전 중에는 이전 축의 관성을 그대로 무시한다.
+    if(baseHeight!==pan.clientHeight||baseWidth!==pan.clientWidth){
+      if(full||Math.abs(y)<2)return reset(full);
+      baseHeight=pan.clientHeight;baseWidth=pan.clientWidth;
+    }
     if(!last&&Math.abs(y)<2)return;
     clearTimeout(timeout);
     const dy=session.mini&&surface&&baseWidth?y*surface.clientWidth/baseWidth:y;
     follow(dy,ev?.timeStamp||Date.now());
-    if(session.mini&&dy<=-14)return liftMini(true);
+    if(session.mini&&dy<=-10)return liftMini(true);
+    if(full&&dy>=Math.max(130,baseHeight*.38))return settle();
     if(session.mini||full){
       // 전체화면 축소는 남은 관성이 일반 화면에 전달되지 않도록 끝에서 확정한다.
-      if(!('onscrollend' in pan)){
-        const atEnd=full?pan.scrollTop<2:pan.scrollHeight-pan.clientHeight-pan.scrollTop<2;
-        timeout=setTimeout(settle,atEnd?90:180);
-      }
+      // Android가 스크롤 체인을 취소하면 scrollend를 지원해도 이벤트가 오지 않을 수 있다.
+      const atEnd=full?pan.scrollTop<2:pan.scrollHeight-pan.clientHeight-pan.scrollTop<2;
+      timeout=setTimeout(settle,atEnd?90:'onscrollend' in pan?420:180);
       return;
     }
     // 큰 플릭에 관성 스크롤이 끝날 때까지 기다리지 않는다.
-    if(y>88||(Math.abs(y)>115&&Math.abs(velocity)>.55))return settle();
+    if(y>88||y<=-96||(Math.abs(y)>58&&Math.abs(velocity)>.55))return settle();
     timeout=setTimeout(settle,105);
   }
   // 직접 쓸어 올린 경우 pointerup의 일시적 사용자 활성화가 사라지기 전에 전체화면을 요청한다.
@@ -1660,11 +1685,19 @@ function bindWideSwipe(session,pan){
     if(track?.id!==ev.pointerId)return;
     const dy=ev.clientY-track.y;
     if(session.mini&&Math.abs(ev.clientX-track.x)>Math.abs(dy))return;
-    if(session.mini&&dy<=-14)return liftMini();
+    if(session.mini&&dy<=-10)return liftMini();
     if(last||Math.abs(dy)>5)follow(dy,ev.timeStamp);
   }
   function up(ev){
     if(track?.id!==ev.pointerId)return;
+    // 저속 기기에서는 이동 이벤트가 합쳐져 pointerup에만 최종 위치가 남는다.
+    if(ev.type==='pointerup'&&Number.isFinite(ev.clientY)&&Number.isFinite(ev.clientX)){
+      const dy=ev.clientY-track.y;
+      if(Math.abs(dy)>Math.abs(ev.clientX-track.x)&&Math.abs(dy)>5&&last?.y!==dy){
+        move(ev);
+        if(!track)return;
+      }
+    }
     track=null;
     if(ev.type==='pointercancel')return reset(full);
     if(!last)return;
@@ -1729,7 +1762,8 @@ function bindWideScreen(session,box){
     swipe?.reset(false);
   };
   let lock,opening=false,disposed=false,returnY=0,retry,verify,leaving=false,active=false,failed=false;
-  let enteredPortrait=false,returnTimer,suspended=false,needsResume=false;
+  let enteredPortrait=false,returnTimer,exitTimer,suspended=false,needsResume=false;
+  session.turningBack=()=>leaving||!!returnTimer;
   const portrait=()=>pan&&window.innerWidth>0&&
     (window.innerHeight>=window.innerWidth||(/^portrait/.test(orientation?.type)&&/Android/i.test(window.navigator?.userAgent||'')));
   function clearOffer(){
@@ -1776,20 +1810,35 @@ function bindWideScreen(session,box){
     }catch(err){again(err);}
   }
   function display(expanded){
+    if(expanded)host?.classList.remove('cn-turning');
     if(box.classList.contains('cn-expanded')===expanded)return;
     box.classList.toggle('cn-expanded',expanded);
     swipe?.reset(expanded);
-    if(expanded&&clipMotion(box))box.animate([{opacity:.85},{opacity:1}],{duration:140});
   }
   function measure(){
+    if(exitTimer&&window.innerHeight>window.innerWidth){
+      display(false);
+      exitNative();
+      return;
+    }
+    if(!active&&!returnTimer&&!leaving){
+      box.cnFlight?.cancel();
+      host?.cnFlight?.cancel();
+    }
     if(returnTimer&&window.innerHeight>window.innerWidth)finishReturn();
     if(disposed||leaving||!active)return;
+    // 크기 변경과 orientation.change는 다른 프레임에 도착한다.
+    // 레이아웃은 실제 뷰포트를 따르고, 방향 잠금 성공 여부는 별도로 확인한다.
+    const landscape=window.innerWidth>window.innerHeight;
     if(!portrait()){
       clearTimeout(verify);verify=null;
       display(true);
       return;
     }
-    display(false);
+    if(!landscape){
+      host?.classList.add('cn-turning');
+      display(false);
+    }
     if(verify)return;
     verify=setTimeout(()=>{
       if(!active||leaving||disposed)return;
@@ -1800,24 +1849,29 @@ function bindWideScreen(session,box){
   }
   function finishReturn(){
     clearTimeout(returnTimer);returnTimer=null;
+    host?.classList.remove('cn-returning');
     box.cnFlight?.cancel();
     display(false);
   }
   function restore(){
+    clearTimeout(exitTimer);exitTimer=null;
     active=false;
+    host?.classList.remove('cn-turning');
     box.cnFlight?.cancel();
     unlock();verify=null;
     leaving=false;session.inlineFull=false;session.needsTap=false;
     const from=session.returnFrame;
     session.returnFrame=null;
-    if(from&&enteredPortrait&&!portrait()&&!disposed&&!document.hidden){
+    if(host&&enteredPortrait&&window.innerWidth>window.innerHeight&&!disposed&&!document.hidden){
       // 방향 전환 사이에 가로 2열 레이아웃이 잠시 노출되지 않게 한다.
-      box.cnFlight=box.animate([from,{transform:'translateY(4%) scale(.91)',borderRadius:'14px'}],
-        {duration:185,easing:'cubic-bezier(.18,.8,.22,1)',fill:'forwards'});
-      returnTimer=setTimeout(finishReturn,520);
+      host.classList.add('cn-returning');
+      // 같은 위치에 머물다 세로 프레임이 오면 해제한다. 회전 전에 위로 튕겨 올라가지 않는다.
+      if(from)box.style.transform=from.transform;
+      returnTimer=setTimeout(finishReturn,1600);
     }else{
       display(false);
-      if(from&&!disposed&&!document.hidden)flyClip(box,session.returnRect,205);
+      // 가로 픽셀 좌표를 세로 뷰포트에 적용하면 복귀 첫 프레임이 화면의 두 배로 확대된다.
+      if(from&&!enteredPortrait&&!disposed&&!document.hidden)flyClip(box,session.returnRect,205);
     }
     session.returnRect=null;
     if(session===clipSession&&!disposed){
@@ -1843,6 +1897,7 @@ function bindWideScreen(session,box){
     if(leaving){if(!full&&!session.inlineFull)restore();return;}
     if(full===target||session.inlineFull){
       if(!active){
+        host?.classList.add('cn-turning');
         box.cnFlight?.cancel();
         swipe?.reset(false);
       }
@@ -1867,6 +1922,7 @@ function bindWideScreen(session,box){
     }
     if(inCinema()){
       active=true;
+      host?.classList.add('cn-turning');
       box.cnFlight?.cancel();
       swipe?.reset(false);
       lockLandscape();
@@ -1894,17 +1950,31 @@ function bindWideScreen(session,box){
     session.needsTap=fromSwipe;
     sync();
   };
+  function exitNative(){
+    clearTimeout(exitTimer);exitTimer=null;
+    if(disposed||!leaving)return;
+    if(current()!==target){restore();return;}
+    document.exitFullscreen().then(()=>{if(leaving)restore();},()=>{
+      box.cnFlight?.cancel();leaving=false;session.returnFrame=session.returnRect=null;
+      swipe?.reset(true);sync();
+    });
+  }
   session.shrink=()=>{
     if(returnTimer)return finishReturn();
     if(leaving)return;
     if(current()===target){
       leaving=true;
-      document.exitFullscreen().then(()=>{if(leaving)restore();},()=>{box.cnFlight?.cancel();leaving=false;sync();});
+      if(host&&lock&&enteredPortrait&&window.innerWidth>window.innerHeight&&/Android/i.test(window.navigator?.userAgent||'')){
+        // 주소창 복원과 가로 잠금 해제가 동시에 일어나면 이전 프레임이 잘린다.
+        // 기기 회전 잠금 등으로 크기 변경이 없을 때만 제한 시간 후 빠져나간다.
+        exitTimer=setTimeout(exitNative,1100);
+        unlock();
+      }else exitNative();
     }else if(session.inlineFull&&history.state?.full){leaving=true;history.back();}
     else if(active)restore();
   };
   session.restore=restore;
-  session.isWide=()=>active||opening;
+  session.isWide=()=>active||opening||leaving||!!returnTimer;
   function suspend(){
     if(disposed)return;
     suspended=true;
@@ -1941,6 +2011,8 @@ function bindWideScreen(session,box){
   window.visualViewport?.addEventListener('resize',measure);
   session.disposeWide=()=>{
     disposed=true;
+    clearTimeout(exitTimer);exitTimer=null;
+    host?.classList.remove('cn-turning','cn-returning');
     clearTimeout(returnTimer);
     document.removeEventListener('visibilitychange',visibility);
     window.removeEventListener?.('pagehide',suspend);
@@ -2008,7 +2080,7 @@ function dockVideo(from){
   cinema.insertAdjacentHTML('beforeend',miniControls(v));
   session.rebase?.();
   (keyboardFocus?cinema.querySelector('.cn-mini-title'):main).focus({preventScroll:true});
-  flyClip(cinema,from,215);
+  flyClip(cinema,from,290,true);
   if(back)stack.pop();
   // 댓글은 재생 화면 위에 한 단계 더 쌓인다. 한 번에 이동해 중간 화면 렌더를 피한다.
   const steps=Number(!!back)+Number(!!comments&&!!history.state?.shortPanel);
@@ -2029,7 +2101,7 @@ function undockVideo(close=false){
     main.focus({preventScroll:true});
     return;
   }
-  const screen=cinema.querySelector('.cn-screen'),from=screen.getBoundingClientRect();
+  const screen=cinema.querySelector('.cn-screen');
   stack.push({...view,y:main.scrollTop,libraryPos:rememberLibrary(),deck:plazaOrder});
   pushClipHistory();
   session.homeList=takeClipHome();
@@ -2052,7 +2124,11 @@ function undockVideo(close=false){
   dialog.setAttribute('aria-label','영상 재생');
   if(!session.homeList)main.scrollTop=0;
   session.rebase?.();
-  flyClip(screen,from,125);
+  // 복귀하는 화면을 이전 미니 위치에 고정하지 않는다. 첫 프레임부터 상단에서 재생한다.
+  if(clipMotion(screen))screen.cnFlight=screen.animate([
+    {transform:'scale(.97)',transformOrigin:'50% 0'},
+    {transform:'none',transformOrigin:'50% 0'}
+  ],{duration:110,easing:'ease-out'});
   main.focus({preventScroll:true});
 }
 // 영상 전환 요청이 무시되거나 차단된 경우에만 플레이어 밖에 복구 버튼을 둔다.
