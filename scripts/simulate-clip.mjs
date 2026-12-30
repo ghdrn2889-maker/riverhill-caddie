@@ -41,6 +41,8 @@ const cases={
  retiring:'first next fold deep comments sort dismiss fold close',
  deepClose:'first fold deep fold close first',
  rotate:'deep wide shrink drag open wide shrink next',
+ centerWide:'first wide centerVideo shrink fold open wide centerVideo pullDown',
+ updateWide:'first checkUpdate wide checkUpdate shrink fold checkUpdate open checkUpdate',
  rotateMini:'deep fold landscape portrait open',
  resumeTurn:'first fold landscape portrait open suspend wide shrink fold open wide shrink',
  swipeReturn:'first wide pullDown fold open wide pullDown',
@@ -175,6 +177,45 @@ async function run(name,script,index){
  following:()=>tap('libraryTab:following'),
  landscape:()=>p.setViewportSize({width:800,height:width}),portrait:()=>p.setViewportSize({width,height:800}),
  wide:async()=>{await tap('expandWide');await actions.landscape();await p.waitForSelector('.cn-expanded')},
+ centerVideo:async()=>{
+   // Simulate a cutout on either side of Android's landscape viewport.
+   const offsets=[];
+   try{
+     for(const [w,h,left,right] of [[1280,549,58,0],[853,366,39,0],[853,366,0,39],[800,360,0,0],[640,360,0,0]]){
+       await p.setViewportSize({width:w,height:h});
+       const sheet=await p.addStyleTag({content:css.replaceAll('env(safe-area-inset-left)',left+'px').replaceAll('env(safe-area-inset-right)',right+'px')});
+       const result=await p.evaluate(()=>{
+         const rect=s=>document.querySelector('.cn-expanded '+s).getBoundingClientRect();
+         const frame=rect('iframe'),exit=rect('.cn-shrink');
+         return {offset:(frame.left+frame.right-innerWidth)/2,overlap:frame.right-exit.left,
+           height:frame.height,width:frame.width,right:exit.right,left:frame.left};
+       });
+       await sheet.evaluate(el=>el.remove());
+       offsets.push(result.offset);
+       if(result.overlap>.5||result.left<left-.5||result.right>w-right+.5||result.height<h-1||result.width<Math.min(h*16/9,w-2*Math.max(44+right,left))-1)
+         throw Error('wide bounds '+JSON.stringify(result));
+     }
+   }finally{await actions.landscape()}
+   if(offsets.some(n=>Math.abs(n)>.5))throw Error('player center offsets '+offsets.join(','));
+ },
+ checkUpdate:async()=>{
+   const shell=asset('app.js');
+   const body=shell.slice(shell.indexOf('function noteServerBuild('),shell.indexOf('async function loadToday('));
+   const reloaded=await p.evaluate(code=>{
+     const run=new Function('document','location','sessionStorage',`
+       const $=id=>document.getElementById(id),APP_BUILD='old',curView='today';
+       let _lastTouch=Date.now()-125000,_newBuild='';
+       ${code}
+       noteServerBuild('new',false);noteServerBuild('new',true);`);
+     const events=[];
+     const probe=doc=>run(doc,{reload:()=>events.push('reload')},{getItem:()=>null,setItem:()=>events.push('marked')});
+     probe(document);
+     const player=events.splice(0);
+     probe({hidden:false,body:document.body,activeElement:null,getElementById:()=>null});
+     return {player,home:events};
+   },body);
+   if(reloaded.player.length||!reloaded.home.includes('reload'))throw Error('update during playback '+JSON.stringify(reloaded));
+ },
  shrink:async()=>{await tap('shrinkWide');await actions.portrait();await p.waitForSelector('.cn-expanded',{state:'detached'})},
  pullDown:async()=>{
    await pan(-185);

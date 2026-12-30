@@ -553,6 +553,12 @@ let _newBuild = '', _lastTouch = Date.now();
 function noteServerBuild(b, resume) {
   if (!b || !APP_BUILD || b === APP_BUILD) return;
   _newBuild = b;
+  // 광장·클립은 홈 위에 열린다. 유튜브 안에서의 터치는 홈의 타이머에 잡히지 않는다.
+  // 복귀 직후와 미니플레이어도 보호하고, 닫은 뒤 다음 하트비트에서 갱신을 재검토한다.
+  if (document.hidden || $('cn-page')) {
+    _lastTouch = Date.now();
+    return;
+  }
   try { if (sessionStorage.getItem('rlBuild') === b) return; } catch { /* 무해 */ }   // 같은 판본으로 한 번 열었는데도 다르면 더 안 연다(무한 새로고침 방지)
   const ae = document.activeElement;
   const typing = !!(ae && (/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) || ae.isContentEditable));

@@ -596,18 +596,22 @@ body:has(#cn-page[open]){overflow:hidden}
  #cn-page .cn-turning>.cn-screen:not(.cn-expanded) .cn-stage{inset:0;margin:auto;height:min(56.25vw,100%);min-height:min(200px,100%)}
  #cn-page .cn-returning>.cn-screen.cn-expanded{transform:none!important;border-radius:0!important}
 }
-/* 화면이 긴 휴대폰은 남는 폭만 써서 영상 중앙과 화면 중앙을 맞춘다. */
-#cn-page .cn-expanded .cn-stage::before{content:"";flex:0 0 clamp(0px,100cqw - 100cqh * 16 / 9 - 44px,44px)}
-#cn-page .cn-expanded .cn-stage{container-type:size;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
-#cn-page .cn-expanded .cn-stage .cn-shrink{display:flex;flex:none;color:#fff;align-self:flex-end;margin-bottom:6px}
+/* 카메라 여백과 축소 버튼 중 더 넓은 쪽만큼 양쪽을 비워 화면 중심을 유지한다. */
+#cn-page .cn-expanded .cn-stage{
+  --exit-size:44px;
+  --edge:max(env(safe-area-inset-left),calc(env(safe-area-inset-right) + var(--exit-size)));
+  padding:env(safe-area-inset-top) var(--edge) env(safe-area-inset-bottom);
+}
+#cn-page .cn-expanded .cn-stage .cn-shrink{
+  display:flex;position:absolute;width:var(--exit-size);right:env(safe-area-inset-right);
+  bottom:calc(env(safe-area-inset-bottom) + 6px);color:#fff;
+}
 #cn-page.cn-wide-mode:has(.cn-expanded) main{overflow:hidden}
 #cn-page .cn-cinema:has(.cn-expanded)>:is(.cn-clip-bar,.cn-view-info){visibility:hidden}
 /* 회전을 지원하지 않거나 기기 회전이 지연돼도 화면을 옆으로 눕히지 않는다. */
 @media(orientation:portrait){
- #cn-page .cn-expanded .cn-stage{flex-direction:column;justify-content:center}
- #cn-page .cn-expanded .cn-stage::before{display:none}
+ #cn-page .cn-expanded .cn-stage{flex-direction:column;justify-content:center;padding-inline:env(safe-area-inset-left) env(safe-area-inset-right)}
  #cn-page .cn-expanded .cn-stage .cn-pan{flex:0 0 max(200px,56.25vw);max-height:calc(100% - 100px)}
- #cn-page .cn-expanded .cn-stage .cn-shrink{position:absolute;bottom:env(safe-area-inset-bottom);right:env(safe-area-inset-right)}
 }
 @media(orientation:landscape) and (min-width:600px){
  #cn-page.cn-wide-mode{width:min(100%,1120px);max-width:none}
