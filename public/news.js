@@ -1502,13 +1502,14 @@ function flyClip(node,from,duration=235){
 }
 function bindWideSwipe(session,pan){
   const surface=pan.closest?.('.cn-screen'),host=pan.closest?.('.cn-cinema');
-  let full=false,timeout,baseHeight,baseWidth,track,last,velocity=0,offset=0;
-  const rest=()=>Math.round((pan.scrollHeight-pan.clientHeight)*(full?1:.5));
+  let full=false,timeout,baseHeight,baseWidth,track,last,velocity=0,offset=0,restoredAt=0;
+  const rest=()=>session.mini?0:Math.round((pan.scrollHeight-pan.clientHeight)*(full?1:.5));
   const clean=()=>{
     if(!surface)return;
     surface.style.transform='';
     surface.style.borderRadius='';
     host.classList.remove('cn-folding');
+    host.classList.remove('cn-lifting');
     host.style.removeProperty('--cn-progress');
     host.style.removeProperty('--cn-travel');
   };
@@ -1523,8 +1524,20 @@ function bindWideSwipe(session,pan){
   function follow(dy,time){
     if(last&&time>last.t&&time-last.t<90)velocity=(dy-last.y)/(time-last.t);
     last={t:time,y:dy};offset=dy;
+    if(session.mini)return;
     if(!surface||!clipMotion(surface))return;
     surface.cnFlight?.cancel();
+    // 가로로 바뀌기 전까지는 영상의 아래쪽 경계를 제목과 붙여 둔다.
+    if(!full){
+      host.classList.toggle('cn-lifting',dy<0);
+      if(dy<0){
+        surface.style.transform='';
+        host.classList.remove('cn-folding');
+        host.style.removeProperty('--cn-travel');
+        host.style.setProperty('--cn-progress',String(Math.min(1,-dy/46)));
+        return;
+      }
+    }
     const down=dy>0,travel=Math.min(Math.abs(dy),down?window.innerHeight*.72:baseHeight*.52);
     const p=Math.min(1,travel/Math.max(140,baseHeight));
     const distance=down?travel:travel*.78;
@@ -1536,10 +1549,17 @@ function bindWideSwipe(session,pan){
   }
   function settle(){
     clearTimeout(timeout);
-    if(session!==clipSession||session.mini||!pan.isConnected||track)return;
+    if(session!==clipSession||!pan.isConnected||track)return;
     if(baseHeight!==pan.clientHeight||baseWidth!==pan.clientWidth)return reset(full);
     const dy=offset;
     if(!dy)return;
+    if(session.mini){
+      if(dy<=-28||(dy<=-14&&velocity<-.45)){
+        restoredAt=Date.now();
+        return undockVideo();
+      }
+      return reset(false);
+    }
     const from=surface?.getBoundingClientRect();
     const commit=Math.abs(dy)>=42||(Math.abs(dy)>=17&&velocity*Math.sign(dy)>.48);
     if(commit&&!full&&dy>0&&!view?.shortOpen)return dockVideo(from);
@@ -1552,30 +1572,44 @@ function bindWideSwipe(session,pan){
       ],{duration:210,easing:'ease-out',fill:'forwards'});
       session.shrink();
     }else{
-      flyClip(surface,from,170);
+      if(full||dy>0)flyClip(surface,from,170);
       if(commit&&!full&&dy<0)session.expand(true);
     }
   }
   function scroll(ev){
-    if(track||session.mini)return;
+    if(track)return;
+    if(!full&&session.isWide?.())return reset(false);
     if(baseHeight!==pan.clientHeight||baseWidth!==pan.clientWidth)return reset(full);
     const y=rest()-pan.scrollTop;
     if(!last&&Math.abs(y)<2)return;
+    // 미니에서 복귀시킨 플릭의 남은 관성으로 전체화면까지 열리지 않도록 한다.
+    if(!session.mini&&!full&&y<0&&Date.now()-restoredAt<600){
+      restoredAt=Date.now();
+      return reset(false);
+    }
     clearTimeout(timeout);
-    follow(y,ev?.timeStamp||Date.now());
+    const dy=session.mini&&surface&&baseWidth?y*surface.clientWidth/baseWidth:y;
+    follow(dy,ev?.timeStamp||Date.now());
+    if(session.mini){
+      // 손을 떼기 전에 복귀하면 남은 터치가 일반 화면으로 전달된다.
+      timeout=setTimeout(settle,'onscrollend' in pan?320:120);
+      return;
+    }
     // 큰 플릭에 관성 스크롤이 끝날 때까지 기다리지 않는다.
     if((!full&&y>88)||(Math.abs(y)>115&&Math.abs(velocity)>.55))return settle();
     timeout=setTimeout(settle,105);
   }
   // 직접 쓸어 올린 경우 pointerup의 일시적 사용자 활성화가 사라지기 전에 전체화면을 요청한다.
   function down(ev){
-    if(session.mini||!ev.isPrimary||ev.button!==0||!ev.target.closest('.cn-watch-title,.cn-shrink'))return;
-    track={id:ev.pointerId,y:ev.clientY};
+    if(!full&&session.isWide?.())return;
+    if(!ev.isPrimary||ev.button!==0||!ev.target.closest(session.mini?'.cn-mini-title':'.cn-watch-title,.cn-shrink'))return;
+    track={id:ev.pointerId,y:ev.clientY,x:ev.clientX};
     ev.target.setPointerCapture(ev.pointerId);
   }
   function move(ev){
     if(track?.id!==ev.pointerId)return;
     const dy=ev.clientY-track.y;
+    if(session.mini&&Math.abs(ev.clientX-track.x)>Math.abs(dy))return;
     if(last||Math.abs(dy)>5)follow(dy,ev.timeStamp);
   }
   function up(ev){
@@ -1617,17 +1651,17 @@ function bindWideScreen(session,box){
   const current=()=>document.fullscreenElement||document.webkitFullscreenElement;
   const pan=box.querySelector('.cn-pan'),host=box.closest?.('.cn-cinema');
   const target=host||box,swipe=pan&&bindWideSwipe(session,pan);
-  session.rebase=()=>swipe?.reset(false);
+  session.rebase=()=>{clearOffer();swipe?.reset(false);};
   let lock,opening=false,disposed=false,returnY=0,retry,verify,leaving=false,active=false,failed=false;
   const portrait=()=>pan&&window.innerWidth>0&&
     (window.innerHeight>=window.innerWidth||(/^portrait/.test(orientation?.type)&&/Android/i.test(window.navigator?.userAgent||'')));
-  function clearOffer(){host?.querySelector('.cn-rotate-offer')?.remove();}
+  function clearOffer(){host?.classList.remove('cn-tap-expand');}
   function offer(){
     if(disposed||session!==clipSession)return;
-    if(!host)return toast('가로 전환을 위해 전체화면 버튼을 눌러 주세요.');
-    clearOffer();
-    host.querySelector('.cn-view-info').insertAdjacentHTML('afterbegin',
-      btn('expandWide',svg('expand')+'가로 전체화면으로 보기','가로 전체화면으로 보기','cn-rotate-offer'));
+    if(!host?.querySelector('.cn-expand'))return toast('가로 전환을 위해 전체화면 버튼을 눌러 주세요.');
+    host.classList.add('cn-tap-expand');
+    const body=host.querySelector('.cn-watch-body');
+    if(body?.scrollTop)body.scrollTop=0;
   }
   function unlock(){
     clearTimeout(verify);clearTimeout(retry);
@@ -1670,7 +1704,8 @@ function bindWideScreen(session,box){
     display(false);
     if(verify)return;
     verify=setTimeout(()=>{
-      if(!active||leaving||disposed||!portrait())return;
+      if(!active||leaving||disposed)return;
+      if(!portrait())return measure();
       failed=session.inlineFull&&session.needsTap?'gesture':true;
       session.shrink();
     },2000);
@@ -1694,6 +1729,10 @@ function bindWideScreen(session,box){
     const full=current();
     if(leaving){if(!full&&!session.inlineFull)restore();return;}
     if(full===target||session.inlineFull){
+      if(!active){
+        box.cnFlight?.cancel();
+        swipe?.reset(false);
+      }
       active=true;lockLandscape();measure();
     }else if(full===session.frame)lockLandscape();
     else if(active)restore();
@@ -1739,6 +1778,7 @@ function bindWideScreen(session,box){
   document.addEventListener('webkitfullscreenchange',sync);
   window.addEventListener?.('resize',measure);
   orientation?.addEventListener?.('change',measure);
+  window.visualViewport?.addEventListener('resize',measure);
   session.disposeWide=()=>{
     disposed=true;
     swipe?.dispose();
@@ -1746,6 +1786,7 @@ function bindWideScreen(session,box){
     document.removeEventListener('webkitfullscreenchange',sync);
     window.removeEventListener?.('resize',measure);
     orientation?.removeEventListener?.('change',measure);
+    window.visualViewport?.removeEventListener('resize',measure);
     unlock();
     if(current()===target)document.exitFullscreen().catch(()=>{});
   };
@@ -1766,6 +1807,8 @@ function dockVideo(from){
   const screen=cinema.querySelector('.cn-screen');
   from=from||screen.getBoundingClientRect();
   screen.cnFlight?.cancel();
+  // 접기 전의 플레이어 폭을 유지해 재생 중인 영상에 작은 화면용 조작부가 다시 뜨지 않게 한다.
+  const baseWidth=Math.max(356,screen.clientWidth);
   const parent=stack.at(-1);
   const back=parent?.page==='clip'&&!parent.id&&(foldDepth||history.state?.cn===stack.length+1);
   const cached=session.homeList?.source===data?session.homeList:null;
@@ -1783,6 +1826,8 @@ function dockVideo(from){
     main.scrollTop=0;
   }
   cinema.classList.add('cn-docked');
+  screen.style?.setProperty('--mini-base',baseWidth+'px');
+  screen.style?.setProperty('--mini-scale',String(screen.clientWidth/baseWidth));
   cinema.insertAdjacentHTML('beforeend',miniControls(v));
   session.rebase?.();
   (keyboardFocus?cinema.querySelector('.cn-mini-title'):main).focus({preventScroll:true});
@@ -1814,6 +1859,8 @@ function undockVideo(close=false){
   session.mini=null;
   cinema.querySelector('.cn-mini-controls').remove();
   cinema.classList.remove('cn-docked');
+  screen.style?.removeProperty('--mini-base');
+  screen.style?.removeProperty('--mini-scale');
   if(session.homeList)session.homeList.root.inert=true;
   else main.querySelector('.cn-library').remove();
   dialog.classList.add('cn-wide-mode');

@@ -480,6 +480,8 @@ attempts=0;
 orientation.lock=async()=>{attempts++;};
 await wideSession.expand();
 assert.equal(flags.has('cn-expanded'),false,'do not expand on a portrait viewport even when lock resolves');
+await drag(100);
+assert.equal(pan.scrollTop,80,'ignore swipes during the pending rotation');
 await new Promise(resolve=>setTimeout(resolve,2400));
 assert.equal(attempts,2);
 assert.equal(screenDoc.fullscreenElement,null);
@@ -515,6 +517,32 @@ wideSession.disposeWide();
 assert.equal(handlers.has('resize'),false);
 assert.equal(panEvents.size,0);
 assert.equal(handlers.has('fullscreenchange'),false);
+// 브라우저가 영상 스와이프를 거절해도 화면을 밀거나 별도 안내 행을 추가하지 않는다.
+{
+  const state=new Set(),container={
+    classList:{add:k=>state.add(k),remove:k=>state.delete(k),toggle:(k,on)=>on?state.add(k):state.delete(k)},
+    style:{setProperty(){},removeProperty(){}},addEventListener(){},removeEventListener(){},
+    querySelector:s=>s==='.cn-expand'?{}:null,
+    requestFullscreen:async()=>{throw Error('NotAllowedError');}
+  };
+  const surface={...box,closest:()=>container,style:{},getBoundingClientRect:()=>({width:390,height:219}),
+    animate(){assert.fail('no upward gap animation on a failed swipe');}};
+  pan.closest=k=>k==='.cn-screen'?surface:container;
+  pan.clientHeight=219;pan.scrollHeight=939;pan.clientWidth=390;
+  screenWindow.matchMedia=()=>({matches:false});
+  const embedded={frame};
+  bindScreen(embedded,surface);
+  pan.scrollTop+=90;
+  panEvents.get('scroll')();
+  assert.equal(surface.style.transform,'');
+  assert.ok(state.has('cn-lifting'));
+  panEvents.get('scrollend')();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual([...state],['cn-tap-expand']);
+  embedded.rebase();
+  assert.equal(state.size,0);
+  embedded.disposeWide();
+}
 console.log('Wide screen passed: up/down, jitter, app and embedded fullscreen, unlock, cleanup.');
 {
   const remote=vm.runInNewContext(src.replace(/\}\)\(\);\s*$/, 'return miniControls;})();'),{window:events,document:events});
@@ -525,12 +553,20 @@ console.log('Wide screen passed: up/down, jitter, app and embedded fullscreen, u
   // 같은 화면의 표시 방식만 바꾼다. 재생/정지 호출, iframe 교체, 숨김을 허용하지 않는다.
   const classes=new Set(),node={isConnected:true};
   let toolbar='',destroyed=0;
+  const props=new Map(),listeners=new Map();
+  const miniScreen={
+    get clientWidth(){return classes.has('cn-docked')?184:390;},
+    style:{setProperty:(k,v)=>props.set(k,v),removeProperty:k=>props.delete(k)},
+    getBoundingClientRect:()=>({width:390,height:220})
+  };
   const cinema={
+    style:{removeProperty(){}},
+    addEventListener(k,f){listeners.set(k,f);},removeEventListener(k){listeners.delete(k);},
     classList:{add:k=>classes.add(k),remove:k=>classes.delete(k)},
     contains:()=>false,remove(){node.isConnected=false;},
     insertAdjacentHTML(pos,html){toolbar=html;},
     querySelector(sel){
-      if(sel==='.cn-screen')return {getBoundingClientRect:()=>({width:390,height:220})};
+      if(sel==='.cn-screen')return miniScreen;
       if(sel==='.cn-mini-controls')return {remove(){toolbar='';}};
     }
   };
@@ -548,23 +584,48 @@ console.log('Wide screen passed: up/down, jitter, app and embedded fullscreen, u
       main=mainNode;dialog={dataset:{},classList:{add(){},remove(){}},setAttribute(){}};
       stack=[{page:'clip'}];
       const original=clipSession={frame,player,homeList:{source:data,root:main.querySelector('.cn-library')}};
-      return {dockVideo,undockVideo,original,current:()=>clipSession};
+      return {dockVideo,undockVideo,original,current:()=>clipSession,bindWideSwipe};
     };
-  })();`),{window:events,document:events,history:{state:{cn:2},back(){},pushState(){}}});
+  })();`),{window:events,document:events,clearTimeout,setTimeout,history:{state:{cn:2},back(){},pushState(){}}});
   const player={destroy(){destroyed++;}};
   const mini=api(host,other,node,player);
+  const area={
+    isConnected:true,clientWidth:390,clientHeight:219,scrollHeight:939,
+    closest:k=>k==='.cn-screen'?miniScreen:cinema,
+    addEventListener(k,f){this[k]=f;},removeEventListener(k){delete this[k];}
+  };
+  const swipe=mini.bindWideSwipe(mini.original,area);
+  mini.original.rebase=()=>swipe.reset(false);
+  mini.original.expand=()=>assert.fail('한 번의 스와이프로 전체화면까지 진입');
   for(let i=0;i<10;i++){
     mini.dockVideo();
     assert.ok(classes.has('cn-docked')&&toolbar&&!cinema.hidden&&!library.inert);
     assert.equal(mini.current(),mini.original);
     assert.equal(mini.current().mini.id,other.id);
-    mini.undockVideo();
+    assert.equal(props.get('--mini-base'),'390px');
+    assert.equal(Number(props.get('--mini-scale')),184/390);
+    assert.equal(area.scrollTop,0);
+    if(i===0){
+      area.scrollTop=12;area.scroll();area.scrollend();
+      assert.ok(mini.original.mini);
+      area.scrollTop=120;area.scroll();area.scrollend();
+      assert.equal(area.scrollTop,360);
+      area.scrollTop+=158;area.scroll();area.scrollend();
+    }else if(i===1){
+      const target={closest:s=>s==='.cn-mini-title',setPointerCapture(){}};
+      const pointer={target,isPrimary:true,button:0,pointerId:2,clientY:540,clientX:42};
+      listeners.get('pointerdown')(pointer);
+      listeners.get('pointermove')({...pointer,clientY:482});
+      listeners.get('pointerup')(pointer);
+    }else mini.undockVideo();
+    assert.equal(props.size,0);
     assert.ok(!classes.has('cn-docked')&&!toolbar&&library.inert);
     assert.equal(mini.current().frame,node);
     assert.equal(mini.current().player,player);
     assert.equal(destroyed,0);
   }
   mini.dockVideo();
+  swipe.dispose();
   mini.undockVideo(true);
   assert.equal(destroyed,1);
   assert.equal(node.isConnected,false);
