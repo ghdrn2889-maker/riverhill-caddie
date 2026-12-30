@@ -85,7 +85,7 @@ body:has(#cn-page[open]){overflow:hidden}
 #cn-page .cn-pills button.picked{background:var(--accent);color:var(--paper);border-color:transparent}
 #cn-page .cn-quiet{color:var(--accent);font-size:15px;font-weight:630}
 #cn-page .cn-primary{width:100%;background:var(--accent);color:var(--paper);border-radius:10px;margin:18px 0;font-weight:690;min-height:50px}
-#cn-page>.cn-toast:not(:empty){position:absolute;bottom:calc(env(safe-area-inset-bottom) + 82px);left:50%;transform:translateX(-50%);background:#19283c;color:white;max-width:90%;width:max-content;font-size:15px;padding:10px 18px;border-radius:11px;pointer-events:none}
+#cn-page .cn-toast:not(:empty){position:fixed;bottom:calc(env(safe-area-inset-bottom) + 82px);left:50%;transform:translateX(-50%);background:#19283c;color:white;max-width:90%;width:max-content;font-size:15px;padding:10px 18px;border-radius:11px;pointer-events:none;z-index:6}
 #cn-page label,#cn-page details{display:block;margin:14px 0;font-weight:600;color:var(--ink)}
 #cn-page :is(input,textarea,select){font:inherit;font-weight:440;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:9px;box-shadow:none;margin-top:6px;padding:10px;width:100%;min-width:0;display:block}
 #cn-page textarea{height:120px;resize:vertical}
@@ -413,8 +413,9 @@ body:has(#cn-page[open]){overflow:hidden}
 #cn-page .cn-menu-inner>button{justify-content:flex-start;width:100%;gap:15px;min-height:52px;padding:0 11px;font-weight:570}
 #cn-page .cn-menu-inner>button+button{border-top:1px solid #f3f4f6}
 #cn-page .cn-menu-inner p{padding:7px 12px 23px}
-#cn-page>.cn-toast:not(:empty):has(button){display:flex;align-items:center;gap:14px;bottom:calc(16px + env(safe-area-inset-bottom));pointer-events:auto;padding-block:3px;z-index:6}
-#cn-page>.cn-toast button{font-size:14px;color:#a8dcff;font-weight:700;flex:none}
+#cn-page .cn-toast:not(:empty):has(button){display:flex;align-items:center;gap:14px;bottom:calc(16px + env(safe-area-inset-bottom));pointer-events:auto;padding-block:3px}
+#cn-page .cn-toast button{font-size:14px;color:#a8dcff;font-weight:700;flex:none}
+#cn-page:has(.cn-docked) .cn-toast:not(:empty){bottom:calc(172px + env(safe-area-inset-bottom))}
 @media(max-width:355px){
  #cn-page .cn-library-tabs{padding-inline:4px}
  #cn-page .cn-video-wide .cn-card-text{padding-inline:54px 80px}
@@ -449,12 +450,17 @@ body:has(#cn-page[open]){overflow:hidden}
 #cn-page.cn-wide-mode[data-section=play] .cn-cinema{--paper:#000;--ink:#fafafa;--soft:#1e1e1e;--muted:#aaa;--accent:white;--line:#303030;background:#000;color:#fafafa;color-scheme:dark}
 #cn-page.cn-wide-mode main:has(.cn-library[inert]){overflow:hidden}
 #cn-page .cn-library[inert]+.cn-cinema{position:absolute;inset:0;z-index:4;overflow:hidden}
+/* 설치 앱에서 main이 전체화면이면 스크롤한 목록이 절대 위치의 기준이 된다. */
+#cn-page main:is(:fullscreen,:-webkit-full-screen)>.cn-library[inert]+.cn-cinema{position:fixed}
 #cn-page.cn-wide-mode[data-section=play] .cn-library[inert]+.cn-cinema.cn-folding{background:rgb(0 0 0 / calc(.45 - var(--cn-progress,0) * .38))}
 #cn-page .cn-cinema.cn-folding .cn-screen{will-change:transform}
 #cn-page .cn-cinema{height:100%;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top);--gap:clamp(12px,3.6vw,20px)}
 #cn-page .cn-cinema[hidden]{display:none!important}
 #cn-page .cn-cinema>.cn-screen{flex:none;z-index:3}
 #cn-page .cn-view-info{flex:1;min-height:0;min-width:0;display:flex;flex-direction:column}
+#cn-page .cn-retry{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:8px;background:#f2f5f9;color:#20334a;padding:3px 12px;font-size:14px}
+#cn-page .cn-caption .cn-retry{background:#202124;color:white;border-radius:8px}
+#cn-page .cn-retry button{font-weight:720;white-space:nowrap;min-height:44px;padding-inline:10px}
 #cn-page .cn-watch-body{--muted:#646b76;--soft:#f2f4f6;--ink:#14171d;--accent:#101820;background:white;color:var(--ink);color-scheme:light;flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:none;padding-bottom:calc(16px + env(safe-area-inset-bottom))}
 #cn-page .cn-watch-title{display:flex;align-items:center;min-height:52px;position:relative;background:white;z-index:2;padding:8px var(--gap) 0 0}
 #cn-page .cn-watch-title button{flex:none}

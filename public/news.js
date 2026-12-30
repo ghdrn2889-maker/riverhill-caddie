@@ -119,12 +119,16 @@ function initPrefs(){
   prefs={};
   for(const k of ['save','follow','hide','shorts','wide','clipHidden','channelMuted']) prefs[k]=new Set(Array.isArray(v?.[k])?v[k]:[]);
 }
-function persist(onFail=toast){
-  if(clipSession)clipSession.homeList=null;
+function persist(onFail=toast,redraw=true){
+  if(redraw&&clipSession?.homeList)clipSession.homeList.dirty=true;
   if(owner)try{localStorage.setItem(settings(),JSON.stringify(prefs,(_,v)=>v instanceof Set?[...v]:v));return;}catch{}
   onFail('이 창을 닫을 때까지만 기억해요.');
 }
-function toast(t){notice.textContent=t;clearTimeout(timer);timer=setTimeout(()=>notice.textContent='',2100);}
+function toast(t){
+  // 설치형 전체화면에서는 main 바깥의 알림이 보이지 않는다.
+  if(document.fullscreenElement===main&&notice.parentNode!==main)main.append(notice);
+  notice.textContent=t;clearTimeout(timer);timer=setTimeout(()=>notice.textContent='',2100);
+}
 const bookmark=p=>btn('save:'+p.id,svg('save',prefs.save.has(p.id)),prefs.save.has(p.id)?'저장 취소':'기사 저장','cn-book'+(prefs.save.has(p.id)?' picked':''));
 const meta=p=>`<div class="cn-meta"><b>${e(p.topic)}</b><span>${e(p.status)}</span>${since(p.at)}</div>`;
 function sources(p){
@@ -282,6 +286,7 @@ function editor(d){
     (d.id?btn('amend','수정한 초안 저장','','cn-quiet'):'')+'<p role="alert"></p><button class="cn-primary">'+(d.id?'확인하고 게시':'초안 저장')+'</button>'+(d.id?btn('drop:'+d.id,'초안 삭제','','cn-quiet'):'')+'</form>';
 }
 function render(y=0,homeList=null){
+  if(notice?.parentNode===main)dialog.append(notice);
   dialog.querySelector('.cn-card-menu')?.close();
   clearTimeout(poll);
   stopHeadlines();
@@ -340,7 +345,7 @@ function render(y=0,homeList=null){
 }
 // 재생 화면 뒤의 홈 목록 한 개만 보관해 접을 때 수백 개의 카드를 다시 만들지 않는다.
 function takeClipHome(){
-  if(view.page!=='clip'||view.id||(view.filter||'home')!=='home')return null;
+  if(view.page!=='clip'||view.id)return null;
   const root=main.querySelector('.cn-library');
   return root&&{root,source:data};
 }
@@ -442,8 +447,14 @@ function sendForm(f,amend=false){
   change(!amend&&view.id?'publish':'draft',{id:view.id,post,upload,removePhoto:fields.removePhoto==='on',confirmed:fields.confirmed==='on'},f);
 }
 function handle(ev){
-  const b=ev.target.closest('[data-cn]');if(!b)return;
+  let b=ev.target.closest('[data-cn]');if(!b)return;
   const [act,id]=b.dataset.cn.split(':');
+  // 넘기는 중 댓글을 열 때 화면과 댓글 대상이 서로 다른 쇼츠가 되지 않게 한다.
+  if(releaseReels?.commit?.()&&!b.isConnected){
+    if(id)return;
+    b=main.querySelector('.cn-player [data-cn="'+act+'"]');
+    if(!b)return;
+  }
   handleAction(ev,b,act,id);
   // Android 뒤로가기가 기본 전체화면을 닫아도 다음 영상 선택에서 다시 준비한다.
   // 추천·이전·다음은 iframe을 재사용하므로 최초 재생과 같은 경로로 처리한다.
@@ -500,6 +511,7 @@ function handleAction(ev,b,act,id){
   }
   if(act==='expandWide')return clipSession?.expand?.();
   if(act==='miniDown')return dockVideo();
+  if(act==='retryClip')return clipSession?.retry?.();
   if(act==='miniOpen'||act==='miniClose')return undockVideo(act==='miniClose');
   if(act==='play'&&clipSession?.mini?.id===id)return undockVideo();
   if(act==='watchTab'||act==='watchMore'){
@@ -597,20 +609,20 @@ function handleAction(ev,b,act,id){
     const v=clips().find(x=>x.id===id);
     if(!v)return;
     const set=videoBookmarks(v),save=!set.has(v.id);
-    if(save)set.add(id);else set.delete(id);
-    persist();
-    if(view.page==='clip'){
-      if(view.filter==='saved')refreshLibrary(false);
-      else{
-        const mark=main.querySelector('[data-cn="librarySave:'+id+'"]');
-        if(mark)mark.outerHTML=libraryBookmark(v);
+    const update=on=>{
+      if(on)set.add(id);else set.delete(id);
+      // 저장 탭에서만 카드의 유무가 바뀐다. 나머지는 보이는 버튼과 뒤의 목록을 함께 갱신한다.
+      persist(toast,stack.at(-1)?.filter==='saved');
+      for(const mark of main.querySelectorAll('.cn-mark[data-cn="librarySave:'+id+'"]')){
+        mark.outerHTML=libraryBookmark(v);
       }
-      clipNotice(save?'저장한 영상에 담았어요.':'저장을 취소했어요.',()=>{
-        if(save)set.delete(id);else set.add(id);persist();refreshLibrary(false);
-      });
+      if(view.page==='clip'&&view.filter==='saved')refreshLibrary(false);
+    };
+    update(save);
+    if(view.page==='clip'){
+      clipNotice(save?'저장한 영상에 담았어요.':'저장을 취소했어요.',()=>update(!save));
     }else{
       toast(save?'저장한 영상에 담았어요.':'저장을 취소했어요.');
-      if(!menu)b.outerHTML=libraryBookmark(v);
     }
     return;
   }
@@ -938,6 +950,7 @@ async function toggleChannel(channel){
     if(sheet!==dialog||!sheet.open)return;
     if(!Array.isArray(following)||following.includes(channel)!==follow)throw Error();
     data.clipFollowing=following;
+    if(clipSession?.homeList)clipSession.homeList.dirty=true;
     if(view.page==='clip'&&view.filter==='following'){
       if(follow)view.manageChannels=true;
       if(!follow&&view.channel===channel)view.channel=null;
@@ -1448,12 +1461,18 @@ function bindReels(rail){
   resize.observe(rail);
   rail.addEventListener('scroll',scroll,{passive:true});
   if(end)rail.addEventListener('scrollend',settle);
-  return ()=>{
+  const release=()=>{
     disposed=true;
     rail.removeEventListener('scroll',scroll);
     if(end)rail.removeEventListener('scrollend',settle);
     clearTimeout(timer);resize.disconnect();motion?.cancel();
   };
+  release.commit=(id)=>{
+    if(!target||disposed||id&&target.id!==id)return false;
+    finish();
+    return true;
+  };
+  return release;
 }
 
 // 재생을 요청할 때만 공식 IFrame API를 연결한다. 스크립트가 없어도 기본 임베드는 재생된다.
@@ -1479,6 +1498,7 @@ function youtubeAPI(){
   return youtubeReady;
 }
 function destroyVideo(session){
+  if(session.loadCheck)clearTimeout(session.loadCheck);
   if(session.watchTimer)clearInterval(session.watchTimer);
   session.disposeWide?.();
   session.disposeWide=null;
@@ -1559,7 +1579,7 @@ function bindWideSwipe(session,pan){
     surface.style.transform='translate3d(0,'+travel+'px,0) scale('+Math.max(200/baseHeight,200/baseWidth,1-p*.16)+')';
     host.classList.toggle('cn-folding',dy>0);
     host.style.setProperty('--cn-progress',String(p));
-    host.style.setProperty('--cn-travel',(down?distance:-distance)+'px');
+    host.style.setProperty('--cn-travel',travel+'px');
   }
   function liftMini(scrolling=false){
     track=null;
@@ -1966,16 +1986,21 @@ function dockVideo(from){
   const cached=session.homeList?.source===data?session.homeList:null;
   session.homeList=null;
   session.mini=view;
-  view={page:'clip',filter:'home',q:''};
+  // 같은 목록으로 돌아갈 때 탭과 구독 채널 선택도 함께 복원한다.
+  view=back?{...parent}:{page:'clip',filter:'home',q:''};
   dialog.classList.remove('cn-wide-mode');
   dialog.dataset.section='clip';
   dialog.setAttribute('aria-label','캐디 클립 · 미니플레이어');
-  if(cached)cached.root.inert=false;
+  if(cached){
+    cached.root.inert=false;
+    if(cached.dirty)refreshLibrary(false);
+  }
   else{
     main.querySelector('.cn-library')?.remove();
     main.insertAdjacentHTML('afterbegin',libraryHome());
     bindLibraryPull(main.firstElementChild);
-    main.scrollTop=0;
+    if(back&&parent.libraryPos)restoreLibrary(parent.libraryPos);
+    else main.scrollTop=0;
   }
   cinema.classList.add('cn-docked');
   screen.style?.setProperty('--mini-base',baseWidth+'px');
@@ -2030,9 +2055,71 @@ function undockVideo(close=false){
   flyClip(screen,from,125);
   main.focus({preventScroll:true});
 }
+// 영상 전환 요청이 무시되거나 차단된 경우에만 플레이어 밖에 복구 버튼을 둔다.
+function bindPlaybackCheck(session){
+  const current=()=>session===clipSession&&session.frame.isConnected;
+  const requested=()=>session.mini?.id||view.id;
+  function actual(){
+    try{return session.player?.getVideoData?.()?.video_id;}catch{return null;}
+  }
+  function clear(){
+    if(session.loadCheck)clearTimeout(session.loadCheck);
+    session.loadCheck=null;
+    session.issue?.remove();
+    session.issue=null;
+  }
+  function warn(kind){
+    if(!current())return;
+    const slot=main.querySelector('.cn-view-info,.cn-caption');
+    if(!slot)return;
+    clear();
+    const note=session.issue=document.createElement('div');
+    note.className='cn-retry';
+    note.setAttribute('role','status');
+    const blocked=kind==='blocked';
+    note.innerHTML='<span>'+(blocked?'재생하려면 눌러 주세요.':kind==='mismatch'?'선택한 영상으로 바뀌지 않았어요.':'영상을 재생할 수 없어요.')+
+      '</span>'+btn('retryClip',blocked?'재생':'다시 시도');
+    slot.prepend(note);
+    session.retry=()=>{
+      if(!current()||session.issue!==note)return;
+      const id=requested();
+      session.watchLoad(id);
+      try{
+        if(blocked&&actual()===id)session.player.playVideo();
+        else session.player.loadVideoById(id);
+      }catch{warn('error');}
+    };
+  }
+  session.watchLoad=id=>{
+    clear();
+    if(!session.player?.getVideoData)return;
+    session.loadCheck=setTimeout(()=>{
+      if(!current()||id!==requested())return;
+      const playing=actual();
+      if(playing&&playing!==id){
+        try{session.player.pauseVideo?.();}catch{}
+        warn('mismatch');
+      }
+    },4500);
+  };
+  session.playing=()=>{
+    if(!current())return;
+    if(actual()===requested())clear();
+    if(session.pauseForPanel)session.pauseForPanel();
+    else session.recoverCinema?.();
+  };
+  session.failed=kind=>{
+    if(!current())return;
+    const id=actual();
+    releaseReels?.commit?.(id);
+    if(!current()||id&&id!==requested())return;
+    warn(kind);
+  };
+}
 function attachPlayer(frame){
   showCommentCount();
   const session=clipSession={frame};
+  bindPlaybackCheck(session);
   const box=frame.closest?.('.cn-cinema .cn-screen');
   if(box)bindWideScreen(session,box);
   youtubeAPI().then(api=>{
@@ -2042,9 +2129,12 @@ function attachPlayer(frame){
         if(session!==clipSession||!frame.isConnected)return;
         session.ready=true;
         observePlay(session);
+        if(session.player?.getPlayerState?.()===1)session.playing();
       },
+      onAutoplayBlocked:()=>session.failed('blocked'),
+      onError:()=>session.failed('error'),
       onStateChange:event=>{
-        if(event.data===1&&session===clipSession)session.recoverCinema?.();
+        if(event.data===1)session.playing();
       }
     }});
   }).catch(()=>{session.ready=false;});
@@ -2055,7 +2145,8 @@ function selectClip(id,swiped=false,loaded=false){
   if(view.order&&!view.order.includes(id))view.order=null;
   view.id=id;
   if(view.page!=='play'||!session?.ready||!session.frame.isConnected){
-    render();
+    // 준비 중인 플레이어만 교체하고 뒤의 홈과 스크롤 위치는 유지한다.
+    render(0,session?.homeList);
   }else{
     // iframe을 DOM에서 떼면 다시 로드되므로 주변의 제목·목록·미리보기만 바꾼다.
     const template=document.createElement('template');
@@ -2072,9 +2163,10 @@ function selectClip(id,swiped=false,loaded=false){
     showCommentCount();
     if(rail&&!swiped)releaseReels=bindReels(rail);
     session.frame.title=next.querySelector('iframe').title;
+    session.watchLoad?.(id);
     if(!loaded){
       try{session.player.loadVideoById(id);}
-      catch{render();}
+      catch{render(0,session.homeList);}
     }
   }
   main.focus({preventScroll:true});
@@ -2406,8 +2498,13 @@ function bindCommentGrip(panel,session){
   function set(open){
     if(open&&!expanded){
       resume=session?.player?.getPlayerState?.()===1;
+      if(session)session.pauseForPanel=()=>{
+        resume=true;
+        session.player?.pauseVideo?.();
+      };
       session?.player?.pauseVideo?.();
     }
+    if(!open&&session)delete session.pauseForPanel;
     expanded=open;
     move(open?extent:0,true);
     host.classList.toggle('cn-reading',open);

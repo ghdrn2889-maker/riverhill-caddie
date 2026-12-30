@@ -630,9 +630,9 @@ assert.equal(handlers.has('fullscreenchange'),false);
 }
 // 브라우저가 영상 스와이프를 거절해도 화면을 밀거나 별도 안내 행을 추가하지 않는다.
 {
-  const state=new Set(),container={
+  const travel=new Map(),state=new Set(),container={
     classList:{add:k=>state.add(k),remove:k=>state.delete(k),toggle:(k,on)=>on?state.add(k):state.delete(k)},
-    style:{setProperty(){},removeProperty(){}},addEventListener(){},removeEventListener(){},
+    style:{setProperty:(k,v)=>travel.set(k,v),removeProperty:k=>travel.delete(k)},addEventListener(){},removeEventListener(){},
     querySelector:s=>s==='.cn-expand'?{}:null,
     requestFullscreen:async()=>{throw Error('NotAllowedError');}
   };
@@ -643,6 +643,19 @@ assert.equal(handlers.has('fullscreenchange'),false);
   screenWindow.matchMedia=()=>({matches:false});
   const embedded={frame};
   bindScreen(embedded,surface);
+  // 실제 모션이 켜진 상태에서 영상과 정보 영역이 함께 내려가야 한다.
+  // 중간에 손을 놓거나 앱을 떠나도 홈 위에 반투명 재생 화면을 남기지 않는다.
+  screenWindow.innerHeight=844;
+  pan.scrollTop-=38;
+  panEvents.get('scroll')();
+  assert.equal(travel.get('--cn-travel'),'38px');
+  assert.match(surface.style.transform,/translate3d\(0,38px,0\)/);
+  assert.ok(state.has('cn-folding'));
+  embedded.rebase();
+  assert.equal(travel.size,0);
+  assert.equal(state.size,0);
+  assert.equal(surface.style.transform,'');
+  delete screenWindow.innerHeight;
   pan.scrollTop+=90;
   panEvents.get('scroll')();
   assert.equal(surface.style.transform,'');

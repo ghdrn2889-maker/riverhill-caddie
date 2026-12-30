@@ -1,0 +1,241 @@
+// Offline mobile playback simulator. NODE_PATH may point to an existing Playwright install.
+// node scripts/simulate-clip.mjs --seed=42 --runs=4 --out=report.json [--ref=16358c5] [--case=deep]
+import {createRequire} from 'node:module';
+import {execFileSync} from 'node:child_process';
+import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
+import {join} from 'node:path';
+import {createHash} from 'node:crypto';
+import {fileURLToPath} from 'node:url';
+const {chromium}=createRequire(import.meta.url)('playwright');
+const opt=(name,d)=>process.argv.find(x=>x.startsWith('--'+name+'='))?.split('=').slice(1).join('=')??d;
+const ref=opt('ref',''),seed=Number(opt('seed',3741)),runs=Number(opt('runs',2)),only=opt('case','');
+const start=Number(opt('index',0)),artifacts=opt('artifacts','');
+if(![start,seed,runs].every(Number.isSafeInteger)||start<0||runs<1)throw Error('Invalid index, seed or runs');
+if(artifacts)mkdirSync(artifacts,{recursive:true});
+if(ref&&!/^[a-f0-9]{7,40}$/i.test(ref))throw Error('Use a commit hash');
+const root=fileURLToPath(new URL('..',import.meta.url));
+const asset=file=>ref?execFileSync('git',['show',ref+':public/'+file],{cwd:root,encoding:'utf8'}):readFileSync(root+'/public/'+file,'utf8');
+const js=asset('news.js'),css=asset('news.css');
+const videos=Array.from({length:500},(_,i)=>({id:'v'+String(i).padStart(10,'0'),by:'QA '+i%12,channel:'UC'+String(i%12).padStart(22,'0'),title:'테스트 영상 '+i,short:i%3===2,published:Date.now()-i*60000}));
+const cases={
+ deep:'first fold deep fold open closeMini',
+ drag:'first drag deep drag open drag close',
+ saveScroll:'deep save fold open next drag',
+ latest:'latest deep fold open drag',
+ loading:'slow deep next prev wait fold open',
+ search:'first fold search result fold open fold',
+ channel:'deep channel result fold open',
+ saveFromMini:'first fold deep fold saveHome open next fold',
+ miniSearch:'first fold search open fold back',
+ comments:'first comments grip fold open dismiss next',
+ busy:'deep comments sort fold open dismiss recommend',
+ earlyComments:'slow first comments grip wait fold open dismiss',
+ fast:'first burst comments fastOpen dismiss',
+ suspend:'deep suspend fold open suspend recommend',
+ cancel:'first partial suspend drag open',
+ shorts:'first fold shorts shortDown shortUp list pick back',
+ watchShort:'first recommendShort shortDown back fold',
+ restricted:'first error retry',
+ blocked:'first blocked retry',
+ ignored:'first ignore waitLong retry',
+ retiring:'first next fold deep comments sort dismiss fold close',
+ deepClose:'first fold deep fold close first',
+ rotate:'deep wide shrink drag open wide shrink next',
+ rotateMini:'deep fold landscape portrait open',
+ fastMini:'first rushSwitch drag deep rushOpen closeMini',
+ commentsRotate:'first comments grip landscape portrait fold open dismiss',
+ commentsBack:'deep comments grip dismiss next',
+ shelf:'shorts shortRace',
+ shortFail:'shorts shortError retry',
+ returnTab:'latest deep fold first drag',
+ history:'first fold search back open fold close',
+ failedComments:'first failComments comments retryComments dismiss next',
+ recoverControls:'first blocked fold open retry',
+ filter:'following first save fold open drag',
+ shortWatch:'first recommendShort comments sort dismiss shortDown back',
+ returnHome:'first fold deep back first drag',
+ drop:'deep next drag deep next drag open next',
+};
+// Deterministic combinations. Each chunk finishes back at the wide player.
+function mix(index){
+ let n=seed+index;
+ const chunks=['next prev','recommend','drag open','comments sort dismiss','comments grip fold open dismiss','save fold open','suspend','burst','fold deep','fold first','comments fastOpen dismiss','fold close first'];
+ return ['first',...Array.from({length:10},()=>chunks[(n=Math.imul(n,1664525)+1013904223>>>0)%chunks.length]),'drag close'].join(' ');
+}
+const browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL||undefined});
+const results=[];
+async function run(name,script,index){
+ const width=[360,390,320,430][index%4],installed=index%2===0;
+ const p=await browser.newPage({viewport:{width,height:800},isMobile:true,hasTouch:true,userAgent:'Android Chrome',locale:'ko-KR',serviceWorkers:'block'});
+ p.setDefaultTimeout(4000);
+ const errors=[],steps=[];let failComments=false;
+ p.on('pageerror',e=>errors.push(e.message));
+ await p.route('**/*',async route=>{
+   const u=new URL(route.request().url());
+   if(u.hostname!=='localhost')return route.fulfill({status:200,contentType:'text/html',body:'<body></body>'});
+   if(u.pathname==='/')return route.fulfill({contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width"><main><button id="view-today">광장</button></main>'});
+   if(u.pathname==='/api/news')return route.fulfill({json:{ok:true,posts:[],videos,clipFollowing:[videos[0].channel]}});
+   const id=u.pathname.split('/').at(-1);
+   if(failComments&&u.pathname.includes('comments')&&!u.search){failComments=false;return route.fulfill({json:{ok:false}})}
+   if(u.pathname.includes('comments'))await new Promise(f=>setTimeout(f,u.search?25:180));
+   return route.fulfill({json:{ok:true,items:[{id:'QA',text:'내용 '+id,author:'QA',date:new Date().toISOString(),likes:2}],following:[]}}).catch(()=>{});
+ });
+ const sleep=t=>p.waitForTimeout(t);
+ const tap=sel=>p.locator(sel.startsWith('.')?sel:'[data-cn="'+sel+'"]').first().tap();
+ const read=()=>p.evaluate(()=>window.snap());
+ let lastScroll=0,fromFilter='',wanted,former;
+ const card=async n=>{
+   const el=p.locator('.cn-library [aria-label^="동영상 재생"]').nth(n);
+   await el.evaluate(e=>e.scrollIntoView({block:'center'}));await sleep(80);
+   // Playwright may recenter the card before a tap. Capture the actual position at selection.
+   await el.evaluate(e=>e.addEventListener('click',()=>{
+     window.lab.selectionY=e.closest('main').scrollTop;
+   },{once:true}));
+   fromFilter=(await read()).tab;
+   wanted=(await el.getAttribute('data-cn')).split(':')[1];
+   await el.tap();
+   lastScroll=await p.evaluate(()=>window.lab.selectionY);
+   if(n>0&&!(lastScroll>0))throw Error('Deep selection did not scroll');
+ };
+ const pan=delta=>p.locator('.cn-pan').evaluate((el,d)=>{el.scrollTop+=d},delta);
+ const fault=async f=>{await p.evaluate(f=>window.lab.fault=f,f);await tap('nextClip')};
+ const actions={
+ following:()=>tap('libraryTab:following'),
+ landscape:()=>p.setViewportSize({width:800,height:width}),portrait:()=>p.setViewportSize({width,height:800}),
+ wide:async()=>{await tap('expandWide');await actions.landscape();await p.waitForSelector('.cn-expanded')},
+ shrink:async()=>{await tap('shrinkWide');await actions.portrait();await p.waitForSelector('.cn-expanded',{state:'detached'})},
+ rushOpen:()=>p.evaluate(()=>{document.querySelector('[data-cn=miniDown]').click();document.querySelector('[data-cn=miniOpen]').click()}),
+ rushSwitch:()=>p.evaluate(()=>{document.querySelector('[data-cn=miniDown]').click();document.querySelectorAll('.cn-library .cn-video-wide .cn-open-video')[1].click()}),
+ shortRace:async()=>{await actions.shortDown();await sleep(38);await p.evaluate(()=>document.querySelector('[data-cn=ytComments]').click());await sleep(550)},
+ shortError:async()=>{await p.evaluate(()=>window.lab.fault='error');await actions.shortDown();await sleep(350)},
+ failComments:()=>{failComments=true},retryComments:()=>tap('.cn-thread [data-cn=ytMore]'),
+ first:()=>card(0),deep:()=>card(8),latest:()=>tap('libraryTab:latest'),search:()=>tap('librarySearch'),
+ result:async()=>{lastScroll=0;fromFilter='';const field=p.locator('.cn-find-video input');if(await field.count())await field.fill('테스트');
+ await tap('.cn-library [aria-label^="동영상 재생"]')},
+ channel:()=>tap('.cn-watch-by .cn-face'),
+ next:()=>tap('nextClip'),prev:()=>tap('prevClip'),recommend:()=>tap('.cn-next-video .cn-up-next'),
+ save:()=>tap('.cn-watch-actions .cn-mark'),saveHome:()=>p.locator('.cn-library .cn-video-wide .cn-mark').nth(8).tap(),
+ comments:()=>tap('ytComments'),grip:()=>tap('.cn-grip'),sort:()=>tap('ytSort:time'),dismiss:()=>tap('.cn-comment-head [data-cn=back]'),
+ fold:()=>tap('.cn-cinema [data-cn=miniDown]:visible'),drag:()=>pan(-125),partial:()=>pan(-22),
+ open:()=>tap('miniOpen'),close:()=>tap('miniClose'),closeMini:async()=>{await tap('miniDown');await sleep(260);await tap('miniClose')},
+ suspend:()=>p.evaluate(async()=>{window.dispatchEvent(new Event('pagehide'));if(document.fullscreenElement)await document.exitFullscreen();window.dispatchEvent(new Event('pageshow'))}),
+ back:()=>p.goBack(),wait:()=>sleep(720),waitLong:()=>sleep(5300),
+ slow:()=>p.evaluate(()=>{window.lab.delay=540}),
+ burst:()=>p.evaluate(()=>{for(const key of ['nextClip','nextClip','prevClip'])document.querySelector('[data-cn='+key+']').click()}),
+ fastOpen:()=>p.evaluate(()=>{document.querySelector('.cn-comment-head [data-cn=miniDown]').click();document.querySelector('[data-cn=miniOpen]').click()}),
+ shorts:()=>tap('libraryTab:short'),shortDown:()=>p.locator('.cn-reels').evaluate(el=>el.scrollTop+=120),shortUp:()=>p.locator('.cn-reels').evaluate(el=>el.scrollTop-=120),
+ recommendShort:()=>tap('.cn-suggestions .cn-video-short .cn-open-video'),
+ list:()=>tap('shortList'),pick:()=>p.locator('.cn-short-row').nth(3).tap(),
+ error:()=>fault('error'),blocked:()=>fault('blocked'),ignore:()=>fault('ignore'),retry:()=>tap('retryClip')
+ };
+ try{
+ await p.goto('http://localhost/');await p.addStyleTag({content:css});
+ await p.evaluate(({installed,seed})=>{
+   const media=window.matchMedia.bind(window);
+   window.matchMedia=q=>q==='(display-mode: standalone)'?{matches:installed}:media(q);
+   Object.defineProperties(screen.orientation,{type:{get:()=>innerWidth>innerHeight?'landscape-primary':'portrait-primary'},lock:{value:async()=>{}},unlock:{value:()=>{}}});
+   window.meState={authed:true,user:{id:1}};
+   let state=seed;Math.random=()=>((state=Math.imul(state,1664525)+1013904223>>>0)/4294967296);
+   const lab=window.lab={delay:20,fault:null,live:0};
+   window.YT={Player:class{
+    constructor(frame,{events}){
+      this.ev=events;this.state=-1;this.id=frame.src.split('/embed/')[1].slice(0,11);this.request=0;lab.live++;
+      setTimeout(()=>{events.onReady();this.playVideo()},lab.delay);
+    }
+    getPlayerState(){return this.state}
+    getVideoData(){return {video_id:this.id}}
+    getDuration(){return 300}
+    getCurrentTime(){return this.state===1?(performance.now()-this.started)/1000:0}
+    set(data){this.state=data;this.ev.onStateChange?.({data,target:this})}
+    playVideo(){this.started=performance.now();this.set(1)}
+    pauseVideo(){this.set(2)}
+    loadVideoById(id){
+      const f=lab.fault;lab.fault=null;
+      if(f==='ignore')return;
+      const seq=++this.request;this.id=id;this.set(3);
+      setTimeout(()=>{if(seq!==this.request)return;
+        if(f==='blocked'){this.set(2);this.ev.onAutoplayBlocked?.({target:this});return}
+        if(f==='error'){this.set(-1);this.ev.onError?.({data:150,target:this});return}
+        this.playVideo();
+      },45);
+    }
+    destroy(){lab.live--}
+   }};
+ },{installed,seed:seed+index});
+ await p.addScriptTag({content:js.slice(0,js.lastIndexOf('})();'))+`
+ window.snap=()=>{
+ const q=x=>main.querySelector(x),s=clipSession,player=s?.player,lib=q('.cn-library'),screen=q('.cn-screen'),rect=screen?.getBoundingClientRect();
+ const panel=q('.cn-watch-comments:not([hidden]),.cn-short-sheet:not([hidden])');
+ return {page:view.page,tab:view.filter||'home',id:s?.mini?.id||view.id,actual:player?.getVideoData().video_id,state:player?.getPlayerState(),live:lab.live,
+ frames:main.querySelectorAll('iframe').length,mini:!!s?.mini,inert:!!lib?.inert,scroll:main.scrollTop,top:Math.round(rect?.top),
+ fold:!!q('.cn-folding'),reading:!!q('.cn-reading'),panel:!!panel,open:!!(s?.mini||view).shortOpen,ready:!!s?.ready,
+ depth:history.state?.cn,expected:stack.length+1,blocked:!!q('[data-cn=retryClip]'),title:q('.cn-watch-title h2')?.textContent,short:!!q('.cn-reels')};
+ };window.newsOpen();window.loaded=()=>!!data?.videos;window.goClips=()=>navigate('clip');})();`});
+ await p.waitForSelector('#cn-page[open]');await p.waitForFunction(()=>loaded());await p.evaluate(()=>goClips());
+ for(const op of script.split(' ')){
+   const step={op};steps.push(step);wanted=null;
+   await actions[op]();
+   await sleep(op==='partial'?10:['drag','open','fold','shortDown','shortUp','fastOpen','grip'].includes(op)?355:145);
+   const x=step.snapshot=await read();
+   const check=(ok,msg)=>{if(!ok)errors.push(op+' '+msg)};
+   const playing=x.page==='play';
+   check(x.depth===x.expected,'history');
+   check(x.frames===x.live&&x.live===Number(playing||x.mini),'player-count');
+   if(playing||x.mini){
+     if(x.ready&&op!=='ignore'&&!x.blocked)check(x.id===x.actual,'wrong-id');
+     if(x.title)check(x.title==='테스트 영상 '+Number(x.id.slice(1)),'wrong-title');
+     check(x.open===x.panel,'panel');
+     if(!x.short&&!x.reading&&op!=='partial'&&op!=='landscape')check(x.mini?x.top>350&&x.top<800:Math.abs(x.top)<5,'offscreen');
+     check(!x.mini||!x.inert,'inert-home');
+     if(x.reading&&x.ready)check(x.state!==1,'hidden-playing');
+   }
+   if(wanted)check(playing&&x.id===wanted,'selection');
+   if(op==='fold'||op==='drag'){
+     check(x.mini,'not-docked');
+     if(fromFilter)check(x.tab===fromFilter,'filter-lost');
+     if(lastScroll)check(Math.abs(lastScroll-x.scroll)<80,'position-lost '+lastScroll+' -> '+x.scroll);
+   }
+   if(op==='open'||op==='fastOpen')check(playing&&!x.mini,'not-restored');
+   if(['comments','list'].includes(op))check(x.panel,'panel-closed');
+   if(['pick','dismiss'].includes(op))check(!x.open,'panel-stuck');
+   if(['shortDown','shortUp','next','prev','recommend'].includes(op))check(x.id!==former?.id,'not-switched');
+   if(['error','blocked','waitLong','shortError'].includes(op))check(x.blocked,'no-recovery');
+   if(op==='shortRace'||op==='retryComments'){
+     await p.waitForSelector('.cn-thread .cn-comment');
+     const text=await p.locator('.cn-thread').innerText();
+     check(text.includes(x.id),'stale-comments');
+   }
+   if(['retry','wait'].includes(op)&&!x.reading)check(x.id===x.actual&&x.state===1,'not-playing');
+   if(op==='suspend')check(!x.fold,'stuck-motion');
+   if(op==='close'||op==='closeMini')check(!x.frames&&!x.mini,'not-closed');
+   former=x;
+   if(errors.length)break;
+ }
+ }catch(e){errors.push(e.message.replace(/\x1b\[[0-9;]*m/g,'').slice(0,750))}
+ finally{
+   if(errors.length&&artifacts)await p.screenshot({path:join(artifacts,index+'-'+name+'.png')}).catch(()=>{});
+   await p.close();
+ }
+ const result={name,index,seed:seed+index,width,installed,script,steps,errors:[...new Set(errors)]};
+ results.push(result);
+ if(errors.length)console.log('FAIL',index,name,steps.at(-1)?.op,result.errors.slice(0,2).join(' ').slice(0,140));
+}
+try{
+ for(let i=start;i<start+runs;i++){
+ const tasks=Object.entries({...cases,mix:mix(i)}).filter(([name])=>!only||only.split(',').includes(name));
+ if(!tasks.length)throw Error('Unknown case');
+ let next=0;
+ await Promise.all(Array.from({length:3},async()=>{
+   while(next<tasks.length){
+     const [name,script]=tasks[next++];
+     await run(name,script,i);
+   }
+ }));
+ console.log('Round',i,results.filter(x=>x.index===i&&!x.errors.length).length+'/'+tasks.length);
+ }
+}finally{await browser.close()}
+const passed=results.filter(r=>!r.errors.length).length;
+const stats={ref:ref||'local',assets:createHash('sha256').update(js).update(css).digest('hex'),seed,start,runs,passed,total:results.length,steps:results.reduce((n,r)=>n+r.steps.length,0)};
+console.log(JSON.stringify(stats));
+if(opt('out'))writeFileSync(opt('out'),JSON.stringify({stats,results},null,2));
+if(passed!==results.length||!passed)process.exitCode=1;
