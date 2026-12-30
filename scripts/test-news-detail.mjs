@@ -378,7 +378,7 @@ const screenHistory={
   back(){this.state=null;wideSession.restore();}
 };
 const hints=[];
-const screenWindow={...events,screen:{orientation}};
+const screenWindow={...events,screen:{orientation},addEventListener(k,f){handlers.set(k,f);},removeEventListener(k){handlers.delete(k);}};
 const bindScreen=vm.runInNewContext(src.replace(/\}\)\(\);\s*$/, 'return (session,box)=>{clipSession=session;stack=[];toast=hint;main={scrollTop:24,focus(){}};bindWideScreen(session,box);};})();'),{
   window:screenWindow,document:screenDoc,history:screenHistory,clearTimeout,setTimeout,hint:t=>hints.push(t)
 });
@@ -470,12 +470,40 @@ Object.assign(screenWindow,{innerWidth:390,innerHeight:844});
 attempts=0;
 orientation.lock=async()=>{attempts++;};
 await wideSession.expand();
+assert.equal(flags.has('cn-expanded'),false,'do not expand on a portrait viewport even when lock resolves');
 await new Promise(resolve=>setTimeout(resolve,2400));
 assert.equal(attempts,2);
 assert.equal(screenDoc.fullscreenElement,null);
 assert.equal(flags.size,0);
 assert.match(hints.at(-1),/가로 전환/);
+// Android can report landscape dimensions and device orientation in separate frames.
+screenWindow.navigator={userAgent:'Android',userActivation:{isActive:false}};
+orientation.type='portrait-primary';
+await wideSession.expand();
+Object.assign(screenWindow,{innerWidth:844,innerHeight:390});
+handlers.get('resize')();
+assert.equal(flags.has('cn-expanded'),false);
+orientation.type='landscape-primary';
+handlers.get('resize')();
+assert.ok(flags.has('cn-expanded'));
+await screenDoc.exitFullscreen();
+// An installed app can request orientation without a transient fullscreen gesture.
+screenWindow.matchMedia=()=>({matches:true});
+Object.assign(screenWindow,{innerWidth:390,innerHeight:844});
+orientation.type='portrait-primary';
+await wideSession.expand(true);
+assert.equal(screenDoc.fullscreenElement,null);
+assert.equal(wideSession.inlineFull,true);
+assert.equal(flags.has('cn-expanded'),false);
+Object.assign(screenWindow,{innerWidth:844,innerHeight:390});
+orientation.type='landscape-primary';
+handlers.get('resize')();
+assert.ok(flags.has('cn-expanded'));
+wideSession.shrink();
+assert.equal(screenHistory.state,null);
+assert.equal(flags.size,0);
 wideSession.disposeWide();
+assert.equal(handlers.has('resize'),false);
 assert.equal(panEvents.size,0);
 assert.equal(handlers.has('fullscreenchange'),false);
 console.log('Wide screen passed: up/down, jitter, app and embedded fullscreen, unlock, cleanup.');
@@ -497,6 +525,11 @@ console.log('Wide screen passed: up/down, jitter, app and embedded fullscreen, u
   handlers.pointerup(finger);handlers.touchend(end);
   assert.equal(clicks,0);
   assert.deepEqual([...corners],['cn-mini-left','cn-mini-top']);
+  // The browser may hand off iframe scrolling instead of sending pointer events.
+  session.shiftMini(-110,-220);
+  assert.equal(box.style.transform,'translate(-110px,-220px)');
+  session.snapMini();
+  assert.equal(box.style.transform,'');
   handlers.pointerdown(finger);handlers.pointerup(finger);handlers.touchend(end);
   assert.equal(clicks,1);
   const second={...finger,pointerId:2,clientX:305};
@@ -509,6 +542,9 @@ console.log('Wide screen passed: up/down, jitter, app and embedded fullscreen, u
   assert.equal(clicks,1);
   session.disposeMini();
   assert.equal(session.disposeMini,null);
+  assert.equal(session.snapMini,null);
+  assert.equal(session.shiftMini,null);
+  assert.equal(session.syncMini,null);
 }
 const wireGrip=vm.runInNewContext(src.replace(/\}\)\(\);\s*$/, 'return (p,s)=>{clipSession=s;bindCommentGrip(p,s)};})();'),{window:events,document:events});
 const grip={setPointerCapture(){},setAttribute(k,v){this[k]=v;}};

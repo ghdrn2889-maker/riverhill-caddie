@@ -1466,188 +1466,275 @@ function releasePlayer(){
   session?.disposeWide?.();
   try{session?.player?.destroy();}catch{session.frame.remove();}
 }
-// iframe 안의 터치 이벤트는 바깥 문서로 전달되지 않는다. 쇼츠와 같이
-// 브라우저가 부모로 넘기는 세로 스크롤만 읽고, 영상과 기본 조작부는 그대로 둔다.
+// iframe 위로 전달된 스크롤과 영상 바로 아래에서 시작한 포인터를 같은 동작으로 처리한다.
+function clipMotion(node){
+  return node?.animate&&!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+}
+function flyClip(node,from,duration=235){
+  if(!from||!clipMotion(node))return;
+  node.cnFlight?.cancel();
+  const to=node.getBoundingClientRect();
+  if(!to.width||!to.height)return;
+  const transform='translate3d('+(from.left-to.left)+'px,'+(from.top-to.top)+'px,0) scale('+from.width/to.width+','+from.height/to.height+')';
+  node.cnFlight=node.animate([{transform,transformOrigin:'0 0'},{transform:'none',transformOrigin:'0 0'}],
+    {duration,easing:'cubic-bezier(.2,.72,.18,1)'});
+}
 function bindWideSwipe(session,pan){
-  let full=false,timeout,baseHeight;
+  const surface=pan.closest?.('.cn-screen'),host=pan.closest?.('.cn-cinema');
+  let full=false,timeout,baseHeight,baseWidth,track,last,velocity=0,offset=0;
   const rest=()=>Math.round((pan.scrollHeight-pan.clientHeight)*(full?1:.5));
-  const surface=pan.closest?.('.cn-stage');
-  function resistance(offset,release=false){
-    if(!surface||window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)return;
-    const amount=Math.tanh(offset/95);
-    surface.style.transition=release?'transform 200ms cubic-bezier(.16,.8,.2,1)':'none';
-    surface.style.transform=release?'':'translateY('+(-amount*(full?44:32))+'px) scale('+(1-Math.abs(amount)*.045)+')';
-  }
+  const center=()=>session.mini?Math.round((pan.scrollWidth-pan.clientWidth)/2):0;
+  const clean=()=>{
+    if(!surface)return;
+    surface.style.transform='';
+    surface.style.borderRadius='';
+    host.style.removeProperty('--cn-progress');
+    host.style.removeProperty('--cn-travel');
+  };
   function reset(expanded){
     clearTimeout(timeout);
     full=expanded;
-    resistance(0,true);
-    baseHeight=pan.clientHeight;
-    pan.scrollTop=rest();
+    clean();
+    last=null;velocity=offset=0;
+    baseHeight=pan.clientHeight;baseWidth=pan.clientWidth;
+    pan.scrollTop=rest();pan.scrollLeft=center();
+  }
+  function follow(dy,time){
+    if(last&&time>last.t&&time-last.t<90)velocity=(dy-last.y)/(time-last.t);
+    last={t:time,y:dy};offset=dy;
+    if(!surface||!clipMotion(surface))return;
+    surface.cnFlight?.cancel();
+    const down=dy>0,travel=Math.min(Math.abs(dy),down?window.innerHeight*.72:baseHeight*.52);
+    const p=Math.min(1,travel/Math.max(140,baseHeight));
+    const distance=down?travel:travel*.78;
+    surface.style.transform='translate3d(0,'+(down?distance:-distance)+'px,0) scale('+(1-p*(down ? .16 : .04))+')';
+    surface.style.borderRadius=(16*p)+'px';
+    host.style.setProperty('--cn-progress',String(p));
+    host.style.setProperty('--cn-travel',(down?distance:-distance)+'px');
   }
   function settle(){
     clearTimeout(timeout);
-    if(session!==clipSession||!pan.isConnected)return;
-    if(baseHeight!==pan.clientHeight)return reset(full);
-    const delta=pan.scrollTop-rest();
-    reset(full);
+    if(session!==clipSession||!pan.isConnected||track)return;
+    if(baseHeight!==pan.clientHeight||baseWidth!==pan.clientWidth)return reset(full);
     if(session.mini){
-      if(delta>46)undockVideo();
-    }else if(full){
-      if(delta<=-55)session.shrink();
-    }else if(delta>=55)session.expand(true);
-    else if(delta<=-55&&!view?.shortOpen)dockVideo();
+      session.snapMini?.();
+      return reset(false);
+    }
+    const dy=offset;
+    if(!dy)return;
+    const from=surface?.getBoundingClientRect();
+    const commit=Math.abs(dy)>=42||(Math.abs(dy)>=17&&velocity*Math.sign(dy)>.48);
+    reset(full);
+    if(commit&&!full&&dy>0&&!view?.shortOpen)return dockVideo(from);
+    if(commit&&full&&dy>0){
+      // 아래로 밀어 닫을 때 화면이 원점까지 튕겨 올라가지 않도록 한다.
+      if(clipMotion(surface))surface.cnFlight=surface.animate([
+        {transform:'translateY('+Math.min(dy,window.innerHeight*.72)+'px) scale(.92)'},
+        {transform:'translateY(100%) scale(.84)'}
+      ],{duration:210,easing:'ease-out',fill:'forwards'});
+      session.shrink();
+    }else{
+      flyClip(surface,from,170);
+      if(commit&&!full&&dy<0)session.expand(true);
+    }
   }
-  function scroll(){
+  function scroll(ev){
+    if(track)return;
+    if(baseHeight!==pan.clientHeight||baseWidth!==pan.clientWidth)return reset(full);
+    const y=rest()-pan.scrollTop,x=center()-pan.scrollLeft;
+    if(!last&&Math.abs(x)<2&&Math.abs(y)<2)return;
     clearTimeout(timeout);
-    if(baseHeight!==pan.clientHeight)return reset(full);
-    const offset=pan.scrollTop-rest();
-    resistance(offset,Math.abs(offset)<2);
-    if(Math.abs(offset)>1)timeout=setTimeout(settle,150);
+    if(session.mini)session.shiftMini?.(x,y);
+    else follow(y,ev?.timeStamp||Date.now());
+    // 큰 플릭에 관성 스크롤이 끝날 때까지 기다리지 않는다.
+    if(!session.mini&&Math.abs(y)>115&&Math.abs(velocity)>.55)return settle();
+    timeout=setTimeout(settle,105);
   }
-  // 회전이나 브라우저 주소창 변화가 아래로 밀기 동작으로 처리되지 않도록 기준점을 다시 잡는다.
+  // 직접 쓸어 올린 경우 pointerup의 일시적 사용자 활성화가 사라지기 전에 전체화면을 요청한다.
+  function down(ev){
+    if(session.mini||!ev.isPrimary||ev.button!==0||!ev.target.closest('.cn-watch-title,.cn-shrink'))return;
+    track={id:ev.pointerId,y:ev.clientY};
+    ev.target.setPointerCapture(ev.pointerId);
+  }
+  function move(ev){
+    if(track?.id!==ev.pointerId)return;
+    const dy=ev.clientY-track.y;
+    if(last||Math.abs(dy)>5)follow(dy,ev.timeStamp);
+  }
+  function up(ev){
+    if(track?.id!==ev.pointerId)return;
+    track=null;
+    if(ev.type==='pointercancel')return reset(full);
+    if(!last)return;
+    const stopClick=e=>{if(e.detail&&e.target===ev.target){e.stopPropagation();e.preventDefault();}};
+    host.addEventListener('click',stopClick,true);
+    setTimeout(()=>host.removeEventListener('click',stopClick,true),320);
+    settle();
+  }
   reset(false);
-  const resize=typeof ResizeObserver==='function'?new ResizeObserver(()=>{if(baseHeight!==pan.clientHeight)reset(full);}):null;
+  function resized(){
+    if(baseHeight!==pan.clientHeight||baseWidth!==pan.clientWidth)reset(full);
+  }
+  // 레이아웃 관찰 중에는 스크롤·스타일을 변경하지 않는다.
+  let frame;
+  const resize=typeof ResizeObserver==='function'?new ResizeObserver(()=>{
+    if(!frame)frame=requestAnimationFrame(()=>{frame=null;resized();});
+  }):null;
   resize?.observe(pan);
+  const events={pointerdown:down,pointermove:move,pointerup:up,pointercancel:up};
+  for(const [name,fn] of Object.entries(events))host?.addEventListener(name,fn);
   pan.addEventListener('scroll',scroll,{passive:true});
   pan.addEventListener('scrollend',settle);
   return {reset,dispose(){
-    resize?.disconnect();
-    clearTimeout(timeout);
+    resize?.disconnect();clearTimeout(timeout);
+    if(frame)cancelAnimationFrame(frame);
+    for(const [name,fn] of Object.entries(events))host?.removeEventListener(name,fn);
     pan.removeEventListener('scroll',scroll);
     pan.removeEventListener('scrollend',settle);
   }};
 }
 
-// 버튼과 스와이프 모두 실제 전체화면 진입 후 기기 방향을 요청한다.
+// 전체화면 요청과 가로 전환은 별개다. 실측된 가로 뷰포트에서만 영상을 펼친다.
 function bindWideScreen(session,box){
   const orientation=window.screen?.orientation;
   const current=()=>document.fullscreenElement||document.webkitFullscreenElement;
-  const pan=box.querySelector('.cn-pan');
-  const swipe=pan&&bindWideSwipe(session,pan);
+  const pan=box.querySelector('.cn-pan'),host=box.closest?.('.cn-cinema');
+  const target=host||box,swipe=pan&&bindWideSwipe(session,pan);
   session.rebase=()=>swipe?.reset(false);
-  let lock=null,opening=false,disposed=false,returnY=0,retry,verify,leaving=false,portraitFailed=false;
-  const portrait=()=>pan&&window.innerWidth>0&&window.innerHeight>window.innerWidth;
-  function checkRotation(){
-    clearTimeout(verify);
-    if(!pan||!window.innerWidth)return;
-    verify=setTimeout(()=>{
-      if(disposed||leaving||!box.classList.contains('cn-expanded'))return;
-      swipe.reset(true);
-      if(!portrait())return;
-      // Android는 전환 도중 lock을 수락한 뒤에도 세로에 머물 수 있다.
-      unlock();
-      lockLandscape(true);
-      verify=setTimeout(()=>{
-        if(!disposed&&!leaving&&portrait()&&box.classList.contains('cn-expanded')){
-          portraitFailed=true;session.shrink();
-        }
-      },1300);
-    },950);
-  }
-  function lockLandscape(second=false){
-    if(disposed||leaving||lock||!orientation?.lock)return;
-    const attempt=lock={};
-    const failed=()=>{
-      if(disposed||attempt!==lock)return;
-      // 화면 전환 중 잠금이 거부되면 전환 완료 후 한 번만 다시 시도한다.
-      if(!second&&current()===box){
-        retry=setTimeout(()=>{
-          if(current()!==box||attempt!==lock)return;
-          lock=null;
-          lockLandscape(true);
-        },300);
-      }
-    };
-    try{orientation.lock('landscape').catch(failed);}catch{failed();}
-  }
-  function display(expanded){
-    const changed=box.classList.contains('cn-expanded')!==expanded;
-    if(!changed)return;
-    box.classList.toggle('cn-expanded',expanded);
-    swipe?.reset(expanded);
-    if(expanded)checkRotation();
+  let lock,opening=false,disposed=false,returnY=0,retry,verify,leaving=false,active=false,failed=false;
+  const portrait=()=>pan&&window.innerWidth>0&&
+    (window.innerHeight>=window.innerWidth||(/^portrait/.test(orientation?.type)&&/Android/i.test(window.navigator?.userAgent||'')));
+  function clearOffer(){host?.querySelector('.cn-rotate-offer')?.remove();}
+  function offer(){
+    if(disposed||session!==clipSession)return;
+    if(!host)return toast('가로 전환을 위해 전체화면 버튼을 눌러 주세요.');
+    clearOffer();
+    host.querySelector('.cn-view-info').insertAdjacentHTML('afterbegin',
+      btn('expandWide',svg('expand')+'가로 전체화면으로 보기','가로 전체화면으로 보기','cn-rotate-offer'));
   }
   function unlock(){
-    clearTimeout(verify);
-    clearTimeout(retry);retry=null;
+    clearTimeout(verify);clearTimeout(retry);
     if(!lock)return;
     lock=null;
     try{orientation.unlock();}catch{}
   }
-  function restore(){
-    unlock();
-    leaving=false;
-    session.inlineFull=false;
+  function lockLandscape(second=false){
+    if(disposed||leaving||lock||!orientation?.lock)return;
+    const attempt=lock={};
+    const again=()=>{
+      if(disposed||leaving||attempt!==lock||second)return;
+      clearTimeout(retry);
+      retry=setTimeout(()=>{
+        if(attempt!==lock||(active&&pan&&window.innerWidth&&!portrait()))return;
+        lock=null;
+        lockLandscape(true);
+      },260);
+    };
+    try{
+      orientation.lock(second?'landscape-primary':'landscape').then(()=>{
+        if(attempt===lock)measure();
+      },again);
+      if(!second&&portrait())retry=setTimeout(()=>{if(portrait())again();},870);
+    }catch{again();}
+  }
+  function display(expanded){
+    if(box.classList.contains('cn-expanded')===expanded)return;
+    box.classList.toggle('cn-expanded',expanded);
+    swipe?.reset(expanded);
+    if(expanded&&clipMotion(box))box.animate([{opacity:.85},{opacity:1}],{duration:140});
+  }
+  function measure(){
+    if(disposed||leaving||!active)return;
+    if(!portrait()){
+      clearTimeout(verify);verify=null;
+      display(true);
+      return;
+    }
     display(false);
-    if(session===clipSession){
+    if(verify)return;
+    verify=setTimeout(()=>{
+      if(!active||leaving||disposed||!portrait())return;
+      failed=session.inlineFull&&session.needsTap?'gesture':true;
+      session.shrink();
+    },2000);
+  }
+  function restore(){
+    active=false;
+    box.cnFlight?.cancel();
+    unlock();verify=null;
+    leaving=false;session.inlineFull=false;session.needsTap=false;
+    display(false);
+    if(session===clipSession&&!disposed){
       main.scrollTop=returnY;
       (main.querySelector?.('.cn-expand')||main).focus({preventScroll:true});
-      if(portraitFailed)toast('가로 전환이 제한됐어요. 휴대폰을 가로로 돌린 뒤 다시 눌러 주세요.');
-      portraitFailed=false;
+      if(failed==='gesture')offer();
+      else if(failed)toast('가로 전환이 제한됐어요. 휴대폰을 가로로 돌린 뒤 다시 눌러 주세요.');
     }
+    failed=false;
   }
   function sync(){
     if(disposed)return;
     const full=current();
-    if(full===box){
-      display(true);
-      lockLandscape();
+    if(leaving){if(!full&&!session.inlineFull)restore();return;}
+    if(full===target||session.inlineFull){
+      active=true;lockLandscape();measure();
     }else if(full===session.frame)lockLandscape();
-    else if(!session.inlineFull){
-      if(box.classList.contains('cn-expanded'))restore();
-      else unlock();
-    }
+    else if(active)restore();
+    else unlock();
   }
   session.expand=async(fromSwipe=false)=>{
-    if(current()||session.inlineFull||opening||leaving||session!==clipSession)return;
+    if(disposed||current()||session.mini||active||opening||leaving||session!==clipSession)return;
+    clearOffer();
     if(notice)notice.textContent='';
     returnY=main.scrollTop;
-    if(box.requestFullscreen&&document.fullscreenEnabled!==false){
+    const standalone=window.matchMedia?.('(display-mode: standalone)').matches||window.matchMedia?.('(display-mode: fullscreen)').matches;
+    const appGesture=fromSwipe&&standalone&&window.navigator?.userActivation?.isActive===false;
+    if(!appGesture&&target.requestFullscreen&&document.fullscreenEnabled!==false){
       opening=true;
       try{
-        await box.requestFullscreen({navigationUI:'hide'});
-        sync();
-        return;
+        await target.requestFullscreen({navigationUI:'hide'});
+        if(disposed){if(current()===target)document.exitFullscreen().catch(()=>{});return;}
+        sync();return;
       }catch{
         if(disposed||current())return;
-        // iframe 위에서 밀면 브라우저가 직접 탭을 요구할 수 있다.
-        if(fromSwipe&&!window.matchMedia?.('(display-mode: standalone)').matches){
-          toast('가로로 보려면 영상 오른쪽 아래의 확대 버튼을 눌러 주세요.');
-          return;
-        }
+        if(!standalone)return fromSwipe?offer():toast('전체화면을 열 수 없어요. 브라우저의 전체화면 설정을 확인해 주세요.');
       }finally{opening=false;}
     }
-    // 전체화면 API가 없는 환경에서도 허용되는 경우 기기 방향을 잠근다.
     if(portrait()&&!orientation?.lock){
       toast('휴대폰을 가로로 돌린 뒤 전체화면을 눌러 주세요.');return;
     }
-    history.pushState({cn:stack.length+1,full:true},'');
+    history.pushState({cn:stack.length+2,full:true},'');
     session.inlineFull=true;
-    display(true);
-    lockLandscape();
-    box.querySelector('.cn-shrink').focus({preventScroll:true});
+    session.needsTap=fromSwipe;
+    sync();
   };
   session.shrink=()=>{
     if(leaving)return;
-    if(current()===box){
+    if(current()===target){
       leaving=true;
-      document.exitFullscreen().catch(()=>{leaving=false;sync();});
+      document.exitFullscreen().then(()=>{if(leaving)restore();},()=>{box.cnFlight?.cancel();leaving=false;sync();});
     }else if(session.inlineFull&&history.state?.full){leaving=true;history.back();}
+    else if(active)restore();
   };
   session.restore=restore;
+  session.isWide=()=>active||opening;
   document.addEventListener('fullscreenchange',sync);
   document.addEventListener('webkitfullscreenchange',sync);
+  window.addEventListener?.('resize',measure);
+  orientation?.addEventListener?.('change',measure);
   session.disposeWide=()=>{
     disposed=true;
     swipe?.dispose();
     document.removeEventListener('fullscreenchange',sync);
     document.removeEventListener('webkitfullscreenchange',sync);
+    window.removeEventListener?.('resize',measure);
+    orientation?.removeEventListener?.('change',measure);
     unlock();
+    if(current()===target)document.exitFullscreen().catch(()=>{});
   };
 }
 // Keep the original iframe mounted during transitions. Moving it would reload YouTube.
-// YouTube 내부는 직접 조작할 수 있도록 두고 외부 손잡이에서만 제스처를 받는다.
+// 영상 위의 스크롤과 손잡이 드래그가 같은 위치에 착지하도록 좌표계를 공유한다.
 function bindMiniMove(box,session){
   const tools=box.querySelector('.cn-mini-controls'),grip=tools.querySelector('.cn-mini-grip');
   const points=new Map();
@@ -1663,12 +1750,42 @@ function bindMiniMove(box,session){
     box.style.setProperty('--video-width',session.miniWidth+'px');
   }
   if(session.miniWidth)resize(session.miniWidth);
+  let origin;
+  function moveBy(r,dx,dy){
+    const left=Math.max(0,Math.min(innerWidth-r.width,r.left+dx));
+    const top=Math.max(0,Math.min(innerHeight-r.height,r.top+dy));
+    box.style.transform='translate('+(left-r.left)+'px,'+(top-r.top)+'px)';
+  }
+  function snap(commit){
+    const r=box.getBoundingClientRect();
+    box.style.transform='';
+    if(commit){
+      box.classList.toggle('cn-mini-left',r.left+r.width/2<innerWidth/2);
+      box.classList.toggle('cn-mini-top',r.top+r.height/2<innerHeight/2);
+    }
+    flyClip(box,r,185);
+  }
+  session.shiftMini=(x,y)=>{
+    if(points.size)return;
+    if(!origin){
+      box.cnFlight?.cancel();
+      origin=box.getBoundingClientRect();
+    }
+    moveBy(origin,x,y);
+  };
+  session.snapMini=()=>{
+    if(!origin)return;
+    origin=null;
+    snap(true);reveal();
+  };
   const distance=()=>{
     const [a,b]=points.values();
     return Math.max(1,Math.hypot(a.x-b.x,a.y-b.y));
   };
   tools.addEventListener('pointerdown',ev=>{
     if(ev.button!==0||points.size>=2)return;
+    if(origin){origin=null;box.style.transform='';session.rebase?.();}
+    box.cnFlight?.cancel();
     clearTimeout(timer);
     const {pointerId:id,clientX:x,clientY:y}=ev;
     points.set(id,{x,y});
@@ -1681,7 +1798,7 @@ function bindMiniMove(box,session){
       return;
     }
     dragged=false;
-    const mode=ev.target.closest('.cn-mini-size')?'resize':ev.target.closest('.cn-mini-grip')?'move':'button';
+    const mode=ev.target.closest('.cn-mini-size')?'resize':'move';
     start={mode,x,y,r:box.getBoundingClientRect(),sign:box.classList.contains('cn-mini-left')?1:-1};
   });
   tools.addEventListener('pointermove',ev=>{
@@ -1694,9 +1811,7 @@ function bindMiniMove(box,session){
     dragged=true;
     if(mode==='resize')return resize(r.width+dx*start.sign);
     if(mode!=='move')return;
-    const left=Math.max(0,Math.min(innerWidth-r.width,r.left+dx));
-    const top=Math.max(0,Math.min(innerHeight-r.height,r.top+dy));
-    box.style.transform='translate('+(left-r.left)+'px,'+(top-r.top)+'px)';
+    moveBy(r,dx,dy);
   });
   function finish(ev){
     if(!points.delete(ev.pointerId))return;
@@ -1704,18 +1819,7 @@ function bindMiniMove(box,session){
     start=null;
     if(points.size)return;
     tools.classList.remove('cn-active');
-    if(moving){
-      const r=box.getBoundingClientRect();
-      box.style.transform='';
-      if(ev.type==='pointerup'){
-        box.classList.toggle('cn-mini-left',r.left+r.width/2<innerWidth/2);
-        box.classList.toggle('cn-mini-top',r.top+r.height/2<innerHeight/2);
-      }
-      if(box.animate&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
-        const to=box.getBoundingClientRect();
-        box.animate([{transform:'translate('+(r.left-to.left)+'px,'+(r.top-to.top)+'px)'},{transform:'none'}],{duration:190,easing:'ease-out'});
-      }
-    }
+    if(moving)snap(ev.type==='pointerup');
     reveal();
   }
   for(const event of ['pointerup','pointercancel','lostpointercapture'])tools.addEventListener(event,finish);
@@ -1727,18 +1831,34 @@ function bindMiniMove(box,session){
   },{passive:false});
   tools.addEventListener('click',ev=>{
     if(dragged&&ev.detail){ev.preventDefault();ev.stopPropagation();return;}
-    if(ev.target.closest('.cn-mini-grip,.cn-mini-size'))ev.stopPropagation();
+    if(ev.target.closest('.cn-mini-grip,.cn-mini-size,.cn-mini-play'))ev.stopPropagation();
+    if(ev.target.closest('.cn-mini-play')){
+      const player=session.player;
+      if(!session.ready)return;
+      if([1,3].includes(player.getPlayerState()))player.pauseVideo();
+      else player.playVideo();
+    }
     if(ev.target.closest('.cn-mini-size')){
-      resize(box.getBoundingClientRect().width>260?220:200*16/9);
+      resize(box.getBoundingClientRect().width>280?220:Math.min(480,innerWidth-16));
     }
     reveal();
   });
   grip.addEventListener('focus',()=>reveal());
+  session.syncMini=()=>{
+    const button=tools.querySelector('.cn-mini-play');
+    button.disabled=!session.ready;
+    const playing=session.ready&&[1,3].includes(session.player.getPlayerState());
+    button.innerHTML=svg(playing?'pause':'resume');
+    button.setAttribute('aria-label',playing?'일시정지':'재생');
+  };
+  session.syncMini();
   const observer=typeof ResizeObserver==='function'?new ResizeObserver(()=>{
     if(box.isConnected)main.style.setProperty('--mini-height',box.offsetHeight+'px');
   }):null;
   observer?.observe(box);
   session.disposeMini=()=>{
+    box.cnFlight?.cancel();
+    session.snapMini=session.shiftMini=session.syncMini=null;
     clearTimeout(timer);
     observer?.disconnect();
     main.style.removeProperty('--mini-height');
@@ -1747,11 +1867,15 @@ function bindMiniMove(box,session){
   };
   reveal();
 }
-function dockVideo(){
+function dockVideo(from){
   const session=clipSession,cinema=main.querySelector('.cn-cinema');
-  if(!session||session.mini||view.page!=='play'||view.shortOpen||!cinema||cinema.querySelector('.cn-expanded'))return;
+  if(!session||session.mini||session.isWide?.()||view.page!=='play'||view.shortOpen||!cinema)return;
   const v=clips().find(x=>x.id===view.id);
   if(!v||v.short)return;
+  const screen=cinema.querySelector('.cn-screen');
+  from=from||screen.getBoundingClientRect();
+  screen.cnFlight?.cancel();
+  cinema.querySelector('.cn-rotate-offer')?.remove();
   session.mini=view;
   view={page:'clip',filter:'home',q:''};
   dialog.classList.remove('cn-wide-mode');
@@ -1760,6 +1884,7 @@ function dockVideo(){
   cinema.classList.add('cn-docked');
   cinema.insertAdjacentHTML('beforeend','<div class="cn-mini-controls" role="group" aria-label="미니플레이어 조절">'+
     btn('miniTools','','미니플레이어 조절 · 한 손가락으로 이동, 두 손가락으로 크기 조절','cn-mini-grip')+
+    btn('miniPlay',svg('pause'),'일시정지','cn-mini-play')+
     btn('miniSize',svg('resize'),'크기 변경 · 좌우로 끌거나 눌러서 전환','cn-mini-size')+
     btn('miniOpen',svg('expand'),'영상 크게 보기 · '+clipTitle(v),'cn-mini-restore')+
     btn('miniClose',svg('close'),'미니플레이어 닫기','cn-mini-close')+'</div>');
@@ -1769,6 +1894,7 @@ function dockVideo(){
   main.scrollTop=0;
   main.querySelector('.cn-mini-grip').focus({preventScroll:true});
   session.rebase?.();
+  flyClip(screen,from,270);
 }
 function undockVideo(close=false){
   const session=clipSession;
@@ -1784,6 +1910,7 @@ function undockVideo(close=false){
     stack.push({...view,y:main.scrollTop,libraryPos:rememberLibrary(),deck:plazaOrder});
     history.pushState({cn:stack.length+1},'');
   }
+  const screen=cinema.querySelector('.cn-screen'),from=screen.getBoundingClientRect();
   view=session.mini;session.mini=null;
   session.disposeMini?.();
   cinema.style.removeProperty('--video-width');
@@ -1796,6 +1923,7 @@ function undockVideo(close=false){
   dialog.setAttribute('aria-label','영상 재생');
   main.scrollTop=0;
   session.rebase?.();
+  flyClip(screen,from);
   main.focus({preventScroll:true});
 }
 function attachPlayer(frame){
@@ -1806,7 +1934,8 @@ function attachPlayer(frame){
   youtubeAPI().then(api=>{
     if(!api||session!==clipSession||!frame.isConnected)return;
     session.player=new api.Player(frame,{events:{
-      onReady:()=>{session.ready=true;if(session===clipSession)observePlay(session);}
+      onReady:()=>{session.ready=true;if(session===clipSession){observePlay(session);session.syncMini?.();}},
+      onStateChange:()=>session.syncMini?.()
     }});
   }).catch(()=>{session.ready=false;});
 }
@@ -2478,7 +2607,7 @@ function openNews(id,manage,fromHome){
   dialog.addEventListener('cancel',ev=>{
     if(ev.target!==dialog)return;
     if(ev.cancelable)ev.preventDefault();
-    if(ev.cancelable&&document.fullscreenElement?.classList.contains('cn-expanded')){
+    if(ev.cancelable&&clipSession?.isWide?.()){
       clipSession?.shrink?.();return;
     }
     if(!closing&&history.state?.cn)history.back();

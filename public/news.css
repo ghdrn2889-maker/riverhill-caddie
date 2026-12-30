@@ -503,7 +503,20 @@ body:has(#cn-page[open]){overflow:hidden}
 #cn-page .cn-stage .cn-pan{flex:1;min-width:0;align-self:stretch;overflow:auto;overscroll-behavior-y:contain;scrollbar-width:none;overflow-anchor:none}
 #cn-page .cn-pan::-webkit-scrollbar{display:none}
 #cn-page .cn-stage .cn-pan iframe{position:sticky;top:0}
-#cn-page .cn-pan::after{content:"";display:block;height:320px}
+/* 주소창·기기 회전으로 뷰포트가 바뀌어도 스크롤 중립점은 고정한다. */
+#cn-page .cn-pan::after{content:"";display:block;height:720px}
+#cn-page .cn-pan{overscroll-behavior:contain}
+#cn-page .cn-docked .cn-pan::after{width:calc(100% + 900px);height:1600px}
+#cn-page .cn-docked .cn-pan iframe{left:0}
+#cn-page .cn-cinema:is(:fullscreen,:-webkit-full-screen){background:#fff;width:100%;height:100%}
+#cn-page .cn-watch-title,#cn-page .cn-shrink{touch-action:pan-x;user-select:none}
+#cn-page .cn-cinema:has(.cn-rotate-offer) .cn-expand{visibility:hidden}
+#cn-page .cn-cinema:not(.cn-docked) .cn-view-info{opacity:calc(1 - var(--cn-progress,0) * .8)}
+@media(orientation:portrait){
+ #cn-page .cn-cinema[style*="--cn-travel"] .cn-view-info{transform:translateY(var(--cn-travel))}
+}
+#cn-page .cn-view-info .cn-rotate-offer{background:#17212b;color:#fff;display:flex;align-items:center;justify-content:center;gap:9px;flex:none;min-height:46px;width:100%;font-size:15px;font-weight:650;border-radius:0}
+#cn-page .cn-rotate-offer svg{width:20px;height:20px}
 #cn-page .cn-watch-title h2{flex:1;min-width:0}
 #cn-page .cn-watch-title .cn-expand{margin-right:-9px;flex:none}
 #cn-page .cn-cinema:not(.cn-docked):has(.cn-watch-comments:not([hidden])){overflow:clip}
@@ -516,11 +529,11 @@ body:has(#cn-page[open]){overflow:hidden}
 #cn-page .cn-player.cn-reading.cn-grabbing .cn-short-sheet[data-order]:not([hidden]){align-self:end}
 #cn-page .cn-player:not(.cn-grabbing) .cn-short-sheet[data-order]{transition:height .2s ease-out}
 #cn-page[data-section=clip] main:has(.cn-docked){padding-bottom:calc(var(--mini-height,200px) + 64px + env(safe-area-inset-bottom))}
-/* YouTube 최소 높이 200px에서 기본 폭은 16:9. 손잡이는 항상 영상 바깥에 둔다. */
+/* 영상은 우측 하단에 작게 시작하고 200px 최소 뷰포트와 네이티브 컨트롤을 보장한다. */
 #cn-page .cn-cinema.cn-docked{
-  --video-width:calc(200px * 16 / 9);
+  --video-width:clamp(212px,64vw,356px);
   --room:calc(100% - env(safe-area-inset-left) - env(safe-area-inset-right));
-  --head:54px;
+  --head:0px;
   --limit:max(200px,calc((100dvh - var(--head) - 64px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * 16 / 9));
   --width:min(var(--video-width),var(--room),var(--limit));
   --edge:clamp(0px,(var(--room) - var(--width)) / 2,10px);
@@ -530,25 +543,23 @@ body:has(#cn-page[open]){overflow:hidden}
   box-shadow:0 2px 5px #0002,0 8px 24px #0003;
 }
 #cn-page .cn-cinema.cn-mini-left{left:calc(env(safe-area-inset-left) + var(--edge));right:auto}
-#cn-page .cn-library:has(.cn-library-tabs) ~ .cn-cinema.cn-docked{--head:100px}
 #cn-page .cn-cinema.cn-mini-top{top:clamp(env(safe-area-inset-top),calc(var(--head) + 10px + env(safe-area-inset-top)),calc(100dvh - 254px - env(safe-area-inset-bottom)));bottom:auto}
 #cn-page .cn-cinema.cn-docked .cn-screen{width:100%;height:auto;max-width:none;aspect-ratio:16/9;min-height:200px;border-radius:inherit;overflow:clip}
 #cn-page .cn-docked .cn-view-info{display:none}
 #cn-page .cn-mini-controls{position:absolute;inset:auto 0 100%;height:44px;display:flex;align-items:center;justify-content:center;pointer-events:none;user-select:none}
 #cn-page .cn-mini-top .cn-mini-controls{inset:100% 0 auto}
 #cn-page .cn-mini-controls button{height:44px;touch-action:none;pointer-events:auto;color:white;padding:0}
-#cn-page .cn-mini-controls button:not(.cn-mini-grip){position:absolute;opacity:0;visibility:hidden;pointer-events:none}
+#cn-page .cn-mini-controls button:not(.cn-mini-grip){position:absolute;width:40px;min-width:40px;opacity:0;visibility:hidden;pointer-events:none}
 #cn-page .cn-mini-controls:is(.cn-awake,:has(:focus-visible)) button:not(.cn-mini-grip){opacity:1;visibility:visible;pointer-events:auto}
 #cn-page .cn-mini-controls svg{width:32px;height:32px;padding:7px;background:#12151aeb;border-radius:50%;box-shadow:0 1px 5px #0002;pointer-events:none}
-#cn-page .cn-mini-size{left:0;cursor:ew-resize}
-#cn-page .cn-mini-restore{right:44px}
+#cn-page .cn-mini-play{left:0}
+#cn-page .cn-mini-size{left:40px;cursor:ew-resize}
+#cn-page .cn-mini-restore{right:40px}
 #cn-page .cn-mini-close{right:0}
-#cn-page .cn-mini-left .cn-mini-size{left:auto;right:0}
-#cn-page .cn-mini-left .cn-mini-restore{left:44px;right:auto}
-#cn-page .cn-mini-left .cn-mini-close{left:0;right:auto}
+#cn-page .cn-mini-left .cn-mini-size{left:auto;right:40px}
+#cn-page .cn-mini-left .cn-mini-restore{left:40px;right:auto}
 #cn-page .cn-mini-grip{width:min(150px,100%);cursor:grab}
-#cn-page .cn-mini-controls:is(.cn-awake,:has(:focus-visible)) .cn-mini-grip{width:min(150px,100% - 132px);margin-right:44px}
-#cn-page .cn-mini-left .cn-mini-controls:is(.cn-awake,:has(:focus-visible)) .cn-mini-grip{margin:0 0 0 44px}
+#cn-page .cn-mini-controls:is(.cn-awake,:has(:focus-visible)) .cn-mini-grip{width:min(150px,100% - 160px);min-width:40px}
 #cn-page .cn-mini-grip:active{cursor:grabbing}
 #cn-page .cn-mini-grip::after{content:"";width:38px;height:5px;background:#fff;border-radius:6px;box-shadow:0 0 0 1px #0004,0 1px 5px #0006;transform:translateY(12px)}
 #cn-page .cn-mini-top .cn-mini-grip::after{transform:translateY(-12px)}
@@ -557,11 +568,6 @@ body:has(#cn-page[open]){overflow:hidden}
 @media(prefers-reduced-motion:no-preference){
  #cn-page .cn-mini-grip::after{transition:transform .18s ease-out}
  #cn-page .cn-mini-controls button:not(.cn-mini-grip){transition:opacity .18s,visibility .18s}
- #cn-page .cn-docked{animation:cn-dock-in .22s ease-out}
- @keyframes cn-dock-in{from{transform:translateY(22%)}to{transform:none}}
-}
-@media(orientation:portrait){
- #cn-page .cn-screen.cn-expanded .cn-stage:after{content:'가로 화면으로 전환 중…';font-size:14px;color:#ddd;position:absolute;top:calc(50% + 28.125vw + 18px);pointer-events:none}
 }
 #cn-page .cn-cinema .cn-shrink{display:none}
 #cn-page .cn-cinema .cn-screen.cn-expanded{
