@@ -590,13 +590,14 @@ console.log('Wide screen passed: up/down, jitter, app and embedded fullscreen, u
   const player={destroy(){destroyed++;}};
   const mini=api(host,other,node,player);
   const area={
-    isConnected:true,clientWidth:390,clientHeight:219,scrollHeight:939,
+    isConnected:true,clientWidth:390,clientHeight:219,scrollHeight:939,onscrollend:null,
     closest:k=>k==='.cn-screen'?miniScreen:cinema,
     addEventListener(k,f){this[k]=f;},removeEventListener(k){delete this[k];}
   };
   const swipe=mini.bindWideSwipe(mini.original,area);
   mini.original.rebase=()=>swipe.reset(false);
-  mini.original.expand=()=>assert.fail('한 번의 스와이프로 전체화면까지 진입');
+  let expanded=0;
+  mini.original.expand=()=>{expanded++;};
   for(let i=0;i<10;i++){
     mini.dockVideo();
     assert.ok(classes.has('cn-docked')&&toolbar&&!cinema.hidden&&!library.inert);
@@ -608,9 +609,10 @@ console.log('Wide screen passed: up/down, jitter, app and embedded fullscreen, u
     if(i===0){
       area.scrollTop=12;area.scroll();area.scrollend();
       assert.ok(mini.original.mini);
-      area.scrollTop=120;area.scroll();area.scrollend();
-      assert.equal(area.scrollTop,360);
-      area.scrollTop+=158;area.scroll();area.scrollend();
+      area.scrollTop=120;area.scroll();
+      area.scrollTop+=158;area.scroll();
+      assert.ok(mini.original.mini,'관성 이동 중에는 미니플레이어 유지');
+      area.scrollend();
     }else if(i===1){
       const target={closest:s=>s==='.cn-mini-title',setPointerCapture(){}};
       const pointer={target,isPrimary:true,button:0,pointerId:2,clientY:540,clientX:42};
@@ -618,6 +620,14 @@ console.log('Wide screen passed: up/down, jitter, app and embedded fullscreen, u
       listeners.get('pointermove')({...pointer,clientY:482});
       listeners.get('pointerup')(pointer);
     }else mini.undockVideo();
+    if(i<2){
+      // 복귀 후 중립점으로 이동할 때 발생하는 이벤트와 새 손동작을 구별한다.
+      area.scroll();area.scrollend();
+      assert.equal(area.scrollTop,360);
+      assert.equal(expanded,i,'한 번의 스와이프로 전체화면까지 진입');
+      area.scrollTop+=92;area.scroll();area.scrollend();
+      assert.equal(expanded,i+1,'복귀 직후 두 번째 스와이프 누락');
+    }
     assert.equal(props.size,0);
     assert.ok(!classes.has('cn-docked')&&!toolbar&&library.inert);
     assert.equal(mini.current().frame,node);

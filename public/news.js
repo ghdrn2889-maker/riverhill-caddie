@@ -1502,7 +1502,7 @@ function flyClip(node,from,duration=235){
 }
 function bindWideSwipe(session,pan){
   const surface=pan.closest?.('.cn-screen'),host=pan.closest?.('.cn-cinema');
-  let full=false,timeout,baseHeight,baseWidth,track,last,velocity=0,offset=0,restoredAt=0;
+  let full=false,timeout,baseHeight,baseWidth,track,last,velocity=0,offset=0;
   const rest=()=>session.mini?0:Math.round((pan.scrollHeight-pan.clientHeight)*(full?1:.5));
   const clean=()=>{
     if(!surface)return;
@@ -1554,10 +1554,7 @@ function bindWideSwipe(session,pan){
     const dy=offset;
     if(!dy)return;
     if(session.mini){
-      if(dy<=-28||(dy<=-14&&velocity<-.45)){
-        restoredAt=Date.now();
-        return undockVideo();
-      }
+      if(dy<=-28||(dy<=-14&&velocity<-.45))return undockVideo();
       return reset(false);
     }
     const from=surface?.getBoundingClientRect();
@@ -1582,17 +1579,15 @@ function bindWideSwipe(session,pan){
     if(baseHeight!==pan.clientHeight||baseWidth!==pan.clientWidth)return reset(full);
     const y=rest()-pan.scrollTop;
     if(!last&&Math.abs(y)<2)return;
-    // 미니에서 복귀시킨 플릭의 남은 관성으로 전체화면까지 열리지 않도록 한다.
-    if(!session.mini&&!full&&y<0&&Date.now()-restoredAt<600){
-      restoredAt=Date.now();
-      return reset(false);
-    }
     clearTimeout(timeout);
     const dy=session.mini&&surface&&baseWidth?y*surface.clientWidth/baseWidth:y;
     follow(dy,ev?.timeStamp||Date.now());
     if(session.mini){
-      // 손을 떼기 전에 복귀하면 남은 터치가 일반 화면으로 전달된다.
-      timeout=setTimeout(settle,'onscrollend' in pan?320:120);
+      // 첫 스크롤이 끝날 때 복귀한다. 복귀 뒤에는 새 스와이프를 즉시 받는다.
+      if(!('onscrollend' in pan)){
+        const atEnd=pan.scrollHeight-pan.clientHeight-pan.scrollTop<2;
+        timeout=setTimeout(settle,atEnd?90:180);
+      }
       return;
     }
     // 큰 플릭에 관성 스크롤이 끝날 때까지 기다리지 않는다.
@@ -1868,7 +1863,7 @@ function undockVideo(close=false){
   dialog.setAttribute('aria-label','영상 재생');
   if(!session.homeList)main.scrollTop=0;
   session.rebase?.();
-  flyClip(screen,from,200);
+  flyClip(screen,from,160);
   main.focus({preventScroll:true});
 }
 function attachPlayer(frame){

@@ -542,6 +542,8 @@ body:has(#cn-page[open]){overflow:hidden}
 }
 #cn-page .cn-cinema.cn-docked>.cn-screen{max-width:none;min-height:0;aspect-ratio:16/9}
 #cn-page .cn-docked>.cn-view-info{display:none}
+/* 축소 상태에서 긴 관성 스크롤로 다음 손동작이 늦어지지 않도록 한다. */
+#cn-page .cn-docked .cn-pan::after{height:calc(var(--mini-base) * .36)}
 #cn-page .cn-docked .cn-stage{
   inset:0 auto auto 0;width:var(--mini-base);aspect-ratio:16/9;
   transform:scale(var(--mini-scale));transform-origin:0 0
