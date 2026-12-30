@@ -529,6 +529,31 @@ console.log('Wide screen passed: up/down, jitter, app and embedded fullscreen, u
   assert.equal(position({player,ready:true},first.id),0);
   assert.equal(position({player,ready:false,resumeAt:31},other.id),31);
   assert.equal(position({player:{...player,getPlayerState:()=>0},ready:true},other.id),0);
+  // 접힌 카드에서는 정지된 동일 영상만 재사용한다. 재생 신호가 오면 즉시 폐기한다.
+  let callbacks,removed=0;
+  const idle={...player,getPlayerState:()=>2,destroy(){removed++;}};
+  const miniApi=vm.runInNewContext(src.replace(/\}\)\(\);\s*$/, `
+    main={querySelector:()=>null};view={page:'play'};
+    return {attachPlayer,pausedVideo,releasePlayer,session:()=>clipSession};
+  })();`),{window:{...events,YT:{Player:class{
+    constructor(node,{events}){callbacks=events;return idle;}
+  }}},document:events});
+  const node={isConnected:true,closest(){return null;},remove(){this.isConnected=false;}};
+  miniApi.attachPlayer(node);
+  await Promise.resolve();
+  const parked=miniApi.session();
+  assert.equal(miniApi.pausedVideo(parked,other.id),false);
+  parked.ready=true;
+  assert.equal(miniApi.pausedVideo(parked,other.id),true);
+  assert.equal(miniApi.pausedVideo(parked,first.id),false);
+  parked.mini={id:other.id};
+  callbacks.onStateChange({data:2});
+  assert.equal(removed,0);
+  callbacks.onStateChange({data:1});
+  assert.equal(removed,1);
+  assert.equal(node.isConnected,false);
+  miniApi.releasePlayer();
+  assert.equal(removed,1);
   const resume=vm.runInNewContext(src.replace(/\}\)\(\);\s*$/, 'return (videos,id,t)=>{data={videos};return clipPage(id,true,t);};})();'),{window:events,document:events});
   assert.match(resume(all,other.id,127),/&amp;start=127"/);
   assert.doesNotMatch(resume(all,first.id,127),/&amp;start=/);

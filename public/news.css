@@ -445,6 +445,7 @@ body:has(#cn-page[open]){overflow:hidden}
 /* 일반 영상은 화면 맨 위에서 재생하고, 본문과 댓글만 스크롤한다. */
 #cn-page.cn-wide-mode[data-section=play]{--paper:#000;--ink:#fafafa;--soft:#1e1e1e;--muted:#aaa;--accent:white;--line:#303030;background:#000;color:#fafafa;color-scheme:dark}
 #cn-page .cn-cinema{height:100%;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top);--gap:clamp(12px,3.6vw,20px)}
+#cn-page .cn-cinema[hidden]{display:none!important}
 #cn-page .cn-cinema>.cn-screen{flex:none;z-index:3}
 #cn-page .cn-view-info{flex:1;min-height:0;min-width:0;display:flex;flex-direction:column}
 #cn-page .cn-watch-body{--muted:#646b76;--soft:#f2f4f6;--ink:#14171d;--accent:#101820;background:white;color:var(--ink);color-scheme:light;flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:none;padding-bottom:calc(16px + env(safe-area-inset-bottom))}
