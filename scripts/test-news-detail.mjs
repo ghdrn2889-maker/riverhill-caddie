@@ -54,7 +54,8 @@ const playing=clips(all,first.id,true);
 assert.equal(playing.match(/<iframe/g).length,1);
 assert.match(playing,/youtube\.com\/embed\/Abc1234_567\?/);
 assert.doesNotMatch(playing,/위아래로 넘겨|1 <span>\/ 2|cn-step|유튜브에서 보기/);
-for(const action of ['shortList','shortSearch','shortInfo','shortSave','shortShare','shortAudio','shortPlayback']){
+assert.doesNotMatch(playing,/data-cn="shortPlayback"/);
+for(const action of ['shortList','shortSearch','shortInfo','shortSave','shortShare','shortAudio']){
   assert.ok(playing.includes('data-cn="'+action+'"'));
 }
 assert.match(playing,/cn-short-sheet" hidden/);
@@ -176,6 +177,14 @@ rail.scrollTop+=130;rail.scroll();
 const staleListener=rail.scrollend;unmount();assert.equal(rail.scrollend,undefined);staleListener();animation.onfinish();
 assert.equal(resize,null);
 assert.equal(moves.length,4);
+// scrollend를 지원하지만 첫 입력의 종료가 유실된 경우도 다음 반대 방향 입력을 받는다.
+const leave=mount(rail,all);
+rail.scrollTop+=100;rail.scroll();animation.onfinish();
+await new Promise(done=>setTimeout(done,510));
+assert.equal(rail.scrollTop,rail.clientHeight);
+rail.scrollTop-=12;rail.scroll();rail.scrollend();animation.onfinish();
+assert.deepEqual(moves.slice(-2),[[all[2].id,true,true],[first.id,true,true]]);
+leave();
 console.log('Direct audible playback, single player, native scroll, rotation and cleanup passed.');
 
 // 재생 화면 전환 시 iframe을 유지하고, 늦게 도착한 API는 닫힌 화면을 다시 열지 않는다.

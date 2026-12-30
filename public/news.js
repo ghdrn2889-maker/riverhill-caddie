@@ -1446,10 +1446,20 @@ function bindReels(rail){
   }
   function scroll(){
     if(disposed||!height||!rail.isConnected)return;
+    // 주소창과 전체화면이 바뀌면 resize 관찰보다 먼저 scroll이 올 수 있다.
+    if(height!==rail.clientHeight){reflow();return;}
     const offset=rail.scrollTop-height;
     if(!locked&&Math.abs(offset)<1)return;
-    if(!end){clearTimeout(timer);timer=setTimeout(settle,95);}
-    if(!locked&&Math.abs(offset)>=14){
+    // Android가 iframe 스크롤을 취소하면 scrollend를 지원해도 종료 이벤트가 빠진다.
+    // 관성이 멎은 다음에도 다음 제스처를 계속 막지 않게 한다.
+    clearTimeout(timer);
+    const at=rail.scrollTop;
+    timer=setTimeout(()=>{
+      // 바쁜 프레임에서는 다음 scroll 이벤트보다 타이머가 먼저 실행되기도 한다.
+      if(rail.scrollTop!==at){scroll();return;}
+      settle();
+    },end?420:180);
+    if(!locked&&Math.abs(offset)>=10){
       // 다음 스와이프가 직전 애니메이션보다 빠르면 먼저 현재 순서를 확정한다.
       if(target)finish();
       if(disposed)return;
@@ -1460,24 +1470,34 @@ function bindReels(rail){
     if(disposed||!height||!rail.isConnected)return;
     clearTimeout(timer);
     const offset=rail.scrollTop-height;
-    if(!locked&&Math.abs(offset)>=14)scroll();
+    // 직전 중앙 정렬의 종료 알림이 새 입력보다 뒤늦게 오면 새 잠금을 풀지 않는다.
+    if(!locked&&Math.abs(offset)>=10){scroll();return;}
     if(disposed)return;
     locked=false;
     if(Math.abs(offset)<1)return;
     center();
   }
   center();
-  const resize=new ResizeObserver(()=>{
-    if(disposed||height===rail.clientHeight)return;
+  function reflow(){
+    if(disposed||!rail.isConnected)return;
+    clearTimeout(timer);
     height=rail.clientHeight;
     locked=false;center();finish();
+  }
+  const resize=new ResizeObserver(()=>{
+    if(height!==rail.clientHeight)reflow();
   });
+  const doc=rail.ownerDocument;
+  doc?.addEventListener('visibilitychange',reflow);
+  doc?.defaultView?.addEventListener('pageshow',reflow);
   resize.observe(rail);
   rail.addEventListener('scroll',scroll,{passive:true});
   if(end)rail.addEventListener('scrollend',settle);
   const release=()=>{
     disposed=true;
     rail.removeEventListener('scroll',scroll);
+    doc?.removeEventListener('visibilitychange',reflow);
+    doc?.defaultView?.removeEventListener('pageshow',reflow);
     if(end)rail.removeEventListener('scrollend',settle);
     clearTimeout(timer);resize.disconnect();motion?.cancel();
   };
@@ -2428,9 +2448,7 @@ function selectClip(id,swiped=false,loaded=false){
 function shortBar(){
   return '<div class="cn-clip-bar">'+btn('back',svg('back'),'뒤로')+
     '<h1>'+btn('shortList','쇼츠'+svg('down')+'<span class="cn-queue-icon">'+svg('list')+'</span>','쇼츠 목록 및 검색','cn-short-menu')+'</h1>'+
-    '<div class="cn-reel-controls" role="group" aria-label="쇼츠 재생 제어">'+
-      '<button type="button" data-cn="shortPlayback" aria-label="일시정지" disabled>'+svg('pause',true)+'</button>'+
-      '<button type="button" data-cn="shortAudio" aria-label="소리 끄기" disabled>'+svg('audio')+'</button></div>'+
+    '<button type="button" data-cn="shortAudio" aria-label="소리 끄기" disabled>'+svg('audio')+'</button>'+
     btn('shortSearch',svg('search'),'쇼츠 검색')+btn('shortInfo',svg('dots'),'영상 정보 및 재생 옵션')+'</div>';
 }
 // 공식 플레이어의 현재 영상과 일치할 때만 소리와 탐색 위치를 표시한다.
@@ -2457,20 +2475,7 @@ function bindShortControls(session){
         sound.innerHTML=svg(muted?'silent':'audio');
       }
     }
-    const matches=player.getVideoData?.()?.video_id===activeId;
-    const toggle=root.querySelector('[data-cn=shortPlayback]');
-    const state=player.getPlayerState?.();
-    if(toggle){
-      toggle.disabled=!matches||!player.playVideo||!player.pauseVideo||![0,1,2,3,5].includes(state);
-      const action=state===1||state===3?'pause':'resume';
-      const label=action==='pause'?'일시정지':state===0?'다시 재생':'재생';
-      if(toggle.getAttribute('aria-label')!==label||!toggle.dataset.action){
-        toggle.dataset.action=action;
-        toggle.setAttribute('aria-label',label);
-        toggle.innerHTML=svg(action,true);
-      }
-    }
-    if(dragging||!matches)return;
+    if(dragging||player.getVideoData?.()?.video_id!==activeId)return;
     const total=player.getDuration?.(),at=player.getCurrentTime?.();
     seek.disabled=!player.seekTo||!(total>0);
     if(total>0&&Number.isFinite(at)){
@@ -2478,12 +2483,6 @@ function bindShortControls(session){
       seek.setAttribute('aria-valuetext',Math.round(at)+'초 / '+Math.round(total)+'초');
     }
   }
-  session.toggleShortPlayback=()=>{
-    if(clipSession!==session||player.getVideoData?.()?.video_id!==view.id)return;
-    const state=player.getPlayerState();
-    if(state===1||state===3)player.pauseVideo();
-    else if(state===0||state===2||state===5)player.playVideo();
-  };
   session.toggleShortAudio=()=>{
     if(player.isMuted()||player.getVolume?.()===0){
       if(player.getVolume?.()===0)player.setVolume?.(75);
@@ -2989,7 +2988,6 @@ async function shortAction(act,id,b){
   const {v,list}=queue(view.id,true);
   if(view.page!=='play'||!v?.short)return;
   if(act==='shortAudio')return clipSession?.toggleShortAudio?.();
-  if(act==='shortPlayback')return clipSession?.toggleShortPlayback?.();
   if(act==='shortSave'){
     const set=prefs.shorts,saved=!set.has(v.id);
     if(saved)set.add(v.id);else set.delete(v.id);

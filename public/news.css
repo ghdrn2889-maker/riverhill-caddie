@@ -626,7 +626,8 @@ body:has(#cn-page[open]){overflow:hidden}
  #cn-page .cn-watch-title{position:static}
 }
 #cn-page[data-section=play] main.cn-fits{touch-action:auto}
-#cn-page .cn-reels{height:100%;overflow-y:auto;overscroll-behavior-y:none;overflow-anchor:none;scrollbar-width:none;background:#000}
+#cn-page .cn-reels{height:100%;overflow-y:scroll;overflow-x:hidden;overscroll-behavior-y:none;overflow-anchor:none;scrollbar-width:none;background:#000;scroll-behavior:auto}
+#cn-page .cn-reels,#cn-page .cn-player .cn-screen,#cn-page .cn-player iframe{touch-action:pan-y pinch-zoom}
 /* 앞뒤 한 화면씩 제스처 여유를 남기고, 영상은 관성 스크롤과 분리한다. */
 #cn-page .cn-reels::after{content:"";display:block;height:200%}
 #cn-page .cn-reel-window{position:sticky;top:0;height:100%;overflow:clip}
@@ -655,11 +656,6 @@ body:has(#cn-page[open]){overflow:hidden}
 #cn-page .cn-player:has(.cn-short-sheet:not([hidden])) .cn-reel-seek{display:none}
 #cn-page .cn-player .cn-clip-bar{position:static;display:flex;gap:3px;padding:calc(env(safe-area-inset-top) + 2px) 8px 2px;background:#000;color:#fff;border:none}
 #cn-page .cn-player .cn-clip-bar h1{margin-right:auto}
-#cn-page .cn-reel-controls{display:flex;align-items:center;justify-content:center;position:relative;isolation:isolate}
-#cn-page .cn-reel-controls::before{content:"";position:absolute;inset:5px 0;border-radius:32px;background:#ffffff1c;z-index:-1;pointer-events:none}
-#cn-page .cn-player .cn-reel-controls .cn-ic{width:21px;height:21px}
-#cn-page .cn-player .cn-reel-controls [data-cn=shortPlayback] .cn-ic{width:18px;height:18px;stroke-width:1.3}
-#cn-page .cn-reel-controls [data-action=resume]{color:#ffdbb9}
 #cn-page .cn-player .cn-ic{width:24px;height:24px;stroke-width:1.85}
 #cn-page .cn-player .cn-short-menu{font-size:21px;letter-spacing:-.04em;font-weight:750;gap:5px;padding-inline:7px}
 #cn-page .cn-short-menu .cn-ic{width:19px;stroke-width:2.3}
@@ -694,53 +690,29 @@ body:has(#cn-page[open]){overflow:hidden}
  #cn-page .cn-short-title{-webkit-line-clamp:2}
 }
 /* 브라우저 상하단 표시줄로 높이가 줄면 제목과 내비게이션을 한 줄로 모은다. */
-@container shorts (aspect-ratio < 53/100){
+@container shorts (aspect-ratio < 4/5){
  #cn-page .cn-reel-actions .cn-count:not(:empty){position:absolute;top:0;right:0;padding:1px 4px;border-radius:10px;background:#25272e;color:#fff;font-size:11px}
 }
-@container shorts (min-aspect-ratio: 47/100) and (aspect-ratio < 53/100){
+@container shorts (min-aspect-ratio: 47/100) and (aspect-ratio < 4/5){
  #cn-page .cn-player:not(:has(.cn-short-sheet:not([hidden]))){
-   grid-template-columns:44px minmax(0,1fr) 44px 92px;
-   grid-template-rows:44px minmax(200px,1fr) 44px 20px;
-   grid-template-areas:"back title list sound" "video video video video" "by by actions actions" "seek seek seek seek";
+   grid-template-columns:44px minmax(0,1fr) 48px 44px 44px;
+   grid-template-rows:42px minmax(200px,1fr) 44px var(--seek-h,16px);
+   grid-template-areas:"back title title list sound" "video video video video video" "by by actions actions actions" "seek seek seek seek seek";
    padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
  }
  #cn-page .cn-player:not(:has(.cn-short-sheet:not([hidden]))) .cn-clip-bar{display:contents}
  #cn-page .cn-player:not(:has(.cn-short-sheet:not([hidden]))) .cn-clip-bar :is([data-cn=shortSearch],[data-cn=shortInfo]){display:none}
  #cn-page .cn-player:not(:has(.cn-short-sheet:not([hidden]))) .cn-clip-bar h1{grid-area:list}
  #cn-page .cn-player:not(:has(.cn-short-sheet:not([hidden]))) .cn-clip-bar [data-cn=back]{grid-area:back}
- #cn-page .cn-player:not(:has(.cn-short-sheet:not([hidden]))) .cn-reel-controls{grid-area:sound;margin-right:4px}
+ #cn-page .cn-player:not(:has(.cn-short-sheet:not([hidden]))) [data-cn=shortAudio]{grid-area:sound}
+ #cn-page .cn-player .cn-reel-seek{height:var(--seek-h,16px)}
  #cn-page .cn-player:not(:has(.cn-short-sheet:not([hidden]))) .cn-clip-bar button{min-height:42px}
  #cn-page .cn-caption .cn-short-meta{padding:0 4px}
  #cn-page .cn-caption .cn-retry{grid-row:3}
 }
-/* 짧고 넓은 화면의 9:16 영상 옆 여유 폭에 동작 버튼을 세로로 묶는다. */
-@container shorts (min-aspect-ratio: 53/100){
- #cn-page .cn-player:not(:has(.cn-short-sheet:not([hidden]))){
-   --side:clamp(48px,14cqw,66px);--pad:12px;
-   grid-template-areas:"bar bar" "video actions" "by by" "title title" "seek seek";
- }
- #cn-page .cn-reel-actions{flex-direction:column;align-self:end;gap:14px;padding:0 0 16px}
- #cn-page .cn-reel-actions button{width:100%;flex:none;flex-direction:column;min-height:52px;font-size:12px;font-weight:540}
- #cn-page .cn-reel-actions .cn-ic{width:26px;height:26px}
- #cn-page .cn-reel-actions [data-cn=shortShare]::after{content:"공유"}
- #cn-page .cn-reel-actions [data-cn=shortSave]::after{content:"저장"}
- #cn-page .cn-reel-actions [data-cn=shortSave].picked::after{content:"저장됨"}
- #cn-page .cn-reel-actions [data-cn=ytComments]:has(.cn-count:empty)::after{content:"댓글"}
- #cn-page .cn-reel-by .cn-short-author{min-height:36px}
- #cn-page .cn-caption .cn-short-meta{min-height:26px}
- #cn-page .cn-player .cn-clip-bar{padding-block:env(safe-area-inset-top) 0}
-}
-@container shorts (min-aspect-ratio: 53/100) and (min-height: 500px) and (aspect-ratio < 4/5){
- #cn-page .cn-player:not(:has(.cn-short-sheet:not([hidden]))){
-   grid-template-areas:"video bar" "video actions" "by by" "title title" "seek seek";
-   padding-top:env(safe-area-inset-top);
- }
- #cn-page .cn-player:not(:has(.cn-short-sheet:not([hidden]))) .cn-clip-bar{flex-direction:column;padding:2px 0;gap:1px}
- #cn-page .cn-player:not(:has(.cn-short-sheet:not([hidden]))) .cn-reel-controls{flex-direction:column}
- #cn-page .cn-player:not(:has(.cn-short-sheet:not([hidden]))) .cn-reel-controls::before{inset:0 5px}
- #cn-page .cn-player:not(:has(.cn-short-sheet:not([hidden]))) .cn-clip-bar [data-cn=shortInfo]{display:none}
- #cn-page .cn-player:not(:has(.cn-short-sheet:not([hidden]))) .cn-clip-bar h1{margin:0}
- #cn-page .cn-reel-actions{gap:clamp(2px,2cqh,14px)}
+@container shorts (max-height: 590px) and (aspect-ratio < 4/5){
+ #cn-page .cn-player:not(:has(.cn-short-sheet:not([hidden]))){--seek-h:12px;grid-template-rows:40px minmax(200px,1fr) 40px var(--seek-h)}
+ #cn-page .cn-player:not(:has(.cn-short-sheet:not([hidden]))) :is(.cn-clip-bar button,.cn-reel-actions button,.cn-short-author){min-height:40px}
 }
 #cn-page .cn-short-menu .cn-queue-icon{display:none}
 @container shorts (min-aspect-ratio: 47/100) and (max-aspect-ratio: 4/5){

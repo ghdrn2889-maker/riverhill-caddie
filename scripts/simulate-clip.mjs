@@ -60,7 +60,9 @@ const cases={
  commentsBack:'deep comments grip dismiss next',
  shelf:'shorts shortRace',
  shortFit:'shorts shortLayout shortDown shortUp comments grip grip dismiss list pick',
- shortControls:'shorts shortPause shortPlay shortDown shortPause shortPlay shortUp comments dismiss shortPause shortPlay back',
+ shortControls:'shorts shortDown shortUp comments dismiss shortDown shortUp back',
+ shortPlaza:'plazaShort shortDown shortUp shortDown shortUp',
+ shortFromWide:'first recommendShort shortDown shortUp shortDown shortUp',
  shortFail:'shorts shortError retry',
  returnTab:'latest deep fold first drag',
  history:'first fold search back open fold close',
@@ -114,8 +116,24 @@ async function run(name,script,index){
  };
  const pan=delta=>p.locator('.cn-pan').evaluate((el,d)=>{el.scrollTop+=d},delta);
  const fault=async f=>{await p.evaluate(f=>window.lab.fault=f,f);await tap('nextClip')};
+ // A touch must travel through the embedded frame and scroll the parent on its own.
+ let input;
+ const swipeShort=async direction=>{
+   input??=await p.context().newCDPSession(p);
+   wanted=await p.evaluate(direction=>window.adjacent(direction),direction);
+   const frame=await p.locator('.cn-player iframe').boundingBox();
+   const x=frame.x+frame.width/2;
+   const dispatch=(type,y)=>input.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x,y}]});
+   const from=frame.y+frame.height/2+direction*72;
+   await dispatch('touchStart',from);
+   for(let i=1;i<=8;i++){
+     await sleep(18);
+     await dispatch('touchMove',from-direction*i*18);
+   }
+   await dispatch('touchEnd');
+ };
  const actions={
- shortPause:()=>tap('shortPlayback'),shortPlay:()=>tap('shortPlayback'),
+ plazaShort:async()=>{await p.evaluate(()=>window.goPlaza());await tap('.cn-strip .cn-tile.portrait')},
  shortLayout:async()=>{
   for(const [w,h] of [[320,568],[320,690],[360,640],[360,696],[360,720],[360,800],[390,844],[412,915],[430,932],[800,360],[640,320],[width,800]]){
    await p.setViewportSize({width:w,height:h});
@@ -125,7 +143,9 @@ async function run(name,script,index){
     if(frame.width<200||frame.height<200||frame.left<0||frame.bottom>innerHeight+1||frame.top<0)throw Error('short size '+innerWidth);
     if(innerWidth<=430&&Math.min(frame.width,frame.height*9/16)<innerWidth*.83)throw Error('short fit '+innerWidth);
     const buttons=[...root.querySelectorAll('button,input')].filter(b=>b.getClientRects().length);
-    for(const key of ['back','shortList','shortPlayback','shortAudio','shortInfo','ytComments','shortSave','shortShare']){
+    if(root.querySelector('[data-cn=shortPlayback]'))throw Error('extra playback button');
+    if(innerWidth<innerHeight&&root.querySelector('.cn-reel-actions').getBoundingClientRect().top<frame.bottom-.5)throw Error('actions not at bottom');
+    for(const key of ['back','shortList','shortAudio','shortInfo','ytComments','shortSave','shortShare']){
      if(!buttons.some(b=>b.dataset.cn===key))throw Error('missing '+key);
     }
     for(const b of buttons){
@@ -208,7 +228,7 @@ async function run(name,script,index){
  slow:()=>p.evaluate(()=>{window.lab.delay=540}),
  burst:()=>p.evaluate(()=>{for(const key of ['nextClip','nextClip','prevClip'])document.querySelector('[data-cn='+key+']').click()}),
  fastOpen:()=>p.evaluate(()=>{document.querySelector('.cn-comment-head [data-cn=miniDown]').click();document.querySelector('[data-cn=miniOpen]').click()}),
- shorts:()=>tap('libraryTab:short'),shortDown:()=>p.locator('.cn-reels').evaluate(el=>el.scrollTop+=120),shortUp:()=>p.locator('.cn-reels').evaluate(el=>el.scrollTop-=120),
+ shorts:()=>tap('libraryTab:short'),shortDown:()=>swipeShort(1),shortUp:()=>swipeShort(-1),
  recommendShort:()=>tap('.cn-suggestions .cn-video-short .cn-open-video'),
  list:()=>tap('shortList'),pick:()=>p.locator('.cn-short-row').nth(3).tap(),
  error:()=>fault('error'),blocked:()=>fault('blocked'),ignore:()=>fault('ignore'),retry:()=>tap('retryClip')
@@ -255,7 +275,8 @@ async function run(name,script,index){
  frames:main.querySelectorAll('iframe').length,mini:!!s?.mini,inert:!!lib?.inert,scroll:main.scrollTop,top:Math.round(rect?.top),
  fold:!!q('.cn-folding'),reading:!!q('.cn-reading'),panel:!!panel,open:!!(s?.mini||view).shortOpen,ready:!!s?.ready,
  wide:!!s?.isWide?.(),depth:history.state?.cn,expected:stack.length+1,blocked:!!q('[data-cn=retryClip]'),title:q('.cn-watch-title h2')?.textContent,short:!!q('.cn-reels')};
- };window.newsOpen();window.loaded=()=>!!data?.videos;window.goClips=()=>navigate('clip');})();`});
+ };window.adjacent=direction=>{const {list,i}=queue(view.id,true);return list[(i+direction+list.length)%list.length].id};
+ window.newsOpen();window.loaded=()=>!!data?.videos;window.goClips=()=>navigate('clip');window.goPlaza=()=>navigate('edition');})();`});
  await p.waitForSelector('#cn-page[open]');await p.waitForFunction(()=>loaded());await p.evaluate(()=>goClips());
  for(const op of script.split(' ')){
    const step={op};steps.push(step);wanted=null;
@@ -264,6 +285,8 @@ async function run(name,script,index){
    if(op==='dismiss')await p.waitForFunction(()=>!document.querySelector('.cn-reading')&&
       Math.abs(document.querySelector('.cn-cinema .cn-screen')?.getBoundingClientRect().top||0)<5,null,{timeout:1100});
    if(op==='drag')await p.waitForSelector('.cn-docked',{timeout:1800});
+   if(op==='back'&&former?.page==='play'&&!former.short&&!former.open&&!former.wide)
+     await p.waitForFunction(()=>!window.snap().mini||window.snap().top>350,null,{timeout:1200});
    if(['miniDrop','titleDrop'].includes(op))await p.waitForSelector('.cn-docked',{state:'detached',timeout:1200});
    await sleep(op==='partial'?10:op==='miniNudge'?75:['drag','open','fold','shortDown','shortUp','fastOpen','grip'].includes(op)?355:145);
    const x=step.snapshot=await read();
@@ -272,11 +295,7 @@ async function run(name,script,index){
    check(x.depth===x.expected,'history');
    check(x.frames===x.live&&x.live===Number(playing||x.mini),'player-count');
    if(playing||x.mini){
-     if(op==='shortPause'||op==='shortPlay'){
-       const paused=op==='shortPause';
-       check(x.state===(paused?2:1),'playback state');
-       check(await p.locator('[data-cn=shortPlayback]').getAttribute('data-action')===(paused?'resume':'pause'),'toggle icon');
-     }
+     if(op==='shortUp'&&steps.at(-2)?.op==='shortDown')check(x.id===steps.at(-3).snapshot.id,'wrong-return');
      if(x.ready&&op!=='ignore'&&!x.blocked)check(x.id===x.actual,'wrong-id');
      if(x.title)check(x.title==='테스트 영상 '+Number(x.id.slice(1)),'wrong-title');
      check(x.open===x.panel,'panel');
