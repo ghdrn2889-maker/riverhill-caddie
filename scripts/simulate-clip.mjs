@@ -65,6 +65,7 @@ const cases={
  shortFromWide:'first recommendShort shortDown shortUp shortDown shortUp',
  shortResume:'shorts firstEdge shortDown shortDown back resumeShort firstEdge shortDown shortUp firstEdge',
  shortNewEntry:'shorts shortDown back thumbnail firstEdge shortDown shortUp firstEdge back resumeShort',
+ shortFilm:'plazaShort list filmBrowse pick shortDown shortUp list back comments dismiss shortDown shortUp',
  shortResumeError:'shorts shortError back resumeShort firstEdge',
  shortFail:'shorts shortError retry',
  returnTab:'latest deep fold first drag',
@@ -244,6 +245,24 @@ async function run(name,script,index){
  shorts:()=>tap('libraryTab:short'),shortDown:()=>swipeShort(1),shortUp:()=>swipeShort(-1),
  recommendShort:()=>tap('.cn-suggestions .cn-video-short .cn-open-video'),
  list:()=>tap('shortList'),pick:()=>p.locator('.cn-short-row').nth(3).tap(),
+ filmBrowse:async()=>{
+   const items=p.locator('.cn-short-results'),cards=items.locator('.cn-short-row');
+   const current=await read();
+   const title=await cards.nth(1).locator('b').innerText();
+   const endTitle=await p.evaluate(()=>document.querySelector('.cn-neighbor:last-child img')?.src);
+   await items.evaluate(el=>el.scrollLeft=el.scrollWidth);
+   await cards.nth(21).waitFor({state:'attached'});
+   await tap('.cn-short-filter [data-cn=shortLayout]');
+   if(!await p.locator('.cn-film-grid').count()||await items.evaluate(e=>e.scrollTop<=0))throw Error('film anchor lost');
+   await tap('.cn-short-filter [data-cn=shortLayout]');
+   await tap('shortFind');
+   await p.locator('.cn-short-filter input').fill(title);
+   if(await cards.first().locator('b').innerText()!==title)throw Error('short search');
+   await tap('.cn-film-mark');await tap('shortClear');await tap('shortSaved');
+   if(await cards.count()!==1||await cards.first().locator('b').innerText()!==title)throw Error('saved filter');
+   await tap('.cn-film-mark');await tap('shortAll');
+   if((await read()).id!==current.id||endTitle!==await p.evaluate(()=>document.querySelector('.cn-neighbor:last-child img')?.src))throw Error('queue changed');
+ },
  error:()=>fault('error'),blocked:()=>fault('blocked'),ignore:()=>fault('ignore'),retry:()=>tap('retryClip')
  };
  try{

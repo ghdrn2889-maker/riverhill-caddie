@@ -23,6 +23,8 @@ const icons={
  save:'M6 3h12a1 1 0 0 1 1 1v17l-7-4.8L5 21V4a1 1 0 0 1 1-1Z',
  feed:'M3 4h14v14q0 3 2 3H5a2 2 0 0 1-2-2ZM17 8h4v11q0 2-2 2M7 9h6M7 13h6M7 17h3',
  list:'M4 6h1m4 0h11M4 12h1m4 0h11M4 18h1m4 0h11',
+ grid:'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
+ strip:'M2 5h8v14H2zM14 5h8v14h-8z',
  star:'m12 2 3 6.5 7 1-5 5 1.3 7-6.3-3.4-6.3 3.4 1.3-7-5-5 7-1Z',
  layers:'m2 7 10-5 10 5-10 5ZM2 12l10 5 10-5M2 17l10 5 10-5',
  sliders:'M3 7h3m5 0h10M3 17h10m5 0h3M11 7a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0ZM18 17a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0Z',
@@ -2947,23 +2949,73 @@ function openComments(){
   panel.querySelector('[data-cn=back]').focus({preventScroll:true});
   loadComments(panel.querySelector('[data-cn=ytMore]'));
 }
-function shortResults(){
+function positionShort(items,tile){
+  const grid=items.closest('.cn-film-grid');
+  items.scrollLeft=!grid&&tile?tile.offsetLeft-14:0;
+  items.scrollTop=grid&&tile?tile.offsetTop:0;
+}
+function shortLayout(body,grid){
+  const items=body.querySelector('.cn-short-results');
+  const rect=items.getBoundingClientRect();
+  const anchor=items.ownerDocument.elementFromPoint(rect.left+30,rect.top+20)?.closest('.cn-film-card');
+  body.classList.toggle('cn-film-grid',grid);
+  const button=body.querySelector('.cn-short-filter [data-cn=shortLayout]');
+  button.innerHTML=svg(grid?'strip':'grid');
+  button.setAttribute('aria-label',grid?'가로로 보기':'두 열로 펼쳐 보기');
+  body.querySelector('.cn-film-grip').setAttribute('aria-expanded',String(grid));
+  positionShort(items,anchor);
+}
+function bindFilmGrip(body){
+  const grip=body.querySelector('.cn-film-grip');
+  let start,dragged=false;
+  grip.onpointerdown=ev=>{
+    start=ev.clientY;dragged=false;grip.setPointerCapture(ev.pointerId);
+  };
+  grip.onpointerup=ev=>{
+    const dy=ev.clientY-start;
+    if(Math.abs(dy)<16)return;
+    dragged=true;
+    if(dy>0&&!body.classList.contains('cn-film-grid'))history.back();
+    else shortLayout(body,dy<0);
+  };
+  grip.onclick=ev=>{if(dragged&&ev.detail)ev.stopPropagation();};
+}
+function shortResults(locate=false){
   const body=main.querySelector('.cn-short-sheet');
   const q=body.querySelector('input').value.toLowerCase().replace(/\s/g,'');
   const saved=body.querySelector('[data-cn=shortSaved]').getAttribute('aria-pressed')==='true';
   const found=queue(view.id,true).list.filter(v=>v.short&&(!saved||prefs.shorts.has(v.id))&&
     (v.by+v.title).toLowerCase().replace(/\s/g,'').includes(q));
-  const rows=found.map(v=>btn('shortPick:'+v.id,clipThumb(v,false)+'<span><b>'+e(clipTitle(v))+'</b><small>'+
-    (view.id===v.id?'<em>재생 중</em>':'')+e(v.by)+'</small></span>','','cn-short-row')).join('');
+  const card=v=>{
+    const now=view.id===v.id,marked=prefs.shorts.has(v.id);
+    const badge=now?'<em><i></i><i></i><i></i><span>재생 중</span></em>':'';
+    return '<div class="cn-film-card'+(now?' cn-current':'')+'">'+
+      btn('shortPick:'+v.id,clipThumb(v,false)+badge+'<span class="cn-film-copy"><b>'+e(clipTitle(v))+'</b><small>'+
+        e(channelName(v.by))+'</small></span>',(now?'재생 중, ':'')+clipTitle(v)+', '+v.by,'cn-short-row')+
+      btn('shortMark:'+v.id,svg('save',marked),marked?'저장 취소':'쇼츠 저장','cn-film-mark')+'</div>';
+  };
   const results=body.querySelector('.cn-short-results');
-  results.innerHTML=rows||'<p>'+(saved&&!q?'북마크를 누른 쇼츠가 여기에 모여요.':'일치하는 쇼츠가 없어요.')+'</p>';
-  results.scrollTop=0;
+  // 첫 화면에 필요한 카드부터 그린다. 검색 대상은 전체 목록으로 유지한다.
+  const active=locate?found.findIndex(v=>v.id===view.id):-1;
+  let end=Math.max(20,active+6);
+  results.innerHTML=found.slice(0,end).map(card).join('')||'<p>'+(saved&&!q?'북마크를 누른 쇼츠가 여기에 모여요.':'일치하는 쇼츠가 없어요.')+'</p>';
+  results.onscroll=()=>{
+    if(end>=found.length)return;
+    const grid=body.classList.contains('cn-film-grid');
+    const near=grid?results.scrollTop+results.clientHeight*3>=results.scrollHeight:
+      results.scrollLeft+results.clientWidth*3>=results.scrollWidth;
+    if(!near)return;
+    results.insertAdjacentHTML('beforeend',found.slice(end,end+20).map(card).join(''));
+    end+=20;
+  };
+  positionShort(results,locate&&results.querySelector('.cn-current'));
 }
 function shortSheet(mode,message=''){
   const {v,list,i}=queue(view.id,true);
   const body=main.querySelector('.cn-short-sheet');
   if(!body||!v?.short)return;
   delete body.dataset.order;
+  body.classList.remove('cn-film-grid','cn-film-finding');
   const info=mode==='shortInfo';
   if(!view.shortOpen){
     history.pushState({cn:stack.length+1,shortPanel:true},'');
@@ -2973,18 +3025,22 @@ function shortSheet(mode,message=''){
     '<span>'+(i+1)+' / '+list.length+'</span>'+btn('shortNext',svg('next'),'다음 쇼츠'):'';
   const title=info?'영상 정보':'쇼츠 목록';
   body.setAttribute('aria-label',title);
-  body.innerHTML='<div class="cn-short-head"><strong>'+title+'</strong>'+btn('back',svg('close'),'닫기')+'</div>'+
-    (info?'<div class="cn-short-notes"><h2>'+e(clipTitle(v))+'</h2>'+clipBy(v)+
+  body.innerHTML=info?'<div class="cn-short-head"><strong>'+title+'</strong>'+btn('back',svg('close'),'닫기')+'</div>'+
+    '<div class="cn-short-notes"><h2>'+e(clipTitle(v))+'</h2>'+clipBy(v)+
        (hasBrief(v)?'<p>'+e(v.summary)+'</p><p>'+e(v.tip)+'</p>':'')+
        (message?'<p>'+e(message)+'</p>':'')+'<div>'+clipLink(v)+skip+'</div></div>':
-      '<div class="cn-short-filter">'+btn('shortAll','전체')+btn('shortSaved',svg('save')+'저장')+
-      '<label>'+svg('search')+'<input type="search" aria-label="쇼츠 검색" placeholder="제목, 채널 검색"></label></div>'+
-      '<div class="cn-short-results"></div>');
+      btn('shortLayout','','목록 크기 변경','cn-film-grip')+
+      '<div class="cn-short-filter"><div class="cn-film-tabs">'+btn('shortAll','쇼츠 목록')+btn('shortSaved',svg('save')+'저장')+'</div>'+
+      '<label>'+svg('search')+'<input type="search" aria-label="쇼츠 검색" placeholder="제목, 채널 검색"></label>'+
+      btn('shortLayout',svg('grid'),'두 열로 펼쳐 보기')+btn('shortFind',svg('search'),'목록 검색')+
+      btn('shortClear',svg('close'),'검색 닫기')+btn('back',svg('close'),'목록 닫기')+'</div><div class="cn-short-results"></div>';
   body.hidden=false;
   if(!info){
+    bindFilmGrip(body);
+    body.classList.toggle('cn-film-finding',mode==='shortSearch');
     body.querySelector('[data-cn=shortAll]').setAttribute('aria-pressed','true');
     body.querySelector('[data-cn=shortSaved]').setAttribute('aria-pressed','false');
-    shortResults();
+    shortResults(true);
   }
   body.querySelector(mode==='shortSearch'?'input':'[data-cn=back]').focus({preventScroll:true});
 }
@@ -3010,24 +3066,49 @@ async function shortAction(act,id,b){
   const {v,list}=queue(view.id,true);
   if(view.page!=='play'||!v?.short)return;
   if(act==='shortAudio')return clipSession?.toggleShortAudio?.();
-  if(act==='shortSave'){
-    const set=prefs.shorts,saved=!set.has(v.id);
-    if(saved)set.add(v.id);else set.delete(v.id);
+  const body=main.querySelector('.cn-short-sheet');
+  if(act==='shortList'&&body?.querySelector('.cn-short-results'))return history.back();
+  if(act==='shortLayout')return shortLayout(body,!body.classList.contains('cn-film-grid'));
+  if(act==='shortClear'){
+    body.classList.remove('cn-film-finding');body.querySelector('input').value='';
+    body.querySelector('[data-cn=shortFind]').focus({preventScroll:true});shortResults(true);return;
+  }
+  if(act==='shortFind'||(act==='shortSearch'&&body?.querySelector('.cn-short-results'))){
+    body.classList.add('cn-film-finding');
+    body.querySelector('input').focus({preventScroll:true});return;
+  }
+  if(act==='shortSave'||act==='shortMark'){
+    const key=act==='shortSave'?v.id:id;
+    if(!list.some(x=>x.id===key))return;
+    const set=prefs.shorts,saved=!set.has(key);
+    if(saved)set.add(key);else set.delete(key);
     let status=saved?'저장했어요 · 쇼츠 목록에서 보기':'저장을 취소했어요';
     persist(message=>{status=message;});
+    b.setAttribute('aria-label',saved?'저장 취소':'쇼츠 저장');
+    b.innerHTML=svg('save',saved);
+    if(act==='shortMark'){
+      if(!saved&&body.querySelector('[data-cn=shortSaved][aria-pressed=true]')){
+        b.closest('.cn-film-card').remove();
+        const results=body.querySelector('.cn-short-results');
+        results.onscroll?.();
+        if(!body.querySelector('.cn-film-card'))shortResults();
+      }
+      if(key!==v.id)return;
+      b=main.querySelector('[data-cn=shortSave]');
+      b.setAttribute('aria-label',saved?'저장 취소':'쇼츠 저장');
+      b.innerHTML=svg('save',saved);
+    }
     const author=main.querySelector('.cn-short-author [aria-live]');
     author.textContent=status;
     clearTimeout(timer);
     timer=setTimeout(()=>{if(author.isConnected)author.textContent=channelName(v.by);},1600);
     b.classList.toggle('picked',saved);
-    b.setAttribute('aria-label',saved?'저장 취소':'쇼츠 저장');
-    b.innerHTML=svg('save',saved);
     return;
   }
   if(act==='shortShare')return shareClip(v,b);
   if(act==='shortAll'||act==='shortSaved'){
-    for(const el of main.querySelectorAll('.cn-short-filter button'))el.setAttribute('aria-pressed',String(el===b));
-    shortResults();return;
+    for(const el of body.querySelectorAll('.cn-film-tabs button'))el.setAttribute('aria-pressed',String(el===b));
+    shortResults(true);return;
   }
   if(act==='shortPick'||act==='shortPrev'||act==='shortNext'){
     if(act==='shortPick'&&!list.some(x=>x.id===id))return;
@@ -3263,7 +3344,7 @@ function openNews(id,manage,fromHome){
       view.shortOpen=false;
       const body=main.querySelector('.cn-short-sheet,.cn-watch-comments');
       const comments=body?.querySelector('.cn-thread');
-      if(body){body.resetGrip?.();body.hidden=true;body.replaceChildren();}
+      if(body){body.resetGrip?.();body.hidden=true;body.classList.remove('cn-film-grid','cn-film-finding');body.replaceChildren();}
       (comments?main.querySelector('[data-cn=ytComments]'):main)?.focus({preventScroll:true});return;
     }
     if(clipSession?.inlineFull&&ev.state?.cn===stack.length+1){
