@@ -435,6 +435,8 @@ export function registerNews(app,{requireAuth,requireAdmin,clipWriter,follows,id
       data.channelPictures=pictures;
       try{data.clipFollowing=follows.list(req.user);}
       catch{data.clipFollowing=null;}
+      try{data.clipLikes=follows.listLikes(req.user);}
+      catch{data.clipLikes=null;}
     }
     if(!brief && req.user.role==='admin') Object.assign(data,{admin:true,automation:status(),drafts:drafts(),writing,err,left:left(),enabled,hosts:[...publishers]});
     res.set('Cache-Control','no-store').json(data);

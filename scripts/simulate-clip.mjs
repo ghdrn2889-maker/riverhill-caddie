@@ -18,6 +18,8 @@ const asset=file=>ref?execFileSync('git',['show',ref+':public/'+file],{cwd:root,
 const js=asset('news.js'),css=asset('news.css');
 const videos=Array.from({length:500},(_,i)=>({id:'v'+String(i).padStart(10,'0'),by:'QA '+i%12,channel:'UC'+String(i%12).padStart(22,'0'),title:'테스트 영상 '+i,short:i%3===2,published:Date.now()-i*60000}));
 const cases={
+ likes:'first failLike like fold mine close likesList checkLike removeLike returnMine shorts like shortDown like back mine likesList checkShorts',
+ likesPlay:'mine likesList playLikes endLike endLike endLike',
  myPage:'seedMine mine records checkRecords returnMine savedMine returnMine following home shorts shortDown back',
  myMini:'first fold mine checkBar following home open fold close',
  myReplay:'seedMine mine records first drag checkReturn close returnMine home',
@@ -99,12 +101,19 @@ async function run(name,script,index){
  const p=await browser.newPage({viewport:{width,height:800},isMobile:true,hasTouch:true,userAgent:'Android Chrome',locale:'ko-KR',serviceWorkers:'block'});
  p.setDefaultTimeout(4000);
  const errors=[],steps=[];let failComments=false;
+ let likes=name==='likesPlay'?[0,1,2,3].map(i=>videos[i].id):[],failLike=false;
  p.on('pageerror',e=>errors.push(e.message));
  await p.route('**/*',async route=>{
    const u=new URL(route.request().url());
    if(u.hostname!=='localhost')return route.fulfill({status:200,contentType:'text/html',body:'<body></body>'});
    if(u.pathname==='/')return route.fulfill({contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width"><main><button id="view-today">광장</button></main>'});
-   if(u.pathname==='/api/news')return route.fulfill({json:{ok:true,posts:[],videos,clipFollowing:[videos[0].channel]}});
+   if(u.pathname==='/api/news')return route.fulfill({json:{ok:true,posts:[],videos,clipLikes:likes,clipFollowing:[videos[0].channel]}});
+   if(u.pathname==='/api/news/clip-like'){
+     if(failLike){failLike=false;return route.fulfill({status:503,json:{ok:false}})}
+     const {id,like}=route.request().postDataJSON();
+     likes=likes.filter(x=>x!==id);if(like)likes.unshift(id);
+     return route.fulfill({json:{ok:true,likes}});
+   }
    const id=u.pathname.split('/').at(-1);
    if(failComments&&u.pathname.includes('comments')&&!u.search){failComments=false;return route.fulfill({json:{ok:false}})}
    if(u.pathname.includes('comments'))await new Promise(f=>setTimeout(f,u.search?25:180));
@@ -153,6 +162,35 @@ async function run(name,script,index){
    window.reloadMemory();
  }),
  mine:()=>tap('libraryTab:my'),home:()=>tap('libraryTab:home'),
+ like:async()=>{
+   const before=await read();
+   await tap('.cn-like');await sleep(100);
+   if(likes[0]!==before.id||await p.locator('.cn-like').getAttribute('aria-pressed')!=='true'||(await read()).actual!==before.actual)throw Error('like changed playback or missing');
+ },
+ failLike:async()=>{
+   failLike=true;await tap('.cn-like');await sleep(100);
+   if(failLike||likes.length||await p.locator('.cn-like').getAttribute('aria-pressed')!=='false')throw Error('failed like not reverted');
+ },
+ likesList:()=>tap('watchLikes'),playLikes:()=>tap('playLikes'),
+ endLike:async()=>{
+   wanted=likes[likes.indexOf((await read()).id)+1];
+   await p.evaluate(()=>window.endLike());
+   await p.waitForFunction(id=>window.snap().actual===id,wanted);
+ },
+ checkLike:async()=>{
+   if(await p.locator('.cn-liked .cn-history-card').count()!==1)throw Error('missing liked video');
+ },
+ removeLike:async()=>{
+   await tap('.cn-history-card .cn-card-more');await tap('clipLike:'+likes[0]);
+   await p.waitForSelector('.cn-liked .cn-video-empty');
+   if(likes.length)throw Error('failed to remove');
+ },
+ checkShorts:async()=>{
+   await tap('watchFilter:short');await sleep(150);
+   const ids=await p.locator('.cn-liked .cn-open-video').evaluateAll(nodes=>nodes.map(b=>b.dataset.cn.split(':')[1]));
+   if(ids.length!==2||ids.join()!==likes.join())throw Error('shorts order');
+   await tap('watchFilter:wide');await p.waitForSelector('.cn-liked .cn-video-empty');
+ },
  openSubs:async()=>{await tap('libraryTab:following');await p.waitForSelector('.cn-channel-shelf')},
  replayPoint:async()=>{
    await tap('.cn-history-wide .cn-open-video');
@@ -419,8 +457,8 @@ async function run(name,script,index){
  return {page:view.page,tab:view.filter||'home',id:s?.mini?.id||view.id,actual:player?.getVideoData().video_id,state:player?.getPlayerState(),live:lab.live,
  frames:main.querySelectorAll('iframe').length,mini:!!s?.mini,inert:!!lib?.inert,scroll:main.scrollTop,top:Math.round(rect?.top),
  fold:!!q('.cn-folding'),reading:!!q('.cn-reading'),panel:!!panel,open:!!(s?.mini||view).shortOpen,ready:!!s?.ready,
- wide:!!s?.isWide?.(),depth:history.state?.cn,expected:stack.length+1,blocked:!!q('[data-cn=retryClip]'),title:q('.cn-watch-title h2')?.textContent,short:!!q('.cn-reels')};
- };window.reloadMemory=openClipMemory;
+ wide:!!s?.isWide?.(),depth:history.state?.cn,expected:stack.length+1,blocked:!!q('[data-cn=retryClip]'),title:q('.cn-watch-title h2')?.textContent,short:!!q('.cn-player')};
+ };window.reloadMemory=openClipMemory;window.endLike=()=>clipSession.player.set(0);
  window.adjacent=direction=>{const {list,i}=queue(view.id,true);return list[(i+direction+list.length)%list.length].id};
  window.newsOpen();window.loaded=()=>!!data?.videos;window.goClips=()=>navigate('clip');window.goPlaza=()=>navigate('edition');})();`});
  await p.waitForSelector('#cn-page[open]');await p.waitForFunction(()=>loaded());await p.evaluate(()=>goClips());

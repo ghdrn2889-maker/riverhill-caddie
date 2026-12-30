@@ -10,17 +10,37 @@ const feeds=clipFollows(()=>db);
 const user={id:1,role:'member',status:'active'},other={...user,id:2};
 const channel='UCRC4xXYG7cBo4AhG-rZzpnQ',id='Abc1234_567';
 let handle,visible=[{channel,id,by:'옛 이름'}];
-feeds.register({post:(path,auth,fn)=>handle=fn},()=>{},()=>visible);
+let likeHandler;
+feeds.register({post:(path,auth,fn)=>{
+  if(path==='/api/news/clip-follow')handle=fn;
+  if(path==='/api/news/clip-like')likeHandler=fn;
+}},()=>{},()=>visible);
 const res={set(){},sendStatus:n=>n,json:x=>x,status(){return this;}};
 const follow=(who,yes=true,ch=channel,site='same-origin')=>handle({user:who,body:{channel:ch,follow:yes,user_id:2},is:()=>true,headers:{'sec-fetch-site':site}},res);
 assert.equal(follow(user,true,channel,'cross-site'),403);
 assert.equal(follow({...user,status:'pending'}),403);assert.equal(follow({...user,role:'tester'}),403);
 assert.equal(follow(user,true,'bad'),400);assert.equal(follow(user,true,'UC'+'x'.repeat(22)),404);
 assert.deepEqual(follow(user).following,[channel]);
+const like=(who,video=id,value=true,site='same-origin')=>likeHandler({
+  user:who,body:{id:video,like:value,user_id:2},is:()=>true,headers:{'sec-fetch-site':site}
+},res);
+assert.equal(like({...user,status:'pending'}),403);
+assert.equal(like(user,id,true,'cross-site'),403);
+assert.equal(like(user,'x'),400);assert.equal(like(user,id,'false'),400);
+const second='Xbc1234_567';
+assert.equal(like(user,second),404);
+visible.push({id:second});
+assert.deepEqual(like(user).likes,[id]);assert.deepEqual(feeds.listLikes(other),[]);
+assert.deepEqual(like(user,second).likes,[second,id]);
+assert.deepEqual(like(user).likes,[second,id]);
+assert.deepEqual(like(other).likes,[id]);
 visible[0].by='새 이름';
 assert.deepEqual(follow(user).following,[channel]);assert.deepEqual(feeds.list(other),[]);
 visible=[];assert.deepEqual(follow(user,false).following,[]);
+assert.deepEqual(like(user,id,false).likes,[second]);
+assert.deepEqual(like(user,id,false).likes,[second]);
 visible=[{channel,id}];follow(user);db.exec('DELETE FROM users WHERE id=1');assert.deepEqual(feeds.list(user),[]);
+assert.deepEqual(feeds.listLikes(user),[]);assert.deepEqual(feeds.listLikes(other),[id]);
 db.close();
 const now=Date.now();
 let state={posts:[{id,checked:now,by:'동명'},{id:'Zbc1234_567',checked:now,by:'동명'}],deleted:[]};
@@ -35,7 +55,7 @@ const events={addEventListener(){}},storage=new Map(),meState={user:{id:1},profi
 let sample,ms=100;
 function advance(seconds){for(let i=0;i<seconds*2;i++){ms+=500;sample();}}
 const api=vm.runInNewContext(source.replace(/\}\)\(\);\s*$/, `
- return {rank:personalizedOrder,init:(id,list,subs)=>{owner=id;prefs={shorts:new Set(),wide:new Set()};data={videos:list,clipFollowing:subs};openClipMemory();},
+ return {rank:personalizedOrder,init:(id,list,subs,likes=[])=>{owner=id;prefs={shorts:new Set(),wide:new Set()};data={videos:list,clipFollowing:subs,clipLikes:likes};openClipMemory();},
   memory:()=>clipMemory,save:saveClipMemory,home:()=>{view={page:'clip'};plazaOrder=new Map();return clips();},
   stable:()=>clips(),queue:id=>queue(id,true).list,filter:id=>{view.filter='following';view.channel=id;return libraryVideos();},
   star:id=>prefs.wide.add(id),bind:(id,player)=>{view={page:'play',id};observePlay(clipSession={frame:{isConnected:true},player});},
@@ -86,7 +106,14 @@ for(const following of [[],[ch(0)],[ch(5)]]){
 assert.equal(api.rank([],empty(),[]).length,0);
 const balanced=Array.from({length:40},(_,i)=>({id:String(i).padStart(11,'0'),channel:ch(i),
   title:i%4===1?'퍼트 연습':'뉴스',published:i%4===2?now:now-30*864e5,short:false}));
+const picks=[balanced[0],balanced[1],{...balanced[3],channel:balanced[5].channel},balanced[5]];
+const fixed=()=>api.rank(picks,empty(),[],()=>0,now);
+api.init(3,picks,[],[balanced[5].id]);
+assert.equal(fixed()[0],picks[2]); // Same channel, including when the channel isn't followed.
+assert.equal(fixed()[1],picks[1]); // Same topic.
+assert.equal(fixed().at(-1),picks[3]); // Don't immediately repeat the liked clip.
 api.init(3,balanced,[]);
+assert.equal(fixed()[0],picks[0]);
 api.star(balanced[1].id);
 const ranked=api.rank(balanced,empty(),balanced.filter((_,i)=>i%4===0).map(v=>v.channel));
 assert.deepEqual([0,1,2,3].map(i=>ranked.slice(0,10).filter(v=>Number(v.id)%4===i).length),[4,3,2,1]);

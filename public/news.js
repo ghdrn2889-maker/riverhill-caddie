@@ -360,7 +360,8 @@ function render(y=0,homeList=null){
   main.scrollTop=y;
 }
 // 재생 화면 뒤의 홈 목록 한 개만 보관해 접을 때 수백 개의 카드를 다시 만들지 않는다.
-const canDockInto=page=>page?.page==='clip'&&(!page.id||page.id==='history'||page.id==='bookmarks');
+const myLists=['history','bookmarks','likes'];
+const canDockInto=page=>page?.page==='clip'&&(!page.id||myLists.includes(page.id));
 function takeClipHome(){
   if(!canDockInto(view))return null;
   const root=main.querySelector('.cn-library');
@@ -579,6 +580,12 @@ function handleAction(ev,b,act,id){
   }
   if(act==='mixClips'){plazaOrder=new Map();switchLibrary('home');main.scrollTop=0;toast('추천을 새로 골랐어요.');return;}
   if(act==='clipFollow')return toggleChannel(id);
+  if(act==='clipLike')return toggleLike(id);
+  if(act==='playLikes'){
+    const ids=libraryVideos().map(v=>v.id);
+    if(ids.length)navigate('play',ids[0],{likeQueue:ids});
+    return;
+  }
   if(act==='subTopic'){view.subTopic=id;refreshLibrary();return;}
   if(act==='manageClips'){view.manageChannels=!view.manageChannels;refreshLibrary();return;}
   if(act==='clipChannel'){
@@ -602,6 +609,7 @@ function handleAction(ev,b,act,id){
     return;
   }
   if(act==='watchSaved')return navigate('clip','bookmarks',{filter:'saved'});
+  if(act==='watchLikes')return navigate('clip','likes',{filter:'liked'});
   if(act==='watchFilter'){view.kind=id;refreshLibrary();return;}
   if(act==='watchRemove')return removeWatch(id);
   if(act==='watchPause'){
@@ -646,7 +654,7 @@ function handleAction(ev,b,act,id){
         reels.find(x=>!clipMemory?.played.has(x.id))||reels[0];
       navigate('play',next.id,{order:reels.map(x=>x.id)});return;
     }
-    if(view.id==='history'||view.id==='bookmarks'){
+    if(myLists.includes(view.id)){
       const parent=stack.at(-1);
       if(parent?.page==='clip'&&!parent.id){
         if(id!=='my')parent.nextTab=id;
@@ -918,6 +926,12 @@ function topicOfClip(title){
 }
 function personalizedOrder(list,memory,subscriptions,random=Math.random,now=Date.now()){
   const follows=new Set(subscriptions),interest=new Set(),themes=new Set();
+  // Explicit likes are account data. memory.liked only measures longer watches on this device.
+  const liked=new Set(clipLikes()||[]),favChannels=new Set(),favTopics=new Set();
+  for(const v of list)if(liked.has(v.id)){
+    if(v.channel)favChannels.add(v.channel);
+    const topic=topicOfClip(v.title);if(topic>=0)favTopics.add(topic);
+  }
   for(const v of list)if(videoBookmarks(v)?.has(v.id)||(memory.enabled&&memory.liked.has(v.id))){
     if(v.channel)interest.add(v.channel);
     const t=topicOfClip(v.title);if(t>=0)themes.add(t);
@@ -928,10 +942,12 @@ function personalizedOrder(list,memory,subscriptions,random=Math.random,now=Date
     const size=short?4:3,order=[],used=new Set();
     const pool=list.filter(v=>!!v.short===short).map(v=>{
       const served=memory.served.get(v.id)||0,played=memory.enabled&&memory.played.get(v.id)||0;
-      const sub=follows.has(v.channel),taste=interest.has(v.channel)||themes.has(topicOfClip(v.title));
+      const topic=topicOfClip(v.title);
+      const affinity=(favChannels.has(v.channel)?1.1:0)+(favTopics.has(topic)?0.6:0);
+      const sub=follows.has(v.channel),taste=affinity>0||interest.has(v.channel)||themes.has(topic);
       const fresh=v.published>=now-14*86400000;
       return {v,ch:v.channel||v.by,sub,taste,new:fresh,bucket:sub?'sub':taste?'taste':fresh?'new':'explore',
-        tier:played?2:served?1:0,last:Math.max(served,played),tie:random()};
+        tier:played||liked.has(v.id)?2:served?1:0,last:Math.max(served,played),tie:random()+affinity};
     });
     // New to this feed first, then the oldest previous batch, then viewed clips.
     pool.sort((a,b)=>a.tier-b.tier||a.last-b.last);
@@ -1005,6 +1021,49 @@ function observePlay(session){
 }
 const channelOK=id=>typeof id==='string'&&/^UC[\w-]{22}$/.test(id);
 const subscriptions=()=>Array.isArray(data?.clipFollowing)?data.clipFollowing:null;
+const clipLikes=()=>Array.isArray(data?.clipLikes)?data.clipLikes:null;
+const liking=new Set();
+let recommendationsChanged=false;
+function likeButton(v){
+  if(!clipLikes())return '';
+  const on=clipLikes().includes(v.id);
+  return '<button type="button" class="cn-like" data-cn="clipLike:'+v.id+'" aria-pressed="'+on+'" aria-label="캐디 클립 좋아요'+(on?' 취소':'')+'">'+svg('thumb',on)+'</button>';
+}
+async function toggleLike(id){
+  const source=data,sheet=dialog,video=source?.videos?.find(v=>v.id===id);
+  if(!video||!clipLikes()||liking.has(id))return;
+  const like=!clipLikes().includes(id);
+  liking.add(id);
+  const paint=on=>{
+    for(const b of main.querySelectorAll('.cn-like[data-cn="clipLike:'+id+'"]')){
+      b.setAttribute('aria-pressed',String(on));
+      b.setAttribute('aria-label','캐디 클립 좋아요'+(on?' 취소':''));
+      b.innerHTML=svg('thumb',on);
+    }
+  };
+  paint(like);
+  try{
+    const res=await fetch('/api/news/clip-like',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({id,like}),cache:'no-store',signal:AbortSignal.timeout(9000)});
+    if(!res.ok)throw Error();
+    const {likes}=await res.json();
+    if(!Array.isArray(likes)||likes.includes(id)!==like)throw Error();
+    if(sheet!==dialog||!sheet.open||source!==data)return;
+    // Merge just the changed item so out-of-order replies for adjacent Shorts cannot undo a tap.
+    const next=clipLikes().filter(key=>key!==id);
+    if(like)next.splice(likes.slice(0,likes.indexOf(id)).filter(key=>next.includes(key)).length,0,id);
+    data.clipLikes=next;
+    recommendationsChanged=true;
+    paint(like);
+    if(clipSession?.homeList)clipSession.homeList.dirty=true;
+    if(view.page==='clip'&&(view.id==='likes'||view.filter==='my'))refreshLibrary(false);
+    toast(like?'캐디 클립의 좋아요 목록에 추가했어요.':'좋아요를 취소했어요.');
+  }catch{
+    if(sheet===dialog&&sheet.open&&source===data){
+      paint(!like);toast('좋아요를 저장하지 못했어요. 다시 시도해 주세요.');
+    }
+  }finally{liking.delete(id);}
+}
 function followButton(v){
   if(!subscriptions()||!channelOK(v?.channel))return '';
   const on=subscriptions().includes(v.channel);
@@ -1101,6 +1160,7 @@ function clips(admin=false){
   const list=(data?.videos||[]).filter(v=>/^[\w-]{11}$/.test(v.id));
   if(admin||!plazaOrder||!list.length)return list;
   if(!plazaOrder.size){
+    recommendationsChanged=false;
     const ranked=clipMemory?personalizedOrder(list,clipMemory,subscriptions()||[]):shuffleClips(list);
     ranked.forEach((v,i)=>plazaOrder.set(v.id,i));
     if(view?.page==='edition')rememberFront(ranked,false);
@@ -1157,7 +1217,7 @@ function clipNav(){
     '<button type="button" data-cn="libraryTab:'+key+'"'+(key===active?' aria-current="page"':'')+'>'+
     (key==='my'?'<span class="cn-self" aria-hidden="true">'+memberIdentity().face+'</span>':svg(icon))+'<span>'+label+'</span></button>').join('')+'</div>';
 }
-const activeClipTab=()=>['history','bookmarks'].includes(view?.id)?'my':view?.filter==='latest'?'home':view?.filter||'home';
+const activeClipTab=()=>myLists.includes(view?.id)?'my':view?.filter==='latest'?'home':view?.filter||'home';
 function librarySort(){
   const tab=view?.filter||'home';
   if(tab!=='home'&&tab!=='latest')return '';
@@ -1198,6 +1258,31 @@ function removeWatch(id){
     saveClipMemory();refreshLibrary(false);
   });
 }
+function likedVideos(list){
+  const videos=new Map(list.map(v=>[v.id,v]));
+  return (clipLikes()||[]).map(id=>videos.get(id)).filter(Boolean);
+}
+function likedShelf(list){
+  if(!clipLikes())return '';
+  const liked=likedVideos(list),cover=liked[0];
+  return '<section class="cn-my-rail cn-collection"><h2>보관함</h2>'+
+    btn('watchLikes','<span class="cn-stack'+(cover?.short?' is-short':'')+'">'+(cover?clipThumb(cover,false):svg('thumb'))+
+      (cover?'<i>'+svg('thumb',true)+'</i>':'')+'</span><span>좋아요 표시한 동영상<small>비공개 · 동영상 '+liked.length+'개</small></span>'+svg('next'))+'</section>';
+}
+function likedResults(list){
+  const all=likedVideos(clips()),cover=list[0]||all[0],{name,face}=memberIdentity();
+  const photo=cover?clipThumb(cover,false):'';
+  return '<section class="cn-like-cover">'+(photo?'<div class="cn-like-art'+(cover.short?' is-short':'')+'">'+photo+'</div>':'')+
+    '<h2>좋아요 표시한 동영상</h2><div><span class="cn-self">'+face+'</span>'+name+'</div>'+
+    '<p>비공개 · 동영상 '+all.length+'개 · 최근 좋아요순</p>'+
+    (list.length?btn('playLikes',svg('resume',true)+'모두 재생'):'')+'</section>'+
+    (all.length?videoFilters('좋아요 표시한 동영상 분류'):'')+
+    (list.length?list.map(v=>'<div class="cn-history-card cn-history-wide'+(v.short?' is-short':'')+'">'+
+      btn('play:'+v.id,historyThumb(v)+'<span class="cn-history-copy"><b>'+e(clipTitle(v))+'</b><span>'+e(channelName(v.by))+
+        '</span><span>'+(v.short?'Shorts · ':'')+clipAge(v.published)+'</span></span>',clipTitle(v)+' 재생','cn-open-video')+
+      btn('clipMenu:'+v.id,svg('dots'),'더보기 · '+clipTitle(v),'cn-card-more')+'</div>').join(''):
+      '<div class="cn-video-empty">'+(all.length?'이 분류에 좋아요 표시한 영상이 없어요.':'캐디 클립에서 좋아요를 누른 영상이 여기에 모여요.')+'</div>');
+}
 function memberPage(list){
   const {name,face}=memberIdentity();
   const rail=(title,action,items,empty)=>'<section class="cn-my-rail"><h2>'+btn(action,title+svg('next'))+
@@ -1207,6 +1292,7 @@ function memberPage(list){
   return '<div class="cn-my-profile"><span class="cn-self" aria-hidden="true">'+face+'</span><div><strong>'+name+'</strong>'+
     btn('mySubscriptions','구독 채널 '+(subscriptions()?.length||0)+'개'+svg('next'))+'</div></div>'+
     rail('시청 기록','watchHistory',watched(list),clipMemory?.paused?'시청 기록을 일시중지했어요.':'시청한 클립이 여기에 표시돼요.')+
+    likedShelf(list)+
     rail('저장한 영상','watchSaved',list.filter(v=>videoBookmarks(v)?.has(v.id)),'영상에서 책갈피를 눌러 모아 보세요.');
 }
 function historyOptions(){
@@ -1248,11 +1334,14 @@ function historyCard(v){
     btn('play:'+v.id,historyThumb(v)+copy,(v.short?'쇼츠':'동영상')+' 재생 · '+title+' · '+v.by,'cn-open-video')+
     btn('clipMenu:'+v.id,svg('dots'),'더보기 · '+title,'cn-card-more')+'</div>';
 }
-function watchResults(list){
-  const today=watchDay(Date.now());
-  const controls='<div class="cn-watch-filters" role="group" aria-label="시청 기록 분류">'+
+function videoFilters(label){
+  return '<div class="cn-watch-filters" role="group" aria-label="'+label+'">'+
     [['all','전체'],['wide','동영상'],['short','Shorts']].map(([id,label])=>
       '<button type="button" data-cn="watchFilter:'+id+'" aria-pressed="'+((view.kind||'all')===id)+'">'+label+'</button>').join('')+'</div>';
+}
+function watchResults(list){
+  const today=watchDay(Date.now());
+  const controls=videoFilters('시청 기록 분류');
   const groups=new Map();
   for(const v of list){
     const at=clipMemory.played.get(v.id),d=watchDay(at);
@@ -1278,7 +1367,7 @@ function libraryVideos(){
   const filter=view?.filter||'home';
   const words=(view?.q||'').trim().split(/\s+/).map(searchKey).filter(Boolean);
   const list=clips().filter(v=>{
-    if(view?.id==='history'&&(view.kind==='wide'&&v.short||view.kind==='short'&&!v.short))return false;
+    if((view?.id==='history'||view?.id==='likes')&&(view.kind==='wide'&&v.short||view.kind==='short'&&!v.short))return false;
     if(view?.id==='channel')return v.channel===view.channel;
     if(!view?.id&&['home','short','wide'].includes(filter)&&clipExcluded(v))return false;
     if(filter==='following'&&(!subscriptions()?.includes(v.channel)||view.channel&&view.channel!==v.channel))return false;
@@ -1294,6 +1383,7 @@ function libraryVideos(){
     return words.every(word=>haystack.includes(word));
   });
   if(view?.id==='history')return watched(list);
+  if(view?.id==='likes')return likedVideos(list);
   if(filter==='latest'||filter==='following')list.sort((a,b)=>b.published-a.published);
   return list;
 }
@@ -1322,6 +1412,7 @@ function clipMenu(v){
   panel.innerHTML='<div class="cn-menu-inner"><h2>영상 더보기'+btn('closeClipMenu',svg('close'),'닫기')+'</h2>'+
     ((view.id==='history'||view.filter==='my')&&clipMemory?.played.has(v.id)?op('watchRemove:'+v.id,'clock','시청 기록에서 삭제'):'')+
     op('librarySave:'+v.id,'save',videoBookmarks(v).has(v.id)?'저장 취소':'저장')+
+    (clipLikes()?op('clipLike:'+v.id,'thumb',clipLikes().includes(v.id)?'좋아요 표시한 동영상에서 삭제':'캐디 클립 좋아요'):'')+
     (channelOK(v.channel)?op('visitChannel:'+v.channel,'layers',e(channelName(v.by))+' 채널 보기'):'')+
     (sub?op('clipFollow:'+v.channel,'check',sub.includes(v.channel)?'캐디 클립 구독 해제':'캐디 클립에서 구독'):'')+
     op('sendClip:'+v.id,'share','영상 링크 공유')+
@@ -1338,8 +1429,11 @@ function whyClip(v){
   const reason=view.id==='search'?'검색한 단어가 영상 제목이나 채널명에 들어 있어요.':
     view.id==='channel'?'선택한 채널에 올라온 영상이에요.':
     view.filter==='saved'?'이 기기에 저장한 영상이에요.':
+    view.filter==='liked'?'캐디 클립에서 직접 좋아요를 누른 영상이에요.':
     view.filter==='latest'?'게시 날짜가 최근인 순서로 보여드려요.':
     subscriptions()?.includes(v.channel)?'구독한 '+channelName(v.by)+' 채널의 영상이에요.':
+    clips().some(x=>clipLikes()?.includes(x.id)&&((v.channel&&x.channel===v.channel)||
+      (topicOfClip(v.title)>=0&&topicOfClip(x.title)===topicOfClip(v.title))))?'좋아요를 누른 영상과 채널 또는 주제가 비슷해요.':
     clips().some(x=>(videoBookmarks(x).has(x.id)||clipMemory?.liked.has(x.id))&&
       ((v.channel&&x.channel===v.channel)||(topicOfClip(v.title)>=0&&topicOfClip(x.title)===topicOfClip(v.title))))?
       '저장했거나 오래 본 영상과 채널 또는 주제가 비슷해요.':'여러 채널과 주제를 둘러볼 수 있도록 골랐어요.';
@@ -1350,6 +1444,11 @@ function switchLibrary(key){
   const current=view.filter||'home';
   view.tabs??={};
   view.tabs[current]={...rememberLibrary(),channel:view.channel};
+  // Keep the current feed and scroll anchor stable until the member opens Home again.
+  if(key==='home'&&recommendationsChanged){
+    plazaOrder=new Map();
+    delete view.tabs.home;
+  }
   const dest=current===key?null:view.tabs[key];
   view.filter=key;view.channel=dest?.channel;view.manageChannels=false;
   if(!subscriptions()?.includes(view.channel))view.channel=null;
@@ -1428,6 +1527,7 @@ const suggested=['필드 매너','드라이버','캐디','골프장','퍼팅','�
 function libraryResults(){
   const list=libraryVideos(),tab=view?.filter||'home';
   if(view?.id==='history')return watchResults(list);
+  if(view?.id==='likes')return likedResults(list);
   if(tab==='my')return memberPage(list);
   if(view?.id==='search'&&!view.q?.trim()&&tab==='home'){
     const channels=new Map(list.filter(v=>channelOK(v.channel)).map(v=>[v.channel,v.by]));
@@ -1450,22 +1550,22 @@ function libraryResults(){
   return mixedCards(list);
 }
 function libraryHome(){
-  const history=view?.id==='history',search=view?.id==='search',detail=view?.id==='reels'||view?.id==='channel'||view?.id==='bookmarks';
+  const history=view?.id==='history',search=view?.id==='search',likes=view?.id==='likes',detail=view?.id==='reels'||view?.id==='channel'||view?.id==='bookmarks'||likes;
   const historyFind=history&&'<form class="cn-find-video cn-history-search" role="search">'+svg('search')+
     '<input type="search" enterkeyhint="search" aria-label="시청 기록 검색" placeholder="시청 기록 검색" autocomplete="off" value="'+e(view.q)+'">'+
     btn('libraryClear',svg('close'),'검색어 지우기')+'</form>';
   const tools=search?'<form class="cn-find-video" role="search">'+
     '<input type="search" enterkeyhint="search" aria-label="클립 검색" placeholder="제목 또는 채널 검색" autocomplete="off" value="'+e(view.q)+'">'+
     btn('libraryClear',svg('close'),'검색어 지우기')+'</form>':detail?
-    '<h1>'+(view.id==='reels'?'쇼츠':view.id==='bookmarks'?'저장한 영상':'채널')+'</h1>'+btn('librarySearch',svg('search'),'클립 검색'):
+    '<h1>'+(view.id==='reels'?'쇼츠':view.id==='bookmarks'?'저장한 영상':likes?'보관함':'채널')+'</h1>'+btn('librarySearch',svg('search'),'클립 검색'):
     history?'<h1>기록</h1>'+btn('watchSearch',svg('search'),'시청 기록 검색')+btn('watchOptions',svg('dots'),'시청 기록 관리'):
     '<h1>'+btn('libraryTop',clipLogo+'캐디 클립','캐디 클립 맨 위로')+'</h1><span class="cn-sort-slot">'+librarySort()+'</span>'+btn('clipOptions',svg('sliders'),'추천 설정')+btn('librarySearch',svg('search'),'클립 검색');
   const root=!search&&!detail&&!history;
-  return '<div class="cn-library'+(history?' cn-history':'')+'"><div class="cn-library-head"><div class="cn-library-bar">'+btn('back',svg('back'),search?'검색 닫기':'뒤로')+
+  return '<div class="cn-library'+(history?' cn-history':likes?' cn-liked':'')+'"><div class="cn-library-head"><div class="cn-library-bar">'+btn('back',svg('back'),search?'검색 닫기':'뒤로')+
     tools+'</div>'+(root?clipOptions():'')+
     (root?'<div class="cn-pull" aria-live="polite" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10a8 8 0 1 0-1 6M20 4v6h-6"/></svg><span></span></div>':'')+'</div>'+
     (history?'<div class="cn-history-title" aria-hidden="true">기록</div>'+historyFind:'')+
-    '<div class="cn-library-list">'+libraryResults()+'</div>'+(root||history||view.id==='bookmarks'?clipNav():'')+'</div>';
+    '<div class="cn-library-list">'+libraryResults()+'</div>'+(root||myLists.includes(view.id)?clipNav():'')+'</div>';
 }
 // Observe the feed's own scroll, never the video, horizontal shelves or comment sheet.
 function bindClipBar(scroller){
@@ -1621,7 +1721,7 @@ function refreshSuggestions(){
 function widePlayer(v,list,index,screen,step){
   const face=channelAvatar(v.by,v.channel);
   const bar='<div class="cn-watch-by">'+(channelOK(v.channel)?btn('visitChannel:'+v.channel,face,v.by+' 채널 보기','cn-face'):face)+
-    followButton(v)+'<div class="cn-watch-actions">'+step(-1)+step(1)+btn('wideShare',svg('share'),'영상 공유')+libraryBookmark(v)+
+    followButton(v)+'<div class="cn-watch-actions">'+likeButton(v)+step(-1)+step(1)+btn('wideShare',svg('share'),'영상 공유')+libraryBookmark(v)+
     '<a class="cn-source" href="https://www.youtube.com/watch?v='+v.id+'" target="_blank" rel="noopener noreferrer" aria-label="유튜브에서 보기">'+clipLogo+'</a></div></div>';
   return '<div class="cn-cinema">'+screen+'<div class="cn-view-info">'+
     '<section class="cn-watch-comments" hidden></section>'+
@@ -2659,16 +2759,36 @@ function attachPlayer(frame){
       onError:()=>session.failed('error'),
       onStateChange:event=>{
         if(event.data===1)session.playing();
+        if(event.data===0&&view?.likeQueue)advanceLikes(session);
         session.syncShort?.();
       }
     }});
   }).catch(()=>{session.ready=false;});
 }
+function advanceLikes(session){
+  if(session!==clipSession||view.page!=='play'||view.shortOpen||session.mini||document.hidden||
+     session.player?.getVideoData?.()?.video_id!==view.id)return;
+  const i=view.likeQueue.indexOf(view.id);
+  if(i<0)return;
+  const byId=new Map(likedVideos(clips()).map(v=>[v.id,v]));
+  const next=view.likeQueue.slice(i+1).map(id=>byId.get(id)).find(Boolean);
+  if(!next)return;
+  const current=data.videos.find(v=>v.id===view.id);
+  if(!!current?.short===!!next.short){
+    if(next.short)view.shortDepth=(view.shortDepth||0)+1;
+    selectClip(next.id);
+  }else{
+    view.id=next.id;
+    view.order=view.likeQueue;
+    if(next.short)startReelOrder(next.id);
+    render();
+  }
+}
 function selectClip(id,swiped=false,loaded=false){
   delete view.resumeAt;
   const session=clipSession;
   view.watchTab='all';view.watchLimit=12;
-  if(view.order&&!view.order.includes(id))view.order=null;
+  if(view.order&&!view.order.includes(id)){view.order=null;delete view.likeQueue;}
   view.id=id;
   if(view.page!=='play'||!session?.ready||!session.frame.isConnected){
     // 준비 중인 플레이어만 교체하고 뒤의 홈과 스크롤 위치는 유지한다.
@@ -2776,7 +2896,7 @@ function shortCaption(v){
     '<span class="cn-short-author">'+identity+'</span>';
   return '<div class="cn-caption"><div class="cn-reel-details">'+btn('shortInfo',text,'영상 정보 · '+title+' · '+by,'cn-short-meta')+
     '<div class="cn-reel-by">'+author+followButton(v)+'</div></div><div class="cn-reel-actions">'+
-    btn('ytComments',svg('chat')+'<span class="cn-count"></span>','유튜브 댓글과 답글 보기')+
+    likeButton(v)+btn('ytComments',svg('chat')+'<span class="cn-count"></span>','유튜브 댓글과 답글 보기')+
     btn('shortSave',svg('save',saved),saved?'저장 취소':'쇼츠 저장','cn-short-save'+(saved?' picked':''))+
     btn('shortShare',svg('share'),'영상 공유')+'</div></div>';
 }
@@ -2791,7 +2911,7 @@ function showVideoDetails(video){
   const stats=main.querySelector('.cn-stats');
   if(!stats)return;
   const {views,likes}=commentCounts.get(video)||{};
-  stats.textContent=(views!=null?'조회수 '+compactNumber(views)+'회 · ':'')+(likes!=null?'좋아요 '+compactNumber(likes)+'개 · ':'');
+  stats.textContent=(views!=null?'조회수 '+compactNumber(views)+'회 · ':'')+(likes!=null?'YouTube 좋아요 '+compactNumber(likes)+'개 · ':'');
   for(const row of main.querySelectorAll('.cn-up-next')){
     const meta=commentCounts.get(row.dataset.cn.split(':')[1]);
     if(!meta)continue;
