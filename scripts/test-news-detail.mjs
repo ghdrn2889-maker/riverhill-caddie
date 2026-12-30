@@ -513,11 +513,15 @@ console.log('Wide screen passed: up/down, jitter, app and embedded fullscreen, u
   const grip={addEventListener(){},setAttribute(){},setPointerCapture(){},click(){clicks++;},
     closest(sel){return sel==='button'||sel==='.cn-mini-grip'?this:null;}};
   const tools={addEventListener(n,f){handlers[n]=f;},querySelector:()=>grip,classList:{add(){},remove(){},toggle(){}}};
-  const box={querySelector:()=>tools,style:{setProperty(){}},classList:{contains:k=>corners.has(k),toggle(k,on){if(on)corners.add(k);else corners.delete(k);}},
+  const style=new Map(),layout={setProperty:(k,v)=>style.set(k,v),removeProperty:k=>style.delete(k)};
+  const box={isConnected:true,querySelector:()=>tools,style:layout,classList:{contains:k=>corners.has(k),toggle(k,on){if(on)corners.add(k);else corners.delete(k);}},
     getBoundingClientRect(){return {left:this.style.transform?10:150,top:this.style.transform?30:500,width:300,height:200};}};
-  vm.runInNewContext(src.replace(/\}\)\(\);\s*$/, 'return (box,session)=>{main={style:{removeProperty(){}}};bindMiniMove(box,session);};})();'),{
-    window:events,document:events,innerWidth:370,innerHeight:800,setTimeout(){},clearTimeout(){}
+  vm.runInNewContext(src.replace(/\}\)\(\);\s*$/, 'return (box,session)=>{main={style:box.style};bindMiniMove(box,session);};})();'),{
+    window:events,document:events,innerWidth:370,innerHeight:800,getComputedStyle:()=>({width:'230px'}),setTimeout(){},clearTimeout(){}
   })(box,session);
+  assert.equal(Number(style.get('--mini-scale'))*368,230);
+  assert.equal(Number(style.get('--mini-scale'))*207,230*9/16);
+  assert.equal(Math.round(Number(style.get('--mini-inset'))*230),230-44);
   const finger={target:grip,button:0,pointerId:1,clientX:205,clientY:725,type:'pointerup'};
   const end={cancelable:true,target:grip,touches:[],changedTouches:[{}],preventDefault(){}};
   handlers.pointerdown(finger);
@@ -526,7 +530,7 @@ console.log('Wide screen passed: up/down, jitter, app and embedded fullscreen, u
   assert.equal(clicks,0);
   assert.deepEqual([...corners],['cn-mini-left','cn-mini-top']);
   // The browser may hand off iframe scrolling instead of sending pointer events.
-  session.shiftMini(-110,-220);
+  session.shiftMini(-176,-352);
   assert.equal(box.style.transform,'translate(-110px,-220px)');
   session.snapMini();
   assert.equal(box.style.transform,'');
@@ -544,7 +548,8 @@ console.log('Wide screen passed: up/down, jitter, app and embedded fullscreen, u
   assert.equal(session.disposeMini,null);
   assert.equal(session.snapMini,null);
   assert.equal(session.shiftMini,null);
-  assert.equal(session.syncMini,null);
+  assert.equal(style.has('--mini-scale'),false);
+  assert.equal(style.has('--mini-inset'),false);
 }
 const wireGrip=vm.runInNewContext(src.replace(/\}\)\(\);\s*$/, 'return (p,s)=>{clipSession=s;bindCommentGrip(p,s)};})();'),{window:events,document:events});
 const grip={setPointerCapture(){},setAttribute(k,v){this[k]=v;}};

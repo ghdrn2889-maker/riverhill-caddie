@@ -1738,18 +1738,31 @@ function bindWideScreen(session,box){
 function bindMiniMove(box,session){
   const tools=box.querySelector('.cn-mini-controls'),grip=tools.querySelector('.cn-mini-grip');
   const points=new Map();
-  let start,dragged=false,timer;
+  let start,dragged=false,timer,openTools=false,scale=1,inset=1;
   function reveal(open=true){
     clearTimeout(timer);
+    openTools=open;
     tools.classList.toggle('cn-awake',open);
     grip.setAttribute('aria-expanded',String(open));
-    if(open&&!points.size)timer=setTimeout(()=>reveal(false),3200);
+    if(open&&!points.size)timer=setTimeout(()=>{
+      if(!tools.querySelector(':focus-visible'))reveal(false);
+    },3200);
+  }
+  // 내부 368×207 이상의 레이아웃 전체를 같은 비율로 맞춰 자막·조작부까지 보존한다.
+  function fit(width){
+    if(!width)return;
+    scale=Math.min(1,width/368);
+    box.style.setProperty('--mini-scale',String(scale));
+    inset=1-44/width;
+    box.style.setProperty('--mini-inset',String(inset));
+    main.style.setProperty('--mini-height',(width*9/16)+'px');
   }
   function resize(width){
     session.miniWidth=Math.max(200,Math.min(innerWidth,640,width));
     box.style.setProperty('--video-width',session.miniWidth+'px');
   }
   if(session.miniWidth)resize(session.miniWidth);
+  if(box.isConnected)fit(parseFloat(getComputedStyle(box).width));
   let origin;
   function moveBy(r,dx,dy){
     const left=Math.max(0,Math.min(innerWidth-r.width,r.left+dx));
@@ -1771,12 +1784,13 @@ function bindMiniMove(box,session){
       box.cnFlight?.cancel();
       origin=box.getBoundingClientRect();
     }
-    moveBy(origin,x,y);
+    const ratio=scale*(openTools?inset:1);
+    moveBy(origin,x*ratio,y*ratio);
   };
   session.snapMini=()=>{
     if(!origin)return;
     origin=null;
-    snap(true);reveal();
+    snap(true);reveal(false);
   };
   const distance=()=>{
     const [a,b]=points.values();
@@ -1820,7 +1834,7 @@ function bindMiniMove(box,session){
     if(points.size)return;
     tools.classList.remove('cn-active');
     if(moving)snap(ev.type==='pointerup');
-    reveal();
+    if(dragged||ev.type==='pointercancel')reveal(openTools);
   }
   for(const event of ['pointerup','pointercancel','lostpointercapture'])tools.addEventListener(event,finish);
   // 위치가 바뀐 직후 Chromium이 합성 클릭을 생략할 수 있어 단일 탭만 직접 처리한다.
@@ -1831,41 +1845,35 @@ function bindMiniMove(box,session){
   },{passive:false});
   tools.addEventListener('click',ev=>{
     if(dragged&&ev.detail){ev.preventDefault();ev.stopPropagation();return;}
-    if(ev.target.closest('.cn-mini-grip,.cn-mini-size,.cn-mini-play'))ev.stopPropagation();
-    if(ev.target.closest('.cn-mini-play')){
-      const player=session.player;
-      if(!session.ready)return;
-      if([1,3].includes(player.getPlayerState()))player.pauseVideo();
-      else player.playVideo();
-    }
+    if(ev.target.closest('.cn-mini-grip,.cn-mini-size'))ev.stopPropagation();
+    if(ev.target.closest('.cn-mini-grip'))return reveal(!openTools);
     if(ev.target.closest('.cn-mini-size')){
       resize(box.getBoundingClientRect().width>280?220:Math.min(480,innerWidth-16));
+      reveal(false);
     }
-    reveal();
   });
-  grip.addEventListener('focus',()=>reveal());
-  session.syncMini=()=>{
-    const button=tools.querySelector('.cn-mini-play');
-    button.disabled=!session.ready;
-    const playing=session.ready&&[1,3].includes(session.player.getPlayerState());
-    button.innerHTML=svg(playing?'pause':'resume');
-    button.setAttribute('aria-label',playing?'일시정지':'재생');
-  };
-  session.syncMini();
-  const observer=typeof ResizeObserver==='function'?new ResizeObserver(()=>{
-    if(box.isConnected)main.style.setProperty('--mini-height',box.offsetHeight+'px');
+  tools.addEventListener('keydown',ev=>{
+    if(ev.key!=='Escape'||!openTools)return;
+    ev.preventDefault();ev.stopPropagation();
+    grip.focus({preventScroll:true});reveal(false);
+  });
+  tools.addEventListener('focusout',ev=>{if(!tools.contains(ev.relatedTarget))reveal(false);});
+  const observer=typeof ResizeObserver==='function'?new ResizeObserver(([entry])=>{
+    if(box.isConnected)fit(entry.contentRect.width);
   }):null;
   observer?.observe(box);
   session.disposeMini=()=>{
     box.cnFlight?.cancel();
-    session.snapMini=session.shiftMini=session.syncMini=null;
+    session.snapMini=session.shiftMini=null;
     clearTimeout(timer);
     observer?.disconnect();
     main.style.removeProperty('--mini-height');
+    box.style.removeProperty('--mini-scale');
+    box.style.removeProperty('--mini-inset');
     points.clear();
     session.disposeMini=null;
   };
-  reveal();
+  reveal(false);
 }
 function dockVideo(from){
   const session=clipSession,cinema=main.querySelector('.cn-cinema');
@@ -1883,11 +1891,11 @@ function dockVideo(from){
   dialog.setAttribute('aria-label','캐디 클립 · 미니플레이어');
   cinema.classList.add('cn-docked');
   cinema.insertAdjacentHTML('beforeend','<div class="cn-mini-controls" role="group" aria-label="미니플레이어 조절">'+
-    btn('miniTools','','미니플레이어 조절 · 한 손가락으로 이동, 두 손가락으로 크기 조절','cn-mini-grip')+
-    btn('miniPlay',svg('pause'),'일시정지','cn-mini-play')+
-    btn('miniSize',svg('resize'),'크기 변경 · 좌우로 끌거나 눌러서 전환','cn-mini-size')+
+    '<span class="cn-mini-ambient" aria-hidden="true"><img src="https://i.ytimg.com/vi/'+e(v.id)+'/hqdefault.jpg" referrerpolicy="no-referrer" decoding="async" alt=""></span>'+
+    btn('miniTools','','미니플레이어 메뉴 · 한 손가락으로 이동, 두 손가락으로 크기 조절','cn-mini-grip')+
+    btn('miniClose',svg('close'),'미니플레이어 닫기','cn-mini-close')+
     btn('miniOpen',svg('expand'),'영상 크게 보기 · '+clipTitle(v),'cn-mini-restore')+
-    btn('miniClose',svg('close'),'미니플레이어 닫기','cn-mini-close')+'</div>');
+    btn('miniSize',svg('resize'),'크기 변경 · 좌우로 끌거나 눌러서 전환','cn-mini-size')+'</div>');
   bindMiniMove(cinema,session);
   main.insertAdjacentHTML('afterbegin',libraryHome());
   bindLibraryPull(main.firstElementChild);
@@ -1934,8 +1942,7 @@ function attachPlayer(frame){
   youtubeAPI().then(api=>{
     if(!api||session!==clipSession||!frame.isConnected)return;
     session.player=new api.Player(frame,{events:{
-      onReady:()=>{session.ready=true;if(session===clipSession){observePlay(session);session.syncMini?.();}},
-      onStateChange:()=>session.syncMini?.()
+      onReady:()=>{session.ready=true;if(session===clipSession)observePlay(session);}
     }});
   }).catch(()=>{session.ready=false;});
 }
