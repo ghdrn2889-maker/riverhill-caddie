@@ -94,9 +94,11 @@ const wide=clips(all,other.id,true);
 assert.match(wide,/cn-cinema/);
 for(const player of [wide,playing]){
   assert.equal(player.match(/data-cn="ytComments"/g).length,1);
-  assert.match(player,/class="cn-count"/);
+  assert.doesNotMatch(player,/data-yt-likes|cn-yt-like-count/);
   assert.doesNotMatch(player,/\/api\/news\/comments/);
 }
+assert.match(wide,/class="cn-count"/);
+assert.doesNotMatch(playing,/class="cn-count"|cn-total/);
 // Inline live regions must remain inside the scrolling comments panel.
 const css=readFileSync(new URL('../public/news.css',import.meta.url),'utf8');
 assert.doesNotMatch(css,/#cn-page\s+\[role=["']?status["']?\][^{]*\{[^}]*position:\s*(absolute|fixed)/);

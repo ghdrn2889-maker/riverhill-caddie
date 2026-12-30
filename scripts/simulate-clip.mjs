@@ -18,7 +18,8 @@ const asset=file=>ref?execFileSync('git',['show',ref+':public/'+file],{cwd:root,
 const js=asset('news.js'),css=asset('news.css');
 const videos=Array.from({length:500},(_,i)=>({id:'v'+String(i).padStart(10,'0'),by:'QA '+i%12,channel:'UC'+String(i%12).padStart(22,'0'),title:'테스트 영상 '+i,short:i%3===2,published:Date.now()-i*60000}));
 const cases={
- publicCounts:'first checkPublic like checkPublic comments checkReplies dismiss next checkZero next checkMissing fold close shorts checkPublic like checkPublic comments checkReplies dismiss shortDown checkZero shortDown checkMissing',
+ shortSeek:'shorts '+Array(4).fill('comments checkReplies dismiss holdShort shortDown pendingSeek shortUp').join(' '),
+ publicCounts:'first checkPrivate like checkPrivate comments checkReplies dismiss next checkPrivate next checkPrivate fold close shorts checkPrivate like checkPrivate comments checkReplies dismiss holdShort shortDown pendingSeek checkPrivate shortUp checkPrivate',
  likes:'first failLike like fold mine close likesList checkLike removeLike returnMine shorts like shortDown like back mine likesList checkShorts',
  likesPlay:'mine likesList playLikes endLike endLike endLike',
  myPage:'seedMine mine records checkRecords returnMine savedMine returnMine following home shorts shortDown back',
@@ -117,7 +118,7 @@ async function run(name,script,index){
      return route.fulfill({json:{ok:true,likes}});
    }
    const id=u.pathname.split('/').at(-1);
-   if(name==='publicCounts'&&u.pathname.includes('comments')){
+   if((name==='publicCounts'||name==='shortSeek')&&u.pathname.includes('comments')){
      if(u.searchParams.has('counts')){
        if(!publicVideos.has(id))publicVideos.set(id,[12345,0,undefined][publicVideos.size%3]);
        const value=publicVideos.get(id);
@@ -174,30 +175,36 @@ async function run(name,script,index){
    window.reloadMemory();
  }),
  mine:()=>tap('libraryTab:my'),home:()=>tap('libraryTab:home'),
- checkPublic:async()=>{
-   await p.waitForFunction(()=>document.querySelector('.cn-yt-like-count')?.textContent==='1.2만');
-   if(!await p.locator('.cn-like').evaluate(b=>b.getAttribute('aria-label').includes('YouTube 좋아요 12,345개')))throw Error('missing public count');
-   const fit=await p.locator('.cn-yt-like-count').evaluate(el=>{
-     const box=el.getBoundingClientRect(),parent=el.parentElement.getBoundingClientRect();
-     return box.width>0&&box.left>=parent.left-1&&box.right<=parent.right+1&&box.top>=parent.top-1&&box.bottom<=parent.bottom+1;
-   });
-   if(!fit)throw Error('public count clipped');
-   if(artifacts)await p.screenshot({path:join(artifacts,index+'-'+((await read()).short?'short':'wide')+'.png')});
+ checkPrivate:async()=>{
+   const {short,id}=await read();
+   if(short){
+     await p.waitForSelector('.cn-reel-seek:enabled');
+     if(publicVideos.has(id)||await p.locator('.cn-count,.cn-total').count())throw Error('short counters');
+   }else await p.waitForFunction(()=>document.querySelector('.cn-count')?.textContent==='2');
+   if(await p.locator('[data-yt-likes],.cn-yt-like-count,[aria-label*="YouTube 좋아요"]').count()||
+      await p.locator('.cn-like').textContent()!=='')throw Error('visible public likes');
+   if(artifacts)await p.screenshot({path:join(artifacts,index+'-'+(short?'short':'wide')+'.png')});
  },
  checkReplies:async()=>{
-   const video=(await read()).id;
-   await p.waitForSelector('.cn-comment .cn-likes');
-   if(await p.locator('.cn-comment .cn-likes').first().textContent()!=='1,234')throw Error('comment likes');
+   const {id,short}=await read();
    await tap('ytReplies');
-   await p.waitForSelector('.cn-replies .cn-likes');
-   if(await p.locator('.cn-replies .cn-likes').first().textContent()!=='0')throw Error('reply likes');
-   if((await read()).id!==video)throw Error('reply opened for a different video');
+   await p.waitForSelector('.cn-replies .cn-comment');
+   if(await p.locator('.cn-likes,.cn-total').count()||/1,234/.test(await p.locator('.cn-thread').innerText()))throw Error('discussion counters');
+   if(short&&/\d/.test(await p.locator('[data-cn=ytReplies]').textContent()))throw Error('short reply total');
+   if((await read()).id!==id)throw Error('reply opened for a different video');
    if(artifacts)await p.screenshot({path:join(artifacts,index+'-comments.png')});
  },
- checkZero:()=>p.waitForFunction(()=>document.querySelector('.cn-yt-like-count')?.textContent==='0'),
- checkMissing:async()=>{
-   await p.waitForFunction(()=>document.querySelector('.cn-count')?.textContent==='2');
-   if(await p.locator('.cn-yt-like-count').textContent()!=='')throw Error('missing likes displayed as zero');
+ holdShort:()=>p.evaluate(()=>window.lab.fault='hold'),
+ pendingSeek:async()=>{
+   const frame=p.locator('.cn-player iframe'),seek=p.locator('.cn-reel-seek');
+   const before=await frame.boundingBox();
+   if((await read()).state!==3||await seek.isVisible()||await seek.isEnabled())throw Error('seek during buffering');
+   if(artifacts)await p.screenshot({path:join(artifacts,index+'-loading.png')});
+   await p.evaluate(()=>window.lab.resume());
+   await p.waitForSelector('.cn-reel-seek:enabled');
+   if(JSON.stringify(before)!==JSON.stringify(await frame.boundingBox()))throw Error('player jumped');
+   await seek.press('ArrowRight');
+   if(!await p.evaluate(()=>window.lab.seeked>0))throw Error('seek did not resume');
  },
  like:async()=>{
    const before=await read();
@@ -306,6 +313,7 @@ async function run(name,script,index){
      if(!buttons.some(b=>b.dataset.cn===key))throw Error('missing '+key);
     }
     for(const b of buttons){
+     if(getComputedStyle(b).visibility==='hidden')continue;
      const r=b.getBoundingClientRect();
      if(!b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)))throw Error('blocked '+innerWidth+' '+(b.dataset.cn||b.className));
      if(r.left<-.5||r.right>innerWidth+.5||r.bottom>innerHeight+.5||r.top<-.5||
@@ -470,6 +478,7 @@ async function run(name,script,index){
     getPlayerState(){return this.state}
     getVideoData(){return {video_id:this.id}}
     getDuration(){return 300}
+    seekTo(at){lab.seeked=at;this.started=performance.now()-1000*at}
     getCurrentTime(){return this.state===1?(performance.now()-this.started)/1000:0}
     set(data){this.state=data;this.ev.onStateChange?.({data,target:this})}
     playVideo(){this.started=performance.now();this.set(1)}
@@ -478,6 +487,7 @@ async function run(name,script,index){
       const f=lab.fault;lab.fault=null;
       if(f==='ignore')return;
       const seq=++this.request;this.id=id;this.set(3);
+      if(f==='hold'){lab.resume=()=>{if(seq===this.request)this.playVideo()};return}
       setTimeout(()=>{if(seq!==this.request)return;
         if(f==='blocked'){this.set(2);this.ev.onAutoplayBlocked?.({target:this});return}
         if(f==='error'){this.set(-1);this.ev.onError?.({data:150,target:this});return}
@@ -506,6 +516,7 @@ async function run(name,script,index){
    if(op==='dismiss')await p.waitForFunction(()=>!document.querySelector('.cn-reading')&&
       Math.abs(document.querySelector('.cn-cinema .cn-screen')?.getBoundingClientRect().top||0)<5,null,{timeout:1100});
    if(op==='drag'||op==='fold')await p.waitForSelector('.cn-docked',{timeout:1800});
+   if(op==='fold')await p.waitForFunction(()=>window.snap().top>350,null,{timeout:1200});
    if(op==='back'&&former?.page==='play'&&!former.short&&!former.open&&!former.wide)
      await p.waitForFunction(()=>!window.snap().mini||window.snap().top>350,null,{timeout:1200});
    if(['miniDrop','titleDrop'].includes(op))await p.waitForSelector('.cn-docked',{state:'detached',timeout:1200});

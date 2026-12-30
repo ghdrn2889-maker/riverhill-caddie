@@ -593,19 +593,6 @@ body:has(#cn-page[open]){overflow:hidden}
 #cn-page .cn-watch-actions :is(button,a){position:static;display:flex;align-items:center;justify-content:center;color:#171717;min-width:0;min-height:44px;flex:1;padding:0;background:transparent}
 #cn-page .cn-watch-actions :is(button,a) svg{width:22px;height:22px}
 #cn-page .cn-watch-actions .cn-mark.picked{color:#125bb2}
-#cn-page .cn-like-readonly{display:flex;align-items:center;justify-content:center}
-#cn-page .cn-like-readonly:not(:has(.cn-yt-like-count:not(:empty))),#cn-page .cn-yt-like-detail:empty,#cn-page .cn-yt-like-count:empty{display:none}
-#cn-page .cn-yt-like-count{white-space:nowrap;font-size:12.5px;font-weight:670;letter-spacing:-.025em;line-height:1.14;font-variant-numeric:tabular-nums}
-#cn-page .cn-watch-actions .cn-like{position:relative;isolation:isolate;flex:0 0 auto;gap:5px;min-width:38px;min-height:44px;padding:0 9px}
-#cn-page .cn-watch-actions .cn-like:before{content:"";position:absolute;z-index:-1;inset:5px 0;background:#f1f2f4;border-radius:22px}
-#cn-page .cn-watch-actions .cn-like[aria-pressed=true]:before{background:#e4e7eb}
-#cn-page .cn-watch-actions .cn-like svg{width:20px;height:20px}
-#cn-page .cn-yt-like-detail{font-variant-numeric:tabular-nums}
-@container(max-width:322px){
- #cn-page .cn-watch-actions .cn-like{flex-direction:column;gap:1px;padding:0 2px;min-width:40px}
- #cn-page .cn-watch-actions .cn-like:before{display:none}
- #cn-page .cn-watch-actions .cn-yt-like-count{font-size:11px}
-}
 @media(prefers-reduced-motion:no-preference){
  #cn-page .cn-like:focus[aria-pressed=true] svg{animation:cn-thumb-pop .29s ease-out}
 }
@@ -780,7 +767,10 @@ body:has(#cn-page[open]){overflow:hidden}
 #cn-page .cn-reel-seek::-webkit-slider-thumb{appearance:none;width:9px;height:9px;border-radius:50%;background:#ff244c}
 #cn-page .cn-reel-seek::-moz-range-thumb{width:9px;height:9px;border:0;border-radius:50%;background:#ff244c}
 #cn-page .cn-reel-seek:active::-webkit-slider-thumb{transform:scale(1.45)}
-#cn-page .cn-reel-seek:disabled{opacity:.35}
+#cn-page .cn-reel-seek:disabled{visibility:hidden;opacity:0}
+@media(prefers-reduced-motion:no-preference){
+ #cn-page .cn-reel-seek:enabled{transition:opacity .16s ease-out}
+}
 #cn-page .cn-player:has(.cn-short-sheet:not([hidden])) .cn-reel-seek{display:none}
 #cn-page .cn-player .cn-clip-bar{position:static;display:flex;gap:3px;padding:calc(env(safe-area-inset-top) + 2px) 8px 2px;background:#000;color:#fff;border:none}
 #cn-page .cn-player .cn-clip-bar h1{margin-right:auto}
@@ -804,7 +794,6 @@ body:has(#cn-page[open]){overflow:hidden}
 #cn-page .cn-reel-actions{grid-area:actions;display:flex;justify-content:space-around;align-items:center;padding-right:4px}
 #cn-page .cn-reel-actions button{flex:1;min-width:0;gap:2px;position:relative}
 #cn-page .cn-reel-actions .cn-ic{width:25px;height:25px;stroke-width:1.9}
-#cn-page .cn-reel-actions .cn-count:empty{display:none}
 #cn-page .cn-caption .cn-short-meta{grid-area:title;justify-content:flex-start;min-width:0;min-height:30px;text-align:left;padding:3px var(--pad)}
 #cn-page .cn-caption .cn-retry{grid-column:1/-1;grid-row:3/5;z-index:1}
 #cn-page .cn-avatar{display:grid;place-items:center;border-radius:50%;width:36px;height:36px;flex:none;background:linear-gradient(145deg,hsl(var(--hue) 44% 52%),hsl(calc(var(--hue) + 28) 53% 28%));font-size:16px;font-weight:750;box-shadow:inset 0 0 0 1px #ffffff24}
@@ -818,9 +807,6 @@ body:has(#cn-page[open]){overflow:hidden}
  #cn-page .cn-short-title{-webkit-line-clamp:2}
 }
 /* 브라우저 상하단 표시줄로 높이가 줄면 제목과 내비게이션을 한 줄로 모은다. */
-#cn-page .cn-reel-actions :is(.cn-like,[data-cn=ytComments]){flex-direction:column;gap:2px;min-width:0;flex:1.1}
-#cn-page .cn-reel-actions :is(.cn-yt-like-count,.cn-count){font-size:11px;line-height:1.12;letter-spacing:-.03em;white-space:nowrap;font-weight:650;font-variant-numeric:tabular-nums}
-#cn-page .cn-reel-actions :is(.cn-like,[data-cn=ytComments]):has(span:not(:empty)) svg{width:22px;height:22px}
 @container shorts (min-aspect-ratio: 47/100) and (aspect-ratio < 4/5){
  #cn-page .cn-player:not(:has(.cn-short-sheet:not([hidden]))){
    grid-template-columns:44px minmax(0,1fr) clamp(68px,22cqw,92px) 44px 44px;
@@ -895,7 +881,6 @@ body:has(#cn-page[open]){overflow:hidden}
 #cn-page .cn-avatar{position:relative;overflow:hidden}
 #cn-page .cn-avatar img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 #cn-page .cn-caption [data-cn=ytComments]{flex-direction:column;gap:2px}
-#cn-page .cn-caption .cn-count{font-size:12px;font-weight:640;line-height:1.15}
 #cn-page .cn-count:empty{display:none}
 #cn-page .cn-cinema:not(.cn-docked)>.cn-view-info:has(>.cn-watch-comments:not([hidden])){
   position:relative;isolation:isolate;overflow:hidden;background:#fff
@@ -906,7 +891,6 @@ body:has(#cn-page[open]){overflow:hidden}
 #cn-page .cn-watch-comments.cn-reveal:not([hidden])+.cn-watch-body{visibility:visible}
 #cn-page .cn-watch-comments:not([hidden]){display:flex;flex-direction:column;flex:1;min-height:0;padding-bottom:env(safe-area-inset-bottom)}
 #cn-page .cn-cinema .cn-watch-comments,#cn-page .cn-short-sheet[data-order]:not([hidden]){--muted:#606772;--accent:#115ea1;--line:#e2e6eb;--ink:#15191f;--paper:#fff;--soft:#f4f6f8;color-scheme:light;--inset:clamp(12px,4vw,18px);background:white;color:#15191f;border-radius:0}
-#cn-page .cn-total{font-size:14px;color:var(--muted);margin-left:7px;font-weight:500}
 @media (min-height:521px),(max-width:499px){
  #cn-page .cn-player:has(.cn-short-sheet[data-order]:not([hidden]))>.cn-clip-bar{display:none}
  #cn-page .cn-player:has(.cn-short-sheet[data-order]:not([hidden])):not(.cn-reading){
@@ -933,8 +917,6 @@ body:has(#cn-page[open]){overflow:hidden}
 #cn-page .cn-comment header a{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
 #cn-page .cn-comment header a:last-child{margin-left:auto}
 #cn-page .cn-comment header svg{width:16px;height:16px}
-#cn-page .cn-comment .cn-likes{display:flex;align-items:center;gap:6px;font-size:13px;color:#505867;margin-top:9px}
-#cn-page .cn-likes svg{width:17px;height:17px;stroke-width:1.7}
 #cn-page .cn-comment .cn-folded{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
 #cn-page .cn-thread [data-cn=ytText]{min-height:31px;color:var(--muted);display:block}
 #cn-page .cn-comment-out{flex:none;margin:8px var(--inset) 10px;background:#f2f3f5;color:#4e5864;display:flex;align-items:center;gap:9px;padding:0 15px;min-height:43px;border-radius:24px;font-size:14px;text-decoration:none}
@@ -942,7 +924,6 @@ body:has(#cn-page[open]){overflow:hidden}
 #cn-page button.cn-comment-out{justify-content:flex-start;width:calc(100% - 2 * var(--inset))}
 #cn-page .cn-compose{flex:none}
 #cn-page .cn-reactions{display:flex;align-items:center;flex-wrap:wrap;gap:2px 14px;margin:4px 0 -5px}
-#cn-page .cn-reactions .cn-likes{margin:0;min-height:32px;white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:580}
 #cn-page .cn-reactions button{font-size:13px;color:#485263;min-height:35px}
 #cn-page [data-order]:has(.cn-compose.editing) :is(.cn-grip,.cn-comment-head,.cn-sort-info,.cn-sort,.cn-thread){display:none}
 #cn-page .cn-compose.editing{flex:1;padding:10px var(--inset) 14px;min-height:0;overflow:auto;overscroll-behavior:contain;scroll-padding:14px}
