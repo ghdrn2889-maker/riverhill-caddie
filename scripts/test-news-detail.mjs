@@ -55,7 +55,8 @@ assert.equal(playing.match(/<iframe/g).length,1);
 assert.match(playing,/youtube\.com\/embed\/Abc1234_567\?/);
 assert.doesNotMatch(playing,/위아래로 넘겨|1 <span>\/ 2|cn-step|유튜브에서 보기/);
 assert.doesNotMatch(playing,/data-cn="shortPlayback"/);
-for(const action of ['shortList','shortSearch','shortInfo','shortSave','shortShare','shortAudio']){
+assert.doesNotMatch(playing,/data-cn="shortSearch"/);
+for(const action of ['shortList','shortInfo','shortSave','shortShare','shortAudio']){
   assert.ok(playing.includes('data-cn="'+action+'"'));
 }
 assert.match(playing,/cn-short-sheet" hidden/);

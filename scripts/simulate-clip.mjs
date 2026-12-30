@@ -252,15 +252,21 @@ async function run(name,script,index){
    const endTitle=await p.evaluate(()=>document.querySelector('.cn-neighbor:last-child img')?.src);
    await items.evaluate(el=>el.scrollLeft=el.scrollWidth);
    await cards.nth(21).waitFor({state:'attached'});
-   await tap('.cn-short-filter [data-cn=shortLayout]');
+   const controls=await p.locator('.cn-short-filter button').evaluateAll(all=>all.map(b=>b.dataset.cn));
+   if(controls.join(',')!=='shortSaved,back'||await p.locator('.cn-short-sheet input').count())throw Error('film header');
+   await tap('.cn-film-grip');
    if(!await p.locator('.cn-film-grid').count()||await items.evaluate(e=>e.scrollTop<=0))throw Error('film anchor lost');
-   await tap('.cn-short-filter [data-cn=shortLayout]');
-   await tap('shortFind');
-   await p.locator('.cn-short-filter input').fill(title);
-   if(await cards.first().locator('b').innerText()!==title)throw Error('short search');
-   await tap('.cn-film-mark');await tap('shortClear');await tap('shortSaved');
+   await tap('.cn-film-grip');
+   await items.evaluate(el=>el.scrollLeft=0);
+   await p.locator('.cn-film-mark').nth(1).tap();await tap('shortSaved');
    if(await cards.count()!==1||await cards.first().locator('b').innerText()!==title)throw Error('saved filter');
-   await tap('.cn-film-mark');await tap('shortAll');
+   const savedButton=p.locator('[data-cn=shortSaved]');
+   const before=(await savedButton.boundingBox()).y;
+   await tap('.cn-film-mark');
+   if(await cards.count())throw Error('removed bookmark');
+   if(Math.abs((await savedButton.boundingBox()).y-before)>1)throw Error('empty list moved header');
+   await tap('shortSaved');
+   if(await cards.count()<2||await p.locator('.cn-short-filter strong').innerText()!=='쇼츠 목록')throw Error('return to all shorts');
    if((await read()).id!==current.id||endTitle!==await p.evaluate(()=>document.querySelector('.cn-neighbor:last-child img')?.src))throw Error('queue changed');
  },
  error:()=>fault('error'),blocked:()=>fault('blocked'),ignore:()=>fault('ignore'),retry:()=>tap('retryClip')
