@@ -378,7 +378,7 @@ const handlers=new Map(),rotation=[];
 const screenDoc={
   addEventListener(k,f){handlers.set(k,f);},
   removeEventListener(k,f){if(handlers.get(k)===f)handlers.delete(k);},
-  async exitFullscreen(){this.fullscreenElement=null;handlers.get('fullscreenchange')();}
+  async exitFullscreen(){this.fullscreenElement=null;handlers.get('fullscreenchange')?.();}
 };
 const orientation={async lock(type){rotation.push(type);},unlock(){rotation.push('unlock');}};
 const screenHistory={
@@ -388,7 +388,7 @@ const screenHistory={
 };
 const hints=[];
 const screenWindow={...events,screen:{orientation},addEventListener(k,f){handlers.set(k,f);},removeEventListener(k){handlers.delete(k);}};
-const bindScreen=vm.runInNewContext(src.replace(/\}\)\(\);\s*$/, 'return (session,box)=>{clipSession=session;stack=[];toast=hint;main={scrollTop:24,focus(){}};bindWideScreen(session,box);};})();'),{
+const bindScreen=vm.runInNewContext(src.replace(/\}\)\(\);\s*$/, 'return (session,box)=>{clipSession=session;stack=[];toast=hint;main=window.testRoot||{scrollTop:24,focus(){}};bindWideScreen(session,box);};})();'),{
   window:screenWindow,document:screenDoc,history:screenHistory,clearTimeout,setTimeout,hint:t=>hints.push(t)
 });
 const flags=new Set();
@@ -513,10 +513,99 @@ assert.ok(flags.has('cn-expanded'));
 wideSession.shrink();
 assert.equal(screenHistory.state,null);
 assert.equal(flags.size,0);
+// A rejected scroll-only orientation request must not consume the next gesture.
+Object.assign(screenWindow,{innerWidth:390,innerHeight:844});
+orientation.type='portrait-primary';
+orientation.lock=async()=>{throw Object.assign(Error(),{name:'SecurityError'});};
+await wideSession.expand(true);
+await new Promise(resolve=>setImmediate(resolve));
+assert.equal(wideSession.isWide(),false);
+assert.equal(screenHistory.state,null);
+orientation.lock=async type=>{rotation.push(type);};
+screenWindow.navigator.userActivation.isActive=true;
+await wideSession.expand(true);
+assert.equal(screenDoc.fullscreenElement,box);
+await screenDoc.exitFullscreen();
 wideSession.disposeWide();
 assert.equal(handlers.has('resize'),false);
 assert.equal(panEvents.size,0);
 assert.equal(handlers.has('fullscreenchange'),false);
+// Choosing a recommendation or stepping between clips can reuse an existing player
+// after Android Back closed the browser fullscreen context.
+{
+  const selected=[];
+  const click=vm.runInNewContext(src.replace(/\}\)\(\);\s*$/, `
+    handleAction=(_event,_button,act)=>{clipSession={startCinema:()=>selected.push(act)};};
+    return handle;
+  })();`),{window:screenWindow,document:screenDoc,selected});
+  const tap=(cn,isTrusted=true)=>click({isTrusted,target:{closest:()=>({dataset:{cn}})}});
+  tap('play:1',false);tap('watchTab:related');tap('miniClose');
+  tap('play:1');tap('watchWide:2');tap('nextClip');tap('prevClip');tap('miniOpen');
+  assert.deepEqual(selected,['play','watchWide','nextClip','prevClip','miniOpen']);
+}
+// Installed Android, a tapped wide video, then multiple folds after tap activation expires.
+{
+  let requests=0;
+  const root=screenWindow.testRoot={scrollTop:0,focus(){},async requestFullscreen(){
+    assert.ok(screenWindow.navigator.userActivation.isActive);
+    requests++;
+    screenDoc.fullscreenElement=this;
+    handlers.get('fullscreenchange')();
+  }};
+  const installed={frame};
+  bindScreen(installed,box);
+  await installed.startCinema();
+  assert.equal(screenDoc.fullscreenElement,root);
+  assert.equal(installed.isWide(),false);
+  screenWindow.navigator.userActivation.isActive=false;
+  for(let i=0;i<4;i++){
+    // The first swipe must work without having folded the player at all.
+    if(i){
+      installed.mini={};installed.rebase();
+      installed.mini=null;installed.rebase();
+    }
+    await drag(98);
+    assert.equal(installed.isWide(),true);
+    assert.equal(rotation.at(-1),'landscape');
+    assert.equal(flags.has('cn-expanded'),false);
+    Object.assign(screenWindow,{innerWidth:844,innerHeight:390});
+    orientation.type='landscape-primary';
+    handlers.get('resize')();
+    assert.ok(flags.has('cn-expanded'));
+    pan.onscrollend=null;
+    pan.scrollTop-=60;
+    panEvents.get('scroll')({timeStamp:10});
+    await new Promise(resolve=>setTimeout(resolve,135));
+    assert.equal(installed.isWide(),true,'a pause during a drag must not start a second fold');
+    pan.scrollTop-=70;
+    panEvents.get('scroll')({timeStamp:190});
+    panEvents.get('scrollend')();
+    delete pan.onscrollend;
+    assert.equal(flags.size,0);
+    assert.equal(screenDoc.fullscreenElement,root);
+    assert.equal(screenHistory.state,null);
+    assert.equal(rotation.at(-1),'unlock');
+    Object.assign(screenWindow,{innerWidth:390,innerHeight:844});
+    orientation.type='portrait-primary';
+  }
+  assert.equal(requests,1);
+  installed.disposeWide();
+  screenWindow.matchMedia=()=>({matches:false});
+  const nextVideo={frame};
+  bindScreen(nextVideo,box);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(screenDoc.fullscreenElement,root);
+  await drag(98);
+  await screenDoc.exitFullscreen();
+  assert.equal(nextVideo.isWide(),false);
+  screenWindow.navigator.userActivation.isActive=true;
+  await nextVideo.expand();
+  assert.equal(screenDoc.fullscreenElement,root);
+  nextVideo.disposeWide();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(screenDoc.fullscreenElement,null);
+  delete screenWindow.testRoot;
+}
 // 브라우저가 영상 스와이프를 거절해도 화면을 밀거나 별도 안내 행을 추가하지 않는다.
 {
   const state=new Set(),container={

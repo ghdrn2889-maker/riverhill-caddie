@@ -443,6 +443,14 @@ function sendForm(f,amend=false){
 function handle(ev){
   const b=ev.target.closest('[data-cn]');if(!b)return;
   const [act,id]=b.dataset.cn.split(':');
+  handleAction(ev,b,act,id);
+  // Android 뒤로가기가 기본 전체화면을 닫아도 다음 영상 선택에서 다시 준비한다.
+  // 추천·이전·다음은 iframe을 재사용하므로 최초 재생과 같은 경로로 처리한다.
+  if(ev.isTrusted&&['play','watchWide','prevClip','nextClip','miniOpen'].includes(act)){
+    clipSession?.startCinema?.();
+  }
+}
+function handleAction(ev,b,act,id){
   if(act==='ytDraft')return beginDraft(b);
   if(act==='ytComments')return openComments();
   if(act==='ytSort'){
@@ -1582,21 +1590,22 @@ function bindWideSwipe(session,pan){
     clearTimeout(timeout);
     const dy=session.mini&&surface&&baseWidth?y*surface.clientWidth/baseWidth:y;
     follow(dy,ev?.timeStamp||Date.now());
-    if(session.mini){
-      // 첫 스크롤이 끝날 때 복귀한다. 복귀 뒤에는 새 스와이프를 즉시 받는다.
+    if(session.mini||full){
+      // 회전 도중 같은 손동작의 남은 스크롤로 한 번 더 축소되지 않도록
+      // 전체화면과 미니플레이어 모두 스크롤이 끝날 때 일반 화면으로 돌아간다.
       if(!('onscrollend' in pan)){
-        const atEnd=pan.scrollHeight-pan.clientHeight-pan.scrollTop<2;
+        const atEnd=full?pan.scrollTop<2:pan.scrollHeight-pan.clientHeight-pan.scrollTop<2;
         timeout=setTimeout(settle,atEnd?90:180);
       }
       return;
     }
     // 큰 플릭에 관성 스크롤이 끝날 때까지 기다리지 않는다.
-    if((!full&&y>88)||(Math.abs(y)>115&&Math.abs(velocity)>.55))return settle();
+    if(y>88||(Math.abs(y)>115&&Math.abs(velocity)>.55))return settle();
     timeout=setTimeout(settle,105);
   }
   // 직접 쓸어 올린 경우 pointerup의 일시적 사용자 활성화가 사라지기 전에 전체화면을 요청한다.
   function down(ev){
-    if(!full&&session.isWide?.())return;
+    if(!full&&session.isWide?.()&&!session.needsTap)return;
     if(!ev.isPrimary||ev.button!==0||!ev.target.closest(session.mini?'.cn-mini-title':'.cn-watch-title,.cn-shrink'))return;
     track={id:ev.pointerId,y:ev.clientY,x:ev.clientX};
     ev.target.setPointerCapture(ev.pointerId);
@@ -1646,6 +1655,25 @@ function bindWideScreen(session,box){
   const current=()=>document.fullscreenElement||document.webkitFullscreenElement;
   const pan=box.querySelector('.cn-pan'),host=box.closest?.('.cn-cinema');
   const target=host||box,swipe=pan&&bindWideSwipe(session,pan);
+  const root=main;
+  const inCinema=()=>!!root&&current()===root;
+  const installed=(inCinema()||window.matchMedia?.('(display-mode: standalone)').matches)&&/Android/i.test(window.navigator?.userAgent||'');
+  // 설치형 Android에서는 iframe 스크롤만으로 방향 잠금이 거부될 수 있어
+  // 재생을 직접 누를 때 클립 영역을 전체화면으로 연다.
+  // 영상 크기는 유지하고 사용자가 위로 쓸 때 방향과 배치만 바꾼다.
+  if(installed&&pan&&root?.requestFullscreen&&document.fullscreenEnabled!==false){
+    const exitIfUnused=()=>{
+      if(inCinema()&&(clipSession===session||!clipSession?.startCinema))document.exitFullscreen().catch(()=>{});
+    };
+    session.releaseCinema=()=>Promise.resolve().then(exitIfUnused);
+    session.startCinema=async()=>{
+      if(disposed||session!==clipSession||current())return;
+      try{
+        await root.requestFullscreen({navigationUI:'hide'});
+        if(disposed)exitIfUnused();
+      }catch{ /* 거절되면 일반 플레이어의 전체화면 버튼을 사용한다. */ }
+    };
+  }
   session.rebase=()=>{clearOffer();swipe?.reset(false);};
   let lock,opening=false,disposed=false,returnY=0,retry,verify,leaving=false,active=false,failed=false;
   const portrait=()=>pan&&window.innerWidth>0&&
@@ -1667,8 +1695,15 @@ function bindWideScreen(session,box){
   function lockLandscape(second=false){
     if(disposed||leaving||lock||!orientation?.lock)return;
     const attempt=lock={};
-    const again=()=>{
-      if(disposed||leaving||attempt!==lock||second)return;
+    const again=err=>{
+      if(disposed||leaving||attempt!==lock)return;
+      // 설치형 앱에서도 브라우저가 회전 권한을 거부할 수 있다. 제목 터치를 막은 채 재시도하지 않는다.
+      if(session.inlineFull&&session.needsTap&&err?.name==='SecurityError'){
+        failed='gesture';
+        session.shrink();
+        return;
+      }
+      if(second)return;
       clearTimeout(retry);
       retry=setTimeout(()=>{
         if(attempt!==lock||(active&&pan&&window.innerWidth&&!portrait()))return;
@@ -1681,7 +1716,7 @@ function bindWideScreen(session,box){
         if(attempt===lock)measure();
       },again);
       if(!second&&portrait())retry=setTimeout(()=>{if(portrait())again();},870);
-    }catch{again();}
+    }catch(err){again(err);}
   }
   function display(expanded){
     if(box.classList.contains('cn-expanded')===expanded)return;
@@ -1722,6 +1757,10 @@ function bindWideScreen(session,box){
   function sync(){
     if(disposed)return;
     const full=current();
+    if(inCinema()){
+      if(!active)unlock();
+      return;
+    }
     if(leaving){if(!full&&!session.inlineFull)restore();return;}
     if(full===target||session.inlineFull){
       if(!active){
@@ -1734,10 +1773,24 @@ function bindWideScreen(session,box){
     else unlock();
   }
   session.expand=async(fromSwipe=false)=>{
-    if(disposed||current()||session.mini||active||opening||leaving||session!==clipSession)return;
+    if(disposed||session.mini||active||opening||leaving||session!==clipSession)return;
+    if(current()&&!inCinema())return;
     clearOffer();
     if(notice)notice.textContent='';
     returnY=main.scrollTop;
+    if(!current()&&session.startCinema&&window.navigator?.userActivation?.isActive){
+      opening=true;
+      try{await session.startCinema();}finally{opening=false;}
+      if(disposed||session!==clipSession||session.mini)return;
+    }
+    if(inCinema()){
+      active=true;
+      box.cnFlight?.cancel();
+      swipe?.reset(false);
+      lockLandscape();
+      measure();
+      return;
+    }
     const standalone=window.matchMedia?.('(display-mode: standalone)').matches||window.matchMedia?.('(display-mode: fullscreen)').matches;
     const appGesture=fromSwipe&&standalone&&window.navigator?.userActivation?.isActive===false;
     if(!appGesture&&target.requestFullscreen&&document.fullscreenEnabled!==false){
@@ -1784,6 +1837,7 @@ function bindWideScreen(session,box){
     window.visualViewport?.removeEventListener('resize',measure);
     unlock();
     if(current()===target)document.exitFullscreen().catch(()=>{});
+    else if(inCinema())session.releaseCinema?.();
   };
 }
 // 축소 중에도 같은 iframe을 화면에 둔다. 부모를 옮기거나 src를 바꾸면 재생이 끊긴다.

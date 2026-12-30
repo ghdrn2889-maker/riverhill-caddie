@@ -515,6 +515,8 @@ body:has(#cn-page[open]){overflow:hidden}
 #cn-page .cn-pan::after{content:"";display:block;height:720px}
 #cn-page .cn-pan{overscroll-behavior:contain}
 #cn-page .cn-cinema:is(:fullscreen,:-webkit-full-screen){background:#fff;width:100%;height:100%}
+#cn-page main:fullscreen{background:#fff}
+#cn-page .cn-watch-title h2{pointer-events:none}
 #cn-page .cn-watch-title,#cn-page .cn-shrink{touch-action:pan-x;user-select:none}
 #cn-page .cn-cinema.cn-folding .cn-view-info{opacity:calc(1 - var(--cn-progress,0) * .8)}
 @media(orientation:portrait){
