@@ -284,7 +284,7 @@ console.log('Plaza shuffle passed: stable playback, different first cards, origi
 {
   const listeners={},history={state:null,backCalls:0,pushState(s){this.state=s;},back(){this.backCalls++;}};
   const sheet={
-    children:[{},{focus(){}},{},{}],setAttribute(){},showModal(){this.open=true;},
+    children:[{},{focus(){},addEventListener(){}},{},{}],setAttribute(){},showModal(){this.open=true;},
     addEventListener(k,fn){listeners[k]=fn;},querySelector:()=>null,
     close(){this.open=false;},remove(){this.removed=true;}
   };

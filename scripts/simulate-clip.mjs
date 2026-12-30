@@ -21,6 +21,9 @@ const cases={
  myPage:'seedMine mine records checkRecords returnMine savedMine returnMine following home shorts shortDown back',
  myMini:'first fold mine checkBar following home open fold close',
  myReplay:'seedMine mine records first drag checkReturn close returnMine home',
+ scrollTabs:'checkScroll first fold checkScroll open fold close',
+ historyTabs:'seedMine mine records openSubs mine records home mine records shorts shortDown back returnMine',
+ historyResume:'seedMine mine records replayPoint fold close',
  myRecord:'first watchLong fold mine checkNew close records removeNew',
  deep:'first fold deep fold open closeMini',
  drag:'first drag deep drag open drag close',
@@ -146,10 +149,26 @@ async function run(name,script,index){
  seedMine:()=>p.evaluate(()=>{
    meState.profile={boardName:'김캐디'};
    const now=Date.now();
-   localStorage.setItem('caddie.clips.v1.1',JSON.stringify({played:[[0,0],[2,1],[3,29],[4,3]].map(([n,days])=>['v'+String(n).padStart(10,'0'),now-days*86400000])}));
+   localStorage.setItem('caddie.clips.v1.1',JSON.stringify({progress:{v0000000000:[37,300]},played:[[0,0],[2,1],[3,29],[4,3]].map(([n,days])=>['v'+String(n).padStart(10,'0'),now-days*86400000])}));
    window.reloadMemory();
  }),
  mine:()=>tap('libraryTab:my'),home:()=>tap('libraryTab:home'),
+ openSubs:async()=>{await tap('libraryTab:following');await p.waitForSelector('.cn-channel-shelf')},
+ replayPoint:async()=>{
+   await tap('.cn-history-wide .cn-open-video');
+   if(new URL(await p.locator('.cn-screen iframe').getAttribute('src')).searchParams.get('start')!=='37')throw Error('history start lost');
+ },
+ checkScroll:async()=>{
+   const feed=p.locator('#cn-page main'),bar=p.locator('.cn-clip-nav');
+   const move=async y=>{await feed.evaluate((el,y)=>el.scrollTop=y,y);await sleep(320)};
+   await move(290);
+   if((await bar.boundingBox()).y<800)throw Error('tabs still visible');
+   await move(287);
+   if((await bar.boundingBox()).y<800)throw Error('tabs jitter');
+   await move(275);
+   if((await bar.boundingBox()).y>745)throw Error('tabs not revealed');
+   await move(0);
+ },
  records:()=>tap('.cn-my-rail [data-cn=watchHistory]'),savedMine:()=>tap('.cn-my-rail [data-cn=watchSaved]'),
  returnMine:async()=>{await tap('.cn-library-bar [data-cn=back]');await p.waitForSelector('.cn-my-profile')},
  checkBar:async()=>{
@@ -157,7 +176,7 @@ async function run(name,script,index){
    if(mini.y+mini.height>nav.y||nav.y+nav.height>801)throw Error('mini/nav overlap');
  },
  checkRecords:async()=>{
-   const ids=()=>p.locator('.cn-video-row .cn-open-video').evaluateAll(els=>els.map(e=>Number(e.dataset.cn.split(':v')[1])).join(','));
+   const ids=()=>p.locator('.cn-history-card .cn-open-video').evaluateAll(els=>els.map(e=>Number(e.dataset.cn.split(':v')[1])).join(','));
    if(await ids()!=='0,2,4'||await p.locator('.cn-day').count()!==3)throw Error('history order, grouping or expiry');
    await tap('watchFilter:short');
    if(await ids()!=='2')throw Error('short filter');
@@ -166,15 +185,15 @@ async function run(name,script,index){
    if(await ids()!=='4')throw Error('search by channel');
    await tap('libraryClear');
    if(await ids()!=='0,4')throw Error('reset search');
-   await tap('.cn-history-options summary');await tap('watchPause');
+   await tap('watchOptions');await tap('.cn-history-options [data-cn=watchPause]');
    if(!await p.evaluate(()=>JSON.parse(localStorage.getItem('caddie.clips.v1.1')).paused))throw Error('pause');
-   await tap('.cn-history-options summary');await tap('watchPause');
+   await tap('watchOptions');await tap('.cn-history-options [data-cn=watchPause]');
    await tap('watchFilter:all');
-   await tap('.cn-video-row .cn-card-more');await tap('watchRemove:v0000000000');
+   await tap('.cn-history-card .cn-card-more');await tap('watchRemove:v0000000000');
    if(await ids()!=='2,4')throw Error('remove');
    await tap('undoClip');
    if(await ids()!=='0,2,4')throw Error('undo');
-   await tap('.cn-history-options summary');p.once('dialog',d=>d.accept());await tap('watchClear');
+   await tap('watchOptions');p.once('dialog',d=>d.accept());await tap('watchClear');
    if(await ids()!=='')throw Error('clear');
  },
  watchLong:()=>sleep(9300),
@@ -183,8 +202,8 @@ async function run(name,script,index){
    if(await p.locator('.cn-my-rail .cn-open-video').first().getAttribute('data-cn')!=='play:'+former.id)throw Error('real watch not recorded');
  },
  removeNew:async()=>{
-   await tap('.cn-video-row .cn-card-more');await tap('.cn-card-menu [data-cn^="watchRemove:"]');
-   if(await p.locator('.cn-video-row').count())throw Error('remaining records');
+   await tap('.cn-history-card .cn-card-more');await tap('.cn-card-menu [data-cn^="watchRemove:"]');
+   if(await p.locator('.cn-history-card').count())throw Error('remaining records');
  },
  firstEdge:async()=>{await swipeShort(-1);wanted=former.id;await sleep(320)},
  resumeShort:async()=>{
