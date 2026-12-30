@@ -54,10 +54,11 @@ const playing=clips(all,first.id,true);
 assert.equal(playing.match(/<iframe/g).length,1);
 assert.match(playing,/youtube\.com\/embed\/Abc1234_567\?/);
 assert.doesNotMatch(playing,/위아래로 넘겨|1 <span>\/ 2|cn-step|유튜브에서 보기/);
-for(const action of ['shortList','shortSearch','shortInfo','shortSave','shortShare']){
+for(const action of ['shortList','shortSearch','shortInfo','shortSave','shortShare','shortAudio']){
   assert.ok(playing.includes('data-cn="'+action+'"'));
 }
 assert.match(playing,/cn-short-sheet" hidden/);
+assert.match(playing,/class="cn-reel-seek".*type="range"/);
 assert.match(playing,/제목 &lt;예시&gt;/);
 assert.doesNotMatch(playing,/<예시>/);
 const caption=vm.runInNewContext(src.replace(/\}\)\(\);\s*$/, `
@@ -122,6 +123,7 @@ assert.equal(playing.match(/class="cn-neighbor"/g).length,2);
 assert.match(playing,/class="cn-reel-window"><div class="cn-track"/);
 assert.doesNotMatch(clips([first],first.id,true),/cn-reels/);
 assert.doesNotMatch(wide,/cn-reels/);
+assert.doesNotMatch(wide,/cn-reel-seek|shortAudio/);
 // 짧게 밀어도 손을 떼기 전에 다음 영상을 요청하고, 같은 동작의 관성은 한 번만 처리한다.
 const moves=[],requests=[];
 let resize,animation;
@@ -137,14 +139,19 @@ const mount=vm.runInNewContext(src.replace(/\}\)\(\);\s*$/, `
   matchMedia:()=>({matches:false}),
   ResizeObserver:class{constructor(fn){resize=fn}observe(){}disconnect(){resize=null;}}
 });
-const track={style:Object.freeze({}),animate(frames){return animation={frames,cancel(){}};}};
-const rail={clientHeight:760,isConnected:true,querySelector(s){assert.equal(s,'.cn-track');return track;},onscrollend:null,addEventListener(k,f){this[k]=f;},removeEventListener(k,f){assert.equal(this[k],f);delete this[k];}};
+const track={style:{setProperty(k,v){this[k]=v}},animate(frames){return animation={frames,cancel(){}};}};
+const rail={clientHeight:760,isConnected:true,querySelector(s){
+  if(s==='.cn-screen iframe')return {getBoundingClientRect:()=>({left:8,top:74,width:360,height:620})};
+  if(s==='.cn-player')return {getBoundingClientRect:()=>({left:8,top:26})};
+  assert.equal(s,'.cn-track');return track;
+},onscrollend:null,addEventListener(k,f){this[k]=f;},removeEventListener(k,f){assert.equal(this[k],f);delete this[k];}};
 const unmount=mount(rail,all);
 assert.equal(rail.scrollTop,760);
 rail.scrollTop+=9;rail.scroll();rail.scrollend();assert.equal(animation,undefined);
 assert.equal(rail.scrollTop,760);
 assert.deepEqual(requests,[]);
 rail.scrollTop+=15;rail.scroll();
+assert.deepEqual(['x','y','w','h'].map(k=>track.style['--reel-'+k]),['0px','48px','360px','620px']);
 assert.deepEqual(requests,[all[2].id]);
 assert.deepEqual(moves,[]);
 assert.equal(animation.frames[1].translate,'0 -100%');

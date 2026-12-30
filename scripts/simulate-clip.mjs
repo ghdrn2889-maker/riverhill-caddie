@@ -59,6 +59,7 @@ const cases={
  commentsRotate:'first comments grip landscape portrait fold open dismiss',
  commentsBack:'deep comments grip dismiss next',
  shelf:'shorts shortRace',
+ shortFit:'shorts shortLayout shortDown shortUp comments grip grip dismiss list pick',
  shortFail:'shorts shortError retry',
  returnTab:'latest deep fold first drag',
  history:'first fold search back open fold close',
@@ -113,6 +114,27 @@ async function run(name,script,index){
  const pan=delta=>p.locator('.cn-pan').evaluate((el,d)=>{el.scrollTop+=d},delta);
  const fault=async f=>{await p.evaluate(f=>window.lab.fault=f,f);await tap('nextClip')};
  const actions={
+ shortLayout:async()=>{
+  for(const [w,h] of [[320,568],[360,640],[360,696],[360,720],[390,844],[412,915],[430,932],[800,360],[width,800]]){
+   await p.setViewportSize({width:w,height:h});
+   await p.evaluate(async()=>{
+    await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+    const root=document.querySelector('.cn-player'),frame=root.querySelector('iframe').getBoundingClientRect();
+    if(frame.width<200||frame.height<200||frame.left<0||frame.bottom>innerHeight+1||frame.top<0)throw Error('short size '+innerWidth);
+    if(innerWidth<=430&&Math.min(frame.width,frame.height*9/16)<innerWidth*.83)throw Error('short fit '+innerWidth);
+    const buttons=[...root.querySelectorAll('button,input')].filter(b=>b.getClientRects().length);
+    for(const key of ['back','shortList','shortAudio','shortInfo','ytComments','shortSave','shortShare']){
+     if(!buttons.some(b=>b.dataset.cn===key))throw Error('missing '+key);
+    }
+    for(const b of buttons){
+     const r=b.getBoundingClientRect();
+     if(r.left<-.5||r.right>innerWidth+.5||r.bottom>innerHeight+.5||r.top<-.5||
+       Math.min(frame.right,r.right)-Math.max(frame.left,r.left)>.5&&Math.min(frame.bottom,r.bottom)-Math.max(frame.top,r.top)>.5)
+       throw Error('short control '+innerWidth+' '+(b.dataset.cn||b.className)+' '+JSON.stringify(r));
+    }
+   });
+  }
+ },
  following:()=>tap('libraryTab:following'),
  landscape:()=>p.setViewportSize({width:800,height:width}),portrait:()=>p.setViewportSize({width,height:800}),
  wide:async()=>{await tap('expandWide');await actions.landscape();await p.waitForSelector('.cn-expanded')},
@@ -235,6 +257,9 @@ async function run(name,script,index){
  for(const op of script.split(' ')){
    const step={op};steps.push(step);wanted=null;
    await actions[op]();
+   // 기존 가로 영상 댓글의 margin-top 복귀 시간은 230ms다. 중간 프레임을 최종 위치로 검사하지 않는다.
+   if(op==='dismiss')await p.waitForFunction(()=>!document.querySelector('.cn-reading')&&
+      Math.abs(document.querySelector('.cn-cinema .cn-screen')?.getBoundingClientRect().top||0)<5,null,{timeout:1100});
    if(op==='drag')await p.waitForSelector('.cn-docked',{timeout:1800});
    if(['miniDrop','titleDrop'].includes(op))await p.waitForSelector('.cn-docked',{state:'detached',timeout:1200});
    await sleep(op==='partial'?10:op==='miniNudge'?75:['drag','open','fold','shortDown','shortUp','fastOpen','grip'].includes(op)?355:145);

@@ -1419,6 +1419,17 @@ function bindReels(rail){
     const step=Math.sign(offset);
     const {list,i}=queue(view.id,true);
     const id=list[(i+step+list.length)%list.length].id;
+    // 다음 영상의 썸네일도 같은 영상 칸 안에 맞춰 메뉴 위치에서 크기가 튀지 않게 한다.
+    if(!reduced()){
+      const video=rail.querySelector('.cn-screen iframe')?.getBoundingClientRect?.();
+      const base=rail.querySelector('.cn-player')?.getBoundingClientRect?.();
+      if(video?.width&&base){
+        track.style.setProperty('--reel-x',video.left-base.left+'px');
+        track.style.setProperty('--reel-y',video.top-base.top+'px');
+        track.style.setProperty('--reel-w',video.width+'px');
+        track.style.setProperty('--reel-h',video.height+'px');
+      }
+    }
     // 요청과 슬라이드를 겹쳐 유튜브 준비 시간을 줄인다. 준비 전에는 기본 재생 경로 사용.
     let loaded=false;
     if(clipSession?.ready&&clipSession.frame.isConnected){
@@ -1506,6 +1517,7 @@ function youtubeAPI(){
   return youtubeReady;
 }
 function destroyVideo(session){
+  session.releaseShort?.();
   if(session.loadCheck)clearTimeout(session.loadCheck);
   if(session.watchTimer)clearInterval(session.watchTimer);
   session.disposeWide?.();
@@ -2365,6 +2377,7 @@ function attachPlayer(frame){
       onReady:()=>{
         if(session!==clipSession||!frame.isConnected)return;
         session.ready=true;
+        if(frame.closest?.('.cn-player'))bindShortControls(session);
         observePlay(session);
         if(session.player?.getPlayerState?.()===1)session.playing();
       },
@@ -2400,6 +2413,7 @@ function selectClip(id,swiped=false,loaded=false){
     showCommentCount();
     if(rail&&!swiped)releaseReels=bindReels(rail);
     session.frame.title=next.querySelector('iframe').title;
+    session.syncShort?.();
     session.watchLoad?.(id);
     if(!loaded){
       try{session.player.loadVideoById(id);}
@@ -2412,8 +2426,60 @@ function selectClip(id,swiped=false,loaded=false){
 // 쇼츠 도구는 영상 위를 덮지 않는다. 목록을 열어도 기존 플레이어는 계속 재생한다.
 function shortBar(){
   return '<div class="cn-clip-bar">'+btn('back',svg('back'),'뒤로')+
-    '<h1>'+btn('shortList','쇼츠'+svg('down'),'쇼츠 목록','cn-short-menu')+'</h1>'+
+    '<h1>'+btn('shortList','쇼츠'+svg('down')+'<span class="cn-queue-icon">'+svg('list')+'</span>','쇼츠 목록 및 검색','cn-short-menu')+'</h1>'+
+    '<button type="button" data-cn="shortAudio" aria-label="소리 끄기" disabled>'+svg('audio')+'</button>'+
     btn('shortSearch',svg('search'),'쇼츠 검색')+btn('shortInfo',svg('dots'),'영상 정보 및 재생 옵션')+'</div>';
+}
+// 공식 플레이어의 현재 영상과 일치할 때만 소리와 탐색 위치를 표시한다.
+function bindShortControls(session){
+  const root=session.frame.closest('.cn-player'),player=session.player;
+  const seek=root.querySelector('.cn-reel-seek');
+  if(!seek)return;
+  let dragging=false,activeId;
+  const paint=value=>{
+    seek.value=String(value);
+    seek.style.setProperty('--played',(value/10)+'%');
+  };
+  function sync(){
+    if(clipSession!==session||document.hidden)return;
+    if(activeId!==view.id){
+      activeId=view.id;dragging=false;paint(0);seek.disabled=true;
+    }
+    const sound=root.querySelector('[data-cn=shortAudio]');
+    if(sound&&player.isMuted&&player.mute&&player.unMute){
+      const muted=player.isMuted()||player.getVolume?.()===0;
+      if(sound.disabled||sound.dataset.mute!==String(muted)){
+        sound.disabled=false;sound.dataset.mute=String(muted);
+        sound.setAttribute('aria-label',muted?'소리 켜기':'소리 끄기');
+        sound.innerHTML=svg(muted?'silent':'audio');
+      }
+    }
+    if(dragging||player.getVideoData?.()?.video_id!==activeId)return;
+    const total=player.getDuration?.(),at=player.getCurrentTime?.();
+    seek.disabled=!player.seekTo||!(total>0);
+    if(total>0&&Number.isFinite(at)){
+      paint(Math.min(1000,Math.round(at*1000/total)));
+      seek.setAttribute('aria-valuetext',Math.round(at)+'초 / '+Math.round(total)+'초');
+    }
+  }
+  session.toggleShortAudio=()=>{
+    if(player.isMuted()||player.getVolume?.()===0){
+      if(player.getVolume?.()===0)player.setVolume?.(75);
+      player.unMute();
+    }else player.mute();
+    sync();
+  };
+  seek.oninput=()=>{dragging=true;paint(+seek.value);};
+  seek.onchange=()=>{
+    dragging=false;
+    if(!seek.disabled&&activeId===view.id&&player.getVideoData?.()?.video_id===activeId)
+      player.seekTo(player.getDuration()*Number(seek.value)/1000,true);
+  };
+  seek.onpointercancel=seek.onblur=()=>{dragging=false;};
+  session.syncShort=sync;
+  sync();
+  const tick=setInterval(sync,250);
+  session.releaseShort=()=>clearInterval(tick);
 }
 function shortCaption(v){
   const saved=!!prefs?.shorts?.has(v.id);
@@ -2423,12 +2489,14 @@ function shortCaption(v){
   const parts=title.split(/\s+[｜|]\s+/);
   const headline=parts.length>=3?[...parts.slice(1),parts[0]].join(' · '):title;
   const text='<b class="cn-short-title">'+e(headline)+'</b>';
-  const author='<span class="cn-short-author">'+
-    channelAvatar(by,v.channel)+'<span aria-live="polite">'+e(by)+'</span></span>';
-  return '<div class="cn-caption">'+btn('shortInfo',text,'영상 정보 · '+title+' · '+by,'cn-short-meta')+author+followButton(v)+
+  const identity=channelAvatar(by,v.channel)+'<span aria-live="polite">'+e(channelName(by))+'</span>';
+  const author=channelOK(v.channel)?btn('visitChannel:'+v.channel,identity,by+' 채널 보기','cn-short-author'):
+    '<span class="cn-short-author">'+identity+'</span>';
+  return '<div class="cn-caption"><div class="cn-reel-details">'+btn('shortInfo',text,'영상 정보 · '+title+' · '+by,'cn-short-meta')+
+    '<div class="cn-reel-by">'+author+followButton(v)+'</div></div><div class="cn-reel-actions">'+
     btn('ytComments',svg('chat')+'<span class="cn-count"></span>','유튜브 댓글과 답글 보기')+
     btn('shortSave',svg('save',saved),saved?'저장 취소':'쇼츠 저장','cn-short-save'+(saved?' picked':''))+
-    btn('shortShare',svg('share'),'영상 공유')+'</div>';
+    btn('shortShare',svg('share'),'영상 공유')+'</div></div>';
 }
 const commentCounts=new Map();
 const compactNumber=n=>n.toLocaleString('ko-KR',{notation:'compact',maximumFractionDigits:1});
@@ -2496,8 +2564,10 @@ function showCommentCount(){
     if(preview)showPreview(video,preview);
     const n=commentCounts.get(video)?.n;
     if(n==null)return;
-    label.textContent=n.toLocaleString('ko-KR');
-    label.closest('button').setAttribute('aria-label','유튜브 댓글 '+label.textContent+'개와 답글 보기');
+    label.textContent=label.closest('.cn-reel-actions')?compactNumber(n):n.toLocaleString('ko-KR');
+    const heading=main.querySelector('.cn-short-sheet .cn-total');
+    if(heading)heading.textContent=n.toLocaleString('ko-KR');
+    label.closest('button').setAttribute('aria-label','유튜브 댓글 '+n.toLocaleString('ko-KR')+'개와 답글 보기');
   };
   if(commentCounts.get(video)?.until>Date.now())return paint();
   // 재생은 기다리지 않는다. 빠르게 넘긴 영상은 요청을 생략한다.
@@ -2763,7 +2833,7 @@ function bindCommentGrip(panel,session){
     if(start===null)return;
     drag=start-ev.clientY;
     move(Math.max(0,Math.min(extent,(expanded?extent:0)+drag)),false);
-    if(!short&&!expanded&&drag<0&&panel.style&&clipMotion(panel)){
+    if(!expanded&&drag<0&&panel.style&&clipMotion(panel)){
       panel.classList.add('cn-reveal');
       panel.style.transform='translateY('+Math.min(-drag,panel.clientHeight)+'px)';
     }
@@ -2772,7 +2842,7 @@ function bindCommentGrip(panel,session){
     if(start===null)return;
     drag=start-ev.clientY;start=null;
     if(!expanded&&drag < -52){
-      if(!short&&clipMotion(panel)&&panel.style.transform){
+      if(clipMotion(panel)&&panel.style.transform){
         const from=panel.style.transform;
         set(false);
         panel.classList.add('cn-reveal');
@@ -2802,7 +2872,8 @@ function bindCommentGrip(panel,session){
     screen.style.removeProperty('margin-top');
   };
   panel.resetGrip=()=>{
-    if(!short)panel.getAnimations?.().forEach(anim=>anim.cancel());
+    panel.getAnimations?.().forEach(anim=>anim.cancel());
+    panel.classList?.remove('cn-reveal');
     if(heading&&heading!==grip)heading.onpointerdown=null;
     grip.onpointercancel=null;grip.onpointerup=null;
     set(false);screen.style.removeProperty('margin-top');host.style.removeProperty('--sheet-lift');
@@ -2818,7 +2889,8 @@ function openComments(){
   view.shortOpen=true;
   panel.setAttribute('aria-label','유튜브 댓글');
   panel.dataset.order='relevance';
-  panel.innerHTML='<button type="button" class="cn-grip" aria-label="댓글 크게 보기" aria-expanded="false"></button><div class="cn-comment-head"><strong>댓글</strong>'+
+  const total=v.short?'<small class="cn-total">'+(commentCounts.get(v.id)?.n?.toLocaleString('ko-KR')||'')+'</small>':'';
+  panel.innerHTML='<button type="button" class="cn-grip" aria-label="댓글 크게 보기" aria-expanded="false"></button><div class="cn-comment-head"><strong>댓글'+total+'</strong>'+
     (v.short?'':commentMiniButton())+
     btn('ytInfo',svg('info'),'유튜브 댓글 안내')+btn('back',svg('close'),'댓글 닫기')+'</div>'+
     '<div class="cn-sort-info" hidden>유튜브 공개 댓글과 답글이에요. 인기순은 유튜브의 관련성 기준이에요. '+
@@ -2894,6 +2966,7 @@ async function shareClip(v,b){
 async function shortAction(act,id,b){
   const {v,list}=queue(view.id,true);
   if(view.page!=='play'||!v?.short)return;
+  if(act==='shortAudio')return clipSession?.toggleShortAudio?.();
   if(act==='shortSave'){
     const set=prefs.shorts,saved=!set.has(v.id);
     if(saved)set.add(v.id);else set.delete(v.id);
@@ -2902,7 +2975,7 @@ async function shortAction(act,id,b){
     const author=main.querySelector('.cn-short-author [aria-live]');
     author.textContent=status;
     clearTimeout(timer);
-    timer=setTimeout(()=>{if(author.isConnected)author.textContent=v.by||'YouTube';},1600);
+    timer=setTimeout(()=>{if(author.isConnected)author.textContent=channelName(v.by);},1600);
     b.classList.toggle('picked',saved);
     b.setAttribute('aria-label',saved?'저장 취소':'쇼츠 저장');
     b.innerHTML=svg('save',saved);
@@ -2936,7 +3009,8 @@ function clipPage(id,playing){
   const display=v.short?'&amp;controls=0&amp;fs=0':swipe?'&amp;controls=1&amp;fs=0':'&amp;controls=1';
   const embed='<iframe title="'+e(clipTitle(v))+
     '" src="https://www.youtube.com/embed/'+v.id+'?playsinline=1&amp;autoplay=1&amp;mute=0&amp;rel=0'+display+control+'" allow="autoplay; encrypted-media; '+pip+'; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>';
-  const screen='<div class="cn-screen">'+(v.short?embed:'<div class="cn-stage">'+
+  const screen='<div class="cn-screen">'+(v.short?embed+
+    '<input class="cn-reel-seek" aria-label="쇼츠 재생 위치" type="range" min="0" max="1000" value="0" disabled>':'<div class="cn-stage">'+
     (swipe?'<div class="cn-pan">'+embed+'</div>':embed)+
     btn('shrinkWide',svg('shrink'),'화면 축소','cn-shrink')+'</div>')+'</div>';
   if(!v.short)return widePlayer(v,list,i,screen,step);
