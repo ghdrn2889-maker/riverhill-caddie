@@ -565,11 +565,10 @@ body:has(#cn-page[open]){overflow:hidden}
 #cn-page .cn-mini-controls svg{box-sizing:border-box;width:31px;height:31px;padding:6px;border-radius:50%;background:#0005;stroke-width:2;pointer-events:none}
 #cn-page .cn-mini-controls button:not(.cn-mini-grip):active{background:#ffffff26;border-radius:10px}
 #cn-page .cn-mini-size{cursor:ew-resize}
+/* 막대를 그리지 않고 가장자리의 탭·드래그·핀치 영역만 유지한다. */
 #cn-page .cn-mini-grip{position:absolute;bottom:100%;align-self:center;width:min(158px,100%);height:40px;cursor:grab}
 #cn-page .cn-mini-top .cn-mini-grip{bottom:auto;top:100%}
 #cn-page .cn-mini-grip:active{cursor:grabbing}
-#cn-page .cn-mini-grip::after{content:"";width:36px;height:4px;background:#fff;border-radius:6px;box-shadow:0 0 0 1px #0004,0 1px 4px #0006;transform:translateY(12px)}
-#cn-page .cn-mini-top .cn-mini-grip::after{transform:translateY(-12px)}
 #cn-page .cn-docked:has(.cn-mini-controls.cn-active) iframe{pointer-events:none}
 @media(prefers-reduced-motion:no-preference){
  #cn-page .cn-cinema.cn-docked .cn-screen{transition:transform .16s ease-out}
