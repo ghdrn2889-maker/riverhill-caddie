@@ -528,49 +528,65 @@ body:has(#cn-page[open]){overflow:hidden}
 #cn-page .cn-player.cn-reading:not(.cn-grabbing) .cn-short-sheet[data-order]:not([hidden]){height:100%}
 #cn-page .cn-player.cn-reading.cn-grabbing .cn-short-sheet[data-order]:not([hidden]){align-self:end}
 #cn-page .cn-player:not(.cn-grabbing) .cn-short-sheet[data-order]{transition:height .2s ease-out}
-#cn-page[data-section=clip] main:has(.cn-docked){padding-bottom:calc(var(--mini-height,244px) + 18px + env(safe-area-inset-bottom))}
-/* The entire app-owned touch surface is inside the dock, in its own row above the iframe. */
+#cn-page[data-section=clip] main:has(.cn-docked){padding-bottom:calc(var(--mini-height,256px) + 18px + env(safe-area-inset-bottom))}
+/* The remote stays below the iframe. Keep the feed interactive outside the dock. */
 #cn-page .cn-cinema.cn-docked{
   --video-width:clamp(356px,52vw,448px);
   --room:calc(100dvw - env(safe-area-inset-left) - env(safe-area-inset-right) - 4px);
-  --limit:calc((100dvh - 62px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * 16 / 9);
+  --limit:calc((100dvh - 74px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * 16 / 9);
   --width:max(200px,min(var(--video-width),var(--room),var(--limit)));
   --edge:clamp(2px,(var(--room) - var(--width)) / 2 + 2px,10px);
   position:fixed;inset:auto calc(env(safe-area-inset-right) + var(--edge)) calc(10px + env(safe-area-inset-bottom)) auto;
   z-index:5;display:flex;flex-direction:column;width:var(--width);height:auto;
-  min-height:0;padding:0;background:transparent;color:#fff;
+  min-height:0;padding:0;background:transparent;pointer-events:none;align-items:center;gap:8px;
 }
 #cn-page .cn-cinema.cn-mini-left{left:calc(env(safe-area-inset-left) + var(--edge));right:auto}
 #cn-page .cn-cinema.cn-mini-top{
-  top:clamp(0px,calc(var(--mini-head,100px) + 2px),calc(100dvh - var(--mini-height,244px) - 10px - env(safe-area-inset-bottom)));
+  top:clamp(0px,calc(var(--mini-head,100px) + 2px),calc(100dvh - var(--mini-height,256px) - 10px - env(safe-area-inset-bottom)));
   bottom:auto;
 }
-#cn-page .cn-library:has(+ .cn-mini-top) .cn-library-list{padding-top:calc(var(--mini-height,244px) + 14px)}
+#cn-page .cn-library:has(+ .cn-mini-top) .cn-library-list{padding-top:calc(var(--mini-height,256px) + 14px)}
 #cn-page .cn-cinema.cn-docked .cn-screen{
   position:relative;flex:none;width:100%;height:auto;max-width:none;min-height:200px;aspect-ratio:16/9;
-  border-radius:0;box-shadow:0 2px 6px #0003,0 8px 22px #0003;
+  pointer-events:auto;border-radius:0;box-shadow:0 2px 6px #0003,0 8px 22px #0003;
 }
 #cn-page .cn-docked .cn-view-info{display:none}
+#cn-page .cn-docked:not(.cn-mini-top)::before{
+  --fade:clamp(0px,(100vw - var(--width) - 6px) * 1.5,22%);
+  content:"";position:absolute;bottom:calc(-10px - env(safe-area-inset-bottom));inset-inline:-2px;
+  height:calc(66px + env(safe-area-inset-bottom));pointer-events:auto;cursor:pointer;
+  background:linear-gradient(to bottom,#ffffffa6,#f6f8fbe6 66%,#fff);
+  -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
+  mask-image:linear-gradient(90deg,transparent,#000 var(--fade),#000 calc(100% - var(--fade)),transparent);
+}
 #cn-page .cn-mini-controls{
-  order:-1;display:flex;align-items:stretch;flex:0 0 44px;
-  border-radius:16px 16px 0 0;user-select:none;touch-action:none;
-  background:linear-gradient(180deg,#252930dd,#14161afa);
-  -webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);
-  box-shadow:inset 0 1px #ffffff28,0 -3px 12px #0001;
+  position:relative;display:flex;align-items:stretch;flex:0 0 48px;width:min(224px,100%);
+  pointer-events:auto;border-radius:32px;user-select:none;touch-action:none;
+  color:#17202d;background:rgba(255,255,255,.95);
+  -webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);
+  box-shadow:inset 0 0 0 1px #ffffffbd,0 0 0 1px #19233617,0 2px 5px #0c15211c,0 6px 18px #0c152125;
 }
 #cn-page .cn-mini-controls button{
-  width:44px;height:44px;min-height:0;flex:none;touch-action:none;color:white;padding:0;border-radius:14px;
+  width:50px;flex:none;touch-action:none;color:inherit;padding:0;border-radius:28px;
 }
 #cn-page .cn-mini-controls svg{
-  box-sizing:border-box;width:27px;height:27px;padding:6px;
-  background:#0005;border-radius:50%;stroke-width:2.25;pointer-events:none;
+  width:21px;height:21px;stroke-width:2;pointer-events:none;
 }
-#cn-page .cn-mini-play svg{stroke-width:1.4}
-#cn-page .cn-mini-close svg{padding:5px}
-#cn-page .cn-mini-controls button:active svg{background:#ffffff30}
-#cn-page .cn-mini-controls .cn-mini-grip{flex:1;cursor:pointer;touch-action:none;-webkit-tap-highlight-color:transparent}
+#cn-page .cn-mini-play svg{width:18px;height:18px;stroke-width:1.4}
+#cn-page .cn-mini-controls .cn-mini-grip{
+  position:relative;isolation:isolate;flex:1;gap:4px;font-size:14px;font-weight:700;
+  letter-spacing:-.035em;white-space:nowrap;color:#fff;
+}
+#cn-page .cn-mini-grip::before{content:"";position:absolute;inset:5px 0;background:#182d46;border-radius:25px;z-index:-1}
+#cn-page .cn-mini-grip svg{width:18px;height:18px;transform:rotate(180deg);stroke-width:2.4}
+#cn-page .cn-mini-controls button:active{opacity:1;transform:scale(.94)}
 #cn-page .cn-mini-controls .cn-mini-grip:active{cursor:grabbing}
-#cn-page .cn-mini-controls :focus-visible{outline-offset:-4px;border-radius:12px}
+#cn-page .cn-mini-controls :focus-visible{outline-offset:-4px}
+@media(prefers-reduced-motion:no-preference){
+  #cn-page .cn-mini-controls{animation:cn-remote-in .23s cubic-bezier(.2,.72,.18,1) .08s backwards}
+  #cn-page .cn-mini-controls button{transition:transform .12s}
+}
+@keyframes cn-remote-in{from{opacity:0;transform:translateY(7px)}}
 #cn-page .cn-cinema .cn-shrink{display:none}
 #cn-page .cn-cinema .cn-screen.cn-expanded{
   position:fixed;inset:0;z-index:10;width:100vw;height:100vh;width:100dvw;height:100dvh;

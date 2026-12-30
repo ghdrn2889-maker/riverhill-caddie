@@ -1737,7 +1737,7 @@ function bindWideScreen(session,box){
 // Keep the original iframe mounted during transitions. Moving it would reload YouTube.
 // 영상 위의 스크롤과 손잡이 드래그가 같은 위치에 착지하도록 좌표계를 공유한다.
 function bindMiniMove(box,session){
-  const tools=box.querySelector('.cn-mini-controls'),grip=tools.querySelector('.cn-mini-grip');
+  const tools=box.querySelector('.cn-mini-controls');
   const points=new Map();
   let start,dragged=false;
   const play=tools.querySelector('.cn-mini-play');
@@ -1752,6 +1752,11 @@ function bindMiniMove(box,session){
     play.innerHTML=svg(playing?'pause':'resume',true);
   };
   session.syncMini();
+  // The dock itself only receives hits on the blurred shelf, never on the iframe.
+  function openFromShelf(ev){
+    if(ev.target===box)tools.querySelector('.cn-mini-grip').click();
+  }
+  box.addEventListener('click',openFromShelf);
   // Keep the last feed item reachable even when a compact player is taller than 9/16.
   function fit(height){
     if(height)main.style.setProperty('--mini-height',height+'px');
@@ -1800,7 +1805,7 @@ function bindMiniMove(box,session){
     box.cnFlight?.cancel();
     const {pointerId:id,clientX:x,clientY:y}=ev;
     points.set(id,{x,y});
-    ev.target.closest('[data-cn]').setPointerCapture(id);
+    (ev.target.closest('[data-cn]')||tools).setPointerCapture(id);
     if(points.size===2){
       dragged=true;
       box.style.transform='';
@@ -1845,9 +1850,6 @@ function bindMiniMove(box,session){
       else session.player.playVideo();
     }
   });
-  grip.addEventListener('keydown',ev=>{
-    if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();grip.click();}
-  });
   let header;
   const observer=typeof ResizeObserver==='function'?new ResizeObserver(entries=>{
     if(!box.isConnected||!session.disposeMini)return;
@@ -1866,6 +1868,7 @@ function bindMiniMove(box,session){
   session.trackMiniHeader();
   observer?.observe(box);
   session.disposeMini=()=>{
+    box.removeEventListener('click',openFromShelf);
     box.cnFlight?.cancel();
     session.snapMini=session.shiftMini=session.syncMini=session.trackMiniHeader=null;
     observer?.disconnect();
@@ -1874,6 +1877,12 @@ function bindMiniMove(box,session){
     points.clear();
     session.disposeMini=null;
   };
+}
+function miniControls(v){
+  return '<div class="cn-mini-controls" role="group" aria-label="미니플레이어 조절">'+
+    btn('miniPlay',svg('resume',true),'재생','cn-mini-play')+
+    btn('miniOpen',svg('down')+'재생 화면',clipTitle(v)+' 재생 화면과 추천 영상으로 돌아가기','cn-mini-grip')+
+    btn('miniClose',svg('close'),'미니플레이어 닫기','cn-mini-close')+'</div>';
 }
 function dockVideo(from){
   const session=clipSession,cinema=main.querySelector('.cn-cinema');
@@ -1891,17 +1900,14 @@ function dockVideo(from){
   dialog.dataset.section='clip';
   dialog.setAttribute('aria-label','캐디 클립 · 미니플레이어');
   cinema.classList.add('cn-docked');
-  cinema.insertAdjacentHTML('beforeend','<div class="cn-mini-controls" role="group" aria-label="미니플레이어 조절">'+
-    btn('miniPlay',svg('resume',true),'재생','cn-mini-play')+
-    '<div class="cn-mini-grip" data-cn="miniOpen" role="link" tabindex="0" aria-label="'+e(clipTitle(v))+' 재생 화면과 추천 영상으로 돌아가기"></div>'+
-    btn('miniClose',svg('close'),'미니플레이어 닫기','cn-mini-close')+'</div>');
+  cinema.insertAdjacentHTML('beforeend',miniControls(v));
   main.insertAdjacentHTML('afterbegin',libraryHome());
   bindMiniMove(cinema,session);
   bindLibraryPull(main.firstElementChild);
   main.scrollTop=0;
   (keyboardFocus?cinema.querySelector('.cn-mini-grip'):main).focus({preventScroll:true});
   session.rebase?.();
-  flyClip(cinema,from,270);
+  flyClip(screen,from,270);
 }
 function undockVideo(close=false){
   const session=clipSession;
@@ -1919,6 +1925,7 @@ function undockVideo(close=false){
     history.pushState({cn:stack.length+1},'');
   }
   const screen=cinema.querySelector('.cn-screen'),from=screen.getBoundingClientRect();
+  screen.cnFlight?.cancel();
   view=session.mini;session.mini=null;
   session.disposeMini?.();
   cinema.style.removeProperty('--video-width');

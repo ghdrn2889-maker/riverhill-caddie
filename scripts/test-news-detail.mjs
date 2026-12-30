@@ -517,6 +517,11 @@ assert.equal(panEvents.size,0);
 assert.equal(handlers.has('fullscreenchange'),false);
 console.log('Wide screen passed: up/down, jitter, app and embedded fullscreen, unlock, cleanup.');
 {
+  const remote=vm.runInNewContext(src.replace(/\}\)\(\);\s*$/, 'return miniControls;})();'),{window:events,document:events});
+  const controls=remote({title:'티샷 <연습>'});
+  assert.deepEqual([...controls.matchAll(/data-cn="([^"]+)"/g)].map(m=>m[1]),['miniPlay','miniOpen','miniClose']);
+  assert.match(controls,/<button [^>]+data-cn="miniOpen"[^>]*>.*재생 화면<\/button>/);
+  assert.match(controls,/티샷 &lt;연습&gt; 재생 화면과 추천 영상으로 돌아가기/);
   const handlers={},corners=new Set(),session={};
   let clicks=0;
   const grip={addEventListener(){},setAttribute(){},setPointerCapture(){},click(){clicks++;},
@@ -524,7 +529,8 @@ console.log('Wide screen passed: up/down, jitter, app and embedded fullscreen, u
   const play={setAttribute(k,v){this[k]=v;},closest(sel){return sel==='.cn-mini-play'?this:null;}};
   const tools={addEventListener(n,f){handlers[n]=f;},querySelector:s=>s==='.cn-mini-play'?play:grip,classList:{add(){},remove(){},toggle(){}}};
   const style=new Map(),layout={setProperty:(k,v)=>style.set(k,v),removeProperty:k=>style.delete(k)};
-  const box={isConnected:true,querySelector:()=>tools,style:layout,classList:{contains:k=>corners.has(k),toggle(k,on){if(on)corners.add(k);else corners.delete(k);}},
+  const box={isConnected:true,addEventListener(k,fn){this[k]=fn;},removeEventListener(k,fn){if(this[k]===fn)delete this[k];},
+    querySelector:()=>tools,style:layout,classList:{contains:k=>corners.has(k),toggle(k,on){if(on)corners.add(k);else corners.delete(k);}},
     getBoundingClientRect(){return {left:this.style.transform?10:150,top:this.style.transform?30:500,width:300,height:200};}};
   vm.runInNewContext(src.replace(/\}\)\(\);\s*$/, 'return (box,session)=>{main={style:box.style};bindMiniMove(box,session);};})();'),{
     window:events,document:events,innerWidth:370,innerHeight:800,getComputedStyle:()=>({width:'230px'}),setTimeout(){},clearTimeout(){}
@@ -569,7 +575,12 @@ console.log('Wide screen passed: up/down, jitter, app and embedded fullscreen, u
   }
   handlers.pointerup(second);handlers.pointerup(finger);handlers.touchend(end);
   assert.equal(clicks,1);
+  box.click({target:play});
+  assert.equal(clicks,1);
+  box.click({target:box});
+  assert.equal(clicks,2);
   session.disposeMini();
+  assert.equal(box.click,undefined);
   assert.equal(session.disposeMini,null);
   assert.equal(session.snapMini,null);
   assert.equal(session.shiftMini,null);
