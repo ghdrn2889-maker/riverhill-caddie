@@ -2385,6 +2385,7 @@ function attachPlayer(frame){
       onError:()=>session.failed('error'),
       onStateChange:event=>{
         if(event.data===1)session.playing();
+        session.syncShort?.();
       }
     }});
   }).catch(()=>{session.ready=false;});
@@ -2427,7 +2428,9 @@ function selectClip(id,swiped=false,loaded=false){
 function shortBar(){
   return '<div class="cn-clip-bar">'+btn('back',svg('back'),'뒤로')+
     '<h1>'+btn('shortList','쇼츠'+svg('down')+'<span class="cn-queue-icon">'+svg('list')+'</span>','쇼츠 목록 및 검색','cn-short-menu')+'</h1>'+
-    '<button type="button" data-cn="shortAudio" aria-label="소리 끄기" disabled>'+svg('audio')+'</button>'+
+    '<div class="cn-reel-controls" role="group" aria-label="쇼츠 재생 제어">'+
+      '<button type="button" data-cn="shortPlayback" aria-label="일시정지" disabled>'+svg('pause',true)+'</button>'+
+      '<button type="button" data-cn="shortAudio" aria-label="소리 끄기" disabled>'+svg('audio')+'</button></div>'+
     btn('shortSearch',svg('search'),'쇼츠 검색')+btn('shortInfo',svg('dots'),'영상 정보 및 재생 옵션')+'</div>';
 }
 // 공식 플레이어의 현재 영상과 일치할 때만 소리와 탐색 위치를 표시한다.
@@ -2454,7 +2457,20 @@ function bindShortControls(session){
         sound.innerHTML=svg(muted?'silent':'audio');
       }
     }
-    if(dragging||player.getVideoData?.()?.video_id!==activeId)return;
+    const matches=player.getVideoData?.()?.video_id===activeId;
+    const toggle=root.querySelector('[data-cn=shortPlayback]');
+    const state=player.getPlayerState?.();
+    if(toggle){
+      toggle.disabled=!matches||!player.playVideo||!player.pauseVideo||![0,1,2,3,5].includes(state);
+      const action=state===1||state===3?'pause':'resume';
+      const label=action==='pause'?'일시정지':state===0?'다시 재생':'재생';
+      if(toggle.getAttribute('aria-label')!==label||!toggle.dataset.action){
+        toggle.dataset.action=action;
+        toggle.setAttribute('aria-label',label);
+        toggle.innerHTML=svg(action,true);
+      }
+    }
+    if(dragging||!matches)return;
     const total=player.getDuration?.(),at=player.getCurrentTime?.();
     seek.disabled=!player.seekTo||!(total>0);
     if(total>0&&Number.isFinite(at)){
@@ -2462,6 +2478,12 @@ function bindShortControls(session){
       seek.setAttribute('aria-valuetext',Math.round(at)+'초 / '+Math.round(total)+'초');
     }
   }
+  session.toggleShortPlayback=()=>{
+    if(clipSession!==session||player.getVideoData?.()?.video_id!==view.id)return;
+    const state=player.getPlayerState();
+    if(state===1||state===3)player.pauseVideo();
+    else if(state===0||state===2||state===5)player.playVideo();
+  };
   session.toggleShortAudio=()=>{
     if(player.isMuted()||player.getVolume?.()===0){
       if(player.getVolume?.()===0)player.setVolume?.(75);
@@ -2479,7 +2501,7 @@ function bindShortControls(session){
   session.syncShort=sync;
   sync();
   const tick=setInterval(sync,250);
-  session.releaseShort=()=>clearInterval(tick);
+  session.releaseShort=()=>{clearInterval(tick);session.syncShort=null;};
 }
 function shortCaption(v){
   const saved=!!prefs?.shorts?.has(v.id);
@@ -2967,6 +2989,7 @@ async function shortAction(act,id,b){
   const {v,list}=queue(view.id,true);
   if(view.page!=='play'||!v?.short)return;
   if(act==='shortAudio')return clipSession?.toggleShortAudio?.();
+  if(act==='shortPlayback')return clipSession?.toggleShortPlayback?.();
   if(act==='shortSave'){
     const set=prefs.shorts,saved=!set.has(v.id);
     if(saved)set.add(v.id);else set.delete(v.id);
@@ -3009,12 +3032,12 @@ function clipPage(id,playing){
   const display=v.short?'&amp;controls=0&amp;fs=0':swipe?'&amp;controls=1&amp;fs=0':'&amp;controls=1';
   const embed='<iframe title="'+e(clipTitle(v))+
     '" src="https://www.youtube.com/embed/'+v.id+'?playsinline=1&amp;autoplay=1&amp;mute=0&amp;rel=0'+display+control+'" allow="autoplay; encrypted-media; '+pip+'; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>';
-  const screen='<div class="cn-screen">'+(v.short?embed+
-    '<input class="cn-reel-seek" aria-label="쇼츠 재생 위치" type="range" min="0" max="1000" value="0" disabled>':'<div class="cn-stage">'+
+  const screen='<div class="cn-screen">'+(v.short?embed:'<div class="cn-stage">'+
     (swipe?'<div class="cn-pan">'+embed+'</div>':embed)+
     btn('shrinkWide',svg('shrink'),'화면 축소','cn-shrink')+'</div>')+'</div>';
   if(!v.short)return widePlayer(v,list,i,screen,step);
   const player='<div class="cn-player">'+bar+screen+shortCaption(v)+
+    '<input class="cn-reel-seek" aria-label="쇼츠 재생 위치" type="range" min="0" max="1000" value="0" disabled>'+
     '<section class="cn-short-sheet" hidden></section></div>';
   return shortFeed(player,list,i);
 }

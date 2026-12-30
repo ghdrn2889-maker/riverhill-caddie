@@ -60,6 +60,7 @@ const cases={
  commentsBack:'deep comments grip dismiss next',
  shelf:'shorts shortRace',
  shortFit:'shorts shortLayout shortDown shortUp comments grip grip dismiss list pick',
+ shortControls:'shorts shortPause shortPlay shortDown shortPause shortPlay shortUp comments dismiss shortPause shortPlay back',
  shortFail:'shorts shortError retry',
  returnTab:'latest deep fold first drag',
  history:'first fold search back open fold close',
@@ -114,8 +115,9 @@ async function run(name,script,index){
  const pan=delta=>p.locator('.cn-pan').evaluate((el,d)=>{el.scrollTop+=d},delta);
  const fault=async f=>{await p.evaluate(f=>window.lab.fault=f,f);await tap('nextClip')};
  const actions={
+ shortPause:()=>tap('shortPlayback'),shortPlay:()=>tap('shortPlayback'),
  shortLayout:async()=>{
-  for(const [w,h] of [[320,568],[360,640],[360,696],[360,720],[390,844],[412,915],[430,932],[800,360],[width,800]]){
+  for(const [w,h] of [[320,568],[320,690],[360,640],[360,696],[360,720],[360,800],[390,844],[412,915],[430,932],[800,360],[640,320],[width,800]]){
    await p.setViewportSize({width:w,height:h});
    await p.evaluate(async()=>{
     await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
@@ -123,11 +125,12 @@ async function run(name,script,index){
     if(frame.width<200||frame.height<200||frame.left<0||frame.bottom>innerHeight+1||frame.top<0)throw Error('short size '+innerWidth);
     if(innerWidth<=430&&Math.min(frame.width,frame.height*9/16)<innerWidth*.83)throw Error('short fit '+innerWidth);
     const buttons=[...root.querySelectorAll('button,input')].filter(b=>b.getClientRects().length);
-    for(const key of ['back','shortList','shortAudio','shortInfo','ytComments','shortSave','shortShare']){
+    for(const key of ['back','shortList','shortPlayback','shortAudio','shortInfo','ytComments','shortSave','shortShare']){
      if(!buttons.some(b=>b.dataset.cn===key))throw Error('missing '+key);
     }
     for(const b of buttons){
      const r=b.getBoundingClientRect();
+     if(!b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)))throw Error('blocked '+innerWidth+' '+(b.dataset.cn||b.className));
      if(r.left<-.5||r.right>innerWidth+.5||r.bottom>innerHeight+.5||r.top<-.5||
        Math.min(frame.right,r.right)-Math.max(frame.left,r.left)>.5&&Math.min(frame.bottom,r.bottom)-Math.max(frame.top,r.top)>.5)
        throw Error('short control '+innerWidth+' '+(b.dataset.cn||b.className)+' '+JSON.stringify(r));
@@ -269,6 +272,11 @@ async function run(name,script,index){
    check(x.depth===x.expected,'history');
    check(x.frames===x.live&&x.live===Number(playing||x.mini),'player-count');
    if(playing||x.mini){
+     if(op==='shortPause'||op==='shortPlay'){
+       const paused=op==='shortPause';
+       check(x.state===(paused?2:1),'playback state');
+       check(await p.locator('[data-cn=shortPlayback]').getAttribute('data-action')===(paused?'resume':'pause'),'toggle icon');
+     }
      if(x.ready&&op!=='ignore'&&!x.blocked)check(x.id===x.actual,'wrong-id');
      if(x.title)check(x.title==='테스트 영상 '+Number(x.id.slice(1)),'wrong-title');
      check(x.open===x.panel,'panel');
