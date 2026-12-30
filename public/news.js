@@ -1785,7 +1785,6 @@ function bindReels(rail){
     // 요청과 슬라이드를 겹쳐 유튜브 준비 시간을 줄인다. 준비 전에는 기본 재생 경로 사용.
     let loaded=false;
     if(clipSession?.ready&&clipSession.frame.isConnected){
-      clipSession.resetShortSeek?.(id);
       try{clipSession.player.loadVideoById(id);loaded=true;}catch{}
     }
     target={id,loaded,step};
@@ -2818,7 +2817,6 @@ function selectClip(id,swiped=false,loaded=false){
     showCommentCount();
     if(rail&&!swiped)releaseReels=bindReels(rail);
     session.frame.title=next.querySelector('iframe').title;
-    if(!loaded)session.resetShortSeek?.(id);
     session.syncShort?.();
     session.watchLoad?.(id);
     if(!loaded){
@@ -2839,21 +2837,7 @@ function shortBar(){
 // 공식 플레이어의 현재 영상과 일치할 때만 소리와 탐색 위치를 표시한다.
 function bindShortControls(session){
   const root=session.frame.closest('.cn-player'),player=session.player;
-  const seek=root.querySelector('.cn-reel-seek');
-  if(!seek)return;
-  let dragging=false,activeId,remembered,started=false;
-  const paint=value=>{
-    seek.value=String(value);
-    seek.style.setProperty('--played',(value/10)+'%');
-  };
-  // 스와이프 중에는 다음 영상 요청이 화면 교체보다 먼저 시작된다.
-  session.resetShortSeek=id=>{
-    activeId=id;dragging=false;started=false;
-    seek.disabled=true;
-    seek.removeAttribute('aria-valuetext');
-    paint(0);
-  };
-  session.resetShortSeek(view.id);
+  let remembered;
   function sync(){
     if(clipSession!==session||document.hidden)return;
     const sound=root.querySelector('[data-cn=shortAudio]');
@@ -2865,7 +2849,8 @@ function bindShortControls(session){
         sound.innerHTML=svg(muted?'silent':'audio');
       }
     }
-    if(dragging||activeId!==view.id||player.getVideoData?.()?.video_id!==activeId)return;
+    const activeId=view.id;
+    if(player.getVideoData?.()?.video_id!==activeId)return;
     const playing=player.getPlayerState?.()===1;
     // 로딩 중 넘겨 버린 영상은 제외하고, 실제 재생된 마지막 쇼츠만 기기에 기록한다.
     if(clipMemory?.enabled&&!clipMemory.paused&&remembered!==activeId&&playing){
@@ -2873,13 +2858,22 @@ function bindShortControls(session){
       clipMemory.resumeShort=[activeId,Date.now()];
       saveClipMemory();
     }
+    // 탐색 바는 영상 정보를 직접 연 동안에만 존재한다.
+    if(!view.shortOpen)return;
+    const seek=root.querySelector('.cn-reel-seek');
+    if(!seek||seek.dataset.video!==activeId||seek.matches(':active'))return;
     const total=player.getDuration?.(),at=player.getCurrentTime?.();
-    if(!started&&playing&&at>=.25)started=true;
-    seek.disabled=!started||!player.seekTo||!(total>0)||!Number.isFinite(at);
-    if(!seek.disabled){
-      paint(Math.min(1000,Math.round(at*1000/total)));
-      seek.setAttribute('aria-valuetext',Math.round(at)+'초 / '+Math.round(total)+'초');
+    if(!player.seekTo||!Number.isFinite(total)||total<=0||!Number.isFinite(at))return;
+    if(!seek.oninput){
+      seek.oninput=()=>paintShortSeek(seek,player.getDuration());
+      seek.onchange=()=>{
+        if(seek.isConnected&&clipSession===session&&activeId===view.id&&player.getVideoData?.()?.video_id===activeId)
+          player.seekTo(player.getDuration()*Number(seek.value)/1000,true);
+      };
     }
+    seek.disabled=false;
+    seek.value=String(Math.round(at*1000/total));
+    paintShortSeek(seek,total);
   }
   session.toggleShortAudio=()=>{
     if(player.isMuted()||player.getVolume?.()===0){
@@ -2888,17 +2882,18 @@ function bindShortControls(session){
     }else player.mute();
     sync();
   };
-  seek.oninput=()=>{dragging=true;paint(+seek.value);};
-  seek.onchange=()=>{
-    dragging=false;
-    if(!seek.disabled&&activeId===view.id&&player.getVideoData?.()?.video_id===activeId)
-      player.seekTo(player.getDuration()*Number(seek.value)/1000,true);
-  };
-  seek.onpointercancel=seek.onblur=()=>{dragging=false;};
   session.syncShort=sync;
   sync();
   const tick=setInterval(sync,250);
-  session.releaseShort=()=>{clearInterval(tick);session.syncShort=session.resetShortSeek=null;};
+  session.releaseShort=()=>{clearInterval(tick);session.syncShort=null;};
+}
+function paintShortSeek(seek,total){
+  const fraction=Number(seek.value)/1000;
+  const at=durationText(Math.floor(fraction*total)),end=durationText(Math.floor(total));
+  seek.style.setProperty('--played',fraction*100+'%');
+  seek.previousElementSibling.textContent=at;
+  seek.nextElementSibling.textContent=end;
+  seek.setAttribute('aria-valuetext',at+' / '+end);
 }
 function shortCaption(v){
   const saved=!!prefs?.shorts?.has(v.id);
@@ -3394,7 +3389,9 @@ function shortSheet(mode,message=''){
   const title=info?'영상 정보':'쇼츠 목록';
   body.setAttribute('aria-label',title);
   body.innerHTML=info?'<div class="cn-short-head"><strong>'+title+'</strong>'+btn('back',svg('close'),'닫기')+'</div>'+
-    '<div class="cn-short-notes"><h2>'+e(clipTitle(v))+'</h2>'+clipBy(v)+
+    '<div class="cn-short-notes"><div class="cn-seek-row"><span aria-hidden="true">–:––</span>'+
+    '<input class="cn-reel-seek" data-video="'+v.id+'" aria-label="쇼츠 재생 위치" type="range" min="0" max="1000" value="0" disabled>'+
+    '<span aria-hidden="true">–:––</span></div><h2>'+e(clipTitle(v))+'</h2>'+clipBy(v)+
        (hasBrief(v)?'<p>'+e(v.summary)+'</p><p>'+e(v.tip)+'</p>':'')+
        (message?'<p>'+e(message)+'</p>':'')+'<div>'+clipLink(v)+skip+'</div></div>':
       btn('shortLayout','','목록 크기 변경','cn-film-grip')+
@@ -3402,7 +3399,8 @@ function shortSheet(mode,message=''){
       btn('shortSaved',svg('save')+'저장','저장한 쇼츠만 보기')+
       btn('back',svg('close'),'목록 닫기')+'</div><div class="cn-short-results"></div>';
   body.hidden=false;
-  if(!info){
+  if(info)clipSession?.syncShort?.();
+  else{
     bindFilmGrip(body);
     body.querySelector('[data-cn=shortSaved]').setAttribute('aria-pressed','false');
     shortResults(true);
@@ -3498,7 +3496,6 @@ function clipPage(id,playing){
     btn('shrinkWide',svg('shrink'),'화면 축소','cn-shrink')+'</div>')+'</div>';
   if(!v.short)return widePlayer(v,list,i,screen,step);
   const player='<div class="cn-player">'+bar+screen+shortCaption(v)+
-    '<input class="cn-reel-seek" aria-label="쇼츠 재생 위치" type="range" min="0" max="1000" value="0" disabled>'+
     '<section class="cn-short-sheet" hidden></section></div>';
   return shortFeed(player,list,i);
 }

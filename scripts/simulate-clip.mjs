@@ -73,6 +73,7 @@ const cases={
  commentsBack:'deep comments grip dismiss next',
  shelf:'shorts shortRace',
  shortFit:'shorts shortLayout shortDown shortUp comments grip grip dismiss list pick',
+ shortInfoFit:'shorts seekScreens shortDown shortUp',
  shortControls:'shorts shortDown shortUp comments dismiss shortDown shortUp back',
  shortPlaza:'plazaShort shortDown shortUp shortDown shortUp',
  shortFromWide:'first recommendShort shortDown shortUp shortDown shortUp',
@@ -178,7 +179,7 @@ async function run(name,script,index){
  checkPrivate:async()=>{
    const {short,id}=await read();
    if(short){
-     await p.waitForSelector('.cn-reel-seek:enabled');
+     if(await p.locator('.cn-reel-seek').count())throw Error('seek on watch screen');
      if(publicVideos.has(id)||await p.locator('.cn-count,.cn-total').count())throw Error('short counters');
    }else await p.waitForFunction(()=>document.querySelector('.cn-count')?.textContent==='2');
    if(await p.locator('[data-yt-likes],.cn-yt-like-count,[aria-label*="YouTube 좋아요"]').count()||
@@ -198,13 +199,42 @@ async function run(name,script,index){
  pendingSeek:async()=>{
    const frame=p.locator('.cn-player iframe'),seek=p.locator('.cn-reel-seek');
    const before=await frame.boundingBox();
-   if((await read()).state!==3||await seek.isVisible()||await seek.isEnabled())throw Error('seek during buffering');
+   if((await read()).state!==3||await seek.count())throw Error('seek during buffering');
    if(artifacts)await p.screenshot({path:join(artifacts,index+'-loading.png')});
    await p.evaluate(()=>window.lab.resume());
-   await p.waitForSelector('.cn-reel-seek:enabled');
+   await sleep(650);
+   if(await seek.count())throw Error('seek after autoplay');
    if(JSON.stringify(before)!==JSON.stringify(await frame.boundingBox()))throw Error('player jumped');
-   await seek.press('ArrowRight');
-   if(!await p.evaluate(()=>window.lab.seeked>0))throw Error('seek did not resume');
+   await actions.seekSheet();
+ },
+ seekScreens:async()=>{
+   for(const [w,h] of [[320,568],[360,640],[800,360],[width,800]]){
+     await p.setViewportSize({width:w,height:h});
+     await sleep(200);
+     await actions.seekSheet();
+   }
+ },
+ seekSheet:async()=>{
+   const id=(await read()).id;
+   const seek=p.locator('.cn-short-notes .cn-reel-seek:enabled');
+   await tap('.cn-short-meta');
+   await seek.waitFor();
+   if(artifacts)await p.screenshot({path:join(artifacts,index+'-seek.png')});
+   const size=await seek.boundingBox();
+   if(size.width<100||size.height<40)throw Error('seek too small');
+   await p.evaluate(()=>window.lab.seeked=null);
+   const fraction=Number(await seek.inputValue())>500 ? .35 : .65;
+   await seek.tap({position:{x:size.width*fraction,y:size.height/2}});
+   await p.waitForFunction(target=>Math.abs(window.lab.seeked-target)<12,300*fraction);
+   await tap('.cn-short-head [data-cn=back]');
+   await seek.waitFor({state:'detached'});
+   if((await read()).id!==id||await p.locator('.cn-reel-seek').count())throw Error('seek left open or changed clip');
+   if(await p.locator('.cn-clip-bar [data-cn=shortInfo]').isVisible()){
+     await tap('.cn-clip-bar [data-cn=shortInfo]');
+     await seek.waitFor();
+     await p.goBack();
+     await seek.waitFor({state:'detached'});
+   }
  },
  like:async()=>{
    const before=await read();
@@ -313,7 +343,6 @@ async function run(name,script,index){
      if(!buttons.some(b=>b.dataset.cn===key))throw Error('missing '+key);
     }
     for(const b of buttons){
-     if(getComputedStyle(b).visibility==='hidden')continue;
      const r=b.getBoundingClientRect();
      if(!b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)))throw Error('blocked '+innerWidth+' '+(b.dataset.cn||b.className));
      if(r.left<-.5||r.right>innerWidth+.5||r.bottom>innerHeight+.5||r.top<-.5||

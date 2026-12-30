@@ -60,7 +60,7 @@ for(const action of ['shortList','shortInfo','shortSave','shortShare','shortAudi
   assert.ok(playing.includes('data-cn="'+action+'"'));
 }
 assert.match(playing,/cn-short-sheet" hidden/);
-assert.match(playing,/class="cn-reel-seek".*type="range"/);
+assert.doesNotMatch(playing,/cn-reel-seek|type="range"/);
 assert.match(playing,/제목 &lt;예시&gt;/);
 assert.doesNotMatch(playing,/<예시>/);
 const caption=vm.runInNewContext(src.replace(/\}\)\(\);\s*$/, `
