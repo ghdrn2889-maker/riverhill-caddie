@@ -529,50 +529,63 @@ body:has(#cn-page[open]){overflow:hidden}
 #cn-page .cn-player.cn-reading.cn-grabbing .cn-short-sheet[data-order]:not([hidden]){align-self:end}
 #cn-page .cn-player:not(.cn-grabbing) .cn-short-sheet[data-order]{transition:height .2s ease-out}
 #cn-page[data-section=clip] main:has(.cn-docked){padding-bottom:calc(var(--mini-height,200px) + 64px + env(safe-area-inset-bottom))}
-/* 미니 창과 영상 원본은 항상 16:9. 외곽 창과 내부 플레이어의 레이아웃 크기를 분리한다. */
+/* The player occupies its own uncropped rectangle. Only the shell and tabs are rounded. */
 #cn-page .cn-cinema.cn-docked{
-  --video-width:clamp(212px,64vw,356px);
-  --room:calc(100% - env(safe-area-inset-left) - env(safe-area-inset-right));
-  --limit:max(200px,calc((100dvh - 64px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * 16 / 9));
-  --width:min(var(--video-width),var(--room),var(--limit));
-  --edge:clamp(0px,(var(--room) - var(--width)) / 2,10px);
+  --video-width:clamp(356px,52vw,448px);
+  --room:calc(100dvw - env(safe-area-inset-left) - env(safe-area-inset-right) - 4px);
+  --limit:calc((100dvh - 62px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * 16 / 9);
+  --width:max(200px,min(var(--video-width),var(--room),var(--limit)));
+  --edge:clamp(2px,(var(--room) - var(--width)) / 2 + 2px,10px);
+  --shell:#17191d;
   position:fixed;inset:auto calc(env(safe-area-inset-right) + var(--edge)) calc(10px + env(safe-area-inset-bottom)) auto;
   z-index:5;display:block;width:var(--width);height:auto;aspect-ratio:16/9;
-  min-height:0;padding:0;background:linear-gradient(125deg,#334553,#101820);color:#fff;border-radius:13px;overflow:visible;
-  box-shadow:0 2px 5px #0002,0 8px 24px #0003;
+  min-height:200px;padding:0;background:#000;color:#fff;border-radius:0;overflow:visible;
+  box-shadow:0 0 0 2px var(--shell),0 3px 7px #0003,0 10px 24px #0003;
 }
 #cn-page .cn-cinema.cn-mini-left{left:calc(env(safe-area-inset-left) + var(--edge));right:auto}
-#cn-page .cn-cinema.cn-mini-top{top:calc(env(safe-area-inset-top) + 10px);bottom:auto}
-#cn-page .cn-cinema.cn-docked .cn-screen{
-  position:absolute;inset:0;width:100%;height:100%;max-width:none;min-height:0;border-radius:inherit;overflow:clip;
-  transform-origin:left center;
+#cn-page .cn-cinema.cn-mini-top{
+  top:clamp(44px,calc(var(--mini-head,100px) + 46px),calc(100dvh - var(--mini-height,200px) - 10px - env(safe-area-inset-bottom)));
+  bottom:auto;
 }
-#cn-page .cn-cinema.cn-docked .cn-stage{
-  inset:0 auto auto 0;width:max(368px,100%);height:auto;aspect-ratio:16/9;transform-origin:0 0;transform:scale(var(--mini-scale,1));
+#cn-page .cn-library:has(+ .cn-mini-top) .cn-library-list{padding-top:calc(var(--mini-height,200px) + 60px)}
+#cn-page .cn-cinema.cn-docked .cn-screen{
+  position:absolute;inset:0;width:100%;height:100%;max-width:none;min-height:0;border-radius:0;
 }
 #cn-page .cn-docked .cn-view-info{display:none}
-/* 유튜브 자체 재생 버튼은 그대로 사용하고, 앱 메뉴를 여는 동안에만 오른쪽 공간을 내준다. */
-#cn-page .cn-docked:has(.cn-mini-controls.cn-awake) .cn-screen{transform:scale(var(--mini-inset,1))}
-#cn-page .cn-mini-controls{position:absolute;inset:0;display:flex;flex-direction:column;align-items:flex-end;justify-content:center;pointer-events:none;user-select:none}
-#cn-page .cn-mini-ambient{display:none;position:absolute;inset:0;border-radius:13px;overflow:clip}
-#cn-page .cn-awake .cn-mini-ambient{display:block}
-#cn-page .cn-mini-ambient img{width:100%;height:100%;object-fit:cover;transform:scale(1.4);filter:blur(14px) brightness(.55)}
-#cn-page .cn-mini-controls button{touch-action:none;pointer-events:auto;color:white;padding:0}
-#cn-page .cn-mini-controls button:not(.cn-mini-grip){
-  position:relative;width:44px;min-width:44px;height:min(33.333%,46px);min-height:0;opacity:0;visibility:hidden;pointer-events:none
+#cn-page .cn-mini-controls{
+  position:absolute;inset:auto -2px 100%;height:44px;display:flex;align-items:end;justify-content:space-between;
+  pointer-events:none;user-select:none;
 }
-#cn-page .cn-mini-controls.cn-awake button:not(.cn-mini-grip){opacity:1;visibility:visible;pointer-events:auto}
-#cn-page .cn-mini-controls svg{box-sizing:border-box;width:31px;height:31px;padding:6px;border-radius:50%;background:#0005;stroke-width:2;pointer-events:none}
-#cn-page .cn-mini-controls button:not(.cn-mini-grip):active{background:#ffffff26;border-radius:10px}
-#cn-page .cn-mini-size{cursor:ew-resize}
-/* 막대를 그리지 않고 가장자리의 탭·드래그·핀치 영역만 유지한다. */
-#cn-page .cn-mini-grip{position:absolute;bottom:100%;align-self:center;width:min(158px,100%);height:40px;cursor:grab}
-#cn-page .cn-mini-top .cn-mini-grip{bottom:auto;top:100%}
+#cn-page .cn-mini-controls button{
+  position:relative;width:44px;height:44px;min-height:0;flex:none;touch-action:none;pointer-events:auto;color:white;
+  padding:0;align-items:end;justify-content:center;background:none;border:0;
+}
+#cn-page .cn-mini-controls button:focus-visible{outline-offset:-4px;border-radius:12px}
+#cn-page .cn-mini-controls svg{
+  box-sizing:border-box;width:32px;height:32px;padding:8px;
+  background:var(--shell);border-radius:50% 50% 0 0;stroke-width:2.25;pointer-events:none;
+}
+#cn-page .cn-mini-controls .cn-mini-play{justify-content:flex-start}
+#cn-page .cn-mini-controls .cn-mini-close{justify-content:flex-end}
+#cn-page .cn-mini-play svg{stroke-width:1.4}
+#cn-page .cn-mini-close svg{padding:7px}
+#cn-page .cn-mini-controls :is(.cn-mini-play,.cn-mini-close)::after{
+  content:"";position:absolute;bottom:2px;width:12px;height:12px;pointer-events:none;
+  background:radial-gradient(circle at 100% 0,transparent 11.5px,var(--shell) 12px);
+}
+#cn-page .cn-mini-play::after{left:32px}
+#cn-page .cn-mini-close::after{right:32px;transform:scaleX(-1)}
+#cn-page .cn-mini-controls button:active svg{color:#9bdaca}
+#cn-page .cn-mini-controls .cn-mini-grip{flex:1;max-width:158px;cursor:grab}
 #cn-page .cn-mini-grip:active{cursor:grabbing}
-#cn-page .cn-docked:has(.cn-mini-controls.cn-active) iframe{pointer-events:none}
+#cn-page .cn-mini-controls :is(.cn-mini-size,.cn-mini-restore){
+  position:absolute;bottom:0;opacity:0;visibility:hidden;pointer-events:none;
+}
+#cn-page .cn-mini-size{left:44px;cursor:ew-resize}
+#cn-page .cn-mini-restore{right:44px}
+#cn-page .cn-mini-controls.cn-awake :is(.cn-mini-size,.cn-mini-restore){opacity:1;visibility:visible;pointer-events:auto}
 @media(prefers-reduced-motion:no-preference){
- #cn-page .cn-cinema.cn-docked .cn-screen{transition:transform .16s ease-out}
- #cn-page .cn-mini-controls.cn-awake button:not(.cn-mini-grip){transition:opacity .1s ease .16s,visibility 0s linear .16s}
+ #cn-page .cn-mini-controls :is(.cn-mini-size,.cn-mini-restore){transition:opacity .14s ease-out}
 }
 #cn-page .cn-cinema .cn-shrink{display:none}
 #cn-page .cn-cinema .cn-screen.cn-expanded{
@@ -604,7 +617,7 @@ body:has(#cn-page[open]){overflow:hidden}
  #cn-page .cn-watch-title{position:static}
 }
 @media(max-height:440px) and (max-width:599px){
- #cn-page .cn-cinema .cn-screen:not(.cn-expanded){height:200px}
+ #cn-page .cn-cinema:not(.cn-docked) .cn-screen:not(.cn-expanded){height:200px}
  #cn-page .cn-cinema{min-height:450px}
  #cn-page .cn-watch-title{position:static}
 }

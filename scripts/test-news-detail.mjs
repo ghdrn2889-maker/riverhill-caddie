@@ -519,16 +519,32 @@ console.log('Wide screen passed: up/down, jitter, app and embedded fullscreen, u
   let clicks=0;
   const grip={addEventListener(){},setAttribute(){},setPointerCapture(){},click(){clicks++;},
     closest(sel){return sel==='button'||sel==='.cn-mini-grip'?this:null;}};
-  const tools={addEventListener(n,f){handlers[n]=f;},querySelector:()=>grip,classList:{add(){},remove(){},toggle(){}}};
+  const play={setAttribute(k,v){this[k]=v;},closest(sel){return sel==='.cn-mini-play'?this:null;}};
+  const tools={addEventListener(n,f){handlers[n]=f;},querySelector:s=>s==='.cn-mini-play'?play:grip,classList:{add(){},remove(){},toggle(){}}};
   const style=new Map(),layout={setProperty:(k,v)=>style.set(k,v),removeProperty:k=>style.delete(k)};
   const box={isConnected:true,querySelector:()=>tools,style:layout,classList:{contains:k=>corners.has(k),toggle(k,on){if(on)corners.add(k);else corners.delete(k);}},
     getBoundingClientRect(){return {left:this.style.transform?10:150,top:this.style.transform?30:500,width:300,height:200};}};
   vm.runInNewContext(src.replace(/\}\)\(\);\s*$/, 'return (box,session)=>{main={style:box.style};bindMiniMove(box,session);};})();'),{
     window:events,document:events,innerWidth:370,innerHeight:800,getComputedStyle:()=>({width:'230px'}),setTimeout(){},clearTimeout(){}
   })(box,session);
-  assert.equal(Number(style.get('--mini-scale'))*368,230);
-  assert.equal(Number(style.get('--mini-scale'))*207,230*9/16);
-  assert.equal(Math.round(Number(style.get('--mini-inset'))*230),230-44);
+  assert.equal(style.get('--mini-height'),'200px');
+  assert.equal(style.has('--mini-scale'),false);
+  assert.equal(play.disabled,true);
+  let playing=1;
+  session.player={getPlayerState:()=>playing,pauseVideo(){playing=2;},playVideo(){playing=1;}};
+  session.ready=true;
+  session.syncMini();
+  assert.equal(play.disabled,false);
+  assert.equal(play['aria-label'],'일시정지');
+  const clickPlay=()=>handlers.click({target:play,stopPropagation(){}});
+  clickPlay();
+  assert.equal(playing,2);
+  session.syncMini(playing);
+  assert.equal(play['aria-label'],'재생');
+  clickPlay();
+  assert.equal(playing,1);
+  session.syncMini(3);
+  assert.equal(play['aria-label'],'일시정지');
   const finger={target:grip,button:0,pointerId:1,clientX:205,clientY:725,type:'pointerup'};
   const end={cancelable:true,target:grip,touches:[],changedTouches:[{}],preventDefault(){}};
   handlers.pointerdown(finger);
@@ -538,14 +554,14 @@ console.log('Wide screen passed: up/down, jitter, app and embedded fullscreen, u
   assert.deepEqual([...corners],['cn-mini-left','cn-mini-top']);
   // The browser may hand off iframe scrolling instead of sending pointer events.
   session.shiftMini(-176,-352);
-  assert.equal(box.style.transform,'translate(-110px,-220px)');
+  assert.equal(box.style.transform,'translate(-150px,-352px)');
   session.snapMini();
   assert.equal(box.style.transform,'');
   handlers.pointerdown(finger);handlers.pointerup(finger);handlers.touchend(end);
   assert.equal(clicks,1);
   const second={...finger,pointerId:2,clientX:305};
   handlers.pointerdown(finger);handlers.pointerdown(second);
-  for(const [clientX,width] of [[255,200],[285,240],[355,370]]){
+  for(const [clientX,width] of [[255,256],[285,256],[355,370]]){
     handlers.pointermove({...second,clientX});
     assert.equal(session.miniWidth,width);
   }
@@ -556,7 +572,7 @@ console.log('Wide screen passed: up/down, jitter, app and embedded fullscreen, u
   assert.equal(session.snapMini,null);
   assert.equal(session.shiftMini,null);
   assert.equal(style.has('--mini-scale'),false);
-  assert.equal(style.has('--mini-inset'),false);
+  assert.equal(session.syncMini,null);
 }
 const wireGrip=vm.runInNewContext(src.replace(/\}\)\(\);\s*$/, 'return (p,s)=>{clipSession=s;bindCommentGrip(p,s)};})();'),{window:events,document:events});
 const grip={setPointerCapture(){},setAttribute(k,v){this[k]=v;}};

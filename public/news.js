@@ -287,6 +287,7 @@ function render(y=0){
   const library=clipSession?.mini&&view.page==='clip'&&main.querySelector('.cn-library');
   if(library){
     library.outerHTML=libraryHome();
+    clipSession.trackMiniHeader?.();
     if(!view.id)bindLibraryPull(main.firstElementChild);
     main.scrollTop=y;
     if(view.libraryPos)restoreLibrary(view.libraryPos);
@@ -1738,7 +1739,19 @@ function bindWideScreen(session,box){
 function bindMiniMove(box,session){
   const tools=box.querySelector('.cn-mini-controls'),grip=tools.querySelector('.cn-mini-grip');
   const points=new Map();
-  let start,dragged=false,timer,openTools=false,scale=1,inset=1;
+  let start,dragged=false,timer,openTools=false;
+  const play=tools.querySelector('.cn-mini-play');
+  function playbackState(){
+    if(!session.ready||!session.player?.getPlayerState)return null;
+    try{return session.player.getPlayerState();}catch{return null;}
+  }
+  session.syncMini=(state=playbackState())=>{
+    play.disabled=state==null;
+    const playing=state===1||state===3;
+    play.setAttribute('aria-label',playing?'일시정지':'재생');
+    play.innerHTML=svg(playing?'pause':'resume',true);
+  };
+  session.syncMini();
   function reveal(open=true){
     clearTimeout(timer);
     openTools=open;
@@ -1748,25 +1761,20 @@ function bindMiniMove(box,session){
       if(!tools.querySelector(':focus-visible'))reveal(false);
     },3200);
   }
-  // 내부 368×207 이상의 레이아웃 전체를 같은 비율로 맞춰 자막·조작부까지 보존한다.
-  function fit(width){
-    if(!width)return;
-    scale=Math.min(1,width/368);
-    box.style.setProperty('--mini-scale',String(scale));
-    inset=1-44/width;
-    box.style.setProperty('--mini-inset',String(inset));
-    main.style.setProperty('--mini-height',(width*9/16)+'px');
+  // Keep the last feed item reachable even when a compact player is taller than 9/16.
+  function fit(height){
+    if(height)main.style.setProperty('--mini-height',height+'px');
   }
   function resize(width){
-    session.miniWidth=Math.max(200,Math.min(innerWidth,640,width));
+    session.miniWidth=Math.max(Math.min(256,innerWidth),Math.min(innerWidth,640,width));
     box.style.setProperty('--video-width',session.miniWidth+'px');
   }
   if(session.miniWidth)resize(session.miniWidth);
-  if(box.isConnected)fit(parseFloat(getComputedStyle(box).width));
+  if(box.isConnected)fit(box.getBoundingClientRect().height);
   let origin;
   function moveBy(r,dx,dy){
     const left=Math.max(0,Math.min(innerWidth-r.width,r.left+dx));
-    const top=Math.max(0,Math.min(innerHeight-r.height,r.top+dy));
+    const top=Math.max(44,Math.min(innerHeight-r.height,r.top+dy));
     box.style.transform='translate('+(left-r.left)+'px,'+(top-r.top)+'px)';
   }
   function snap(commit){
@@ -1784,8 +1792,7 @@ function bindMiniMove(box,session){
       box.cnFlight?.cancel();
       origin=box.getBoundingClientRect();
     }
-    const ratio=scale*(openTools?inset:1);
-    moveBy(origin,x*ratio,y*ratio);
+    moveBy(origin,x,y);
   };
   session.snapMini=()=>{
     if(!origin)return;
@@ -1845,10 +1852,19 @@ function bindMiniMove(box,session){
   },{passive:false});
   tools.addEventListener('click',ev=>{
     if(dragged&&ev.detail){ev.preventDefault();ev.stopPropagation();return;}
+    if(ev.target.closest('.cn-mini-play')){
+      ev.stopPropagation();
+      const state=playbackState();
+      if(state==null)return;
+      if(state===1||state===3)session.player.pauseVideo();
+      else session.player.playVideo();
+      reveal(false);
+      return;
+    }
     if(ev.target.closest('.cn-mini-grip,.cn-mini-size'))ev.stopPropagation();
     if(ev.target.closest('.cn-mini-grip'))return reveal(!openTools);
     if(ev.target.closest('.cn-mini-size')){
-      resize(box.getBoundingClientRect().width>280?220:Math.min(480,innerWidth-16));
+      resize(box.getBoundingClientRect().width>280?256:Math.min(480,innerWidth-4));
       reveal(false);
     }
   });
@@ -1858,18 +1874,30 @@ function bindMiniMove(box,session){
     grip.focus({preventScroll:true});reveal(false);
   });
   tools.addEventListener('focusout',ev=>{if(!tools.contains(ev.relatedTarget))reveal(false);});
-  const observer=typeof ResizeObserver==='function'?new ResizeObserver(([entry])=>{
-    if(box.isConnected)fit(entry.contentRect.width);
+  let header;
+  const observer=typeof ResizeObserver==='function'?new ResizeObserver(entries=>{
+    if(!box.isConnected||!session.disposeMini)return;
+    for(const entry of entries){
+      if(entry.target===box)fit(entry.contentRect.height);
+      if(entry.target===header)main.style.setProperty('--mini-head',header.offsetHeight+'px');
+    }
   }):null;
+  session.trackMiniHeader=()=>{
+    if(header)observer?.unobserve(header);
+    header=main.querySelector?.('.cn-library-head');
+    if(!header)return;
+    main.style.setProperty('--mini-head',header.offsetHeight+'px');
+    observer?.observe(header);
+  };
+  session.trackMiniHeader();
   observer?.observe(box);
   session.disposeMini=()=>{
     box.cnFlight?.cancel();
-    session.snapMini=session.shiftMini=null;
+    session.snapMini=session.shiftMini=session.syncMini=session.trackMiniHeader=null;
     clearTimeout(timer);
     observer?.disconnect();
     main.style.removeProperty('--mini-height');
-    box.style.removeProperty('--mini-scale');
-    box.style.removeProperty('--mini-inset');
+    main.style.removeProperty('--mini-head');
     points.clear();
     session.disposeMini=null;
   };
@@ -1880,6 +1908,7 @@ function dockVideo(from){
   if(!session||session.mini||session.isWide?.()||view.page!=='play'||view.shortOpen||!cinema)return;
   const v=clips().find(x=>x.id===view.id);
   if(!v||v.short)return;
+  const keyboardFocus=cinema.contains(document.activeElement)&&document.activeElement.matches(':focus-visible');
   const screen=cinema.querySelector('.cn-screen');
   from=from||screen.getBoundingClientRect();
   screen.cnFlight?.cancel();
@@ -1891,25 +1920,26 @@ function dockVideo(from){
   dialog.setAttribute('aria-label','캐디 클립 · 미니플레이어');
   cinema.classList.add('cn-docked');
   cinema.insertAdjacentHTML('beforeend','<div class="cn-mini-controls" role="group" aria-label="미니플레이어 조절">'+
-    '<span class="cn-mini-ambient" aria-hidden="true"><img src="https://i.ytimg.com/vi/'+e(v.id)+'/hqdefault.jpg" referrerpolicy="no-referrer" decoding="async" alt=""></span>'+
+    btn('miniPlay',svg('resume',true),'재생','cn-mini-play')+
     btn('miniTools','','미니플레이어 메뉴 · 한 손가락으로 이동, 두 손가락으로 크기 조절','cn-mini-grip')+
-    btn('miniClose',svg('close'),'미니플레이어 닫기','cn-mini-close')+
+    btn('miniSize',svg('resize'),'크기 변경 · 좌우로 끌거나 눌러서 전환','cn-mini-size')+
     btn('miniOpen',svg('expand'),'영상 크게 보기 · '+clipTitle(v),'cn-mini-restore')+
-    btn('miniSize',svg('resize'),'크기 변경 · 좌우로 끌거나 눌러서 전환','cn-mini-size')+'</div>');
-  bindMiniMove(cinema,session);
+    btn('miniClose',svg('close'),'미니플레이어 닫기','cn-mini-close')+'</div>');
   main.insertAdjacentHTML('afterbegin',libraryHome());
+  bindMiniMove(cinema,session);
   bindLibraryPull(main.firstElementChild);
   main.scrollTop=0;
-  main.querySelector('.cn-mini-grip').focus({preventScroll:true});
+  (keyboardFocus?cinema.querySelector('.cn-mini-grip'):main).focus({preventScroll:true});
   session.rebase?.();
-  flyClip(screen,from,270);
+  flyClip(cinema,from,270);
 }
 function undockVideo(close=false){
   const session=clipSession;
   if(!session?.mini)return;
   const cinema=main.querySelector('.cn-cinema');
   if(close){
-    releasePlayer();cinema.remove();refreshLibrary(false);
+    // 닫기만으로 추천 순서나 스크롤 위치가 달라지지 않게 한다.
+    releasePlayer();cinema.remove();
     dialog.setAttribute('aria-label','캐디 클립');
     main.focus({preventScroll:true});return;
   }
@@ -1942,7 +1972,8 @@ function attachPlayer(frame){
   youtubeAPI().then(api=>{
     if(!api||session!==clipSession||!frame.isConnected)return;
     session.player=new api.Player(frame,{events:{
-      onReady:()=>{session.ready=true;if(session===clipSession)observePlay(session);}
+      onReady:()=>{session.ready=true;if(session===clipSession){observePlay(session);session.syncMini?.();}},
+      onStateChange:event=>session.syncMini?.(event.data)
     }});
   }).catch(()=>{session.ready=false;});
 }
