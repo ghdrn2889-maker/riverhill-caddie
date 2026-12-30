@@ -526,6 +526,11 @@ body:has(#cn-page[open]){overflow:hidden}
 #cn-page .cn-tap-expand .cn-watch-title .cn-expand{background:#17212b;color:white;border-radius:50%;box-shadow:inset 0 0 0 3px white}
 #cn-page .cn-watch-title h2{flex:1;min-width:0}
 #cn-page .cn-watch-title .cn-expand{margin-right:-9px;flex:none}
+#cn-page .cn-resume .cn-watch-title .cn-expand{gap:5px;padding-inline:10px;background:#f2f4f7;color:#171b21;border-radius:22px;font-size:13px;font-weight:650}
+#cn-page .cn-resume .cn-expand svg{width:18px;height:18px}
+#cn-page .cn-resume .cn-expand::after{content:"전체화면"}
+#cn-page .cn-resume.cn-tap-expand .cn-expand{background:#17212b;color:#fff}
+#cn-page .cn-resume.cn-tap-expand .cn-expand::after{content:"눌러서 전환"}
 #cn-page .cn-cinema:not(.cn-docked):has(.cn-watch-comments:not([hidden])){overflow:clip}
 #cn-page .cn-cinema:not(.cn-grabbing)>.cn-screen:not(.cn-expanded){transition:margin-top .23s cubic-bezier(.2,.75,.2,1),visibility .23s}
 #cn-page .cn-cinema.cn-reading:not(.cn-grabbing)>.cn-screen{visibility:hidden}
@@ -544,8 +549,7 @@ body:has(#cn-page[open]){overflow:hidden}
 }
 #cn-page .cn-cinema.cn-docked>.cn-screen{max-width:none;min-height:0;aspect-ratio:16/9}
 #cn-page .cn-docked>.cn-view-info{display:none}
-/* 축소 상태에서 긴 관성 스크롤로 다음 손동작이 늦어지지 않도록 한다. */
-#cn-page .cn-docked .cn-pan::after{height:calc(var(--mini-base) * .36)}
+/* 복귀 중 스크롤 끝이 바뀌면 같은 동작이 다음 화면의 입력으로 인식된다. */
 #cn-page .cn-docked .cn-stage{
   inset:0 auto auto 0;width:var(--mini-base);aspect-ratio:16/9;
   transform:scale(var(--mini-scale));transform-origin:0 0

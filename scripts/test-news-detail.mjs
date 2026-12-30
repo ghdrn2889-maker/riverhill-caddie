@@ -589,7 +589,29 @@ assert.equal(handlers.has('fullscreenchange'),false);
     orientation.type='portrait-primary';
   }
   assert.equal(requests,1);
+  // Android removes the fullscreen root while the home screen is visible.
+  pan.scrollTop+=95;
+  panEvents.get('scroll')();
+  screenDoc.hidden=true;
+  screenDoc.fullscreenElement=null;
+  handlers.get('visibilitychange')();
+  screenDoc.hidden=false;
+  handlers.get('visibilitychange')();
+  assert.equal(pan.scrollTop,80);
+  assert.equal(installed.isWide(),false);
+  installed.recoverCinema();
+  assert.equal(requests,1,'no fullscreen request without user interaction');
+  screenWindow.navigator.userActivation.isActive=true;
+  installed.recoverCinema();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(requests,2);
+  assert.equal(screenDoc.fullscreenElement,root);
+  screenWindow.navigator.userActivation.isActive=false;
+  await drag(98);
+  assert.equal(installed.isWide(),true);
+  installed.shrink();
   installed.disposeWide();
+  for(const name of ['visibilitychange','pagehide','pageshow'])assert.equal(handlers.has(name),false);
   screenWindow.matchMedia=()=>({matches:false});
   const nextVideo={frame};
   bindScreen(nextVideo,box);
@@ -676,6 +698,7 @@ console.log('Wide screen passed: up/down, jitter, app and embedded fullscreen, u
       return null;
     }
   };
+  const frames=[];
   const api=vm.runInNewContext(src.replace(/\}\)\(\);\s*$/, `
     return (mainNode,video,frame,player)=>{
       data={videos:[video]};view={page:'play',id:video.id};
@@ -686,11 +709,13 @@ console.log('Wide screen passed: up/down, jitter, app and embedded fullscreen, u
         settled:()=>{foldDepth=null;},
         openPanel:()=>{view.shortOpen=true;history.pushState({cn:2,shortPanel:true},'');}};
     };
-  })();`),{window:events,document:events,clearTimeout,setTimeout,history:miniHistory});
+  })();`),{window:events,document:events,clearTimeout,setTimeout,history:miniHistory,
+    requestAnimationFrame:fn=>frames.push(fn),cancelAnimationFrame(){}});
   const player={destroy(){destroyed++;}};
   const mini=api(host,other,node,player);
   const area={
     isConnected:true,clientWidth:390,clientHeight:219,scrollHeight:939,onscrollend:null,
+    style:{removeProperty(key){delete this[key];}},
     closest:k=>k==='.cn-screen'?miniScreen:cinema,
     addEventListener(k,f){this[k]=f;},removeEventListener(k){delete this[k];}
   };
@@ -710,15 +735,21 @@ console.log('Wide screen passed: up/down, jitter, app and embedded fullscreen, u
     if(i===0){
       area.scrollTop=12;area.scroll();area.scrollend();
       assert.ok(mini.original.mini);
-      area.scrollTop=120;area.scroll();
+      area.scrollTop=35;area.scroll();
+      assert.equal(mini.original.mini,null,'손을 떼기 전에 즉시 복귀');
+      assert.equal(area.style.overflow,'clip');
+      frames.shift()();
       area.scrollTop+=158;area.scroll();
-      assert.ok(mini.original.mini,'관성 이동 중에는 미니플레이어 유지');
+      assert.equal(expanded,0,'남은 관성으로 전체화면까지 이동하면 안 됨');
       area.scrollend();
+      frames.shift()();
+      assert.equal(area.style.overflow,undefined);
     }else if(i===1){
       const target={closest:s=>s==='.cn-mini-title',setPointerCapture(){}};
       const pointer={target,isPrimary:true,button:0,pointerId:2,clientY:540,clientX:42};
       listeners.get('pointerdown')(pointer);
       listeners.get('pointermove')({...pointer,clientY:482});
+      assert.equal(mini.original.mini,null);
       listeners.get('pointerup')(pointer);
     }else mini.undockVideo();
     if(i<2){
