@@ -18,6 +18,10 @@ const asset=file=>ref?execFileSync('git',['show',ref+':public/'+file],{cwd:root,
 const js=asset('news.js'),css=asset('news.css');
 const videos=Array.from({length:500},(_,i)=>({id:'v'+String(i).padStart(10,'0'),by:'QA '+i%12,channel:'UC'+String(i%12).padStart(22,'0'),title:'테스트 영상 '+i,short:i%3===2,published:Date.now()-i*60000}));
 const cases={
+ myPage:'seedMine mine records checkRecords returnMine savedMine returnMine following home shorts shortDown back',
+ myMini:'first fold mine checkBar following home open fold close',
+ myReplay:'seedMine mine records first drag checkReturn close returnMine home',
+ myRecord:'first watchLong fold mine checkNew close records removeNew',
  deep:'first fold deep fold open closeMini',
  drag:'first drag deep drag open drag close',
  saveScroll:'deep save fold open next drag',
@@ -139,6 +143,49 @@ async function run(name,script,index){
    await dispatch('touchEnd');
  };
  const actions={
+ seedMine:()=>p.evaluate(()=>{
+   meState.profile={boardName:'김캐디'};
+   const now=Date.now();
+   localStorage.setItem('caddie.clips.v1.1',JSON.stringify({played:[[0,0],[2,1],[3,29],[4,3]].map(([n,days])=>['v'+String(n).padStart(10,'0'),now-days*86400000])}));
+   window.reloadMemory();
+ }),
+ mine:()=>tap('libraryTab:my'),home:()=>tap('libraryTab:home'),
+ records:()=>tap('.cn-my-rail [data-cn=watchHistory]'),savedMine:()=>tap('.cn-my-rail [data-cn=watchSaved]'),
+ returnMine:async()=>{await tap('.cn-library-bar [data-cn=back]');await p.waitForSelector('.cn-my-profile')},
+ checkBar:async()=>{
+   const nav=await p.locator('.cn-clip-nav').boundingBox(),mini=await p.locator('.cn-docked').boundingBox();
+   if(mini.y+mini.height>nav.y||nav.y+nav.height>801)throw Error('mini/nav overlap');
+ },
+ checkRecords:async()=>{
+   const ids=()=>p.locator('.cn-video-row .cn-open-video').evaluateAll(els=>els.map(e=>Number(e.dataset.cn.split(':v')[1])).join(','));
+   if(await ids()!=='0,2,4'||await p.locator('.cn-day').count()!==3)throw Error('history order, grouping or expiry');
+   await tap('watchFilter:short');
+   if(await ids()!=='2')throw Error('short filter');
+   await tap('watchFilter:wide');
+   await p.locator('.cn-find-video input').fill('QA 4');
+   if(await ids()!=='4')throw Error('search by channel');
+   await tap('libraryClear');
+   if(await ids()!=='0,4')throw Error('reset search');
+   await tap('.cn-history-options summary');await tap('watchPause');
+   if(!await p.evaluate(()=>JSON.parse(localStorage.getItem('caddie.clips.v1.1')).paused))throw Error('pause');
+   await tap('.cn-history-options summary');await tap('watchPause');
+   await tap('watchFilter:all');
+   await tap('.cn-video-row .cn-card-more');await tap('watchRemove:v0000000000');
+   if(await ids()!=='2,4')throw Error('remove');
+   await tap('undoClip');
+   if(await ids()!=='0,2,4')throw Error('undo');
+   await tap('.cn-history-options summary');p.once('dialog',d=>d.accept());await tap('watchClear');
+   if(await ids()!=='')throw Error('clear');
+ },
+ watchLong:()=>sleep(9300),
+ checkReturn:()=>p.waitForSelector('.cn-history-search'),
+ checkNew:async()=>{
+   if(await p.locator('.cn-my-rail .cn-open-video').first().getAttribute('data-cn')!=='play:'+former.id)throw Error('real watch not recorded');
+ },
+ removeNew:async()=>{
+   await tap('.cn-video-row .cn-card-more');await tap('.cn-card-menu [data-cn^="watchRemove:"]');
+   if(await p.locator('.cn-video-row').count())throw Error('remaining records');
+ },
  firstEdge:async()=>{await swipeShort(-1);wanted=former.id;await sleep(320)},
  resumeShort:async()=>{
    wanted=steps.slice(0,-1).reverse().find(s=>s.snapshot.short&&s.snapshot.state===1&&!s.snapshot.blocked).snapshot.id;

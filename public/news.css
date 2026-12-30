@@ -347,7 +347,7 @@ body:has(#cn-page[open]){overflow:hidden}
 #cn-page[data-section=clip] main{overscroll-behavior-y:none}
 #cn-page .cn-library{min-height:100%;padding-bottom:calc(20px + env(safe-area-inset-bottom))}
 #cn-page .cn-library-head{position:sticky;top:0;z-index:3;background:var(--paper);padding-top:env(safe-area-inset-top)}
-#cn-page .cn-library-bar{display:flex;align-items:center;min-height:54px;padding:4px 9px 2px 6px;gap:7px}
+#cn-page .cn-library-bar{display:flex;align-items:center;min-height:54px;padding:4px 9px 2px 6px;gap:3px}
 #cn-page .cn-library-bar h1{flex:1;display:flex;align-items:center;gap:7px;font-size:21px;font-weight:805;letter-spacing:-.05em}
 #cn-page .cn-library-bar h1 button{gap:7px}
 #cn-page .cn-library-bar h1 button:active{opacity:.72}
@@ -357,12 +357,56 @@ body:has(#cn-page[open]){overflow:hidden}
 @media(prefers-reduced-motion:no-preference){#cn-page .cn-pull.loading svg{animation:cn-pull-spin .8s linear infinite}}
 #cn-page .cn-library-bar h1 svg{width:29px;height:22px}
 #cn-page .cn-library-bar>button svg,#cn-page .cn-find-video button svg{width:25px;height:25px;stroke-width:1.95}
-#cn-page .cn-library-tabs{display:flex;align-items:center;gap:2px;padding:0 8px;overflow:auto;scrollbar-width:none;box-shadow:0 1px 0 #10141913}
-#cn-page .cn-library-tabs button{flex:1;min-height:46px;min-width:47px;position:relative;font-size:clamp(14px,4vw,16px);font-weight:570;color:#626670;white-space:nowrap}
-#cn-page .cn-library-tabs button[aria-pressed=true]{color:#14171c;font-weight:800}
-#cn-page .cn-library-tabs button[aria-pressed=true]:after{content:"";position:absolute;bottom:0;width:1.4em;height:3px;border-radius:3px;background:currentColor}
-#cn-page .cn-library-tabs button[aria-pressed=true]:not(:first-child):after{width:2.25em}
-#cn-page .cn-library-tabs button[aria-pressed=true]:is([data-cn="libraryTab:latest"],[data-cn="libraryTab:wide"]):after{width:3em}
+#cn-page{--clip-nav:58px}
+#cn-page .cn-sort{font-weight:640;font-size:14px;white-space:nowrap;padding:0 5px}
+#cn-page .cn-library:has(.cn-clip-nav){padding-bottom:calc(var(--clip-nav) + 12px + env(safe-area-inset-bottom))}
+#cn-page .cn-clip-nav{
+  position:fixed;bottom:0;inset-inline:0;margin:auto;width:min(100%,620px);z-index:4;
+  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:#fff;color:#1a1b1e;
+  box-shadow:0 -1px #18182022;padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)
+}
+#cn-page .cn-library[inert] .cn-clip-nav{visibility:hidden}
+#cn-page .cn-clip-nav button{position:relative;flex-direction:column;font-size:12px;font-weight:540;gap:3px;line-height:15px;height:var(--clip-nav)}
+#cn-page .cn-clip-nav button:active{background:#f3f4f6}
+#cn-page .cn-clip-nav button[aria-current]{font-weight:800;color:#070809}
+#cn-page .cn-clip-nav button>svg{height:25px;width:25px;stroke-width:1.65}
+#cn-page .cn-clip-nav [aria-current]>svg{fill:currentColor}
+#cn-page .cn-clip-nav :is([data-cn="libraryTab:following"],[data-cn="libraryTab:short"]):after{
+  content:"";position:absolute;top:16px;left:calc(50% - 2.5px);border-block:4px solid transparent;border-left:7px solid currentColor
+}
+#cn-page .cn-clip-nav [data-cn="libraryTab:following"]:after{top:19px}
+#cn-page .cn-clip-nav [aria-current]:after{color:white}
+#cn-page .cn-self{display:grid;position:relative;place-items:center;flex:none;width:24px;height:24px;border-radius:50%;overflow:hidden;background:#224c62;color:white;font-size:13px;font-weight:700}
+#cn-page .cn-self img{position:absolute;inset:0}
+#cn-page .cn-self img,#cn-page .cn-self svg{width:100%;height:100%;object-fit:cover}
+#cn-page .cn-clip-nav [aria-current] .cn-self{outline:1.8px solid currentColor;box-shadow:0 0 0 2px #141519}
+#cn-page .cn-my-profile{display:flex;align-items:center;gap:16px;padding:20px 18px 16px}
+#cn-page .cn-my-profile .cn-self{width:68px;height:68px;font-size:31px}
+#cn-page .cn-my-profile strong{display:block;font-size:25px;line-height:1.25;letter-spacing:-.04em;margin-top:7px}
+#cn-page .cn-my-profile button{font-size:14px;color:#535862;gap:1px;min-height:38px}
+#cn-page .cn-my-profile button svg,#cn-page .cn-my-rail h2 svg{width:17px;height:17px}
+#cn-page .cn-my-rail{padding:5px 0 19px}
+#cn-page .cn-my-rail h2{display:flex;align-items:center;justify-content:space-between;margin:0 15px 9px;font-size:20px;font-weight:775;letter-spacing:-.045em}
+#cn-page .cn-my-rail h2 button{gap:2px}
+#cn-page .cn-my-rail h2 .cn-all-mine{font-size:13px;font-weight:620;letter-spacing:-.025em;min-height:33px;border:1px solid var(--line);padding:0 13px;border-radius:22px}
+#cn-page .cn-my-rail p{font-size:15px;color:var(--muted);padding:4px 16px 16px}
+#cn-page .cn-clip-track .cn-video-recent{flex:0 0 clamp(142px,43%,200px);scroll-snap-align:start}
+#cn-page .cn-clip-track .cn-video-recent .cn-shot{border-radius:10px}
+#cn-page .cn-clip-track .cn-video-recent .cn-card-more svg{transform:none;width:19px}
+#cn-page .cn-clip-track .cn-video-recent b{font-size:14px;font-weight:620}
+#cn-page .cn-video-recent.is-short .cn-shot:after{content:"쇼츠";position:absolute;right:5px;bottom:5px;color:white;background:#000b;padding:2px 5px;font-size:11px;border-radius:4px}
+#cn-page .cn-video-recent .cn-card-text{display:block;padding:8px 25px 0 0}
+#cn-page .cn-video-card.cn-video-recent:not(.cn-video-short) .cn-card-more{bottom:-1px;right:-8px;min-width:35px}
+#cn-page .cn-find-video.cn-history-search{margin:4px 14px 0;gap:6px}
+#cn-page .cn-library-head:has(.cn-history-search){padding-bottom:9px}
+#cn-page .cn-watch-filters{display:flex;gap:8px;padding:3px 14px 6px}
+#cn-page .cn-watch-filters button{padding:0 14px;min-height:36px;background:#f1f2f4;color:#25272b;border-radius:9px;font-size:14px;font-weight:640}
+#cn-page .cn-watch-filters [aria-pressed=true]{background:#151619;color:white}
+#cn-page .cn-history-options{margin:0 15px;color:var(--muted);font-size:13px}
+#cn-page .cn-history-options summary{padding:9px 0;cursor:pointer}
+#cn-page .cn-history-options button{display:inline-flex;margin-right:17px;font-weight:650;color:var(--accent)}
+#cn-page .cn-history-options button:last-child{color:#b32c25}
+#cn-page .cn-day{font-size:19px;margin:14px 14px 5px;letter-spacing:-.035em}
 #cn-page .cn-library-list{padding-bottom:8px}
 /* 긴 목록의 화면 밖 카드는 스크롤로 가까워질 때 그린다. 실제 높이를 알면 그 값을 유지한다. */
 #cn-page .cn-library-list>.cn-video-wide{content-visibility:auto;contain-intrinsic-height:auto calc(min(100vw,620px) * .5625 + 76px)}
@@ -417,7 +461,8 @@ body:has(#cn-page[open]){overflow:hidden}
 #cn-page .cn-toast button{font-size:14px;color:#a8dcff;font-weight:700;flex:none}
 #cn-page:has(.cn-docked) .cn-toast:not(:empty){bottom:calc(172px + env(safe-area-inset-bottom))}
 @media(max-width:355px){
- #cn-page .cn-library-tabs{padding-inline:4px}
+ #cn-page .cn-library-bar{padding-inline:3px;gap:0}
+ #cn-page .cn-library-bar h1{font-size:18px}
  #cn-page .cn-video-wide .cn-card-text{padding-inline:54px 80px}
  #cn-page .cn-video-wide .cn-face{left:6px}
  #cn-page .cn-video-card b{font-size:15px}
@@ -552,10 +597,13 @@ body:has(#cn-page[open]){overflow:hidden}
 /* 하단 조작부와 영상이 마지막 목록 항목을 가리지 않게 스크롤 여유를 둔다. */
 #cn-page[data-section=clip] main:has(.cn-docked){padding-bottom:calc(172px + env(safe-area-inset-bottom))}
 #cn-page .cn-mini-target,#cn-page .cn-cinema.cn-docked{
-  position:fixed;inset:auto calc(12px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) auto;
+  position:fixed;inset:auto calc(12px + env(safe-area-inset-right)) calc(12px + var(--clip-nav) + env(safe-area-inset-bottom)) auto;
   width:min(184px,calc(100dvw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right)))
 }
 #cn-page .cn-mini-target{visibility:hidden;aspect-ratio:16/9;margin-bottom:44px}
+#cn-page[data-section=clip]:not(:has(.cn-clip-nav)) .cn-cinema.cn-docked,#cn-page:has(.cn-library):not(:has(.cn-clip-nav)) .cn-mini-target{bottom:calc(12px + env(safe-area-inset-bottom))}
+#cn-page[data-section=clip]:has(.cn-clip-nav) .cn-toast:not(:empty){bottom:calc(14px + var(--clip-nav) + env(safe-area-inset-bottom))}
+#cn-page[data-section=clip]:has(.cn-docked) .cn-toast:not(:empty){bottom:calc(172px + var(--clip-nav) + env(safe-area-inset-bottom))}
 #cn-page .cn-cinema.cn-docked{
   z-index:5;display:flex;
   height:auto;min-height:0;padding:0;background:#10141a;color:#fff;box-shadow:0 3px 20px #08152347;border-radius:12px;overflow:hidden

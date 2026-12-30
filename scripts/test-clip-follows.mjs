@@ -31,7 +31,7 @@ assert.equal(desk.list().videos[1].channel,undefined);
 await desk.resolveChannels(async()=>{desk.remove('Zbc1234_567',true);return {ok:true,details:{Zbc1234_567:{channel}}};});
 assert.equal(desk.list().videos.length,1);
 const source=readFileSync(new URL('../public/news.js',import.meta.url),'utf8');
-const events={addEventListener(){}},storage=new Map();
+const events={addEventListener(){}},storage=new Map(),meState={user:{id:1},profile:{boardName:'김캐디'}};
 let sample,ms=100;
 function advance(seconds){for(let i=0;i<seconds*2;i++){ms+=500;sample();}}
 const api=vm.runInNewContext(source.replace(/\}\)\(\);\s*$/, `
@@ -39,8 +39,8 @@ const api=vm.runInNewContext(source.replace(/\}\)\(\);\s*$/, `
   memory:()=>clipMemory,save:saveClipMemory,home:()=>{view={page:'clip'};plazaOrder=new Map();return clips();},
   stable:()=>clips(),queue:id=>queue(id,true).list,filter:id=>{view.filter='following';view.channel=id;return libraryVideos();},
   star:id=>prefs.wide.add(id),bind:(id,player)=>{view={page:'play',id};observePlay(clipSession={frame:{isConnected:true},player});},
-  mix:subscriptionMix,next:id=>view.id=id};
-})();`),{window:events,document:events,performance:{now:()=>ms},URL,setInterval:cb=>{sample=cb;return 1;},
+  identity:memberIdentity,mix:subscriptionMix,next:id=>view.id=id};
+})();`),{window:events,document:events,meState,performance:{now:()=>ms},URL,setInterval:cb=>{sample=cb;return 1;},
  localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)}});
 const groups=[[0,1,1,2,3,2,3,3,0,0,0,4,0,4,0,4,0,0,5,0,0,5,0,0,5,0,2,0,5,2,2,2,5,2,5,1],
  [0,1,2,1,3,3,1,3,1,3,3,1,3,1,4,3,1,4,3,1,4,2,1,2,2,2,2,5]];
@@ -58,8 +58,15 @@ assert.equal(api.filter(ch(0)).length,15);
 assert.equal(api.filter(ch(1)).length,0);
 const seed=api.memory();seed.enabled=true;seed.played.set(list[0].id,now);seed.resumeShort=[list[0].id,now];api.save();
 api.init(2,list,[]);assert.equal(api.memory().played.size,0);assert.equal(api.memory().enabled,true);
+assert.equal(api.identity().name,'마이페이지');
 assert.equal(api.memory().resumeShort,undefined);
 api.init(1,list,[ch(0)]);assert.equal(api.memory().played.size,1);
+assert.equal(api.identity().name,'김캐디');
+meState.profile={displayName:'<홍구>',avatarUrl:'//third-party.invalid/a.png'};
+assert.ok(!api.identity().name.includes('<')&&!api.identity().face.includes('<img'));
+meState.profile.avatarUrl='/api/profile/avatar/1.png';
+assert.ok(api.identity().face.includes('src="/api/profile/avatar/1.png"'));
+assert.ok(![...storage.values()].some(value=>value.includes('홍구')||value.includes('김캐디')));
 assert.equal(api.memory().resumeShort[0],list[0].id);
 api.memory().resumeShort=[list[1].id,now-29*864e5];api.save();api.init(1,list,[ch(0)]);
 assert.equal(api.memory().resumeShort,undefined);
@@ -99,4 +106,9 @@ advance(10);assert.ok(memory.liked.has(active));
 api.next(list[36].id);advance(10);active=list[36].id;advance(8);
 assert.equal(memory.played.size,1);advance(1);assert.ok(memory.played.has(active));
 advance(35);assert.ok(memory.liked.has(active));
+memory.paused=true;api.save();
+api.init(5,list,[]);assert.equal(api.memory().paused,false);assert.equal(api.memory().played.size,0);
+api.init(4,list,[]);assert.equal(api.memory().paused,true);
+active=list[1].id;api.bind(active,player);advance(12);assert.ok(!api.memory().played.has(active));
+api.memory().paused=false;advance(12);assert.ok(api.memory().played.has(active));
 console.log('Clip follows passed: auth, isolation, idempotency, identity, FK deletion, backfill, sparse feeds, stable order, 5 distinct batches, 500-item synthetic feed.');
