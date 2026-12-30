@@ -523,6 +523,16 @@ console.log('Wide screen passed: up/down, jitter, app and embedded fullscreen, u
   assert.match(controls,/cn-mini-poster.*123456789ab\/mqdefault\.jpg/);
   assert.match(controls,/티샷 &lt;연습&gt; 재생 화면과 추천 영상으로 돌아가기/);
   assert.doesNotMatch(controls,/<iframe|<video|miniPlay/);
+  // 작은 기기에서는 재생 영역이 썸네일보다 세로로 길어도 접는 도중에 이미지가 늘어나지 않는다.
+  const fly=vm.runInNewContext(src.replace(/\}\)\(\);\s*$/, 'return flyClip;})();'),{
+    window:{...events,matchMedia:()=>({matches:false})},document:events
+  });
+  let motion;
+  fly({getBoundingClientRect:()=>({left:120,top:450,width:184,height:147.5}),
+    animate(frames){motion=frames;}},{left:0,top:100,width:320,height:200},215,true);
+  assert.ok(motion[0].transform.endsWith('scale('+320/184+','+320/184+')'));
+  assert.equal(motion[0].clipPath,'inset(0 0 44px round 13px)');
+  assert.equal(motion[1].transform,'none');
   const position=vm.runInNewContext(src.replace(/\}\)\(\);\s*$/, 'return miniPosition;})();'),{window:events,document:events});
   const player={getCurrentTime:()=>127.83,getPlayerState:()=>1,getVideoData:()=>({video_id:other.id})};
   assert.equal(position({player,ready:true},other.id),127);

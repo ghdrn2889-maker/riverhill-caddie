@@ -339,7 +339,7 @@ body:has(#cn-page[open]){overflow:hidden}
 #cn-page .cn-follow .cn-front p{font-size:15px}
 
 /* 클립 홈 */
-#cn-page[data-section=clip]{
+#cn-page[data-section=clip],#cn-page.cn-wide-mode:has(.cn-library){
   --ink:#1b2029;--accent:#243e60;--muted:#626a76;--paper:#fff;--soft:#f3f5f8;--line:#dce0e5;
   background:var(--paper);color:var(--ink);color-scheme:light
 }
@@ -364,6 +364,9 @@ body:has(#cn-page[open]){overflow:hidden}
 #cn-page .cn-library-tabs button[aria-pressed=true]:not(:first-child):after{width:2.25em}
 #cn-page .cn-library-tabs button[aria-pressed=true]:is([data-cn="libraryTab:latest"],[data-cn="libraryTab:wide"]):after{width:3em}
 #cn-page .cn-library-list{padding-bottom:8px}
+/* 긴 목록의 화면 밖 카드는 스크롤로 가까워질 때 그린다. 실제 높이를 알면 그 값을 유지한다. */
+#cn-page .cn-library-list>.cn-video-wide{content-visibility:auto;contain-intrinsic-height:auto calc(min(100vw,620px) * .5625 + 76px)}
+#cn-page .cn-library-list>.cn-short-shelf{content-visibility:auto;contain-intrinsic-height:auto calc(min(100vw,620px) * .773 + 24px)}
 #cn-page .cn-video-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:6px}
 #cn-page .cn-video-card{position:relative;min-width:0}
 #cn-page .cn-open-video{display:block;width:100%}
@@ -443,7 +446,11 @@ body:has(#cn-page[open]){overflow:hidden}
 #cn-page .cn-clip-bar h1{display:flex;align-items:center;gap:7px;font-size:18px;font-weight:790;letter-spacing:-.04em}
 #cn-page .cn-clip-bar button{justify-self:start}
 /* 일반 영상은 화면 맨 위에서 재생하고, 본문과 댓글만 스크롤한다. */
-#cn-page.cn-wide-mode[data-section=play]{--paper:#000;--ink:#fafafa;--soft:#1e1e1e;--muted:#aaa;--accent:white;--line:#303030;background:#000;color:#fafafa;color-scheme:dark}
+#cn-page.cn-wide-mode[data-section=play] .cn-cinema{--paper:#000;--ink:#fafafa;--soft:#1e1e1e;--muted:#aaa;--accent:white;--line:#303030;background:#000;color:#fafafa;color-scheme:dark}
+#cn-page.cn-wide-mode main:has(.cn-library[inert]){overflow:hidden}
+#cn-page .cn-library[inert]+.cn-cinema{position:absolute;inset:0;z-index:4;overflow:hidden}
+#cn-page.cn-wide-mode[data-section=play] .cn-library[inert]+.cn-cinema.cn-folding{background:rgb(0 0 0 / calc(.45 - var(--cn-progress,0) * .38))}
+#cn-page .cn-cinema.cn-folding .cn-screen{will-change:transform}
 #cn-page .cn-cinema{height:100%;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top);--gap:clamp(12px,3.6vw,20px)}
 #cn-page .cn-cinema[hidden]{display:none!important}
 #cn-page .cn-cinema>.cn-screen{flex:none;z-index:3}
