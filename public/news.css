@@ -516,18 +516,30 @@ body:has(#cn-page[open]){overflow:hidden}
 #cn-page .cn-player.cn-reading.cn-grabbing .cn-short-sheet[data-order]:not([hidden]){align-self:end}
 #cn-page .cn-player:not(.cn-grabbing) .cn-short-sheet[data-order]{transition:height .2s ease-out}
 #cn-page[data-section=clip] main:has(.cn-docked){padding-bottom:calc(264px + env(safe-area-inset-bottom))}
-#cn-page .cn-cinema.cn-docked{position:fixed;inset:auto max(10px,env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) auto;z-index:5;display:flex;flex-direction:column;width:clamp(200px,57vw,356px);height:244px;min-height:0;padding:0;background:#111;color:#fff;border-radius:0 0 14px 14px;box-shadow:0 3px 20px #0004}
-#cn-page .cn-cinema.cn-mini-left{left:max(10px,env(safe-area-inset-left));right:auto}
-#cn-page .cn-cinema.cn-mini-top{top:calc(10px + env(safe-area-inset-top));bottom:auto}
-#cn-page .cn-cinema.cn-docked .cn-screen{width:100%;height:200px;max-width:none}
+/* YouTube 최소 높이 200px에서 16:9가 되는 가장 작은 폭. 좁은 화면에서는 여백부터 줄인다. */
+#cn-page .cn-cinema.cn-docked{
+  --video-width:calc(200px * 16 / 9);
+  --room:calc(100% - env(safe-area-inset-left) - env(safe-area-inset-right));
+  --edge:clamp(0px,(var(--room) - var(--video-width)) / 2,10px);
+  position:fixed;inset:auto calc(env(safe-area-inset-right) + var(--edge)) calc(10px + env(safe-area-inset-bottom)) auto;
+  z-index:5;display:flex;flex-direction:column;width:min(var(--video-width),var(--room));height:auto;
+  min-height:0;padding:0;background:#151619;color:#fff;border-radius:16px;overflow:clip;
+  box-shadow:0 2px 5px #0002,0 8px 24px #0003;
+}
+#cn-page .cn-cinema.cn-mini-left{left:calc(env(safe-area-inset-left) + var(--edge));right:auto}
+/* 폭이 넓어진 창을 위로 옮겨도 검색창과 탭은 누를 수 있게 둔다. */
+#cn-page .cn-cinema.cn-mini-top{--mini-head:54px;top:clamp(env(safe-area-inset-top),calc(var(--mini-head) + 10px + env(safe-area-inset-top)),calc(100dvh - 254px - env(safe-area-inset-bottom)));bottom:auto}
+#cn-page .cn-library:has(.cn-library-tabs) ~ .cn-cinema.cn-mini-top{--mini-head:100px}
+#cn-page .cn-cinema.cn-docked .cn-screen{width:100%;height:auto;max-width:none;aspect-ratio:16/9;min-height:200px}
 #cn-page .cn-docked .cn-view-info{display:none}
 #cn-page .cn-mini-controls{display:flex;align-items:center}
 #cn-page .cn-mini-controls button{display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;color:#fff}
 #cn-page .cn-mini-restore{min-width:0;flex:1;padding-left:12px;touch-action:none;cursor:grab;user-select:none}
 #cn-page .cn-mini-restore:active{cursor:grabbing}
+/* 제목 줄을 드래그하는 동안에만 iframe이 마우스 놓기를 가로채지 않게 한다. */
+#cn-page .cn-docked:has(.cn-mini-restore:active) iframe{pointer-events:none}
 #cn-page .cn-mini-restore strong{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:590;font-size:13px;pointer-events:none}
-#cn-page .cn-mini-restore svg{pointer-events:none}
-#cn-page .cn-mini-restore svg{width:18px;flex:none}
+#cn-page .cn-mini-restore svg{width:18px;flex:none;pointer-events:none}
 @media(prefers-reduced-motion:no-preference){
  #cn-page .cn-docked{animation:cn-dock-in .22s ease-out}
  @keyframes cn-dock-in{from{transform:translateY(22%)}to{transform:none}}
