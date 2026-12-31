@@ -127,12 +127,12 @@ for(const title of ['노캐디 골프장 하루 체험','골프 매너와 조인
 assert.equal(api.story({title:'오늘도 스페어 출근',by:'캐디일기'}),true);
 assert.equal(api.story({title:'신입 캐디 실무와 백대기',by:'새 채널'}),true);
 // 레슨을 좋아하고 구독해도 캐디 이야기를 발견할 수 있어야 한다.
-const catalog=[true,false].flatMap((short,k)=>Array.from({length:45},(_,i)=>({
+const catalog=[true,false].flatMap((short,k)=>Array.from({length:82},(_,i)=>({
   short,id:String(2000+k*100+i).padStart(11,'0'),channel:ch(i%15),by:'채널'+i,
-  title:i<12?'캐디의 하루와 근무 일지':'드라이버 스윙 레슨',published:now-i*86400000
+  title:i<36?'캐디의 하루와 근무 일지':'드라이버 스윙 레슨',published:now-i*86400000
 })));
 const subs=[ch(12),ch(13),ch(14)],prior=empty();
-api.init(8,catalog,subs,[catalog[12].id]);api.mute(ch(0));
+api.init(8,catalog,subs,[catalog[42].id]);api.mute(ch(0));
 prior.played.set(catalog[1].id,now);
 const feed=api.rank(catalog,prior,subs,()=>.3,now).filter(v=>v.channel!==ch(0));
 const groupsByType=[true,false].map(short=>feed.filter(v=>v.short===short));
@@ -144,6 +144,29 @@ for(const front of [...groupsByType.map(g=>g.slice(0,10)),groupsByType[0].slice(
   assert.ok(front.some(v=>subs.includes(v.channel)));
 }
 const sparse=catalog.slice(10,32);
+assert.ok(api.story({title:'티샷부터 세컨 준비까지',fieldStory:true}));
+for(const [fresh,expected] of [[30,6],[29,4],[10,4],[9,2],[2,2],[1,1],[0,0]]){
+  const m=empty();
+  api.init(12,catalog,[]);
+  for(const short of [true,false]){
+    const candidates=catalog.filter(v=>v.short===short&&api.story(v));
+    for(const [i,v] of candidates.slice(fresh).entries())(i%2?m.served:m.played).set(v.id,now);
+  }
+  const order=api.rank(catalog,m,[],()=>0.25,now);
+  for(const short of [true,false]){
+    const first=order.filter(v=>v.short===short).slice(0,10);
+    assert.equal(first.filter(api.story).length,expected);
+    assert.ok(first.every(v=>!m.played.has(v.id)&&!m.served.has(v.id)));
+  }
+}
+api.init(13,many.concat(catalog),[]);
+for(const v of many)api.memory().served.set(v.id,now);
+api.home();
+api.init(13,many.concat(catalog),[]);
+assert.ok(api.memory().served.size>500);
+api.memory().paused=true;
+const snapshot=[...api.memory().served];
+api.home();assert.deepEqual([...api.memory().served],snapshot);
 assert.equal(new Set(api.rank(sparse,empty(),[]).map(v=>v.id)).size,sparse.length);
 api.init(4,list,[]);
 let active=list[0].id,playing=1;

@@ -896,34 +896,36 @@ let plazaOrder=null;
 // Watch signals stay on this device, scoped to the signed-in member.
 const clipMemoryKey=()=> 'caddie.clips.v1.'+owner;
 let clipMemory,followBusy=false;
+const frontLimit=4000; // 추천 노출 ID만 넉넉히 보관. 시청 기록과 진행 위치는 기존 500개.
 function openClipMemory(){
   const until=Date.now()-28*86400000;
   let saved;
   if(owner)try{saved=JSON.parse(localStorage.getItem(clipMemoryKey()));}catch{}
-  const valid=rows=>new Map((Array.isArray(rows)?rows:[]).filter(r=>Array.isArray(r)&&/^[\w-]{11}$/.test(r[0])&&
-    Number.isFinite(r[1])&&r[1]>until&&r[1]<=Date.now()+60000).slice(-500));
+  const valid=(rows,limit=500)=>new Map((Array.isArray(rows)?rows:[]).filter(r=>Array.isArray(r)&&/^[\w-]{11}$/.test(r[0])&&
+    Number.isFinite(r[1])&&r[1]>until&&r[1]<=Date.now()+60000).slice(-limit));
   const resumeShort=valid([saved?.resumeShort]).entries().next().value;
   const played=valid(saved?.played),progress=new Map();
   for(const id of played.keys()){
     const point=saved?.progress?.[id];
     if(Array.isArray(point)&&point.length===2&&point.every(Number.isSafeInteger)&&point[0]>=0&&point[0]<=point[1]&&point[1]>0)progress.set(id,point);
   }
-  clipMemory={enabled:!!owner,paused:saved?.paused===true,served:valid(saved?.served),played,progress,liked:valid(saved?.liked),resumeShort};
+  clipMemory={enabled:!!owner,paused:saved?.paused===true,served:valid(saved?.served,frontLimit),played,progress,liked:valid(saved?.liked),resumeShort};
   if(saved&&['served','played','liked'].some(k=>saved[k]?.length>clipMemory[k].size))saveClipMemory();
   followBusy=false;
 }
 function saveClipMemory(){
   if(!clipMemory||!owner)return;
-  const recent=map=>[...map].filter(([,at])=>at>Date.now()-28*86400000).sort((a,b)=>a[1]-b[1]).slice(-500);
+  const recent=(map,limit=500)=>[...map].filter(([,at])=>at>Date.now()-28*86400000).sort((a,b)=>a[1]-b[1]).slice(-limit);
   const {enabled,served,played,liked}=clipMemory;
   const history=enabled?recent(played):[];
   const progress=Object.fromEntries(history.map(([id])=>[id,clipMemory.progress.get(id)]));
-  try{localStorage.setItem(clipMemoryKey(),JSON.stringify({enabled,paused:clipMemory.paused,served:recent(served),
+  try{localStorage.setItem(clipMemoryKey(),JSON.stringify({enabled,paused:clipMemory.paused,served:recent(served,frontLimit),
     played:history,progress,liked:enabled?recent(liked):[],
     resumeShort:enabled?clipMemory.resumeShort:null}));}catch{return false;}
   return true;
 }
 function caddieStory(v){
+  if(v.fieldStory===true)return true; // 개별 검토한 현장 실무·일상 영상
   // 채널명·해시태그만으로 레슨이나 장비 소개까지 현장 이야기로 분류하지 않는다.
   const title=v.title.replace(/#[^\s#]+/g,' ').replace(/\s+/g,'');
   if(/노캐디|보이스캐디|캐디(?:백(?!대기)|빽|락|톡|용품|모집|채용|세상양성)|양성센터|모집공고|가입문의|골프레슨|스윙교정|비거리늘리|장타대결|팀전|골프여행|거리측정기추천/i.test(title))return false;
@@ -958,7 +960,7 @@ function personalizedOrder(list,memory,subscriptions,random=Math.random,now=Date
   const plans=['sub','taste','new','sub','explore','taste','sub','new','taste','sub'];
   const result=[],fieldChannels=new Set();
   for(const short of [true,false]){
-    const size=short?4:3,order=[],used=new Set();
+    const size=short?4:3,order=[],used=new Set(),frontChannels=new Set();
     let visible=0;
     const pool=list.filter(v=>!!v.short===short).map(v=>{
       const served=memory.served.get(v.id)||0,played=memory.enabled&&memory.played.get(v.id)||0;
@@ -969,29 +971,37 @@ function personalizedOrder(list,memory,subscriptions,random=Math.random,now=Date
       return {v,ch:v.channel||v.by,field:topic===0,hidden:clipExcluded(v),sub,taste,new:fresh,bucket:sub?'sub':taste?'taste':fresh?'new':'explore',
         tier:played||liked.has(v.id)?2:served?1:0,last:Math.max(served,played),tie:random()+affinity};
     });
+    // 두 형식의 남은 미노출 수를 별도로 계산한다. 홈 첫 묶음은 쇼츠 7편과 일반 3편.
+    const available=pool.reduce((n,c)=>n+Number(c.field&&!c.hidden&&c.tier===0),0);
+    const slots=available>=30?[0,2,4,6,8,9]:available>=10?[0,3,5,7]:available?[0,7]:[];
     // New to this feed first, then the oldest previous batch, then viewed clips.
+    // 같은 조건은 먼저 섞어 수집 순서나 특정 채널 묶음이 뒷순위를 차지하지 않도록 한다.
+    if(pool.length>96)for(let i=pool.length-1;i>0;i--){
+      const j=Math.floor(random()*(i+1));
+      [pool[i],pool[j]]=[pool[j],pool[i]];
+    }
     pool.sort((a,b)=>a.tier-b.tier||a.last-b.last);
     while(pool.length){
       const pos=order.length,goal=plans[pos%10],first=pool[0];
-      // 첫 9편은 캐디 현장과 개인 추천을 번갈아 배치하고 10번째는 취향에 맡긴다.
-      // 시청·노출 이력이 같은 후보 안에서만 조절한다.
-      const fieldSlot=visible%2===0;
+      const fieldSlot=slots.includes(visible);
       if(pos%size===0)used.clear();
       let best=0,max=-Infinity;
-      for(let i=0;i<pool.length;i++){
+      // 상단은 전체 후보를 비교하고 그 뒤는 섞어 둔 후보를 제한된 범위에서 비교한다.
+      const scan=visible<10?pool.length:Math.min(96,pool.length);
+      for(let i=0;i<scan;i++){
         const c=pool[i];
         if(first.tier!==c.tier||first.last!==c.last)break;
         let value=(c.bucket===goal?5:0)+(c.sub?0.85:0)+(c.taste?0.5:0)+(c.new?0.35:0)+c.tie
           -(used.has(c.ch)?2:0)-(order.at(-1)?.ch===c.ch?7:0);
-        if(visible<10){
-          if(visible<9&&!c.hidden&&c.field===fieldSlot)value+=14;
-          if(c.field&&fieldChannels.has(c.ch))value-=6;
+        if(visible<10&&c.tier===0){
+          if(!c.hidden&&c.field===fieldSlot)value+=32;
+          if(c.field&&fieldChannels.has(c.ch))value-=frontChannels.has(c.ch)?16:8;
         }
         if(value>max){best=i;max=value;}
       }
       const [c]=pool.splice(best,1);used.add(c.ch);order.push(c);
       if(!c.hidden){
-        if(visible<10&&c.field)fieldChannels.add(c.ch);
+        if(visible<10&&c.field){fieldChannels.add(c.ch);frontChannels.add(c.ch);}
         visible++;
       }
     }
@@ -1001,10 +1011,11 @@ function personalizedOrder(list,memory,subscriptions,random=Math.random,now=Date
   return list.map(v=>{const i=v.short?0:1;return result[i][cursor[i]++];});
 }
 function rememberFront(list,wide=true){
-  if(!clipMemory||!list.length)return;
+  if(!clipMemory?.enabled||clipMemory.paused||!list.length)return;
   const time=Date.now();
   for(const short of wide?[true,false]:[true]){
-    for(const v of list.filter(item=>!!item.short===short).slice(0,short?4:3))clipMemory.served.set(v.id,time);
+    const limit=wide?10:4;
+    for(const v of list.filter(item=>!!item.short===short&&!clipExcluded(item)).slice(0,limit))clipMemory.served.set(v.id,time);
   }
   saveClipMemory();
 }
@@ -1043,6 +1054,7 @@ function observePlay(session){
       marked=level;
       lastSave=time;
       clipMemory.played.set(id,Date.now());
+      clipMemory.served.set(id,Date.now());
       if(level===2)clipMemory.liked.set(id,Date.now());
       saveClipMemory();
       if(session.homeList&&(stack.at(-1)?.filter==='my'||stack.at(-1)?.id==='history'))session.homeList.dirty=true;
@@ -2993,6 +3005,7 @@ function bindShortControls(session){
     if(clipMemory?.enabled&&!clipMemory.paused&&remembered!==activeId&&playing){
       remembered=activeId;
       clipMemory.resumeShort=[activeId,Date.now()];
+      clipMemory.served.set(activeId,Date.now());
       saveClipMemory();
     }
     if(view.shortOpen||quick)updateSeek(root.querySelector('.cn-reel-seek'),activeId);

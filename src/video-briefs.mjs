@@ -336,14 +336,18 @@ export function videoDesk({read,save,cpu,idle,clock=Date.now,request=get,feeds=c
   };
   const target=500;
   const recent=(s,now)=>s.posts.filter(v=>now-v.checked<36*hour);
+  // 단편만 선별한 채널도 구독할 수 있다. 채널 전체를 자동 수집 대상으로 추가하지 않는다.
+  const catalogCreators=state=>[...new Set([...discovered(state),...state.posts
+    .filter(v=>v.fieldStory===true&&/^UC[\w-]{22}$/.test(v.channel)).map(v=>v.channel)])];
   function list(admin=false){
     try{
       const state=load(),now=clock();
-      const allowed=new Set([...channels,...discovered(state)]);
-      const posts=(admin?state.posts:recent(state,now)).map(({id,title,by,channel,published,summary,tip,short=false,kind})=>{
+      const allowed=new Set([...channels,...catalogCreators(state)]);
+      const posts=(admin?state.posts:recent(state,now)).map(({id,title,by,channel,published,summary,tip,short=false,kind,fieldStory})=>{
         // 기존 게시분에는 종류가 없어도 검증된 요약과 팁이 함께 저장되어 있다.
         const rich=kind!=='general'&&summary&&tip;
-        return {id,title,by,published,short,...(allowed.has(channel)?{channel}:{}),...(rich?{kind:'recommended',summary,tip}:{kind:'general'})};
+        return {id,title,by,published,short,...(fieldStory===true?{fieldStory:true}:{}),
+          ...(allowed.has(channel)?{channel}:{}),...(rich?{kind:'recommended',summary,tip}:{kind:'general'})};
       });
       const summary=state.discovery?.message;
       return {videos:posts,...(admin?{videoStatus:{target,at:state.last,count:state.count||0,
@@ -558,5 +562,5 @@ export function videoDesk({read,save,cpu,idle,clock=Date.now,request=get,feeds=c
       throw e;
     }finally{running=false;}
   }
-  return {list,remove,tick,resolveChannels,fill,discover,creatorIds:()=>discovered(load())};
+  return {list,remove,tick,resolveChannels,fill,discover,creatorIds:()=>catalogCreators(load())};
 }

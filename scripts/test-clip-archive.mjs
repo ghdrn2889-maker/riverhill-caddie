@@ -42,6 +42,11 @@ await desk.fill(async(...args)=>{
   return api(...args);
 });
 assert.deepEqual(desk.list().videos.map(x=>x.id),[id(12)]);
+const individual='UC'+'a'.repeat(22);
+const curated=videoDesk({read:()=>({posts:[{...items[0],channel:individual,fieldStory:true}],deleted:[]}),clock:()=>now});
+assert.equal(curated.list().videos[0].fieldStory,true);
+assert.equal(curated.list().videos[0].channel,individual);
+assert.deepEqual(curated.creatorIds(),[individual]);
 const before=calls;
 await desk.fill(api);
 assert.equal(calls,before);
