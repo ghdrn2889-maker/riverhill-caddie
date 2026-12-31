@@ -25,7 +25,14 @@ const run=(rows,opt={})=>collectPress({now,seen:opt.seen,get:async url=>{
 for(const url of urls)assert(isPressURL(url));
 for(const url of [urls[0]+'?extra',urls[1].replace('.com/','.com.other/'),urls[2].replace('https','http')])assert(!isPressURL(url));
 const s=await run([sample(),sample(1),sample(2)]);
-assert.equal(s.stats.found,3);assert.equal(s.stats.lists,5);assert.equal(s.stats.grouped,2);
+assert.equal(s.stats.found,3);assert.equal(s.stats.lists,9);assert.equal(s.stats.grouped,2);
+for(const host of ['www.golfin.co.kr','www.golfjournal.co.kr','www.golfdigest.co.kr','golfhankook.hankooki.com']){
+  const t='캐디 직업 만족도 조사',u='https://'+host+'/news/articleView.html?idxno=123';
+  const result=await run([{...sample(0,t,t+filler),url:u}]);
+  assert.equal(result.article.src.u,u);
+  assert(canBrief(result.article));
+  assert(!isPressURL(u+'&next=123'));
+}
 assert.equal(s.article.refs.length,2);
 assert.match(s.article.text,/요금 인상/);assert.match(s.article.text,/단정할 수 없음/);
 assert(!JSON.stringify(s).includes('IGNORE_INPUT'));

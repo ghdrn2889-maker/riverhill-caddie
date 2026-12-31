@@ -144,7 +144,8 @@ function toast(t){
   notice.textContent=t;clearTimeout(timer);timer=setTimeout(()=>notice.textContent='',2100);
 }
 const bookmark=p=>btn('save:'+p.id,svg('save',prefs.save.has(p.id)),prefs.save.has(p.id)?'저장 취소':'기사 저장','cn-book'+(prefs.save.has(p.id)?' picked':''));
-const meta=p=>`<div class="cn-meta"><b>${e(p.topic)}</b><span>${e(p.status)}</span>${since(p.at)}</div>`;
+const archiveDate=p=>p.archive&&p.src?.[0]?.date?'원문 '+e(p.src[0].date.replaceAll('-','.')):'';
+const meta=p=>`<div class="cn-meta"><b>${e(p.topic)}</b><span>${e(p.status)}</span>${archiveDate(p)||since(p.at)}</div>`;
 function sources(p){
   const policy=p.src.some(s=>s.u.startsWith('https://www.korea.kr/'))?
     '<p class="cn-note">정책브리핑 원문을 바탕으로 캐디 총무가 재구성했습니다. <a target="_blank" rel="noopener noreferrer" href="https://www.korea.kr/guide/copyRight.do">저작권정책</a></p>':'';
@@ -208,7 +209,7 @@ function article(p){
       <button type="button" class="cn-switch" data-cn="digest" aria-pressed="false" aria-controls="cn-summary cn-full">${summaryIcon}핵심 요약</button>
     </div>
     <h2>${headline(p.title)}</h2>
-    <div class="cn-by"><span>캐디 총무 편집팀<i></i>${pub.getUTCFullYear()}. ${pub.getUTCMonth()+1}. ${pub.getUTCDate()}.${p.edited?' 수정':''}</span>
+    <div class="cn-by"><span>캐디 총무 편집팀<i></i>${archiveDate(p)||pub.getUTCFullYear()+'. '+(pub.getUTCMonth()+1)+'. '+pub.getUTCDate()+'.'}${p.edited?' 수정':''}</span>
     ${btn('refs','원문 '+p.src.length+'건'+svg('down'),'근거 원문 '+p.src.length+'건으로 이동')}</div>
     ${cover(p,true)}
     <section id="cn-summary" class="cn-briefing" aria-label="핵심 요약" hidden><ol>${briefRows(p)}</ol>
@@ -3757,7 +3758,7 @@ function edition(){
   const toggle=next?btn('rotateNews',rotationIcon(view?.newsPaused),rotationLabel(view?.newsPaused)):'';
   const news='<div class="cn-news-heading"><h2>오늘의 뉴스</h2>'+toggle+btn('feed','전체 뉴스'+svg('next'))+'</div>';
   const feature=lead?btn('read:'+lead.id,items.map(p=>'<div class="cn-feature" data-story="'+e(p.id)+'" aria-hidden="'+(p!==lead)+'">'+
-    cover(p)+'<div><small><b>'+e(p.topic)+'</b> · '+date(p.at)+
+    cover(p)+'<div><small><b>'+e(p.topic)+'</b> · '+(archiveDate(p)||date(p.at))+
     '</small><h2>'+headline(p.title)+'</h2></div></div>').join(''),'','cn-front'):
     !data?empty('뉴스를 불러오는 중이에요'):data.error?empty('뉴스를 불러오지 못했어요','연결 상태를 확인해 주세요.',btn('reload','다시 시도','','cn-quiet')):empty('현재 표시할 뉴스가 없어요');
   return '<div class="cn-plaza">'+mast+plazaBoard()+'<section class="cn-hero">'+news+feature+'</section>'+highlights()+
@@ -3765,7 +3766,7 @@ function edition(){
 }
 function continuation(){
   const now=Date.now(),[,lead,...others]=stories();
-  const item=p=>btn('read:'+p.id,'<div><small>'+e(p.topic)+'</small><h3>'+e(p.title)+'</h3></div>'+cover(p),'','cn-mini');
+  const item=p=>btn('read:'+p.id,'<div><small>'+e(p.topic)+(archiveDate(p)?' · '+archiveDate(p):'')+'</small><h3>'+e(p.title)+'</h3></div>'+cover(p),'','cn-mini');
   return '<div class="cn-follow">'+btn('back',gateIcon+'광장으로','','cn-gate')+'<div><div class="cn-follow-title"><h1>이어서 볼 소식</h1>'+saveButton()+
     '<p>'+date(now)+' '+day(now)+'</p></div>'+(lead?btn('read:'+lead.id,cover(lead)+meta(lead)+'<h2>'+headline(lead.title)+'</h2><p>'+e(lead.short)+'</p>','','cn-front'):'')+
     others.slice(0,5).map(item).join('')+btn('feed','전체 뉴스 보기'+svg('next'),'','cn-all')+'</div></div>';

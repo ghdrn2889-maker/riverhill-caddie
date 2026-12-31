@@ -126,7 +126,7 @@ function posts() {
   return load(POSTS).flatMap(x=>{
     const p=clean(x);
     if(!p?.src.length || !x.id || !Number.isFinite(x.at)) return [];
-    return [{id:x.id,at:x.at,edited:x.edited,...p,digest:digestFor(p),...keepPhoto(x,p)}];
+    return [{id:x.id,at:x.at,edited:x.edited,...(x.archive===true?{archive:true}:{}),...p,digest:digestFor(p),...keepPhoto(x,p)}];
   });
 }
 const limit = Math.min(5,Math.max(0,Math.floor(Number(process.env.NEWS_DAILY_MAX ?? 1)||0)));
@@ -176,7 +176,7 @@ async function generate(q,links,idle,run,attach) {
   await attach(checked,review.photoScene);
   return saveDraft(checked,Array.isArray(review.notes)?review.notes.slice(0,6).map(n=>S(n,160)):[]);
 }
-function validate(post) {
+export function validate(post) {
   const p=clean(post);
   if(!p?.title || !p.short || !p.link || !p.body.some(b=>b.p.length))
     throw Error('제목, 적용 범위, 캐디에게 미치는 영향과 본문을 채워 주세요.');
@@ -452,7 +452,7 @@ export function registerNews(app,{requireAuth,requireAdmin,clipWriter,follows,id
   app.get('/api/news',requireAuth,(req,res)=>{
     const brief=req.query?.brief==='1';
     const list=posts();
-    const data={ok:true,posts:brief?list.filter(p=>p.at<=Date.now() && Date.now()-p.at<=7*864e5).slice(0,1):list};
+    const data={ok:true,posts:brief?list.filter(p=>!p.archive && p.at<=Date.now() && Date.now()-p.at<=7*864e5).slice(0,1):list};
     if(!brief&&videoOn)Object.assign(data,videos.list(req.user.role==='admin'),{youtubeWrite:clipWriter?.allowed(req.user)===true});
     if(!brief&&videoOn&&follows){
       data.channelPictures=pictures;

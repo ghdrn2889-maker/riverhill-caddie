@@ -5,7 +5,11 @@ const media=[
   {by:'글로벌이코노믹',host:'www.g-enews.com',path:/^\/article\/[A-Za-z]+\/\d{4}\/\d\d\/[a-zA-Z0-9]+_\d+$/,
     maps:['sports','society','lastestnews'].map(s=>'/news-sitemap-category-xml.php?section='+s)},
   {by:'한국경제',host:'www.hankyung.com',path:/^\/article\/\d{8}[A-Za-z0-9]{4,12}$/,maps:['/sitemap/latest-article.xml']},
-  {by:'골프이슈',host:'www.golfissue.com',path:/^\/news\/articleView\.html\?idxno=\d{1,9}$/,maps:['/sitemap.xml']}
+  ...[['골프이슈','www.golfissue.com'],['골프산업신문','www.golfin.co.kr'],
+    ['골프저널','www.golfjournal.co.kr'],['골프다이제스트코리아','www.golfdigest.co.kr'],
+    ['골프한국','golfhankook.hankooki.com']].map(([by,host])=>({
+      by,host,path:/^\/news\/articleView\.html\?idxno=\d{1,9}$/,maps:['/sitemap.xml']
+    }))
 ];
 const association='https://www.kgba.co.kr/02sub03';
 const release='https://www.kgba.co.kr/bbs/board.php?bo_table=02sub03&wr_id=';
@@ -39,9 +43,11 @@ const themes=[
   ['골프장 이용 수요',/이용객|내장객|예약률|예약 건수|이용률|방문객/,78],
   ['그린피·카트비',/그린피|카트비|카트료/,74],
   ['코스와 근무 환경',/카트 운행|폭염|한파|폭설|코스 정비|티오프|야간 운영|야간 개장|(?:영업|운영)\s*시간/,82],
-  ['골프장 이용 조건',/표준약관|이용약관|예약\s*취소|위약금|결제\s*수단|우천\s*정산/,84]
+  ['골프장 이용 조건',/표준약관|이용약관|예약\s*취소|위약금|결제\s*수단|우천\s*정산/,84],
+  ['캐디 근무 실태',/캐디.{0,20}(?:직업\s*만족|실태\s*조사|소득\s*증빙|근무\s*만족)/,98],
+  ['코스 이동',/1인승\s*(?:골프카|카트)|카트\s*(?:운행|진입)/,83]
 ];
-const relevant=s=>/경기보조원|골프장|캐디|그린피|카트비|카트료|[가-힣]CC|컨트리클럽|셀프 라운드/i.test(s);
+const relevant=s=>/경기보조원|골프장|캐디|그린피|카트비|카트료|골프카(?!드)|[가-힣]CC|컨트리클럽|셀프 라운드/i.test(s);
 // 미분류 캐디 보도는 제목만으로 단정하지 않고 검토함에서 발견할 수 있게 한다.
 const fieldTopic=/골프장.{0,18}캐디|캐디.{0,18}골프장|캐디(?:피|료|의|가|들|와|노조|협회)|경기보조원/;
 const byline='한국골프장경영협회';
@@ -96,6 +102,8 @@ function facts(text,row,forecast){
     return {winter:true,year:season[1],open:open[1]||open[2],long:long[1]||long[2],weather:/날씨|기상|폭설/.test(flat)&&/변경|유동|탄력/.test(flat)};
   }
   const indicators=[
+    ['캐디 직업 만족도',/캐디.{0,25}(?:직업|근무)만족/],['소득 증빙',/캐디.{0,30}소득증빙/],
+    ['1인승 골프카',/1인승(?:골프카|카트)/],['카트 진입',/카트진입/],
     ['캐디피 결제 수단',/캐디(?:피|료|요금)[^.!?]{0,30}(?:카드|간편결제|결제수단|현금결제|카드결제)|(?:카드결제|간편결제|결제수단)[^.!?]{0,20}캐디(?:피|료)/],
     ['골프장 이용약관',/(?:표준|이용)약관/],
     ['예약 취소 기준',/예약취소|위약금/],['우천 정산',/우천.{0,8}정산/],
@@ -122,7 +130,8 @@ function facts(text,row,forecast){
     (signals.includes('요금 인상')&&signals.includes('요금 인하'))||
     (signals.includes('이용 수요 감소')&&signals.includes('이용 수요 증가')))return null;
   return {signals,plan:/예정|검토|전망|추정|계획|협의|논의|추진/.test(flat),
-    topic:signals.includes('캐디피 결제 수단')?'캐디피 결제 수단':undefined};
+    topic:signals.includes('캐디피 결제 수단')?'캐디피 결제 수단':
+      signals.includes('캐디 직업 만족도')||signals.includes('소득 증빙')?'캐디 근무 실태':undefined};
 }
 async function confirmWinter(f,row,get,idle){
   const index=await get(association);

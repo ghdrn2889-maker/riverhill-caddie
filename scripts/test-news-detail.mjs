@@ -18,6 +18,8 @@ function detail(fields={}){
   return html.split('id="cn-full"')[1].split('<section class="cn-section">')[0];
 }
 const html=detail();
+const archived=clean({...base,src:[{t:'자료',by:'골프산업신문',date:'2026-02-26',u:'https://www.golfin.co.kr/news/articleView.html?idxno=123'}]});
+assert.match(render({...archived,archive:true,at:Date.now(),digest:digestFor(archived)}),/원문 2026\.02\.26/);
 for(const line of [fact,tip,why,'발표 기관'])assert.equal(html.split(line).length-1,1);
 assert.ok(html.includes('“'+fact+'”'));
 assert.doesNotMatch(html,/cn-todo|<details>/);
