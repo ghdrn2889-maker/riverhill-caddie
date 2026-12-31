@@ -1,6 +1,7 @@
 import {videoDesk,channelPictures,catalogAPI} from './video-briefs.mjs';
 import {commentReader} from './youtube-comments.mjs';
 import {composeBrief,canBrief} from './news-brief.mjs';
+import {edition} from './news-desk.mjs';
 // 뉴스는 근무·정산 데이터와 분리한다. 예약 수집 결과만 원문 검사를 거쳐 자동 게시할 수 있다.
 import {withNewsCPU} from './news-local.mjs';
 import {pickStock,photoGuide} from './news-stock.mjs';
@@ -126,7 +127,7 @@ function posts() {
   return load(POSTS).flatMap(x=>{
     const p=clean(x);
     if(!p?.src.length || !x.id || !Number.isFinite(x.at)) return [];
-    return [{id:x.id,at:x.at,edited:x.edited,...(x.archive===true?{archive:true}:{}),...p,digest:digestFor(p),...keepPhoto(x,p)}];
+    return [{id:x.id,at:x.at,edited:x.edited,...(x.archive===true?{archive:true}:{}),...(x.edition?.v===1?{edition:x.edition}:{}),...p,digest:digestFor(p),...keepPhoto(x,p)}];
   });
 }
 const limit = Math.min(5,Math.max(0,Math.floor(Number(process.env.NEWS_DAILY_MAX ?? 1)||0)));
@@ -189,7 +190,23 @@ export function validate(post) {
   return p;
 }
 
-// 정책과 업계 소식을 함께 비교한 뒤 작성·검토에 하루 한 건의 예산을 공유한다.
+// 검토가 끝난 시점의 원본과 현재 게시글이 다르면 교체하지 않는다.
+export function applyArchive(old,result,at){
+  if(!old.archive||old.edition||result.edition?.v!==1)throw Error('개편 대상 확인 필요');
+  const p=validate(result.post);
+  if(JSON.stringify(p.src)!==JSON.stringify(clean(old).src))throw Error('원문 변경');
+  const latest=load(POSTS),index=latest.findIndex(x=>x.id===old.id);
+  if(JSON.stringify(latest[index])!==JSON.stringify(old))return;
+  const file='news-desk-originals.json';
+  const backup=existsSync(join(DATA_DIR,file))?loadJSON(file,null):{};
+  if(!backup||Array.isArray(backup)||typeof backup!=='object')throw Error('백업 확인 필요');
+  if(!backup[old.id])saveJSON(file,{...backup,[old.id]:old});
+  latest[index]={...old,...p,digest:digestFor(p),edition:result.edition,edited:at};
+  saveJSON(POSTS,latest);
+  return latest[index];
+}
+
+// 정책과 업계 소식을 함께 비교한다.
 export async function newsroom(options,policy=collect,press=collectPress){
   const stats={lists:0,failed:0,found:0,duplicates:0,rejected:0,read:0};
   let article=null;
@@ -209,7 +226,7 @@ export async function newsroom(options,policy=collect,press=collectPress){
   return {article,stats};
 }
 
-export function registerNews(app,{requireAuth,requireAdmin,clipWriter,follows,idle,localIdle=idle,cpu=withNewsCPU,ready,run=ask,writer=runWriter,collectNews=newsroom,capture=capturePhoto,stock=pickStock,clock=Date.now,schedule=true}){
+export function registerNews(app,{requireAuth,requireAdmin,clipWriter,follows,idle,localIdle=idle,cpu=withNewsCPU,ready,run=ask,writer=runWriter,collectNews=newsroom,capture=capturePhoto,stock=pickStock,clock=Date.now,schedule=true,readEdition}){
   let writing='',err='';
   // 하나의 서버 프로세스에서 예약 작업과 관리자 요청이 같은 잠금·작성 예산을 쓴다.
   const prune=()=>{
@@ -230,12 +247,26 @@ export function registerNews(app,{requireAuth,requireAdmin,clipWriter,follows,id
   const remember=changes=>saveJSON(AUTO,{...state(),...changes});
   const autoEnabled=enabled&&process.env.NEWS_AUTO==='1';
   const autoPublish=autoEnabled&&process.env.NEWS_AUTO_PUBLISH==='1';
-  // 기존 수동 작성과 분리. 로컬 모드에서는 예약 작업이 판독용 계정을 호출하지 않는다.
+  // 수집 슬롯은 편집 방식에 관계없이 같은 상한을 사용한다.
   const localMax=autoPublish?Math.min(5,Math.max(0,Math.floor(Number(process.env.NEWS_LOCAL_DAILY_MAX)||0))):0;
   const slots=localMax?[5,9,12,15,18].slice(0,localMax):[5,12,18];
-  const available=localMax?localIdle:idle;
+  const configFile='news-desk-config.json', queueFile='news-desk-state.json';
+  const config=()=>loadJSON(configFile,null);
+  const desk=!!localMax&&existsSync(join(DATA_DIR,configFile))&&config()?.enabled!==false;
+  const queue=()=>existsSync(join(DATA_DIR,queueFile))?loadJSON(queueFile,null):{};
+  const available=desk?()=>{
+    if(!idle()||config()?.enabled!==true)return false;
+    const q=queue();
+    return !!q&&(q.pauseUntil||0)<=clock();
+  }:localMax?localIdle:idle;
+  function deferClaude(error){
+    if(!desk||!/구독 인증|한도 또는 연결|작성 시간 초과|작성 도구 시작/.test(error.message))return;
+    const q=queue();
+    if(!q)return;
+    saveJSON(queueFile,{...q,pauseUntil:clock()+3*3600e3});
+  }
   const needsEdit=notes=>notes?.some(n=>/^(다시 쓰기|확인 필요)/.test(n.trim()));
-  // 삭제한 원문은 수집 이력(31일)과 별개로 제외한다. 본문이나 사진은 남기지 않는다.
+  // 삭제한 원문은 수집 이력(31일)과 별개로 제외한다.
   const excludedFile='news-excluded.json';
   function excluded(){
     if(!existsSync(join(DATA_DIR,excludedFile)))return [];
@@ -244,6 +275,11 @@ export function registerNews(app,{requireAuth,requireAdmin,clipWriter,follows,id
     return keys;
   }
   function exclude(p){
+    const backup=loadJSON('news-desk-originals.json',null);
+    if(backup?.[p.id]){
+      delete backup[p.id];
+      saveJSON('news-desk-originals.json',backup);
+    }
     const urls=p.src.map(s=>s.u);
     const aliases=(state().history||[]).filter(x=>x.keys.some(k=>urls.includes(k))).flatMap(x=>x.keys);
     saveJSON(excludedFile,[...new Set([...excluded(),...urls,...aliases,p.auto?.hash].filter(Boolean))]);
@@ -312,17 +348,22 @@ export function registerNews(app,{requireAuth,requireAdmin,clipWriter,follows,id
       activeKeys=keys;
       if(localMax)remember({tries:tries+1});
       else saveJSON(STATE,{day:today(),n:limit-left()+1});
-      const write=engine=>(localMax?composeBrief:compose)(a,async (prompt,format)=>{
+      const call=engine=>async (prompt,format)=>{
         if(!idle()||kstDay(clock())!==day||calls>=2)throw Error('판독 또는 한도 확인으로 보류');
         writing=calls?'원문과 대조':'기사 작성';
         remember({phase:'writing',stats,calls:++calls,message:writing});
-        const json=await engine(prompt,localMax?format:idle);
+        const json=await engine(prompt,desk||!localMax?idle:format,desk);
         if(!idle())throw Error('판독 우선으로 중단');
         return json;
-      });
-      const answer=await (localMax?cpu(idle,write):write(writer));
+      };
+      const write=engine=>(localMax?composeBrief:compose)(a,call(engine));
+      const source={...a.src,t:a.originalTitle||a.src.t};
+      const meta={link:a.kind==='press'?'간접 영향':'조건에 따라',status:/법률안|입법예고|발의|개정안/.test(source.t)?'논의 중':'소식'};
+      const answer=desk?await edition([source,...(a.refs||[])],call(writer),meta,readEdition)
+        :await (localMax?cpu(idle,write):write(writer));
       if(answer){
         const post=validate(answer.post);
+        if(desk)post.edition=answer.edition;
         if(localMax){
           // 관련성은 원문 심사 후 제목과 현장 해설·확인 사항을 함께 본다.
           if(!/캐디|라운드|티오프|근무|배치|구장|골프장|코스|노무제공자|직종|가입 유형|소득|경기과|정산|비수기/.test([post.title,post.short,...post.why,...post.todo].join(' ')))
@@ -365,6 +406,7 @@ export function registerNews(app,{requireAuth,requireAdmin,clipWriter,follows,id
       finish('done','캐디와의 관련성이 낮아 이번 글은 건너뛰었어요.');
     }catch(error){
       if(localMax){
+        deferClaude(error);
         const busy=!idle()||/판독|메모리/.test(error.message);
         if(busy)remember({tries});
         else if(activeKeys.length)remember({skipped:[...skipped,...activeKeys]});
@@ -377,6 +419,45 @@ export function registerNews(app,{requireAuth,requireAdmin,clipWriter,follows,id
     }finally{writing='';}
   }
   // 영상도 로컬 전용으로만 실행하며, 기사 작성기와 동시에 모델을 띄우지 않는다.
+  async function archiveTick(){
+    if(!desk||writing||!available())return;
+    const now=clock(),day=kstDay(now),q=queue(),ids=config()?.archiveIds;
+    if(!Array.isArray(ids)||!ids.length||ids.length>100||!q||now-q.started<45*60000)return;
+    const count=q.day===day?q.count||0:0;
+    if(count>=12)return;
+    const attempts=q.attempts||{},eligible=p=>p.archive===true&&!p.edition&&ids.includes(p.id);
+    const all=load(POSTS).filter(eligible),tries=p=>attempts[p.id]?.n||0;
+    const old=all.filter(p=>tries(p)<3&&(!tries(p)||now-attempts[p.id].at>=12*3600e3))
+      .sort((a,b)=>tries(a)-tries(b))[0];
+    if(!old)return;
+    const id=old.id,n=tries(old)+1;
+    const log=(state,reason='')=>{
+      const current=queue();
+      if(!current)throw Error('개편 기록 확인 필요');
+      const deferred=state==='deferred';
+      attempts[id]={n:deferred?n-1:n,at:deferred?0:now,state,reason};
+      saveJSON(queueFile,{...current,day,count:count+1,started:now,attempts});
+    };
+    const ok=()=>available()&&kstDay(clock())===day&&config()?.archiveIds?.includes(id);
+    writing='지난 기사 원문 확인';
+    try{
+      log('running');
+      let calls=0;
+      const result=await edition(old.src,async prompt=>{
+        if(!ok()||++calls>2)throw Error('판독 우선으로 연기');
+        writing=calls===1?'지난 기사 취재':'지난 기사 분석';
+        return writer(prompt,ok,true);
+      },{...old,retry:n>1},readEdition);
+      if(!ok())throw Error('판독 우선으로 연기');
+      const updated=old.src.some(s=>excluded().includes(s.u))?null:applyArchive(old,result,clock());
+      log(updated?'done':'changed');
+      return updated;
+    }catch(error){
+      deferClaude(error);
+      const delayed=!available()||/판독/.test(error.message);
+      log(delayed?'deferred':'held',error.message.slice(0,65));
+    }finally{writing='';}
+  }
   const videoOn=!!localMax&&process.env.NEWS_VIDEOS!=='0';
   const videos=videoDesk({cpu,idle:localIdle,clock,save:saveJSON,
     read:f=>existsSync(join(DATA_DIR,f))?loadJSON(f,null):{posts:[],deleted:[]}});
@@ -389,6 +470,11 @@ export function registerNews(app,{requireAuth,requireAdmin,clipWriter,follows,id
     const check=()=>tick().catch(()=>console.warn('[뉴스] 예약 작업 상태를 확인하세요.'));
     setInterval(check,5*60000).unref();
     setTimeout(check,60000).unref();
+    if(desk){
+      const revise=()=>archiveTick().catch(()=>console.warn('[뉴스] 지난 기사 개편 상태를 확인하세요.'));
+      setInterval(revise,5*60000+5000).unref();
+      setTimeout(revise,110000).unref();
+    }
     if(videoOn){
       const checkVideos=()=>videoTick().catch(()=>console.warn('[광장] 영상 검토 상태를 확인하세요.'));
       setInterval(checkVideos,10*60000).unref();
@@ -535,5 +621,5 @@ export function registerNews(app,{requireAuth,requireAdmin,clipWriter,follows,id
     saveJSON(DRAFTS,[{id:randomUUID(),at:Date.now(),...clean(p),digest:digestFor(p),...keepPhoto(p,p),notes:[]},...drafts()]);
     saveJSON(POSTS,all.filter(x=>x.id!==id));
   });
-  return {tick,videoTick};
+  return {tick,videoTick,archiveTick};
 }

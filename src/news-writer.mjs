@@ -5,20 +5,22 @@ import os from 'node:os';
 import path from 'node:path';
 import {parseAnswer,clean} from './news.mjs';
 
-export function runWriter(prompt,idle){
+export function runWriter(prompt,idle,desk=false){
   if(!idle())throw Error('배치표 판독으로 연기');
+  if(desk&&!process.env.CLAUDE_CODE_OAUTH_TOKEN)throw Error('작성 도구 구독 인증 필요');
   const env={};
   for(const k of ['HOME','USERPROFILE','LOCALAPPDATA','APPDATA','SystemRoot','PATH','TEMP','TMP','LANG','USER','CLAUDE_CODE_OAUTH_TOKEN','CLAUDE_CONFIG_DIR'])
     if(process.env[k])env[k]=process.env[k];
   return new Promise((resolve,reject)=>{
     const bin=process.env.CLAUDE_BIN||(process.platform==='win32'?path.join(os.homedir(),'.local','bin','claude.exe'):'claude');
-    const proc=spawn(bin,['-p','--tools','','--strict-mcp-config','--no-session-persistence','--setting-sources','user'],
+    const proc=spawn(bin,['-p','--tools','','--strict-mcp-config','--no-session-persistence','--setting-sources',
+      ...(desk?['','--model','sonnet','--effort','medium']:['user'])],
       {env,cwd:os.tmpdir(),stdio:['pipe','pipe','ignore'],windowsHide:true});
     let out='',reason='';
     const started=Date.now();
     const timer=setInterval(()=>{
       if(!idle())reason='배치표 판독으로 연기';
-      else if(Date.now()-started>165000)reason='작성 시간 초과';
+      else if(Date.now()-started>(desk?210000:165000))reason='작성 시간 초과';
       else if(out.length>60000)reason='응답 크기 초과';
       if(reason)proc.kill('SIGKILL');
     },500);

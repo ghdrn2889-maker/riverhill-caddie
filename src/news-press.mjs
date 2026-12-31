@@ -1,4 +1,4 @@
-// 매체별로 지정한 공개 사이트맵에서만 발견한다. 본문, 제목, 검색 결과는 보관/전송하지 않는다.
+// 매체별 공개 사이트맵에서 발견한다. 편집국 모드는 검증한 원문을 다시 열어 작성·대조에 사용한다.
 import {findPhoto} from './news-photo.mjs';
 import {fingerprint,storyKey,kstDay} from './news-source.mjs';
 const media=[
@@ -28,7 +28,8 @@ async function read(url){
     if((size+=part.byteLength)>1500000)throw Error('크기 초과');
     parts.push(part);
   }
-  return new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(parts));
+  // 일부 매체는 UTF-8 바깥 인코딩의 광고 주석을 포함한다. 목록과 기사 본문은 엄격히 검사한다.
+  return new TextDecoder('utf-8',{fatal:!isPressURL(url)}).decode(Buffer.concat(parts));
 }
 const decode=s=>s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g,'$1').replace(/&(?:#0?39|apos);/g,"'").replaceAll('&amp;','&')
   .replaceAll('&quot;','"').replaceAll('&middot;','·').replaceAll('&nbsp;',' ').replace(/\s+/g,' ').trim();
@@ -63,7 +64,7 @@ function parseMap(xml,m,now){
   }
   return out;
 }
-function articleBody(html,row){
+function articleBody(html,row,edition=false){
   if(/(?:AI|인공지능)\s*(?:학습|활용|이용|수집)[^<\n]{0,42}금지|isAccessibleForFree["']?\s*:\s*["']?false|구독자 전용 기사/i.test(html))return '';
   const canonical=html.match(/<link rel="canonical"[^>]*href="([^"]+)"/i)?.[1]?.replace(/^http:/,'https:');
   const date=Date.parse(html.match(/property="article:published_time"\s+content="([^"]+)"/i)?.[1]);
@@ -71,9 +72,21 @@ function articleBody(html,row){
   if(row.url!==canonical||!Number.isFinite(date)||kstDay(date)!==row.date)return '';
   if(storyKey(title.split(' - '+row.m.by)[0])!==storyKey(row.title))return '';
   const body=html.split(/itemprop="articleBody"[^>]*>/i)[1]?.split(/<\/article>|<div class="(?:related|article-bottom|article-extra-contents|vbtm\b|tag-area)|<p class="copyright"|<!--\s*관련기사/i)[0];
-  if(!body)return '';
+  if(!body||body.includes('\uFFFD')||title.includes('\uFFFD'))return '';
+  if(edition){
+    const copy=strip(body).split(/저작권자|무단\s*전재|다른기사 보기|ⓒ/)[0];
+    return copy.length>=125?copy.slice(0,6500):'';
+  }
   const text=strip(body).slice(0,2200);
   return text.length>=110&&relevant(text)&&row.theme[1].test(text)?{text,markup:body}:null;
+}
+// Only a previously verified publisher, date and original headline may be reopened.
+export async function editionText(src,get=read){
+  const m=media.find(site=>site.by===src.by&&belongs(src.u,site));
+  if(!m)throw Error('매체 불일치');
+  const text=articleBody(await get(src.u),{url:src.u,title:src.t,date:src.date,m},true);
+  if(!text)throw Error('원문 재확인 필요');
+  return text;
 }
 // 기사는 사건의 단서를 찾는 데 사용한다. 언론사 문장 대신 폐쇄형 분류와 상호 일치한 집계만 작성기에 보낸다.
 // 제도 설명 속 가정과 개별 분쟁 보도는 따로 다룬다. 제목과 본문 모두에 근거가 있어야 한다.
@@ -204,7 +217,7 @@ export async function collectPress({now=Date.now(),seen=[],get=read,idle=()=>tru
       }
       first=row;
       // 두 출처 필드에 공통으로 있는 분류만 전달한다. 원문 문장이나 모델 생성 값은 넣지 않는다.
-      article={kind:'press',src,refs,photo:findPhoto(parsed.markup,src),text,key,hash,winter:!!f.winter,rank:row.rank,
+      article={kind:'press',src,refs,photo:findPhoto(parsed.markup,src),text,key,hash,winter:!!f.winter,rank:row.rank,originalTitle:row.title,
         signals:f.signals||[]};
     }catch{stats.failed++;}
   }

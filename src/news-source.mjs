@@ -61,6 +61,12 @@ async function download(url){
   }
   return new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(parts));
 }
+export async function editionPolicy(src,get=download){
+  if(!/^https:\/\/www\.korea\.kr\/news\/policyNewsView\.do\?newsId=\d{9}$/.test(src.u)||!src.by.startsWith('정책브리핑 · '))throw Error('기관 불일치');
+  const article=readArticle(src,await get(src.u));
+  if(!article)throw Error('정책 원문 재확인 필요');
+  return article.text.slice(0,6500);
+}
 export async function collect({now=Date.now(),seen=[],get=download,idle=()=>true,accept=()=>true}={}){
   const pool=new Map(),ignore=new Set(seen);
   const stats={lists:0,failed:0,found:0,duplicates:0,rejected:0,read:0};
