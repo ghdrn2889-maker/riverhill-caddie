@@ -2,6 +2,8 @@ import {editionText} from './news-press.mjs';
 import {editionPolicy,fingerprint} from './news-source.mjs';
 
 const rules=[
+ '서로 다른 응답 비율이 같다는 사실만으로 같은 응답자이거나 원인이라고 해석하지 않는다. 금융·법률·심사·보험 관련 승인이나 거절을 단정하지 마라. 지침이나 요건이 원문에 없으면 확인할 자료와 질문에 한정한다.',
+ '가정 사례는 캐디 본인이 현장에서 실행할 수 있는 선택만 다루고 숫자는 넣지 않는다. 개인의 자격이나 권리, 혜택을 확정하지 않는다.',
  '현장 조건상 불가능한 예시는 피한다. 한 캐디가 같은 시간대의 여러 팀을 맡거나 앞 팀의 라운드가 끝나기도 전에 다음 팀으로 배치된다고 가정하지 마라. 영향 요약에도 원문이 뒷받침하지 않는 단정은 하지 마라.',
  '원문에 없는 숫자는 예시, 기간 표현, 제목, 소제목에도 만들지 않는다. 각 refs에 인용한 문장의 숫자만 그대로 써라. 애매하면 수치 표현을 생략한다.',
  '서로 다른 기준별 순위·비율을 조합해 새로운 순위·합계·인과관계를 만들지 않는다. 교차 집계가 없는 요일별·시간대별 수치는 제목에서도 분리한다. 반올림하지 마라.',
@@ -63,6 +65,8 @@ export function assemble(d,copy,a,src,meta={}){
   verifyNumbers([title,sum,copy.heading].join(' '),[d.headline,d.published,evidence(d,cited)].join('\n'));
   verifyNumbers([a.analysis,a.case,a.impact,a.action,a.heading].join(' '),[d.headline,d.published,evidence(d,a.refs)].join('\n'));
   const paragraphs=[sum,...facts,a.analysis,a.case,why,short];
+  if(/(?:대출|금융|보험|급여|산재|소득|수급|심사|보상|자격)[^.!?\n]{0,45}(?:불가능하다|절대|막힌다|배제된다|받지 못한다|처리된다|거절된다|무조건|인정된다|충족한다|보장된다|받게 된다)/.test([a.analysis,a.case,why,short].join('\n')))
+    throw Error('자격·심사 단정 확인 필요');
   if(paragraphs.slice(0,-2).join('').length<360)throw Error('취재 분량 부족');
   const compressed=s=>s.replace(/[^\p{L}\d]/gu,'');
   const raw=compressed(d.lines.map(l=>l.text).join(' '));

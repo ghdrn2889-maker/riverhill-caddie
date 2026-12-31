@@ -19,7 +19,7 @@ try{
   const pad=x=>x.repeat(108);
   const copy={title:'캐디'+'검증용'.repeat(4),lead:'표제'.repeat(15),heading:'가나다',report:[{p:pad('가')+'7%',refs:[1]},{p:pad('나'),refs:[2]}]};
   const review={verified:true,heading:'다라마',analysis:pad('다'),case:'만약 캐디 '+pad('라'),impact:'마'.repeat(23),action:'바'.repeat(23),refs:[2]};
-  for(const bad of [{verified:false},{refs:[3]},{action:'8%'+review.action},{analysis:pad('가')},{case:pad('사')}]){
+  for(const bad of [{verified:false},{refs:[3]},{action:'8%'+review.action},{analysis:pad('가')},{case:pad('사')},{case:review.case+'대출'+pad('마').slice(0,3)+'막힌다'}]){
     assert.throws(()=>assemble(d,copy,{...review,...bad},[src]));
   }
   let now=Date.parse('2026-12-28T05:00:00+09:00'),calls=0,busy=false,mode='';
