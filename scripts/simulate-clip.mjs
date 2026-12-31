@@ -19,6 +19,7 @@ const js=asset('news.js'),css=asset('news.css');
 const videos=Array.from({length:500},(_,i)=>({id:'v'+String(i).padStart(10,'0'),by:'QA '+i%12,channel:'UC'+String(i%12).padStart(22,'0'),title:'테스트 영상 '+i,short:i%3===2,published:Date.now()-i*60000}));
 const cases={
  shortLoop:'shorts loopCheck loopCheck shortDown loopCheck shortUp loopCheck back',
+ shortTouch:'shorts quickSeek shortDown earlyLoop shortUp back',
  shortSeek:'shorts '+Array(4).fill('comments checkReplies dismiss holdShort shortDown pendingSeek shortUp').join(' '),
  publicCounts:'first checkPrivate like checkPrivate comments checkReplies dismiss next checkPrivate next checkPrivate fold close shorts checkPrivate like checkPrivate comments checkReplies dismiss holdShort shortDown pendingSeek checkPrivate shortUp checkPrivate',
  likes:'first failLike like fold mine close likesList checkLike removeLike returnMine shorts like shortDown like back mine likesList checkShorts',
@@ -248,6 +249,34 @@ async function run(name,script,index){
    if(failLike||likes.length||await p.locator('.cn-like').getAttribute('aria-pressed')!=='false')throw Error('failed like not reverted');
  },
  likesList:()=>tap('watchLikes'),playLikes:()=>tap('playLikes'),
+ earlyLoop:async()=>{
+   const id=(await read()).id;
+   await p.evaluate(()=>window.earlyLoop());
+   if((await read()).id!==id||await p.locator('.cn-quick-seek').count())throw Error('loop changed UI');
+ },
+ quickSeek:async()=>{
+   const frame=p.locator('.cn-player iframe'),seek=p.locator('.cn-quick-seek input');
+   if(await seek.count())throw Error('seek at autoplay');
+   for(const [w,h] of [[320,568],[360,640],[800,360],[width,800]]){
+     await p.setViewportSize({width:w,height:h});
+     await sleep(250);
+     const before=await frame.boundingBox();
+     await p.evaluate(()=>window.toggleQA());
+     await seek.waitFor();
+     await sleep(200);
+     const box=await seek.boundingBox();
+     if(box.width<90||box.height<38||box.y+box.height>h+1||
+        box.y<before.y+before.height-1&&box.x<before.x+before.width-1||
+        JSON.stringify(before)!==JSON.stringify(await frame.boundingBox()))throw Error('seek layout '+JSON.stringify({w,h,before,box}));
+     await p.evaluate(()=>window.lab.seeked=null);
+     await seek.tap({position:{x:box.width*.7,y:box.height/2}});
+     await p.waitForFunction(()=>Math.abs(window.lab.seeked-210)<12);
+     if((await read()).state!==2)throw Error('seek resumed paused short');
+     await p.evaluate(()=>window.toggleQA());
+     if(artifacts)await p.screenshot({path:join(artifacts,index+'-quick-'+w+'.png')});
+   }
+   await seek.waitFor({state:'detached'});
+ },
  loopCheck:async()=>{
    const before=await read();
    if(!before.short||before.state!==1)throw Error('short not playing');
@@ -562,6 +591,14 @@ async function run(name,script,index){
  fold:!!q('.cn-folding'),reading:!!q('.cn-reading'),panel:!!panel,open:!!(s?.mini||view).shortOpen,ready:!!s?.ready,
  wide:!!s?.isWide?.(),depth:history.state?.cn,expected:stack.length+1,blocked:!!q('[data-cn=retryClip]'),title:q('.cn-watch-title h2')?.textContent,short:!!q('.cn-player')};
  };window.reloadMemory=openClipMemory;window.endLike=()=>clipSession.player.set(0);
+ window.toggleQA=()=>clipSession.player.set(clipSession.player.state===1?2:1);
+ window.earlyLoop=()=>{
+   const player=clipSession.player;
+   lab.seeked=null;
+   player.started=performance.now()-299980;
+   clipSession.syncShort();
+   if(lab.seeked!==0||player.state!==1)throw Error('missed loop before end');
+ };
  window.checkLoop=()=>{
    const player=clipSession.player,frame=clipSession.frame;
    lab.seeked=null;

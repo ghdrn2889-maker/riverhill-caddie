@@ -775,6 +775,19 @@ body:has(#cn-page[open]){overflow:hidden}
 #cn-page .cn-short-menu .cn-ic{width:19px;stroke-width:2.3}
 #cn-page [data-cn=shortInfo]:not(.cn-short-meta) svg{stroke-width:3.4}
 #cn-page .cn-caption{display:contents}
+/* 채널·동작 행의 크기를 유지해 재생바가 떠도 영상 크기가 달라지지 않는다. */
+#cn-page .cn-quick-seek{
+  grid-area:by-start / by-start / actions-end / actions-end;
+  display:flex;align-items:center;align-self:stretch;contain:size;min-height:0;min-width:0;
+  padding-inline:var(--pad);color:white;font:550 12px/1 system-ui;font-variant-numeric:tabular-nums;
+}
+#cn-page .cn-quick-seek span{min-width:4ch;text-align:center}
+#cn-page .cn-quick-seek .cn-reel-seek{height:100%;max-height:48px;min-height:0;background-size:100% 3px}
+#cn-page .cn-caption:has(.cn-quick-seek) :is(.cn-reel-by,.cn-reel-actions){visibility:hidden}
+@media(prefers-reduced-motion:no-preference){
+  #cn-page .cn-quick-seek{animation:cn-show-seek .13s ease-out}
+  @keyframes cn-show-seek{from{opacity:0}}
+}
 #cn-page .cn-player:not(:has(.cn-short-sheet:not([hidden]))){
   --pad:clamp(12px,4cqw,20px);--side:clamp(156px,46cqw,188px);
   grid-template-columns:minmax(0,1fr) var(--side);
@@ -831,6 +844,8 @@ body:has(#cn-page[open]){overflow:hidden}
  #cn-page .cn-short-menu .cn-queue-icon svg{width:24px;stroke-width:1.9}
 }
 @container shorts (min-aspect-ratio: 4/5) and (min-width: 480px){
+ #cn-page .cn-caption .cn-quick-seek{grid-area:actions;align-self:start;height:48px;padding-inline:8px}
+ #cn-page .cn-caption:has(.cn-quick-seek) .cn-reel-by{visibility:visible}
  #cn-page .cn-player:not(:has(.cn-short-sheet:not([hidden]))){
    grid-template-columns:minmax(200px,1fr) min(45cqw,260px);
    grid-template-rows:auto 1fr auto 1fr;

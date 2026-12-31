@@ -2775,7 +2775,7 @@ function attachPlayer(frame){
           if(view?.likeQueue)advanceLikes(session);
           else session.replayShort?.();
         }
-        session.syncShort?.();
+        session.syncShort?.(event.data);
       }
     }});
   }).catch(()=>{session.ready=false;});
@@ -2844,19 +2844,65 @@ function shortBar(){
 // 공식 플레이어의 현재 영상과 일치할 때만 소리와 탐색 위치를 표시한다.
 function bindShortControls(session){
   const root=session.frame.closest('.cn-player'),player=session.player;
-  let remembered,playingId;
+  let remembered,playingId,pausedId,loopFrame,rewinding=false,quick,hideTimer;
+  const current=()=>clipSession===session&&session.frame.isConnected&&view.page==='play'&&!document.hidden&&
+    !session.pauseForPanel&&!releaseReels?.pending?.()&&player.getVideoData?.()?.video_id===view.id;
+  // 종료 화면이 뜨기 직전의 짧은 구간만 프레임 단위로 확인한다.
+  function finishLoop(){
+    loopFrame=null;
+    if(!current()||view.likeQueue||playingId!==view.id||player.getPlayerState?.()!==1||
+       root.querySelector('.cn-reel-seek:active'))return;
+    const remaining=(player.getDuration()-player.getCurrentTime())/(player.getPlaybackRate?.()||1);
+    if(!(remaining>0&&remaining<.4))return;
+    if(remaining>.032){
+      loopFrame=requestAnimationFrame(finishLoop);
+      return;
+    }
+    rewinding=true;
+    try{player.seekTo(0,true);}catch{} // 실패하거나 이미 끝났으면 종료 이벤트로 복구한다.
+  }
   session.replayShort=()=>{
-    // 같은 iframe에 다음 쇼츠를 미리 불러오는 동안 이전 영상의 종료 신호가 올 수 있다.
-    if(clipSession!==session||!session.frame.isConnected||view.page!=='play'||document.hidden||
-       session.pauseForPanel||releaseReels?.pending?.()||playingId!==view.id||
-       player.getVideoData?.()?.video_id!==view.id||player.getPlayerState?.()!==0)return;
+    if(!current()||playingId!==view.id||player.getPlayerState?.()!==0)return;
     playingId=null;
     try{
       player.seekTo(0,true);
       player.playVideo();
     }catch{session.failed('error');}
   };
-  function sync(){
+  function hideSeek(){
+    clearTimeout(hideTimer);
+    quick?.remove();
+    quick=null;
+  }
+  function delayHide(){
+    clearTimeout(hideTimer);
+    hideTimer=setTimeout(()=>{
+      if(quick?.querySelector('input:active,input:focus-visible'))return delayHide();
+      hideSeek();
+    },2800);
+  }
+  function showSeek(){
+    if(!current()||view.shortOpen||playingId!==view.id||!player.getDuration?.())return;
+    if(!quick?.isConnected){
+      const caption=root.querySelector('.cn-caption');
+      if(!caption)return;
+      quick=document.createElement('div');
+      quick.className='cn-quick-seek';
+      quick.innerHTML=shortSeekInput(view.id);
+      quick.oninput=quick.onpointerup=quick.onpointercancel=delayHide;
+      caption.append(quick);
+    }
+    delayHide();
+    updateSeek(quick.querySelector('input'),view.id);
+  }
+  // 유튜브가 터치를 직접 처리한다. 프레임 포커스와 일시정지·재개 신호만 관찰한다.
+  function focusFrame(){
+    requestAnimationFrame(()=>{
+      if(document.activeElement===session.frame)showSeek();
+    });
+  }
+  window.addEventListener('blur',focusFrame);
+  function sync(state){
     if(clipSession!==session||document.hidden)return;
     const sound=root.querySelector('[data-cn=shortAudio]');
     if(sound&&player.isMuted&&player.mute&&player.unMute){
@@ -2868,18 +2914,31 @@ function bindShortControls(session){
       }
     }
     const activeId=view.id;
+    if(quick&&(view.shortOpen||!quick.isConnected))hideSeek();
     if(player.getVideoData?.()?.video_id!==activeId)return;
     const playing=player.getPlayerState?.()===1;
-    if(playing)playingId=activeId;
+    if(playing){
+      if(playingId!==activeId||player.getCurrentTime?.()<1)rewinding=false;
+      playingId=activeId;
+      if(!view.likeQueue&&!loopFrame&&!rewinding&&player.seekTo&&
+         player.getDuration?.()-player.getCurrentTime?.()<.4*(player.getPlaybackRate?.()||1))finishLoop();
+    }
+    if(state===2&&playingId===activeId&&current()&&!view.shortOpen){
+      pausedId=activeId;
+      showSeek();
+    }else if(state===1){
+      if(pausedId===activeId)showSeek();
+      pausedId=null;
+    }
     // 로딩 중 넘겨 버린 영상은 제외하고, 실제 재생된 마지막 쇼츠만 기기에 기록한다.
     if(clipMemory?.enabled&&!clipMemory.paused&&remembered!==activeId&&playing){
       remembered=activeId;
       clipMemory.resumeShort=[activeId,Date.now()];
       saveClipMemory();
     }
-    // 탐색 바는 영상 정보를 직접 연 동안에만 존재한다.
-    if(!view.shortOpen)return;
-    const seek=root.querySelector('.cn-reel-seek');
+    if(view.shortOpen||quick)updateSeek(root.querySelector('.cn-reel-seek'),activeId);
+  }
+  function updateSeek(seek,activeId){
     if(!seek||seek.dataset.video!==activeId||seek.matches(':active'))return;
     const total=player.getDuration?.(),at=player.getCurrentTime?.();
     if(!player.seekTo||!Number.isFinite(total)||total<=0||!Number.isFinite(at))return;
@@ -2904,7 +2963,18 @@ function bindShortControls(session){
   session.syncShort=sync;
   sync();
   const tick=setInterval(sync,250);
-  session.releaseShort=()=>{clearInterval(tick);session.syncShort=null;session.replayShort=null;};
+  session.releaseShort=()=>{
+    clearInterval(tick);
+    if(loopFrame)cancelAnimationFrame(loopFrame);
+    window.removeEventListener('blur',focusFrame);
+    hideSeek();
+    session.syncShort=null;session.replayShort=null;
+  };
+}
+function shortSeekInput(id){
+  return '<span aria-hidden="true">–:––</span>'+
+    '<input class="cn-reel-seek" data-video="'+id+'" aria-label="쇼츠 재생 위치" type="range" min="0" max="1000" value="0" disabled>'+
+    '<span aria-hidden="true">–:––</span>';
 }
 function paintShortSeek(seek,total){
   const fraction=Number(seek.value)/1000;
@@ -3408,9 +3478,7 @@ function shortSheet(mode,message=''){
   const title=info?'영상 정보':'쇼츠 목록';
   body.setAttribute('aria-label',title);
   body.innerHTML=info?'<div class="cn-short-head"><strong>'+title+'</strong>'+btn('back',svg('close'),'닫기')+'</div>'+
-    '<div class="cn-short-notes"><div class="cn-seek-row"><span aria-hidden="true">–:––</span>'+
-    '<input class="cn-reel-seek" data-video="'+v.id+'" aria-label="쇼츠 재생 위치" type="range" min="0" max="1000" value="0" disabled>'+
-    '<span aria-hidden="true">–:––</span></div><h2>'+e(clipTitle(v))+'</h2>'+clipBy(v)+
+    '<div class="cn-short-notes"><div class="cn-seek-row">'+shortSeekInput(v.id)+'</div><h2>'+e(clipTitle(v))+'</h2>'+clipBy(v)+
        (hasBrief(v)?'<p>'+e(v.summary)+'</p><p>'+e(v.tip)+'</p>':'')+
        (message?'<p>'+e(message)+'</p>':'')+'<div>'+clipLink(v)+skip+'</div></div>':
       btn('shortLayout','','목록 크기 변경','cn-film-grip')+
