@@ -45,6 +45,10 @@ const pick=async(prompt,format)=>format.properties.choice?{choice:1}:{relevant:t
 const pay='골프장 표준약관, 캐디피 카드·간편결제';
 const paid=await run([sample(1,pay,pay+filler)]);
 assert(canBrief(paid.article));
+const directPick=async(_,schema)=>{assert(schema.properties.choice);return {choice:1};};
+assert.equal(await composeBrief(paid.article,async()=>({choice:0})),null);
+assert.equal(await composeBrief({...paid.article,signals:[]},async()=>({choice:1,relevant:false})),null);
+assert((await composeBrief(paid.article,directPick)).post.title.includes('캐디피'));
 assert.match((await composeBrief(paid.article,pick)).post.title,/카드나 간편결제/);
 assert.equal((await run([sample(1,pay,pay+filler)],{seen:[paid.article.hash]})).article,null);
 assert.equal((await run([sample(1,pay,'골프장 캐디피에 관한 소식.'+filler)])).article,null);
@@ -52,7 +56,7 @@ const outlook='근로자 추정제 도입하면 골프장 캐디 선택제와 �
 const conditional='근로자 추정제는 분쟁이 발생했을 때를 가정한다. 캐디 선택제와 셀프 플레이 변화 전망.'+filler;
 const candidate=await run([sample(0,outlook,conditional+'<div class="vbtm">다른 기사 사고</div>')]);
 assert(canBrief(candidate.article));
-const forecast=await composeBrief(candidate.article,pick);
+const forecast=await composeBrief(candidate.article,directPick);
 assert.equal(forecast.post.status,'논의 중');
 assert.match(forecast.post.title,/논의 중/);
 assert.match(forecast.post.body[0].p[1],/확정됐다는 뜻은 아니/);

@@ -194,7 +194,9 @@ export async function collectPress({now=Date.now(),seen=[],get=read,idle=()=>tru
         text='보도 주제는 '+topic+'. 기사 제목과 본문 양쪽에서 확인한 논점은 '+f.signals.join(', ')+'. '+(f.plan?'계획·전망 단계가 섞여 있어 시행을 단정할 수 없음. ':'')+'한 매체의 보도에 한정. 지역·업장·적용 시점·금액·원인·실행 여부 미확인. 현장에 확인할 질문으로만 해설.';
       }
       first=row;
-      article={kind:'press',src,refs,photo:findPhoto(parsed.markup,src),text,key,hash,winter:!!f.winter,rank:row.rank};
+      // 두 출처 필드에 공통으로 있는 분류만 전달한다. 원문 문장이나 모델 생성 값은 넣지 않는다.
+      article={kind:'press',src,refs,photo:findPhoto(parsed.markup,src),text,key,hash,winter:!!f.winter,rank:row.rank,
+        signals:f.signals||[]};
     }catch{stats.failed++;}
   }
   if(article&&!article.winter&&stats.grouped)

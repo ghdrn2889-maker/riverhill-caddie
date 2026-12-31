@@ -270,11 +270,17 @@ export function registerNews(app,{requireAuth,requireAdmin,clipWriter,follows,id
     const tries=same?(prev.tries||0):0;
     const skipped=same?(prev.skipped||[]):[];
     const room=()=>localMax?published<due.length&&tries<localMax*2:left()>0;
+    // 이전 기준으로 마지막에 관련성만 탈락한 언론 후보를 한 번 재심사한다.
+    // 발행·초안·관리자 제외 목록은 아래 known()에서 항상 다시 확인한다.
+    const last=prev.history?.at(-1);
+    const retryPress=localMax&&same&&!prev.pressScreen&&prev.phase==='done'&&
+      prev.message==='캐디와의 관련성이 낮아 이번 글은 건너뛰었어요.'&&
+      last?.at===prev.started&&last?.keys?.some(isPressURL);
     if(localMax){
       if(!room())return;
       // 같은 시간대에 새 기사가 올라와도 놓치지 않게 빈 결과는 한 시간 뒤 다시 확인한다.
       const cooldown=prev.phase==='empty'&&slot===prev.slot?60:30;
-      if(same&&now-prev.started<cooldown*60000)return;
+      if(same&&!retryPress&&now-prev.started<cooldown*60000)return;
     }
     // 기존 단건 모드의 재시도 정책은 유지한다.
     const again=autoPublish&&same&&slot>prev.slot&&!prev.calls&&['empty','held','retry'].includes(prev.phase)&&left()>0;
@@ -283,13 +289,13 @@ export function registerNews(app,{requireAuth,requireAdmin,clipWriter,follows,id
       remember({day,slot,phase:'held',message:!left()?'오늘 작성 한도를 다 썼어요.':'초안을 먼저 정리해 주세요.',started:now,finished:now,stats:null,calls:0});
       return;
     }
-    const history=(prev.history||[]).filter(x=>now-x.at<31*86400000);
+    const history=(prev.history||[]).filter(x=>now-x.at<31*86400000&&(!retryPress||x!==last));
     const attempt=localMax?tries+1:same&&!again?(prev.attempt||0)+1:1;
     let calls=0,stats=null,activeKeys=[];
     const finish=(phase,message)=>remember({phase,message,stats,calls,finished:clock(),history});
     writing='정책·언론 뉴스 수집';err='';
     try{
-      remember({day,slot,phase:'reading',attempt,published,tries,skipped,started:now,finished:0,stats:null,message:'공개 자료를 확인하고 있어요.',calls:0,history});
+      remember({day,slot,phase:'reading',attempt,published,tries,skipped,started:now,finished:0,stats:null,message:'공개 자료를 확인하고 있어요.',calls:0,history,pressScreen:2});
       const seen=[...history.flatMap(x=>x.keys),...skipped,...known()];
       const result=await collectNews({now,seen,idle,accept:localMax?canBrief:undefined});
       stats=result.stats;

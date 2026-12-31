@@ -59,8 +59,15 @@ export async function composeBrief(a,call){
   const selected=items[choice?.choice-1];
   if(!selected)return null;
   const {angle:[,question,topic,why,todo],fact}=selected;
-  const review=await call(context+'\n게재 후보: '+JSON.stringify({question,fact,why,todo})+'\n원제와 발표 내용이 같은 주제이며 질문이 캐디 입장에서 확인해 볼 사항이면 relevant=true. 캐디가 명시되지 않아도 된다. 캐디에게 적용된다고 사실과 달리 단정하거나 주제가 다르면 false.',verify);
-  if(review?.relevant!==true)return null;
+  // 결제와 배치 전망은 제목·본문 교집합만으로 확인 가능한 별도 양식을 쓴다.
+  // 질문은 현장에서 확인할 항목이므로 보도에 답이 없어도 된다.
+  const direct=press&&(
+    (a.signals?.includes('캐디피 결제 수단')&&title==='캐디피 결제 수단 관련 보도'&&fact.includes('캐디피 결제 수단'))||
+    (a.signals?.includes('근로자 추정제 도입 가정')&&title==='캐디 배치 전망 관련 보도'&&fact.includes('근로자 추정제 도입 가정')));
+  if(!direct){
+    const review=await call(context+'\n게재 후보: '+JSON.stringify({question,fact,why,todo})+'\n원제와 발표 내용이 같은 주제이며 질문이 캐디 입장에서 확인해 볼 사항이면 relevant=true. 캐디가 명시되지 않아도 된다. 캐디에게 적용된다고 사실과 달리 단정하거나 주제가 다르면 false.',verify);
+    if(review?.relevant!==true)return null;
+  }
   const proposed=/법률안|입법예고|발의|개정안/.test(title);
   let headline=question;
   if(!press&&selected.angle===angles.at(-1))headline=title+' · 나도 해당할까?';
@@ -81,7 +88,7 @@ export async function composeBrief(a,call){
     }else if(/근로자 추정제/.test(fact)){
       p.status='논의 중';
       p.title='논의 중인 근로자 추정제, 캐디 배치에 어떤 영향이 있을까?';
-      p.sum=a.src.by+' 보도는 근로자 추정제 도입을 가정해 캐디 없이 라운드하는 팀이 늘어날지 짚었어요.';
+      p.sum=a.src.by+' 보도는 근로자 추정제 도입을 가정해 캐디 없이 진행하는 라운드에 미칠 영향을 짚었어요.';
       p.body[0]={h:'보도에서 다룬 전망',p:[p.sum,'제도 시행이나 개별 골프장의 배치 변경이 확정됐다는 뜻은 아니에요.']};
       return {post:p,notes:[]};
     }else if(/캐디피 결제 수단/.test(fact)){

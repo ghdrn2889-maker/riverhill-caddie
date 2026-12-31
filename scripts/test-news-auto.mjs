@@ -133,6 +133,20 @@ try{
   clock+=3599999;await localTick();assert.equal(fetches,before);
   clock+=1;await localTick();assert.equal(fetches,before+1);assert.equal(state().published,1);
   clock+=3600000;await localTick();assert.equal(fetches,before+1);assert.equal(external,0);
+  // Only the most recent legacy rejection can be reconsidered. Stored exclusions remain authoritative.
+  clock+=86400000;
+  const legacy='https://www.hankyung.com/article/202612170001K';
+  const previous={day:kstDay(clock),phase:'done',started:clock,slot:5,tries:1,published:0,
+    message:'캐디와의 관련성이 낮아 이번 글은 건너뛰었어요.',
+    history:[{at:clock-3600000,keys:['older']},{at:clock,keys:[legacy,'lastHash']}]};
+  saveJSON('news-auto.json',previous);
+  saveJSON('news-excluded.json',[legacy]);
+  const checks=[];
+  const review=()=>registerNews({get(){},post(){}},{schedule:false,clock:()=>clock,idle:()=>true,
+    collectNews:async({seen})=>{checks.push(seen);return {article:null,stats:{failed:0}};}}).tick();
+  await review();assert(checks[0].includes(legacy));assert(checks[0].includes('older'));assert(!checks[0].includes('lastHash'));
+  await review();assert.equal(checks.length,1);
+  saveJSON('news-auto.json',{...previous,pressScreen:2});await review();assert.equal(checks.length,1);
   console.log('News automation passed: schedule, extraction, rights, data isolation, source, numbers, busy, failure, restart, deduplication, caps.');
 }finally{
   if(path.dirname(dir)===os.tmpdir()&&path.basename(dir).startsWith('cn-auto-'))fs.rmSync(dir,{recursive:true,force:true});
