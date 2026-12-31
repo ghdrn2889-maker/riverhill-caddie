@@ -6,7 +6,7 @@ import {pathToFileURL} from 'node:url';
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'cn-auto-'));
 try{
   fs.mkdirSync(path.join(dir,'src'));
-  for(const mod of ['news','news-source','news-press','news-photo','news-local','video-briefs','youtube-comments','news-brief','news-stock','news-writer','caddie-facts','store','env']){
+  for(const mod of ['news','news-source','news-press','news-photo','news-local','video-briefs','clip-discovery','youtube-comments','news-brief','news-stock','news-writer','caddie-facts','store','env']){
     fs.copyFileSync(new URL('../src/'+mod+'.mjs',import.meta.url),path.join(dir,'src',mod+'.mjs'));
   }
   Object.assign(process.env,{NEWS_AI:'1',NEWS_AUTO:'1',NEWS_AUTO_PUBLISH:'0',NEWS_DAILY_MAX:'1',NEWS_LOCAL_DAILY_MAX:'0'});

@@ -390,6 +390,22 @@ export function registerNews(app,{requireAuth,requireAdmin,clipWriter,follows,id
         const fillVideos=()=>{if(!writing&&localIdle())videos.fill().catch(()=>console.warn('[광장] 지난 공개 영상 수집 보류'));};
         setTimeout(fillVideos,9500).unref();
         setInterval(fillVideos,3600000).unref();
+        if(process.env.NEWS_CLIP_DISCOVERY!=='0'){
+          const discoverVideos=async()=>{
+            if(writing||!localIdle())return;
+            writing='캐디 채널 탐색';
+            try{
+              const result=await videos.discover();
+              if(result){
+                console.log('[광장]',result.message);
+                if(result.added)pictureTime=0;
+              }
+            }catch{console.warn('[광장] 캐디 채널 탐색 보류');}
+            finally{writing='';}
+          };
+          setTimeout(discoverVideos,65000).unref();
+          setInterval(discoverVideos,15*60000).unref();
+        }
       }
     }
   }
@@ -406,7 +422,7 @@ export function registerNews(app,{requireAuth,requireAdmin,clipWriter,follows,id
     const refreshPictures=async()=>{
       if(!localIdle()||pictureTime&&clock()-pictureTime<24*3600000)return;
       try{
-        pictures=await channelPictures(videos.list().videos,catalogAPI({idle:localIdle}));
+        pictures=await channelPictures(videos.list().videos,catalogAPI({idle:localIdle}),videos.creatorIds());
         pictureTime=clock();
       }catch{ /* fall back to channel initials */ }
     };

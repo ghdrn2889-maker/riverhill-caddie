@@ -8,7 +8,7 @@ import { setImmediate as tick } from 'node:timers/promises';
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'caddie-news-'));
 try {
   fs.mkdirSync(path.join(dir,'src'));
-  for(const file of ['news','news-source','news-press','news-photo','news-local','video-briefs','youtube-comments','news-brief','news-stock','news-writer','caddie-facts','env','store'])
+  for(const file of ['news','news-source','news-press','news-photo','news-local','video-briefs','clip-discovery','youtube-comments','news-brief','news-stock','news-writer','caddie-facts','env','store'])
     fs.copyFileSync(new URL('../src/'+file+'.mjs',import.meta.url),path.join(dir,'src',file+'.mjs'));
   process.env.NEWS_AI='1';process.env.NEWS_AUTO='0';
   process.env.NEWS_DAILY_MAX='2';

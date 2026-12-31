@@ -1,5 +1,6 @@
 // 캐디 광장. 공식 Atom 피드의 저자 설명만 사용. 응답 속 URL이나 미디어는 요청하지 않는다.
 import {createHash} from 'node:crypto';
+import {discovered,findCreators} from './clip-discovery.mjs';
 // 캐디 일상과 현장 실무, 코스 소개 채널. 구독과 수집 모두 같은 채널 ID를 쓴다.
 const fieldChannels=new Set([
   'UCeRH_Yn41Kr4Qtl2QoyBFJg', // 캐디 보키
@@ -155,8 +156,8 @@ const golfTopic=/골프|골퍼|라운[딩드]|퍼[팅터]|벙커|드라이버\s*
 const promo=/골프용품\s*선물|사람\s*앞에\s*두고|[0-9]호점|유료\s*광고|광고\s*포함|제공\s*받|구매\s*(?:링크|문의)|공구\s*진행|할인\s*코드|체험단|내기\s*골프|창업|고수익|월\s*\d+\s*만|#광고|#ad\b/i;
 const dated=/요금|인상|캐디피|가격|시세|[0-9]만\s*원|변경|규칙|규정|최근|뉴스|속보|금지|제품|필수템|폭염|한파|올해|내년|이번\s*달/;
 const titleKey=title=>hash('title:'+compact(title.replace(/(?:\s+#[^\s#]+)+$/u,'')));
-function generalClip(channel,title,raw){
-  if(!golfChannels.includes(channel)||reject.test(title+' '+raw)||promo.test(title+' '+raw))return false;
+function generalClip(channel,title,raw,creator=false){
+  if((!creator&&!golfChannels.includes(channel))||reject.test(title+' '+raw)||promo.test(title+' '+raw))return false;
   // 골프 전문 채널의 일상 영상도 있으므로 채널명만으로 받지 않는다.
   return fieldTopic.test(title)||golfTopic.test(title)||fieldTopic.test(raw.slice(0,180));
 }
@@ -167,7 +168,10 @@ function field(xml,tag){
 }
 const tidy=s=>s.replace(/\s+/g,' ').trim();
 export function parseFeed(xml,channel,now){
-  if(!channels.includes(channel)||!xml.includes('</feed>')||/<!DOCTYPE|<!ENTITY/i.test(xml))return [];
+  return channels.includes(channel)?feedEntries(xml,channel,now,false):[];
+}
+function feedEntries(xml,channel,now,creator){
+  if(!xml.includes('</feed>')||/<!DOCTYPE|<!ENTITY/i.test(xml))return [];
   const result=[];
   for(const block of xml.split('<entry>').slice(1,16)){
     const id=field(block,'yt:videoId'),published=Date.parse(field(block,'published'));
@@ -176,7 +180,8 @@ export function parseFeed(xml,channel,now){
     const raw=field(block,'media:description');
     if(!title||title.length>120||!by||by.length>80||sensitive.test(title+by))continue;
     // 일상 채널의 다른 주제는 일반 클립과 요약 후보 양쪽에서 제외한다.
-    if(fieldChannels.has(channel)&&!fieldClip(title))continue;
+    if((creator||fieldChannels.has(channel))&&!fieldClip(title))continue;
+    if(creator&&!['watch?v=','shorts/'].some(part=>block.includes('href="https://www.youtube.com/'+part+id+'"')))continue;
     const info=raw.split(/\r?\n/).map(tidy).filter(x=>x&&!sensitive.test(x)&&
       !/^(?:[#▶✅📌]|구독|촬영|제작|출연|문의|BGM|채널|음악|SNS|댓글|광고|비즈니스)/i.test(x))
       .map(s=>s.replace(/#\S+/g,'').trim()).filter(x=>x.length>=12&&compact(x)!==compact(title)).join(' ').slice(0,1800);
@@ -250,8 +255,9 @@ export function catalogAPI({key=process.env.YOUTUBE_COMMENTS_KEY,request=fetch,i
   };
 }
 // One request per 50 active channels. Only keep public thumbnail URLs in process memory.
-export async function channelPictures(videos,api){
-  const ids=[...new Set(videos.map(v=>v.channel).filter(id=>channels.includes(id)))];
+export async function channelPictures(videos,api,additional=[]){
+  const allowed=new Set([...channels,...additional]);
+  const ids=[...new Set(videos.map(v=>v.channel).filter(id=>allowed.has(id)))];
   const pictures={};
   for(let i=0;i<ids.length;i+=50){
     const batch=ids.slice(i,i+50);
@@ -270,18 +276,18 @@ export function playable(v){
     n?.liveBroadcastContent==='none'&&d?.contentRating?.ytRating!=='ytAgeRestricted'&&
     !region?.blocked?.includes('KR')&&(!region?.allowed||region.allowed.includes('KR'));
 }
-function archiveClip(v,channel,now,formats){
+function archiveClip(v,channel,now,formats,creator=false){
   if(!valid(v.id)||!playable(v)||v.snippet.channelId!==channel)return;
   const published=Date.parse(v.snippet.publishedAt),title=tidy(v.snippet.title||''),by=tidy(v.snippet.channelTitle||'');
   const raw=v.snippet.description||'';
-  if(fieldChannels.has(channel)&&!fieldClip(title))return;
+  if((creator||fieldChannels.has(channel))&&!fieldClip(title))return;
   if(!title||!by||title.length>120||by.length>80||sensitive.test(title+by)||!Number.isFinite(published)||published>now||
-    !generalCandidate({general:generalClip(channel,title,raw),title,published},now))return;
+    !generalCandidate({general:generalClip(channel,title,raw,creator),title,published},now))return;
   const m=/^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/.exec(v.contentDetails.duration);
   if(!m)return;
   const seconds=(+m[1]||0)*3600+(+m[2]||0)*60+(+m[3]||0);
   // 재생시간만으로 쇼츠를 추측하지 않는다. 짧은 영상은 공식 피드에서 확인한 형태만 사용한다.
-  if(!seconds||seconds<=180&&!formats.has(v.id))return;
+  if(!seconds||seconds<=180&&!formats.has(v.id)||creator&&(seconds<5||seconds>5400||formats.get(v.id)&&seconds>180))return;
   return {id:v.id,by,title,channel,published,short:formats.get(v.id)===true,kind:'general',key:titleKey(title),at:now,checked:now};
 }
 const parts={part:'snippet,status,contentDetails',fields:'items(id,snippet(title,channelId,channelTitle,publishedAt,description,liveBroadcastContent),status(privacyStatus,embeddable,uploadStatus),contentDetails(duration,regionRestriction,contentRating))'};
@@ -333,12 +339,15 @@ export function videoDesk({read,save,cpu,idle,clock=Date.now,request=get,feeds=c
   function list(admin=false){
     try{
       const state=load(),now=clock();
+      const allowed=new Set([...channels,...discovered(state)]);
       const posts=(admin?state.posts:recent(state,now)).map(({id,title,by,channel,published,summary,tip,short=false,kind})=>{
         // 기존 게시분에는 종류가 없어도 검증된 요약과 팁이 함께 저장되어 있다.
         const rich=kind!=='general'&&summary&&tip;
-        return {id,title,by,published,short,...(channels.includes(channel)?{channel}:{}),...(rich?{kind:'recommended',summary,tip}:{kind:'general'})};
+        return {id,title,by,published,short,...(allowed.has(channel)?{channel}:{}),...(rich?{kind:'recommended',summary,tip}:{kind:'general'})};
       });
-      return {videos:posts,...(admin?{videoStatus:{target,at:state.last,count:state.count||0,message:state.message}}:{})};
+      const summary=state.discovery?.message;
+      return {videos:posts,...(admin?{videoStatus:{target,at:state.last,count:state.count||0,
+        message:[state.message,summary].filter(Boolean).join(' · ')}}:{})};
     }catch{return {videos:[]};}
   }
   function remove(id,confirmed){
@@ -511,5 +520,43 @@ export function videoDesk({read,save,cpu,idle,clock=Date.now,request=get,feeds=c
       return added.length;
     }finally{running=false;}
   }
-  return {list,remove,tick,resolveChannels,fill};
+  async function discover(api){
+    if(running||!idle())return;
+    const state=load(),now=clock(),prior=state.discovery||{};
+    const slot=Math.floor((now+9*hour)/(12*hour));
+    if(prior.slot>=slot)return;
+    running=true;
+    const cycle=prior.cycle||0;
+    try{
+      // Reserve this Korean half-day before the search, including across restarts and API errors.
+      const attempt={...prior,slot,at:now,cycle:cycle+1,message:'새 채널 확인 중'};
+      save(filename,{...state,discovery:attempt});
+      const search=api||catalogAPI({idle});
+      const result=await findCreators({state,now,cycle,configured:channels,parts,
+        api:(name,params)=>{guard();return search(name,params);},
+        video:(v,id,at,formats)=>archiveClip(v,id,at,formats,true),
+        feed:async channel=>{
+          guard();
+          try{
+            const r=await request('https://www.youtube.com/feeds/videos.xml?channel_id='+channel);
+            if(r.status===200&&r.value.includes('</feed>'))return feedEntries(r.value,channel,now,true);
+          }catch{ /* skip a temporarily unavailable channel */ }
+        }});
+      guard();
+      const latest=load();
+      const added=result.additions.filter(v=>!known(latest,v));
+      const creators=new Set(discovered(latest)),before=creators.size;
+      for(const v of added)creators.add(v.channel);
+      const discovery={...attempt,channels:[...creators],offset:result.offset,
+        found:result.found,checked:result.checked,added:added.length,
+        message:'채널 탐색 · 새 채널 '+(creators.size-before)+'개 · 영상 '+added.length+'편'};
+      save(filename,{...latest,discovery,posts:[...added,...latest.posts]});
+      return discovery;
+    }catch(e){
+      const latest=load();
+      save(filename,{...latest,discovery:{...latest.discovery,message:'채널 탐색 보류 · 다음 주기에 다시 확인해요.'}});
+      throw e;
+    }finally{running=false;}
+  }
+  return {list,remove,tick,resolveChannels,fill,discover,creatorIds:()=>discovered(load())};
 }
