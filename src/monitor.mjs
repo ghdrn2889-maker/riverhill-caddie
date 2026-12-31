@@ -28,6 +28,7 @@ import { KINDS as NOTIFY_KINDS, compose as composeNotify, contextOf as notifyCon
 import * as dutyMod from './duty.mjs';
 import { summarize as dayboardSummary, listDayboardDates, loadDayboard } from './dayboard.mjs';
 import { chalkCompare, chalkReplay, listChalk } from './chalk.mjs';
+import { yearSummary } from './yearwork.mjs';
 import { buildDaejoData } from './daejodata.mjs';
 import { saveSandbox, clearSandbox } from './daejosandbox.mjs';
 import { setPartRange, setPartOneway, setPartSlot, clearPart, dayFrameParts } from './dayframe.mjs';
@@ -1365,6 +1366,14 @@ app.get('/api/chalk', gate, (req, res) => {
     const days = listChalk();
     res.json({ ok: true, now: chalkCompare(), days: days.slice(-14).map((d) => chalkReplay(d)) });
   } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
+});
+// 전원 근무 장부(12/31) — 관리자만. 읽기만.
+app.get('/yearwork', gate, (req, res) => { res.set('Cache-Control', 'no-cache'); res.sendFile(path.join(ROOT_DIR, 'monitor', 'yearwork.html')); });
+app.get('/api/yearwork', gate, (req, res) => {
+  try {
+    const d = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : undefined);
+    res.set('Cache-Control', 'no-store').json({ ok: true, ...yearSummary({ from: d(req.query.from), to: d(req.query.to), name: String(req.query.name || '').slice(0, 20) }) });
+  } catch (e) { console.error('전원 장부 오류:', e.message); res.status(500).json({ ok: false, error: e.message }); }
 });
 app.get('/api/forecast', gate, (req, res) => {
   try {

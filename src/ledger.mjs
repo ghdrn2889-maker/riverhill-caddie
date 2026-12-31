@@ -89,6 +89,7 @@ export function roundReader(userId) {
   return day => ({ parts: recordedParts(day, d), holes: d.holeSettle[day.date] });
 }
 function feeOf(part, iso) { return feeRow(iso).fees[part] || 0; }
+export const feeFor = feeOf;   // 전원 장부(yearwork.mjs)가 같은 단가표를 쓰게
 // 홀정산 반영 단가 — 'front'(전반 중단)만 감액, 'back'(후반 이후)·미지정은 정상가.
 function feeOfHole(part, state, iso) {
   const r = feeRow(iso);

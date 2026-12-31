@@ -182,6 +182,18 @@ export function removeDay(dateISO, userId = 1) {
   return true;
 }
 
+// 빈 날만 채운다(전원 장부 yearwork.mjs — 가입 전 날들). 이미 근무·휴무가 적힌 날이면 아무것도 안 하고 false.
+//  그날 메모·기분·당번은 그대로 둔다. src 는 '본인이 살아 있는 카드로 받은 기록이 아니라 배치표에서 옮겼다'는 표식.
+export function fillDay(dateISO, entry, userId) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(dateISO)) || !entry || !userId) return false;
+  const j = loadUserJSON(userId, FILE, {});
+  const prev = j[dateISO];
+  if (prev && (prev.kind || prev.userKind)) return false;
+  j[dateISO] = { ...entry, ...(prev || {}), src: 'yearwork', updatedAt: Date.now() };
+  saveUserJSON(userId, FILE, j);
+  return true;
+}
+
 // 특정 날짜의 최종 기록(그날 결과) 조회 — 응원 문구가 '오늘 무근무' 등을 인식하는 근거.
 export function getDay(dateISO, userId = 1) {
   if (!dateISO || !/^\d{4}-\d{2}-\d{2}$/.test(dateISO)) return null;

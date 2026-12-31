@@ -42,6 +42,7 @@ import { loadJSON, saveJSON, loadUserJSON, saveUserJSON, migratePrimaryToUserSto
 import { recordVisit, recordBoardRead, recordPresence } from './analytics.mjs';
 import { scoreCards } from './cardscore.mjs';
 import { chalkSync } from './chalk.mjs';
+import * as yearwork from './yearwork.mjs';
 import { seedPrimaryUser, getProfile, setProfile, activeMembers, boardNameTaken, adminUserIds, allUserIds, setUserStatus, listMembersForAdmin, isTestCaddieName, markTestAccount } from './users.mjs';
 import { isKnownCaddie, seedOfficial, retireOfficial, caddieStats } from './roster.mjs';
 import { OFFICIAL_ROSTER, OFFICIAL_RETIRED } from './roster-official.mjs';
@@ -506,6 +507,7 @@ app.post('/api/profile', requireAuth, (req, res) => {
   }
   // 가입/이름 변경 직후 현재 배치표를 즉시 소급 반영(백대기 중간 가입 등으로 상황판이 비는 빈틈 방지).
   backfillFromBoards(req.user.id, { name: prof.board_name, home: String(prof.part || '3'), commuteMin: Number(prof.commute_min) });
+  try { yearwork.fillMembers({ only: req.user.id }); } catch (e) { console.error('[전원 장부] 가입 채우기:', e.message); }   // 가입 전 근무(올해 1월 1일부터)
   res.json({ ok: true, approved, boardName: prof.board_name, profile: { boardName: prof.board_name, part: prof.part, caddieType: prof.caddie_type, homeKm: prof.home_km, commuteMin: prof.commute_min, carNo: prof.car_no } });
 });
 
@@ -668,6 +670,7 @@ app.post('/api/journal/remove', (req, res) => {
   const { date } = req.body || {};
   const uid = req.user?.id || 1;
   const ok = journal.removeDay(date, uid);
+  if (ok) yearwork.noteRemoved(date, uid);   // 지운 날을 전원 장부가 다시 채우지 않게
   ledger.setDayParts(date, [], uid);
   res.json({ ok });
 });
@@ -2138,6 +2141,11 @@ setInterval(() => { try { scoreCards(); } catch (e) { console.error('[카드 점
 //  읽기만 한다(기존 저장소·카드·알림 무영향). 끄기: .env CHALK_SHADOW=0. 설명은 src/chalk.mjs 맨 위.
 setTimeout(() => { try { chalkSync(); } catch (e) { console.error('[칠판]', e.message); } }, 20 * 1000);
 setInterval(() => { try { chalkSync(); } catch (e) { console.error('[칠판]', e.message); } }, 60 * 1000);
+// ★전원 근무 장부(12/31) — 1분마다 그날 배치표에 선 사람 전부를 data/year-work/날짜.json 에, 10분마다 회원 일지의 빈 날을 채운다. 설명은 src/yearwork.mjs 맨 위.
+const yearObserve = () => { try { yearwork.observe(); } catch (e) { console.error('[전원 장부]', e.message); } };
+const yearFill = () => { try { yearwork.fillMembers(); } catch (e) { console.error('[전원 장부] 채우기:', e.message); } };
+setTimeout(yearObserve, 25 * 1000); setInterval(yearObserve, 60 * 1000);
+setTimeout(yearFill, 90 * 1000); setInterval(yearFill, 10 * 60 * 1000);
 setTimeout(() => { runMemberAudit('시작').catch(() => {}); }, 60 * 1000);
 setTimeout(() => { sweepTrophies({ notify: false }).catch(() => {}); }, 20 * 1000);  // 기동 직후 1회는 조용히(재시작 스팸 방지)
 
