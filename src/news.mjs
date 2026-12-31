@@ -272,8 +272,9 @@ export function registerNews(app,{requireAuth,requireAdmin,clipWriter,follows,id
     const room=()=>localMax?published<due.length&&tries<localMax*2:left()>0;
     if(localMax){
       if(!room())return;
-      // 기사가 밀려도 한꺼번에 작성하지 않는다. 수집할 후보가 없으면 다음 시간대까지 쉰다.
-      if(same&&(now-prev.started<30*60000||prev.phase==='empty'&&slot===prev.slot))return;
+      // 같은 시간대에 새 기사가 올라와도 놓치지 않게 빈 결과는 한 시간 뒤 다시 확인한다.
+      const cooldown=prev.phase==='empty'&&slot===prev.slot?60:30;
+      if(same&&now-prev.started<cooldown*60000)return;
     }
     // 기존 단건 모드의 재시도 정책은 유지한다.
     const again=autoPublish&&same&&slot>prev.slot&&!prev.calls&&['empty','held','retry'].includes(prev.phase)&&left()>0;

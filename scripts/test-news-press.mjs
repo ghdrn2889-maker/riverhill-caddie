@@ -1,4 +1,4 @@
-import {composeBrief} from '../src/news-brief.mjs';
+import {canBrief,composeBrief} from '../src/news-brief.mjs';
 import assert from 'node:assert/strict';
 import {collectPress,isPressURL} from '../src/news-press.mjs';
 import {newsroom,digestFor} from '../src/news.mjs';
@@ -42,6 +42,29 @@ const w=sample(0,t,winter);
 assert.equal((await run([w],{release:winter.replace('45곳','40곳')})).article,null);
 const checked=await run([w],{release:winter});assert.equal(checked.article.refs.length,1);
 const pick=async(prompt,format)=>format.properties.choice?{choice:1}:{relevant:true};
+const pay='골프장 표준약관, 캐디피 카드·간편결제';
+const paid=await run([sample(1,pay,pay+filler)]);
+assert(canBrief(paid.article));
+assert.match((await composeBrief(paid.article,pick)).post.title,/카드나 간편결제/);
+assert.equal((await run([sample(1,pay,pay+filler)],{seen:[paid.article.hash]})).article,null);
+assert.equal((await run([sample(1,pay,'골프장 캐디피에 관한 소식.'+filler)])).article,null);
+const outlook='근로자 추정제 도입하면 골프장 캐디 선택제와 셀프 플레이 늘어날까?';
+const conditional='근로자 추정제는 분쟁이 발생했을 때를 가정한다. 캐디 선택제와 셀프 플레이 변화 전망.'+filler;
+const candidate=await run([sample(0,outlook,conditional+'<div class="vbtm">다른 기사 사고</div>')]);
+assert(canBrief(candidate.article));
+const forecast=await composeBrief(candidate.article,pick);
+assert.equal(forecast.post.status,'논의 중');
+assert.match(forecast.post.title,/논의 중/);
+assert.match(forecast.post.body[0].p[1],/확정됐다는 뜻은 아니/);
+for(const note of ['분쟁 발생','사고','정정보도','제도 철회','업계 반박','법안 발의']){
+  assert.equal((await run([sample(0,outlook,conditional+note)])).article,null);
+}
+assert.equal((await run([sample(0,outlook,conditional.replace('근로자 추정제','해당 제도'))])).article,null);
+for(const label of ['골프장 예약 취소 기준','골프장 캐디 교대','캐디 복지','골프장 운영 시간']){
+  assert(canBrief((await run([sample(0,label,label+filler)])).article));
+}
+assert(canBrief({src:{t:'정부 종합 대책'},text:'야외 작업 시 한파에 대비해 안전 수칙을 확인합니다.'}));
+assert(!canBrief({src:{t:'정부 종합 대책'},text:'야외 활동 프로그램에 참여하는 기업의 고용보험을 다룹니다.'}));
 const localWinter=await composeBrief(checked.article,pick);
 assert.match(localWinter.post.title,/겨울 휴장.*근무 일정/);
 assert.doesNotMatch(localWinter.post.title,/캐디/);

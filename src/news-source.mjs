@@ -79,7 +79,7 @@ export async function collect({now=Date.now(),seen=[],get=download,idle=()=>true
   stats.found=pool.size;
   for(const row of [...pool.values()].sort((a,b)=>b.rank-a.rank||b.date.localeCompare(a.date))){
     if(ignore.has(row.u)||ignore.has(storyKey(row.t))){stats.duplicates++;continue;}
-    if(stats.read>=8)break;
+    if(stats.read>=16)break;
     if(!idle())throw Error('배치표 판독으로 연기');
     stats.read++;
     let article;

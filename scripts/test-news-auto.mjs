@@ -127,6 +127,12 @@ try{
   clock=base+86400000;await localTick();assert.equal(state().published,1);
   saveJSON('news-auto.json',{day:kstDay(clock),phase:'done',message:'원문 대조를 마친 기사 한 편을 자동 게시했어요.'});
   await localTick();assert.equal(runs,7);
+  clock+=86400000;
+  saveJSON('news-auto.json',{day:kstDay(clock),phase:'empty',slot:5,started:clock,published:0,tries:0});
+  const before=fetches;
+  clock+=3599999;await localTick();assert.equal(fetches,before);
+  clock+=1;await localTick();assert.equal(fetches,before+1);assert.equal(state().published,1);
+  clock+=3600000;await localTick();assert.equal(fetches,before+1);assert.equal(external,0);
   console.log('News automation passed: schedule, extraction, rights, data isolation, source, numbers, busy, failure, restart, deduplication, caps.');
 }finally{
   if(path.dirname(dir)===os.tmpdir()&&path.basename(dir).startsWith('cn-auto-'))fs.rmSync(dir,{recursive:true,force:true});
