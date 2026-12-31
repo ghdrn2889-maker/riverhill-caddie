@@ -76,6 +76,9 @@ const cases={
  commentsBack:'deep comments grip dismiss next',
  shelf:'shorts shortRace',
  shortFit:'shorts shortLayout shortDown shortUp comments grip grip dismiss list pick',
+ shortSearch:'shorts shortDown reelFind reelBack shortUp shortDown reelFind reelBack shortDown',
+ plazaSearch:'plazaShort shortDown reelFind reelResult back reelBack shortUp',
+ recommendSearch:'first recommendShort reelFind reelBack shortDown shortUp',
  shortInfoFit:'shorts seekScreens shortDown shortUp',
  shortControls:'shorts shortDown shortUp comments dismiss shortDown shortUp back',
  shortMomentum:'shorts residualScroll shortDown shortUp shortUp firstEdge',
@@ -234,12 +237,7 @@ async function run(name,script,index){
    await tap('.cn-short-head [data-cn=back]');
    await seek.waitFor({state:'detached'});
    if((await read()).id!==id||await p.locator('.cn-reel-seek').count())throw Error('seek left open or changed clip');
-   if(await p.locator('.cn-clip-bar [data-cn=shortInfo]').isVisible()){
-     await tap('.cn-clip-bar [data-cn=shortInfo]');
-     await seek.waitFor();
-     await p.goBack();
-     await seek.waitFor({state:'detached'});
-   }
+   if(await p.locator('.cn-clip-bar [data-cn=shortInfo]').count())throw Error('old overflow menu');
  },
  like:async()=>{
    const before=await read();
@@ -410,7 +408,7 @@ async function run(name,script,index){
     const buttons=[...root.querySelectorAll('button,input')].filter(b=>b.getClientRects().length);
     if(root.querySelector('[data-cn=shortPlayback]'))throw Error('extra playback button');
     if(innerWidth<innerHeight&&root.querySelector('.cn-reel-actions').getBoundingClientRect().top<frame.bottom-.5)throw Error('actions not at bottom');
-    for(const key of ['back','shortList','shortAudio','shortInfo','ytComments','shortSave','shortShare']){
+    for(const key of ['back','shortList','shortAudio','librarySearch','shortInfo','ytComments','shortSave','shortShare']){
      if(!buttons.some(b=>b.dataset.cn===key))throw Error('missing '+key);
     }
     for(const b of buttons){
@@ -533,6 +531,29 @@ async function run(name,script,index){
  burst:()=>p.evaluate(()=>{for(const key of ['nextClip','nextClip','prevClip'])document.querySelector('[data-cn='+key+']').click()}),
  fastOpen:()=>p.evaluate(()=>{document.querySelector('.cn-comment-head [data-cn=miniDown]').click();document.querySelector('[data-cn=miniOpen]').click()}),
  shorts:()=>tap('libraryTab:short'),shortDown:()=>swipeShort(1),shortUp:()=>swipeShort(-1),
+ reelFind:async()=>{
+   await p.evaluate(()=>window.pinReel());
+   await tap('.cn-clip-bar [data-cn=librarySearch]');
+   const field=p.locator('.cn-find-video input');
+   await field.waitFor();
+   if(!await field.evaluate(el=>el===document.activeElement)||await p.locator('.cn-player iframe').count())throw Error('search entry');
+   await field.fill('테스트');await field.press('Enter');
+   await p.locator('.cn-library .cn-video-card').first().waitFor();
+ },
+ reelResult:async()=>{
+   const el=p.locator('.cn-library [aria-label^="쇼츠 재생"]').nth(2);
+   wanted=(await el.getAttribute('data-cn')).split(':')[1];await el.tap();
+ },
+ reelBack:async()=>{
+   wanted=await p.evaluate(()=>window.pin.id);
+   await p.goBack();
+   await p.waitForFunction(()=>window.snap().ready&&window.snap().actual===window.pin.id);
+   await p.evaluate(()=>{
+     const f=document.querySelector('.cn-player iframe');
+     if(new URL(f.src).searchParams.get('start')!=='12'||Math.abs(lab.seeked-12.5)>.5||
+       adjacent(1)!==pin.next||adjacent(-1)!==pin.prev||snap().depth!==pin.depth)throw Error('lost short position or queue');
+   });
+ },
  residualScroll:async()=>{
    wanted=await p.evaluate(()=>{
      const rail=document.querySelector('.cn-reels');
@@ -624,6 +645,10 @@ async function run(name,script,index){
  fold:!!q('.cn-folding'),reading:!!q('.cn-reading'),panel:!!panel,open:!!(s?.mini||view).shortOpen,ready:!!s?.ready,
  wide:!!s?.isWide?.(),depth:history.state?.cn,expected:stack.length+1,blocked:!!q('[data-cn=retryClip]'),title:q('.cn-watch-title h2')?.textContent,short:!!q('.cn-player')};
  };window.reloadMemory=openClipMemory;window.endLike=()=>clipSession.player.set(0);
+ window.pinReel=()=>{
+   window.pin={id:view.id,prev:window.adjacent(-1),next:window.adjacent(1),depth:history.state.cn};
+   clipSession.player.seekTo(12.5);lab.seeked=null;
+ };
  window.toggleQA=()=>clipSession.player.set(clipSession.player.state===1?2:1);
  window.markFrontSeen=()=>{
    const reels=clips().filter(v=>v.short);

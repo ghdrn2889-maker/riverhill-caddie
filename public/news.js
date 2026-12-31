@@ -635,6 +635,18 @@ function handleAction(ev,b,act,id){
     return;
   }
   if(act==='librarySearch'){
+    // 검색에서 돌아올 때만 이 위치를 복원한다. 쇼츠 탭으로 새로 들어가는 동작은 별개다.
+    if(view.page==='play'&&b.closest('.cn-player')){
+      const player=clipSession?.player;
+      delete view.shortReturn;
+      try{
+        if(player?.getVideoData?.()?.video_id===view.id){
+          const time=player.getCurrentTime?.();
+          view.shortReturn={id:view.id,at:Number.isFinite(time)&&time>0?time:0,
+            muted:!!player.isMuted?.(),paused:player.getPlayerState?.()===2};
+        }
+      }catch{} // 로딩 중에도 현재 순서와 영상 ID는 navigate가 보존한다.
+    }
     navigate('clip','search');
     main.querySelector('.cn-find-video input').focus({preventScroll:true});
     return;
@@ -2799,6 +2811,20 @@ function bindPlaybackCheck(session){
 function attachPlayer(frame){
   showCommentCount();
   const session=clipSession={frame};
+  const restore=view.shortReturn;
+  delete view.shortReturn;
+  // 짧은 영상은 초기 로딩 중 요청한 시각이 첫 키프레임으로 돌아갈 수 있다.
+  // PLAYING 이후 한 번만 보정해 이후 반복 재생이나 다른 영상에 영향을 주지 않는다.
+  let seekPending=restore?.at>0&&!restore.paused;
+  function restoreShortPosition(){
+    if(!seekPending||session!==clipSession||!frame.isConnected)return;
+    try{
+      const p=session.player;
+      if(view.id!==restore.id||p.getVideoData?.()?.video_id!==restore.id)return;
+      seekPending=false;
+      if(Math.abs(p.getCurrentTime()-restore.at)>.35)p.seekTo?.(restore.at,true);
+    }catch{} // API가 준비되지 않은 경우 임베드의 시작 시각을 쓴다.
+  }
   bindPlaybackCheck(session);
   const box=frame.closest?.('.cn-cinema .cn-screen');
   if(box)bindWideScreen(session,box);
@@ -2808,14 +2834,20 @@ function attachPlayer(frame){
       onReady:()=>{
         if(session!==clipSession||!frame.isConnected)return;
         session.ready=true;
+        if(restore&&restore.id===view.id){
+          try{
+            if(restore.muted)session.player.mute?.();
+            if(restore.paused)session.player.pauseVideo?.();
+          }catch{} // 세부 위치 조절을 지원하지 않으면 임베드의 시작 시각을 쓴다.
+        }
         if(frame.closest?.('.cn-player'))bindShortControls(session);
         observePlay(session);
-        if(session.player?.getPlayerState?.()===1)session.playing();
+        if(session.player?.getPlayerState?.()===1){session.playing();restoreShortPosition();}
       },
       onAutoplayBlocked:()=>session.failed('blocked'),
       onError:()=>session.failed('error'),
       onStateChange:event=>{
-        if(event.data===1)session.playing();
+        if(event.data===1){session.playing();restoreShortPosition();}
         if(event.data===0){
           if(view?.likeQueue)advanceLikes(session);
           else session.replayShort?.();
@@ -2884,7 +2916,7 @@ function shortBar(){
   return '<div class="cn-clip-bar">'+btn('back',svg('back'),'뒤로')+
     '<h1>'+btn('shortList','쇼츠'+svg('down')+'<span class="cn-queue-icon">'+svg('list')+'</span>','쇼츠 목록','cn-short-menu')+'</h1>'+
     '<button type="button" data-cn="shortAudio" aria-label="소리 끄기" disabled>'+svg('audio')+'</button>'+
-    btn('shortInfo',svg('dots'),'영상 정보 및 재생 옵션')+'</div>';
+    btn('librarySearch',svg('search'),'클립 검색')+'</div>';
 }
 // 공식 플레이어의 현재 영상과 일치할 때만 소리와 탐색 위치를 표시한다.
 function bindShortControls(session){
@@ -3646,10 +3678,12 @@ function clipPage(id,playing){
   const control=origin&&/^https?:/.test(origin)?'&amp;enablejsapi=1&amp;origin='+encodeURIComponent(origin):'';
   const swipe=!v.short&&touchVideo();
   const pip=!v.short?"picture-in-picture 'none'":"picture-in-picture";
-  const display=v.short?'&amp;controls=0&amp;fs=0':(swipe?'&amp;controls=1&amp;fs=0':'&amp;controls=1')+
-    (view?.resumeAt&&id===view.id?'&amp;start='+view.resumeAt:'');
+  const restore=v.short&&view?.shortReturn?.id===id?view.shortReturn:null;
+  const start=v.short?Math.floor(restore?.at||0):id===view?.id?view.resumeAt:0;
+  const display=(v.short?'&amp;controls=0&amp;fs=0':swipe?'&amp;controls=1&amp;fs=0':'&amp;controls=1')+
+    (start?'&amp;start='+start:'');
   const embed='<iframe title="'+e(clipTitle(v))+
-    '" src="https://www.youtube.com/embed/'+v.id+'?playsinline=1&amp;autoplay=1&amp;mute=0&amp;rel=0'+display+control+'" allow="autoplay; encrypted-media; '+pip+'; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>';
+    '" src="https://www.youtube.com/embed/'+v.id+'?playsinline=1&amp;autoplay='+(restore?.paused?0:1)+'&amp;mute='+(restore?.muted?1:0)+'&amp;rel=0'+display+control+'" allow="autoplay; encrypted-media; '+pip+'; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>';
   const screen='<div class="cn-screen">'+(v.short?embed:'<div class="cn-stage">'+
     (swipe?'<div class="cn-pan">'+embed+'</div>':embed)+
     btn('shrinkWide',svg('shrink'),'화면 축소','cn-shrink')+'</div>')+'</div>';

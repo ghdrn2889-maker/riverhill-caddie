@@ -773,7 +773,7 @@ body:has(#cn-page[open]){overflow:hidden}
 #cn-page .cn-player .cn-ic{width:24px;height:24px;stroke-width:1.85}
 #cn-page .cn-player .cn-short-menu{font-size:21px;letter-spacing:-.04em;font-weight:750;gap:5px;padding-inline:7px}
 #cn-page .cn-short-menu .cn-ic{width:19px;stroke-width:2.3}
-#cn-page [data-cn=shortInfo]:not(.cn-short-meta) svg{stroke-width:3.4}
+#cn-page .cn-player:has(.cn-short-sheet:not([hidden])) .cn-clip-bar [data-cn=librarySearch]{display:none}
 #cn-page .cn-caption{display:contents}
 /* 영상 바로 아래에 독립된 탐색 영역을 둔다. 바가 사라져도 나머지 행은 움직이지 않는다. */
 #cn-page .cn-quick-seek{
@@ -825,13 +825,13 @@ body:has(#cn-page[open]){overflow:hidden}
 /* 브라우저 상하단 표시줄로 높이가 줄면 제목과 내비게이션을 한 줄로 모은다. */
 @container shorts (min-aspect-ratio: 47/100) and (aspect-ratio < 4/5){
  #cn-page .cn-player:not(:has(.cn-short-sheet:not([hidden]))){
-   grid-template-columns:44px minmax(0,1fr) clamp(68px,22cqw,92px) 44px 44px;
+   grid-template-columns:44px minmax(0,1fr) clamp(24px,22cqw - 44px,48px) 44px 44px 44px;
    grid-template-rows:42px minmax(200px,1fr) 20px 44px;
-   grid-template-areas:"back title title list sound" "video video video video video" "seek seek seek seek seek" "by by actions actions actions";
+   grid-template-areas:"back title title list sound search" "video video video video video video" "seek seek seek seek seek seek" "by by actions actions actions actions";
    padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
  }
  #cn-page .cn-player:not(:has(.cn-short-sheet:not([hidden]))) .cn-clip-bar{display:contents}
- #cn-page .cn-player:not(:has(.cn-short-sheet:not([hidden]))) .cn-clip-bar [data-cn=shortInfo]{display:none}
+ #cn-page .cn-player:not(:has(.cn-short-sheet:not([hidden]))) .cn-clip-bar [data-cn=librarySearch]{grid-area:search}
  #cn-page .cn-player:not(:has(.cn-short-sheet:not([hidden]))) .cn-clip-bar h1{grid-area:list}
  #cn-page .cn-player:not(:has(.cn-short-sheet:not([hidden]))) .cn-clip-bar [data-cn=back]{grid-area:back}
  #cn-page .cn-player:not(:has(.cn-short-sheet:not([hidden]))) [data-cn=shortAudio]{grid-area:sound}
@@ -857,7 +857,7 @@ body:has(#cn-page[open]){overflow:hidden}
    padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
  }
  #cn-page .cn-player .cn-clip-bar{gap:0;padding:0}
- #cn-page .cn-player .cn-clip-bar [data-cn=shortInfo]{display:none}
+ #cn-page .cn-player .cn-clip-bar button{min-width:40px;padding-inline:6px}
  #cn-page .cn-player .cn-short-menu{font-size:17px;padding:0;gap:1px}
  #cn-page .cn-reel-by{align-self:end}
  #cn-page .cn-reel-actions{align-self:start;flex-direction:row;gap:0;padding:12px 0}
