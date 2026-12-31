@@ -1863,6 +1863,7 @@ function bindReels(rail){
     if(end)rail.removeEventListener('scrollend',settle);
     clearTimeout(timer);resize.disconnect();motion?.cancel();
   };
+  release.pending=()=>!!target;
   release.commit=(id)=>{
     if(!target||disposed||id&&target.id!==id)return false;
     finish();
@@ -2770,7 +2771,10 @@ function attachPlayer(frame){
       onError:()=>session.failed('error'),
       onStateChange:event=>{
         if(event.data===1)session.playing();
-        if(event.data===0&&view?.likeQueue)advanceLikes(session);
+        if(event.data===0){
+          if(view?.likeQueue)advanceLikes(session);
+          else session.replayShort?.();
+        }
         session.syncShort?.();
       }
     }});
@@ -2840,7 +2844,18 @@ function shortBar(){
 // 공식 플레이어의 현재 영상과 일치할 때만 소리와 탐색 위치를 표시한다.
 function bindShortControls(session){
   const root=session.frame.closest('.cn-player'),player=session.player;
-  let remembered;
+  let remembered,playingId;
+  session.replayShort=()=>{
+    // 같은 iframe에 다음 쇼츠를 미리 불러오는 동안 이전 영상의 종료 신호가 올 수 있다.
+    if(clipSession!==session||!session.frame.isConnected||view.page!=='play'||document.hidden||
+       session.pauseForPanel||releaseReels?.pending?.()||playingId!==view.id||
+       player.getVideoData?.()?.video_id!==view.id||player.getPlayerState?.()!==0)return;
+    playingId=null;
+    try{
+      player.seekTo(0,true);
+      player.playVideo();
+    }catch{session.failed('error');}
+  };
   function sync(){
     if(clipSession!==session||document.hidden)return;
     const sound=root.querySelector('[data-cn=shortAudio]');
@@ -2855,6 +2870,7 @@ function bindShortControls(session){
     const activeId=view.id;
     if(player.getVideoData?.()?.video_id!==activeId)return;
     const playing=player.getPlayerState?.()===1;
+    if(playing)playingId=activeId;
     // 로딩 중 넘겨 버린 영상은 제외하고, 실제 재생된 마지막 쇼츠만 기기에 기록한다.
     if(clipMemory?.enabled&&!clipMemory.paused&&remembered!==activeId&&playing){
       remembered=activeId;
@@ -2888,7 +2904,7 @@ function bindShortControls(session){
   session.syncShort=sync;
   sync();
   const tick=setInterval(sync,250);
-  session.releaseShort=()=>{clearInterval(tick);session.syncShort=null;};
+  session.releaseShort=()=>{clearInterval(tick);session.syncShort=null;session.replayShort=null;};
 }
 function paintShortSeek(seek,total){
   const fraction=Number(seek.value)/1000;

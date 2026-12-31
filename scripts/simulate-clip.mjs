@@ -18,6 +18,7 @@ const asset=file=>ref?execFileSync('git',['show',ref+':public/'+file],{cwd:root,
 const js=asset('news.js'),css=asset('news.css');
 const videos=Array.from({length:500},(_,i)=>({id:'v'+String(i).padStart(10,'0'),by:'QA '+i%12,channel:'UC'+String(i%12).padStart(22,'0'),title:'테스트 영상 '+i,short:i%3===2,published:Date.now()-i*60000}));
 const cases={
+ shortLoop:'shorts loopCheck loopCheck shortDown loopCheck shortUp loopCheck back',
  shortSeek:'shorts '+Array(4).fill('comments checkReplies dismiss holdShort shortDown pendingSeek shortUp').join(' '),
  publicCounts:'first checkPrivate like checkPrivate comments checkReplies dismiss next checkPrivate next checkPrivate fold close shorts checkPrivate like checkPrivate comments checkReplies dismiss holdShort shortDown pendingSeek checkPrivate shortUp checkPrivate',
  likes:'first failLike like fold mine close likesList checkLike removeLike returnMine shorts like shortDown like back mine likesList checkShorts',
@@ -247,6 +248,13 @@ async function run(name,script,index){
    if(failLike||likes.length||await p.locator('.cn-like').getAttribute('aria-pressed')!=='false')throw Error('failed like not reverted');
  },
  likesList:()=>tap('watchLikes'),playLikes:()=>tap('playLikes'),
+ loopCheck:async()=>{
+   const before=await read();
+   if(!before.short||before.state!==1)throw Error('short not playing');
+   await p.evaluate(()=>window.checkLoop());
+   const after=await read();
+   if(after.id!==before.id||after.actual!==before.id||after.state!==1)throw Error('wrong replay');
+ },
  endLike:async()=>{
    wanted=likes[likes.indexOf((await read()).id)+1];
    await p.evaluate(()=>window.endLike());
@@ -554,6 +562,23 @@ async function run(name,script,index){
  fold:!!q('.cn-folding'),reading:!!q('.cn-reading'),panel:!!panel,open:!!(s?.mini||view).shortOpen,ready:!!s?.ready,
  wide:!!s?.isWide?.(),depth:history.state?.cn,expected:stack.length+1,blocked:!!q('[data-cn=retryClip]'),title:q('.cn-watch-title h2')?.textContent,short:!!q('.cn-player')};
  };window.reloadMemory=openClipMemory;window.endLike=()=>clipSession.player.set(0);
+ window.checkLoop=()=>{
+   const player=clipSession.player,frame=clipSession.frame;
+   lab.seeked=null;
+   player.pauseVideo();
+   if(player.state!==2||lab.seeked!==null)throw Error('pause restarted');
+   player.playVideo();
+   const reels=releaseReels;
+   try{
+     releaseReels={pending:()=>true};
+     player.set(0);
+     if(player.state!==0||lab.seeked!==null)throw Error('restarted during swipe');
+   }finally{releaseReels=reels}
+   player.playVideo();
+   player.set(0);
+   if(lab.seeked!==0||player.state!==1||clipSession.frame!==frame||clipSession.player!==player)
+     throw Error('did not rewind in place');
+ };
  window.adjacent=direction=>{const {list,i}=queue(view.id,true);return list[(i+direction+list.length)%list.length].id};
  window.newsOpen();window.loaded=()=>!!data?.videos;window.goClips=()=>navigate('clip');window.goPlaza=()=>navigate('edition');})();`});
  await p.waitForSelector('#cn-page[open]');await p.waitForFunction(()=>loaded());await p.evaluate(()=>goClips());
