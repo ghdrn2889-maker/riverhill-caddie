@@ -2845,6 +2845,7 @@ function shortBar(){
 function bindShortControls(session){
   const root=session.frame.closest('.cn-player'),player=session.player;
   let remembered,playingId,pausedId,loopFrame,rewinding=false,quick,hideTimer;
+  let activated=window.navigator?.userActivation?.isActive;
   const current=()=>clipSession===session&&session.frame.isConnected&&view.page==='play'&&!document.hidden&&
     !session.pauseForPanel&&!releaseReels?.pending?.()&&player.getVideoData?.()?.video_id===view.id;
   // 종료 화면이 뜨기 직전의 짧은 구간만 프레임 단위로 확인한다.
@@ -2879,7 +2880,10 @@ function bindShortControls(session){
     hideTimer=setTimeout(()=>{
       if(quick?.querySelector('input:active,input:focus-visible'))return delayHide();
       hideSeek();
-    },2800);
+      // 터치 조작부가 닫힌 뒤 같은 영상에 다시 들어오는 포커스도 받을 수 있게 한다.
+      if(current()&&!view.shortOpen&&touchVideo()&&document.activeElement===session.frame&&
+         !session.frame.matches(':focus-visible')&&player.getPlayerState?.()===1)session.frame.blur();
+    },4050);
   }
   function showSeek(){
     if(!current()||view.shortOpen||playingId!==view.id||!player.getDuration?.())return;
@@ -2889,7 +2893,25 @@ function bindShortControls(session){
       quick=document.createElement('div');
       quick.className='cn-quick-seek';
       quick.innerHTML=shortSeekInput(view.id);
-      quick.oninput=quick.onpointerup=quick.onpointercancel=delayHide;
+      const row=quick,slider=row.querySelector('input');
+      let press;
+      slider.onpointerdown=event=>{
+        if(!event.isPrimary||event.button!==0)return;
+        press={id:event.pointerId,x:event.clientX};
+        slider.setPointerCapture(event.pointerId);
+        clearTimeout(hideTimer);
+      };
+      slider.onpointermove=event=>{
+        if(event.pointerId===press?.id&&Math.abs(event.clientX-press.x)>2)
+          row.classList.add('is-scrubbing');
+      };
+      slider.onpointerup=slider.onpointercancel=slider.onlostpointercapture=event=>{
+        if(event.pointerId!==press?.id)return;
+        press=null;
+        row.classList.remove('is-scrubbing');
+        if(row===quick)delayHide();
+      };
+      row.oninput=()=>{if(!press)delayHide();};
       caption.append(quick);
     }
     delayHide();
@@ -2904,6 +2926,10 @@ function bindShortControls(session){
   window.addEventListener('blur',focusFrame);
   function sync(state){
     if(clipSession!==session||document.hidden)return;
+    // 이미 포커스가 있는 프레임의 재터치는 새 사용자 입력이 감지될 때만 표시한다.
+    const active=window.navigator?.userActivation?.isActive;
+    if(active&&!activated&&document.activeElement===session.frame)showSeek();
+    activated=active;
     const sound=root.querySelector('[data-cn=shortAudio]');
     if(sound&&player.isMuted&&player.mute&&player.unMute){
       const muted=player.isMuted()||player.getVolume?.()===0;
@@ -2939,7 +2965,7 @@ function bindShortControls(session){
     if(view.shortOpen||quick)updateSeek(root.querySelector('.cn-reel-seek'),activeId);
   }
   function updateSeek(seek,activeId){
-    if(!seek||seek.dataset.video!==activeId||seek.matches(':active'))return;
+    if(!seek||seek.dataset.video!==activeId||seek.matches(':active')||seek.parentElement.classList.contains('is-scrubbing'))return;
     const total=player.getDuration?.(),at=player.getCurrentTime?.();
     if(!player.seekTo||!Number.isFinite(total)||total<=0||!Number.isFinite(at))return;
     if(!seek.oninput){

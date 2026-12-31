@@ -275,19 +275,37 @@ async function run(name,script,index){
      await actions.showSeek();
      await sleep(200);
      const box=await seek.boundingBox();
-     if(box.width<90||box.height<14||box.height>24||box.y+box.height>h+1||
+     if(!await seek.evaluate(el=>{
+       const s=getComputedStyle(el);
+       return s.borderRadius==='0px'&&s.backgroundSize==='100% 2px'&&s.backgroundPosition==='0% 0%';
+     }))throw Error('seek line inset or rounded');
+     if(Math.abs(box.width-before.width)>1||Math.abs(box.x-before.x)>1||box.height<14||box.height>24||box.y+box.height>h+1||
         Math.abs(box.y-before.y-before.height)>1||
         positions.some(r=>r.bottom>box.y&&r.top<box.y+box.height&&r.right>box.x&&r.left<box.x+box.width)||
         JSON.stringify(positions)!==JSON.stringify(await controls())||
         JSON.stringify(before)!==JSON.stringify(await frame.boundingBox()))throw Error('seek layout '+JSON.stringify({w,h,before,box}));
      await p.evaluate(()=>window.lab.seeked=null);
-     await seek.tap({position:{x:box.width*.7,y:box.height/2}});
+     const clocks=p.locator('.cn-quick-seek span:visible');
+     if(await clocks.count())throw Error('timestamps on idle seek bar');
+     input??=await p.context().newCDPSession(p);
+     const finger=(type,x)=>input.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:
+       [{x:box.x+x*box.width,y:box.y+box.height/2}]});
+     await finger('touchStart',.2);
+     await sleep(60);
+     if(await clocks.count())throw Error('timestamps before drag');
+     await finger('touchMove',.45);
+     await finger('touchMove',.7);
+     await sleep(280);
+     if(await clocks.count()!==2||!/^3:[23]\d$/.test(await clocks.first().textContent()))throw Error('missing drag time');
+     if(artifacts)await p.screenshot({path:join(artifacts,index+'-drag-'+w+'.png')});
+     await finger('touchEnd');
+     if(await clocks.count())throw Error('timestamps after drag');
      await p.waitForFunction(()=>Math.abs(window.lab.seeked-210)<12);
      if((await read()).state!==2)throw Error('seek resumed paused short');
      await p.evaluate(()=>window.toggleQA());
      if(artifacts)await p.screenshot({path:join(artifacts,index+'-quick-'+w+'.png')});
    }
-   await seek.waitFor({state:'detached'});
+   await seek.waitFor({state:'detached',timeout:5200});
  },
  loopCheck:async()=>{
    const before=await read();
