@@ -500,14 +500,15 @@ app.post('/api/profile', requireAuth, (req, res) => {
       setUserStatus(req.user.id, 'active');
       approved = true;
       console.log(`✅ [가입] #${req.user.id} ${boardName} 명부 매칭 → 자동 승인(active)`);
-      broadcastAdmins({ title: '새 캐디 가입', body: `${boardName}님이 명부 확인되어 자동 가입했습니다. 문제가 있으면 회원관리에서 차단해주세요.`, url: '/', bypassQuiet: false }).catch(() => {});
+      let past = 0; try { past = yearwork.pastDays(boardName); } catch (e) { console.error('[전원 장부] 지난 날 세기:', e.message); }
+      broadcastAdmins({ title: '새 캐디 가입', body: `${boardName}님이 명부 확인되어 자동 가입했습니다. ${past ? `지난 기록 ${past}일은 잠겨 있어요. 본인이 맞으면 운영 모니터 회원 카드에서 열어 주세요.` : '문제가 있으면 회원관리에서 차단해주세요.'}`, url: '/', bypassQuiet: false }).catch(() => {});
     } else {
       console.log(`⏳ [가입] #${req.user.id} ${boardName} 명부 미매칭 → 가입 대기(pending)`);
     }
   }
   // 가입/이름 변경 직후 현재 배치표를 즉시 소급 반영(백대기 중간 가입 등으로 상황판이 비는 빈틈 방지).
   backfillFromBoards(req.user.id, { name: prof.board_name, home: String(prof.part || '3'), commuteMin: Number(prof.commute_min) });
-  try { yearwork.fillMembers({ only: req.user.id }); } catch (e) { console.error('[전원 장부] 가입 채우기:', e.message); }   // 가입 전 근무(올해 1월 1일부터)
+  try { yearwork.fillMembers({ only: req.user.id }); } catch (e) { console.error('[전원 장부] 가입 채우기:', e.message); }   // 이 이름을 쓰기 시작한 날을 적는다. 그 전 날들은 관리자가 확인해야 열린다
   res.json({ ok: true, approved, boardName: prof.board_name, profile: { boardName: prof.board_name, part: prof.part, caddieType: prof.caddie_type, homeKm: prof.home_km, commuteMin: prof.commute_min, carNo: prof.car_no } });
 });
 
@@ -2146,6 +2147,8 @@ const yearObserve = () => { try { yearwork.observe(); } catch (e) { console.erro
 const yearFill = () => { try { yearwork.fillMembers(); } catch (e) { console.error('[전원 장부] 채우기:', e.message); } };
 setTimeout(yearObserve, 25 * 1000); setInterval(yearObserve, 60 * 1000);
 setTimeout(yearFill, 90 * 1000); setInterval(yearFill, 10 * 60 * 1000);
+let yearOpenAt = yearwork.openStamp();   // 모니터에서 '지난 기록 열기'를 누르면 10분을 안 기다리고 채운다
+setInterval(() => { const t = yearwork.openStamp(); if (t !== yearOpenAt) { yearOpenAt = t; yearFill(); } }, 15 * 1000);
 setTimeout(() => { runMemberAudit('시작').catch(() => {}); }, 60 * 1000);
 setTimeout(() => { sweepTrophies({ notify: false }).catch(() => {}); }, 20 * 1000);  // 기동 직후 1회는 조용히(재시작 스팸 방지)
 

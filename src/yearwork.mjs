@@ -1,6 +1,6 @@
 // ══ 전원 근무 장부 — 그날 본배치표에 선 사람 '전부'의 근무를 날마다 한 장씩 남긴다(12/31 사용자, 2027-01-01부터) ══
 //  왜: 지금까지 근무 기록은 회원 일지(data/users/<id>/journal.json)뿐이라, 가입하지 않은 사람은 아무것도 안 남았다.
-//   여기 남겨 두면 누가 해 중간에 가입해도 1월 1일부터의 근무·캐디피가 일지와 정산에 채워진다(fillMembers).
+//   여기 남겨 두면 누가 해 중간에 가입해도, 관리자가 본인임을 확인하면 1월 1일부터의 근무·캐디피가 일지와 정산에 채워진다(fillMembers).
 //  기준은 '배치표'다. 배치표 + 댓글로 반영된 대바 + 회원이 앱에 적은 대바까지만 안다.
 //   아무 데도 안 남긴 대바는 알 수 없다 — 그래서 화면에는 늘 '배치표 기준'이라고 적는다.
 //  지키는 것:
@@ -154,7 +154,29 @@ function everSeen(days) {
 }
 
 // ── 회원 일지의 빈 날 채우기 — 가입 전 날들 포함. 이미 기록이 있는 날·회원이 지운 날은 건드리지 않는다 ──
-const FILL = 'year-fill.json';
+//  ★가입(또는 이름 바꿈) 전 날들은 관리자가 '본인이 맞다'고 확인한 뒤에만 연다(12/31 사용자) — 남의 이름으로 가입해 그 사람 수입을 보는 일을 막는다.
+//   as = 이 계정이 그 이름을 쓰기 시작한 날(처음 본 날). 그날부터는 확인 없이 채운다.
+//   확인은 운영 모니터만 적는다(data/year-open.json). 두 프로그램이 한 파일을 같이 쓰지 않게 갈라 둔다.
+const FILL = 'year-fill.json', OPEN = 'year-open.json';
+const isOpen = (id, name) => { const r = (loadJSON(OPEN, {}) || {})[id]; return !!r && r.name === name; };
+const usable = (d) => !!d && (d.closed || []).length !== 3 && Object.keys(d.boards || {}).length > 0;   // 휴장은 휴무가 아니다
+export function openPast(id, name, now = Date.now()) {
+  const n = bare(name); if (!id || !isName(n)) return false;
+  const all = loadJSON(OPEN, {}) || {}; all[id] = { name: n, at: now }; saveJSON(OPEN, all); return true;
+}
+export function forgetPast(id) { const all = loadJSON(OPEN, {}) || {}; if (all[id]) { delete all[id]; saveJSON(OPEN, all); } }
+export function openStamp() { try { return fs.statSync(path.join(DATA_DIR, OPEN)).mtimeMs; } catch { return 0; } }
+// 이 이름으로 장부에 남은 지난 날 수(근무·스페어·쉰 날)
+export function pastDays(name, before = isoOf(Date.now())) {
+  const n = bare(name), days = listDays(START, before).filter((x) => x < before);
+  return days.length && everSeen(days).has(n) ? days.filter((iso) => { const d = loadDay(iso), x = usable(d) && (d.people || {})[n]; return x && entryOf(iso, x); }).length : 0;
+}
+// 회원 카드에 보일 것: { locked: 잠긴 날 수, open: 확인했는지 }
+export function pastState(id, name) {
+  const n = bare(name), f = loadUserJSON(id, FILL, null) || {}, open = isOpen(id, n);
+  const since = f.as && f.as.name === n ? f.as.since : isoOf(Date.now());
+  return { open, locked: open ? 0 : pastDays(n, since) };
+}
 export function noteRemoved(iso, uid) {
   if (!isISO(iso) || iso < START) return;
   const f = loadUserJSON(uid, FILL, null) || { days: {} }; f.days[iso] = 'removed'; saveUserJSON(uid, FILL, f);
@@ -173,21 +195,20 @@ function entryOf(iso, x) {
 }
 export function fillMembers({ now = Date.now(), only = 0, members = null } = {}) {
   const today = isoOf(now), days = listDays(START, isoOf(now - 864e5)); let n = 0;
-  if (!days.length) return 0;
   const seen = everSeen(days);
   for (const m of members || activeMembers()) {
     if (only && Number(m.id) !== Number(only)) continue;
-    const name = bare(m.board_name); if (!isName(name) || !seen.has(name)) continue;
+    const name = bare(m.board_name); if (!isName(name)) continue;
     const f = loadUserJSON(m.id, FILL, null) || { days: {} };
-    // 한 번 채운 계정은 그 이름에 묶인다 — 이름을 바꿔 남의 기록이 섞이는 일을 막는다
-    if (f.name && f.name !== name) { if (f.warned !== name) { f.warned = name; saveUserJSON(m.id, FILL, f); console.warn(`[전원 장부] 회원${m.id} 이름이 바뀌어 지난 기록 채우기를 멈춤`); } continue; }
-    let k = 0;
+    if (!f.as || f.as.name !== name) { f.as = { name, since: today }; saveUserJSON(m.id, FILL, f); }
+    if (!seen.has(name)) continue;
+    const open = isOpen(m.id, name); let k = 0;
     for (const iso of days) {
-      if (iso >= today || f.days[iso]) continue;
-      const d = loadDay(iso); if (!d || (d.closed || []).length === 3 || !Object.keys(d.boards || {}).length) continue;   // 휴장은 휴무가 아니다
+      if (iso >= today || f.days[iso] || (iso < f.as.since && !open)) continue;
+      const d = loadDay(iso); if (!usable(d)) continue;
       const x = (d.people || {})[name], e = x && entryOf(iso, x);
       if (!e || !journal.fillDay(iso, e, m.id)) continue;
-      f.name = name; f.days[iso] = now; k++;
+      f.days[iso] = now; k++;
     }
     if (k) { saveUserJSON(m.id, FILL, f); n += k; console.log(`📒 [전원 장부] 회원${m.id} 일지 빈 날 ${k}일 채움`); }
   }

@@ -465,6 +465,8 @@
   .mc-meta{ font-size:11px; color:var(--tx3); margin:6px 0 11px; display:flex; flex-wrap:wrap; gap:3px 12px; align-items:center; }
   .mc-known.ok{ color:var(--good); font-weight:800; } .mc-known.no{ color:var(--bad); font-weight:800; }
   .mc-btns{ display:flex; gap:7px; flex-wrap:wrap; }
+  .mc-past{ display:flex; align-items:center; gap:8px 12px; flex-wrap:wrap; margin-bottom:9px; font-size:12.5px; color:var(--tx2); }
+  .mc-past span{ flex:1 1 180px; } .mc-past .ab{ flex:0 0 auto; }
   .ab{ flex:1; min-width:74px; appearance:none; border:1px solid var(--bord2); background:var(--panel2); color:var(--tx2); font:inherit; font-size:13px; font-weight:800; padding:9px; border-radius:10px; cursor:pointer; transition:.12s; }
   .ab.approve{ background:var(--good); border-color:var(--good); color:#fff; }
   .ab.approve:hover{ filter:brightness(1.06); }
@@ -1090,9 +1092,21 @@
         '<span style="margin-left:auto">'+statusTag(m.status)+'</span></div>'+
       '<div class="mc-meta"><span>#'+m.id+'</span>'+known+'<span>가입 '+rel(m.createdAt)+'</span>'+
         (m.lastLogin?'<span>최근 '+rel(m.lastLogin)+'</span>':'')+blocked+'</div>'+
+      (m.past&&m.past.locked?'<div class="mc-past"><span>이 이름의 지난 기록 '+m.past.locked+'일이 잠겨 있어요</span><button class="ab" data-open="'+m.id+'" data-n="'+esc(m.boardName)+'" data-d="'+m.past.locked+'">지난 기록 열기</button></div>':'')+
       '<div class="mc-btns">'+btns+'</div></div>';
   }
+  // 가입 전 근무·캐디피 열기 — 본인이 맞는지 관리자가 확인한 뒤에만
+  async function openPast(b){
+    var n=b.getAttribute('data-n');
+    if(!confirm(n+'님 본인이 맞나요?\n\n확인을 누르면 지난 근무 '+b.getAttribute('data-d')+'일과 캐디피가 이 계정에 보여요. 한 번 열면 다시 잠글 수 없어요.')) return;
+    try{
+      var r = await fetch(apiUrl('/api/year-open'), { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({id:Number(b.getAttribute('data-open')),name:n}) });
+      var j = await r.json(); if(!j.ok) throw new Error(j.error||'열지 못했어요');
+      toast('열었어요. 1분 안에 '+n+'님 일지에 채워져요'); loadMembers();
+    }catch(e){ alert(e.message||'열지 못했어요'); }
+  }
   function bindMemberBtns(){
+    Array.prototype.forEach.call(document.querySelectorAll('.mc-past .ab'), function(b){ b.onclick = function(){ openPast(b); }; });
     Array.prototype.forEach.call(document.querySelectorAll('.mc-btns .ab'), function(b){
       b.onclick = function(){ var id=Number(b.getAttribute('data-id')), s=b.getAttribute('data-s');
         if(s==='disabled') askBlock(id, b); else if(s==='delete') askDelete(id, b);

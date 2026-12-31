@@ -28,7 +28,7 @@ import { KINDS as NOTIFY_KINDS, compose as composeNotify, contextOf as notifyCon
 import * as dutyMod from './duty.mjs';
 import { summarize as dayboardSummary, listDayboardDates, loadDayboard } from './dayboard.mjs';
 import { chalkCompare, chalkReplay, listChalk } from './chalk.mjs';
-import { yearSummary } from './yearwork.mjs';
+import { yearSummary, pastState, openPast, forgetPast } from './yearwork.mjs';
 import { buildDaejoData } from './daejodata.mjs';
 import { saveSandbox, clearSandbox } from './daejosandbox.mjs';
 import { setPartRange, setPartOneway, setPartSlot, clearPart, dayFrameParts } from './dayframe.mjs';
@@ -220,7 +220,7 @@ app.get('/api/user-dash', gate, (req, res) => {
 // ── 회원 승인(관리자) — 실시간 승인신청 처리. 앱의 회원관리 대체. ──
 app.get('/api/members', gate, (req, res) => {
   // ★차단(disabled)은 '삭제된 것'으로 간주 — 명단에서 제외해 이름 칸을 차지하지 않게.
-  try { res.json({ ok: true, members: listMembersForAdmin().filter((m) => m.status !== 'disabled'), pushReady }); }
+  try { res.json({ ok: true, members: listMembersForAdmin().filter((m) => m.status !== 'disabled').map((m) => (m.status === 'active' && m.boardName ? { ...m, past: pastState(m.id, m.boardName) } : m)), pushReady }); }
   catch (e) { console.error('members 오류:', e.message); res.status(500).json({ ok: false, error: e.message }); }
 });
 app.post('/api/user-status', gate, async (req, res) => {
@@ -250,6 +250,16 @@ app.post('/api/user-status', gate, async (req, res) => {
   console.log(`👤 [monitor] 회원 #${id} 상태 → ${status}${status === 'disabled' ? `(${u.block_reason})` : ''}${notified ? ' · 승인알림 발송' : ''}`);
   res.json({ ok: true, id, status, notified, blockReason: u.block_reason || null });
 });
+// 가입 전 근무 기록 열기(12/31 사용자) — 관리자가 그 이름의 본인이 맞다고 확인했을 때만. 화면에서 본 이름과 지금 이름이 다르면 거절한다.
+app.post('/api/year-open', gate, (req, res) => {
+  const id = Number(req.body?.id), name = String(req.body?.name || '').trim();
+  const u = id && getUser(id), cur = String((id && getProfile(id) || {}).board_name || '').trim();
+  if (!u || u.status !== 'active') return res.status(400).json({ ok: false, error: '활동 중인 회원이 아니에요.' });
+  if (!name || name !== cur) return res.status(409).json({ ok: false, error: '그사이 이름이 바뀌었어요. 다시 확인해 주세요.' });
+  if (!openPast(id, cur)) return res.status(400).json({ ok: false, error: '이름을 확인할 수 없어요.' });
+  console.log(`📒 [monitor] 회원 #${id} 지난 근무 기록 열기(본인 확인)`);
+  res.json({ ok: true, id });
+});
 // ★회원 완전 삭제 — 신청한 구글 계정·이름·개인 데이터까지 전부 제거(관리자 제외). '보류'는 무동작(현행 유지).
 app.post('/api/user-delete', gate, (req, res) => {
   const id = Number(req.body?.id);
@@ -259,6 +269,7 @@ app.post('/api/user-delete', gate, (req, res) => {
   if (target.role === 'admin') return res.status(400).json({ ok: false, error: '관리자 계정은 삭제할 수 없어요.' });
   const r = deleteUser(id);
   if (!r.ok) return res.status(400).json({ ok: false, error: r.error || '삭제 실패' });
+  try { forgetPast(id); } catch (e) { console.error('지난 기록 확인 지우기:', e.message); }
   // 개인 데이터 폴더까지 제거(today.json 등).
   try { fs.rmSync(path.join(DATA_DIR, 'users', String(id)), { recursive: true, force: true }); } catch (e) { /* 폴더 없거나 무해 */ }
   console.log(`🗑️ [monitor] 회원 #${id}(${r.boardName || '이름없음'}) 완전 삭제 — 계정·프로필·세션·구독·데이터`);
