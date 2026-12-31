@@ -1,5 +1,85 @@
 // 캐디 광장. 공식 Atom 피드의 저자 설명만 사용. 응답 속 URL이나 미디어는 요청하지 않는다.
 import {createHash} from 'node:crypto';
+// 캐디 일상과 현장 실무, 코스 소개 채널. 구독과 수집 모두 같은 채널 ID를 쓴다.
+const fieldChannels=new Set([
+  'UCeRH_Yn41Kr4Qtl2QoyBFJg', // 캐디 보키
+  'UC2nvQOfAArHEu0eQJC3f4AQ', // 캐디시크릿
+  'UChW0FnFxuPQtgOuNOhuncUw', // 캐디레옹
+  'UCxKz5G4nj37qPkyeEkdb1KQ', // 푸캐디의하루
+  'UC8cnmV135khfLezc6-bOq-Q', // 캐디언니
+  'UCwPeNY1u_1tQMXfMo-IWPdA', // 캐디 야롱  야룽
+  'UCrDatmgkqO3T_1R5A0g76uA', // 캐디까뭉
+  'UC8slWsHFCSlsgpeKya283qw', // 캐디하콩
+  'UCskDuWtfMzoWDzHHuaTXQsw', // 캐디의 시선
+  'UCxPQmQE5ftIpODPKHHGox0A', // 흔한캐디
+  'UCqWKHdFEuLpPp1yOxizHU5A', // 작은 은상의 캐디 도전기
+  'UCnDr-TiGwBZrOGtvalxuR4Q', // 캐디빽자
+  'UC2AhwIob6hWXJjhqpW7fzVg', // 단호한캐디 다노
+  'UC5FnYzPjN7LZvWjVIawT5gg', // 캐디스카이
+  'UCumr4k_PngAZ246Q9hiGQfw', // 캐디 은정의 5법칙
+  'UC_Hot5XTJ99RHQkp1O-rEfg', // 못말리는캐디
+  'UCo-Yyz_DusZR5XvQohG8gbg', // 찐캐디골프꿀팁
+  'UCceqiVADlJ-J-ro50xBH6sQ', // 캐디호이
+  'UC5FHg9uROawMPpLRp21ZYDg', // 캐디지민
+  'UC89W7pKWR5YsKsVegqQjY3A', // 윰 캐디 의 골프일기
+  'UCtGUiG22HP0aq6yPkFM9fsg', // 유니캐디
+  'UCUIl7zSVIZXidGjDbkumQ7Q', // 리앤리 캐디로그
+  'UCzkBSTZUDrbiYW--2G8yPww', // 겨울아이
+  'UChEOvh4EnkB9-Izgw36Wx8w', // 유리아니고유라 yuraragu
+  'UCEnRdAPUPsYGPUdM8KAGywA', // yeah긍정
+  'UCRDRiBsZdAH-NrRe-aPzDLg', // 헛발지민
+  'UCnRhFm4Ctf6sVksO2gzXuow', // 한너갱
+  'UCuNjzPaZjQqaZYTlhXJ2jKA', // 캐디집사롱이
+  'UCo6hmLxlSaPuEj_Y3bZHdWw', // 캐디부부 caddycouple
+  'UCYVpOMeT6-NNJFMlfE_bQ8g', // 캐디선배
+  'UC3zXDPDCE1hu0klWMRiqlGg', // 캐디앤골퍼
+  'UCu4qpKcSmeJxDHBw4OrLeIw', // 광기의 구니몬
+  'UCWfU0XjaTtjmXfwJZH7Xl4Q', // 오늘도 이연스럽게
+  'UCY6IWlVGOF-WebbsTtvOD2Q', // 경기팀장의 골프생활
+  'UCVgoUSIOMvpP8tMXISNMcIw', // 캐일
+  'UC8N6VXJz4BMW7YK2I95VHfg', // 최도미
+  'UC3pS2M5t3D-g7prcLT3lvrg', // 잔디탈출콩의 카트출발합니다
+  'UCdNAMgUeslm3XAsnBwJdSbA', // 골프치는깡리
+  'UCJZQO85uiBwJO7tTyV_dB3A', // 프론트밤순
+  'UCCwmm1aModNUXxOniwZCc2g', // Yujin Ju
+  'UCyNOYKYEOJdaXSqXUVMVzEA', // 칵키미소
+  'UCVOMHaTcmVdCcU8RadOCtQg', // 하이캐디 캐디선생
+  'UCrQu1zmTmKn1t5SA2ulDguQ', // 사한국골프캐디연맹
+  'UCTF8HWYhgZnFRDIotJAGqCw', // 아이고골프
+  'UCK3qSqhOYBoyd3cWfoXrtEg', // 골IN  골프장 안에서
+  'UCUBPRa9xj1D8gEeEYzGLNhA', // GolFinfo
+  'UCNCLqkdK_2Kadq_4_QUxqSg', // 지디골프TV
+  'UCCaYyx2HV8sHn_rpMSTO9dA', // 해머 골프
+  'UCemXWxftWkxyVo5e34Wx6Zg', // 골프가는 짱대리
+  'UCdEmtG-BNOYx-gQZLegZ37w', // 도경골프
+  'UCUosYbKFFr3bbZRqePFVnxA', // 뒷땅도내땅골프
+  'UCK2CS3jjJ0F_YgIiNLCroZw', // 공치구tv
+  'UCm5gngO1A3G56B_O6t5gQRw', // 도지골프
+  'UCcOPbD4Wy1nNllBobAMgNJA', // 악동골프
+  'UCr5t4yHPpcNZLKqcfRUDqjg', // 골프치리요
+  'UCZoQtAtwSsQJ32FQFwxFNgQ', // 쏘맥길로이
+  'UC_45jH2SpmSqnXcXUSTVGUg', // 올골프장
+  'UC3432wVAN8dr1Ct_lOpNcvQ', // 필드 위의 차상무
+  'UCRimfj8bgsRuhGGalT5TeyQ', // 필드상식
+  'UCwQuU4FzLys2gPwJeubG6RQ', // 홍가의 골프일기
+  'UChG1fRhfzl7xCJquaUA2iKQ', // 골프엔진심
+  'UC6o2v8AHFCiac76gC5jE90A', // 밀떡아재 GOLF  LIFE TV
+  'UCgVU4-HmA0Z-vo3mWgdKq-Q', // 요즘골퍼
+  'UCALt6eB1J1whO8nJ8tpHwBw', // 터프 인사이드
+  'UCo0F967zvkmBTIyOHObZq5g', // 입구부터 페어웨이까지
+  'UCoroNAZZ8Pz1eInb6lbHd1w', // 노바 제이제이 골프로그
+  'UC9aJoOGbwHAZ74RbbNzVmmA', // 플러스존 For Turf
+  'UC37nHMThTt9E_mb4bdOr2Ig', // Turf Master TV 터프마스터TV
+  'UCkircdnGJx_yTrYWpf4PIdA', // 요쁘니의 골프일기
+  'UCSAc83A-eh2A_yjkK1QVc_w', // 백스핀소년 리얼 라운딩필드공략
+  'UCz2rjQsSMluxZ_CbW0q24_g', // 김시관치셔도됩니다
+]);
+function fieldClip(title){
+  const t=title.normalize('NFC');
+  const main=t.split('#')[0].trim();
+  return main.length>=4&&/캐디|골프|골퍼|골린|필드|백대기|코스|티샷|라운[드딩]|홀인원|카트|그린|벙커|페어웨이|퍼팅|아이언|버디|경기팀|마샬|잔디|드라이버|어프로치|[가-힣]CC\b|golf|caddie|LPGA|KPGA/i.test(t)&&
+    !/제작지원|광고|쇼핑|구인|연봉|월급|수익|수입|일급|수당|취업|고수익|판매|구매|가입|증정|사은품|선착순|입학|면접|신청|모시고|교육비|예약|공구|협업|협찬|캐디피|도박|몸만들기|운동영상|레진|출근송|메리 크리스마스|가성비|진상 참교육|사이다|[0-9]억|죽기전|영업직|상금|위스키|피부|뷰티|네일|먹방|마감|캐디백|지원금|대출|공모전|정산|홍보|충격|노출|노캐디강추|돈을 두고|소송|판결|벌금|방송예고|재방송|주식|창업|인구 .*감소|선물/.test(t);
+}
 const extraChannels=[
   'UCDfXh91L46ycYR2zZbjz2Nw', // 캐디데이
   'UClb3JlLvm7dKUFlLenuOgHw', // 나는야프로캐디
@@ -43,6 +123,7 @@ const extraChannels=[
   'UCi84e15hB7R38q4tbwV9nNw', // 장동민골프와의전쟁
   'UC_wmozZ-vqn15BOmdNL9eFg', // 공치는명훈이
   'UC50X8q20IV159Ly6dO4VViw', // 요즘골프
+  ...fieldChannels,
 ];
 const golfChannels=[
   ...extraChannels,
@@ -94,6 +175,8 @@ export function parseFeed(xml,channel,now){
     const title=tidy(field(block,'title')),by=tidy(field(block,'name'));
     const raw=field(block,'media:description');
     if(!title||title.length>120||!by||by.length>80||sensitive.test(title+by))continue;
+    // 일상 채널의 다른 주제는 일반 클립과 요약 후보 양쪽에서 제외한다.
+    if(fieldChannels.has(channel)&&!fieldClip(title))continue;
     const info=raw.split(/\r?\n/).map(tidy).filter(x=>x&&!sensitive.test(x)&&
       !/^(?:[#▶✅📌]|구독|촬영|제작|출연|문의|BGM|채널|음악|SNS|댓글|광고|비즈니스)/i.test(x))
       .map(s=>s.replace(/#\S+/g,'').trim()).filter(x=>x.length>=12&&compact(x)!==compact(title)).join(' ').slice(0,1800);
@@ -191,6 +274,7 @@ function archiveClip(v,channel,now,formats){
   if(!valid(v.id)||!playable(v)||v.snippet.channelId!==channel)return;
   const published=Date.parse(v.snippet.publishedAt),title=tidy(v.snippet.title||''),by=tidy(v.snippet.channelTitle||'');
   const raw=v.snippet.description||'';
+  if(fieldChannels.has(channel)&&!fieldClip(title))return;
   if(!title||!by||title.length>120||by.length>80||sensitive.test(title+by)||!Number.isFinite(published)||published>now||
     !generalCandidate({general:generalClip(channel,title,raw),title,published},now))return;
   const m=/^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/.exec(v.contentDetails.duration);
@@ -281,11 +365,12 @@ export function videoDesk({read,save,cpu,idle,clock=Date.now,request=get,feeds=c
       update({clipFormat:3,attempt:now,date:today,count,tries,message:'공개 영상 확인 중'});
       // 상태를 다시 읽어 수집 도중 삭제된 영상이 복구되지 않게 한다.
       const entries=new Map();let reached=0;
-      // 기존 핵심 피드는 매번, 추가 채널은 나눠서 순회한다.
+      // 핵심 피드는 매번, 추가 채널은 통상 2시간 주기로 하루 안에 한 바퀴 순회한다.
       const feedStart=(s.feedCursor||0)%extraChannels.length;
+      const batchSize=Math.min(extraChannels.length,Math.max(7,Math.ceil(extraChannels.length/12)));
       const cycle=feeds===channels?[...channels.filter(id=>!extraChannels.includes(id)),
-        ...extraChannels.concat(extraChannels).slice(feedStart,feedStart+7)]:feeds;
-      if(feeds===channels)update({feedCursor:(feedStart+7)%extraChannels.length});
+        ...extraChannels.concat(extraChannels).slice(feedStart,feedStart+batchSize)]:feeds;
+      if(feeds===channels)update({feedCursor:(feedStart+batchSize)%extraChannels.length});
       for(const channel of cycle){
         guard();
         try{

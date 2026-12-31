@@ -49,3 +49,33 @@ idle=false;state.archiveAttempt=0;
 await desk.fill(api);
 assert.equal(calls,before);
 console.log('Archive checks passed: format, availability, restricted regions, duplicates, deletions, target, cooldown and idle');
+
+// A full day of rotation should cover the field channels without fetching them all on every poll.
+const sources=new Set(), field='UCVgoUSIOMvpP8tMXISNMcIw';
+let time=now, catalog={posts:[],deleted:[]};
+const rotation=videoDesk({read:()=>structuredClone(catalog),save:(_,s)=>catalog=s,
+  clock:()=>time,idle:()=>true,request:async url=>{
+    sources.add(new URL(url).searchParams.get('channel_id'));
+    return {status:200,value:'<feed></feed>'};
+  }});
+for(let i=0;i<12;i++){
+  await rotation.tick();
+  time+=7200000;
+}
+assert(sources.has(field)&&sources.size>=100);
+const profiles=[...sources].map(channel=>({channel}));
+const sizes=[];
+await channelPictures(profiles,async(name,params)=>{
+  sizes.push(params.id.split(',').length);
+  return {items:[]};
+});
+assert(sizes.every(n=>n<=50)&&sizes.reduce((a,b)=>a+b,0)===sources.size);
+const daily=[{...video(25),snippet:{...video(25).snippet,channelId:field,title:'오늘의 데일리 메이크업',description:'저는 골프장 캐디입니다'}},
+  {...video(26),snippet:{...video(26).snippet,channelId:field,title:'골프장 캐디의 출근 브이로그'}}];
+const personal=await archiveBatch({state:{posts:[],deleted:[]},target:2,now,feeds:[field],api:async(name)=>{
+  if(name==='channels')return {items:[{id:field,contentDetails:{relatedPlaylists:{uploads:'PL'}}}]};
+  if(name==='playlistItems')return {items:daily.map(v=>({contentDetails:{videoId:v.id}}))};
+  return {items:daily};
+}});
+assert.deepEqual(personal.map(v=>v.id),[id(26)]);
+console.log('Field channels passed: rotation, channel pictures and unrelated personal uploads',sources.size);
