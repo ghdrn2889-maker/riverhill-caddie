@@ -4647,9 +4647,9 @@ function rcWireOpen(box) {
     };
   });
 }
-// 이 번호의 카트 주인이 누구인가 — 대여용이면 그렇다고 알린다.
+const rcOwnerName = no => rcOwners[String(parseInt(no, 10))] || '';
 function rcOwnerTx(no) {
-  const nm = rcOwners[String(parseInt(no, 10))];
+  const nm = rcOwnerName(no);
   return nm ? `${nm} 님 카트` : '';
 }
 
@@ -4740,6 +4740,60 @@ function rcInitTimeline() {
 function rcRemoveBtn(kind,i,count) {
   return count > 1 && !ccDay.stampedAt ? `<button type="button" class="rt-remove" data-remove="${kind}:${i}" aria-label="${esc(rcSlotTitle(kind,i))} 칸 삭제">${ReturnArt.I('x',17)}</button>` : '';
 }
+const rcChargeTime = new Intl.DateTimeFormat('ko-KR', {
+  timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+});
+function rcChargeButton(c, i, locked) {
+  const on = !!c.chg, start = c.chgAt && new Date(c.chgAt);
+  const time = on && start && Number.isFinite(start.getTime()) ? rcChargeTime.format(start) : '';
+  const label = on ? '충전 중' : '충전 시작';
+  return `<button class="rt-charge" data-charge="${i}" aria-pressed="${on}"${locked}
+    aria-label="${esc(rcSlotTitle('cart',i))} ${label}${time ? ', ' + time + '부터' : ''}${on && !locked ? ', 누르면 충전 표시 해제' : ''}">
+    <span>${label}${time ? `<small>${time}부터</small>` : ''}</span>
+    ${ReturnArt.jack}
+  </button>`;
+}
+
+// 플러그가 닿고 걸쇠가 잠기는 두 번의 짧은 충격. 파일 다운로드 없이 기기에서 합성한다.
+function rcJackSound(ctx, connected, delay) {
+  if (!ctx || ctx.state !== 'running') return;
+  const rate = ctx.sampleRate;
+  const buf = ctx.createBuffer(1, Math.ceil(rate * .15), rate);
+  const data = buf.getChannelData(0);
+  function knock(start, level, freq, decay) {
+    const offset = Math.round(rate * start);
+    let noise = 0;
+    for (let j = offset; j < data.length; j++) {
+      const t = (j - offset) / rate, angle = 2 * Math.PI * freq * t;
+      noise = .62 * noise + .38 * (2 * Math.random() - 1);
+      const contact = noise * Math.exp(-t / .004);
+      const shell = (.42 * Math.sin(angle) + .25 * Math.sin(angle * 2.37) +
+        .17 * Math.sin(angle * 5.14)) * Math.exp(-t / decay);
+      data[j] += level * Math.min(1, t * 5500) * (contact + shell);
+    }
+  }
+  if (connected) {
+    knock(0, .19, 1150, .005);
+    knock(.031, .49, 485, .013);
+    knock(.037, .20, 1720, .007);
+  } else {
+    knock(0, .27, 910, .008);
+    knock(.026, .10, 620, .006);
+  }
+  const source = ctx.createBufferSource();
+  source.buffer = buf;
+  source.connect(ctx.destination);
+  source.start(ctx.currentTime + delay);
+}
+
+function rcJackFeedback(btn, connected, ctx) {
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (!reduced) btn.classList.add(connected ? 'rt-connecting' : 'rt-disconnecting');
+  if (connected && !reduced) btn.closest('.rt-cart-head').classList.add('rt-joined');
+  // 420ms 동작의 62% 지점에서 플러그가 맞물린다.
+  try { rcJackSound(ctx, connected, reduced ? 0 : connected ? .23 : .04); } catch { /* 소리를 지원하지 않는 환경 */ }
+}
+
 function rcRenderCarts() {
   const box = $('rcCartBox'); if (!box || !ccDay) return;
   const {art,I} = ReturnArt, locked = ccDay.stampedAt ? ' disabled' : '';
@@ -4747,25 +4801,43 @@ function rcRenderCarts() {
   $('rcCartAdd').disabled = carts.length >= 6;
   box.innerHTML = carts.map((c,i) => {
     const a = rcAutoOf(c,i,carts.length);
-    const details = [a?.lb, a?.de, c.no && rcOwnerTx(c.no), c.chg && c.chgAt && rcHm(c.chgAt)+'부터 충전', c.bad && c.note].filter(Boolean);
+    const owner = c.no && rcOwnerName(c.no);
+    // 실제 충전 표시가 있으면 추정한 '타는 중' 대신 확인 가능한 티오프 정보만 남긴다.
+    const status = c.chg && a?.k === 'run' ? (a.de.includes('티오프') ? a.de : '')
+      : [a?.lb, a?.de].filter(Boolean).join(' · ');
     return `<div class="rt-entry">
-      <div class="rt-row">
-        <button class="rt-name" data-edit="${i}"${locked}>${art('t')}${c.no ? esc(c.no)+'번 카트' : '번호 입력'}${locked ? '' : I('edit',14)}</button>
+      <div class="rt-cart-head${c.chg ? ' rt-charging' : ''}">
+        <button class="rt-name" data-edit="${i}"${locked} aria-label="${c.no ? esc(c.no)+'번 카트, 소유자 '+esc(owner || '정보 없음') : '카트 번호 입력'}${locked || !c.no ? '' : ', 번호 수정'}">
+          ${art('t')}<span class="rt-identity">
+            <span>${c.no ? esc(c.no)+'번 카트' : '번호 입력'}${locked ? '' : I('edit',14)}</span>
+            ${owner ? `<span class="rt-owner">${ReturnArt.keyring}<b>${esc(owner)} 님</b></span>`
+              : c.no ? '<span class="rt-owner unknown">소유자 정보 없음</span>' : ''}
+          </span>
+        </button>
+        ${rcChargeButton(c, i, locked)}
+      </div>
+      <div class="rt-row rt-cart-meta">
+        ${status ? `<span>${I('clock',14)}${esc(status)}</span>` : ''}
         <div class="rt-actions">
-          <button data-charge="${i}" aria-pressed="${!!c.chg}"${locked}>${I('flash',16)}${c.chg ? '충전 중' : '충전 시작'}</button>
-          <button data-problem="${i}" aria-pressed="${!!c.bad}"${locked}>${I('warn',16)}${c.bad ? '문제 있음' : '문제 등록'}</button>
+          ${!locked || c.bad ? `<button data-problem="${i}" aria-pressed="${!!c.bad}"${locked}>${I('warn',16)}${c.bad ? '문제 있음' : '문제 등록'}</button>` : ''}
           ${rcRemoveBtn('cart',i,carts.length)}
         </div>
       </div>
-      ${details.length ? `<div class="rt-detail">${esc(details.join(' · '))}</div>` : ''}
+      ${c.bad && c.note ? `<div class="rt-problem-note">${esc(c.note)}</div>` : ''}
       ${rcTimeline('cart',i)}</div>`;
   }).join('');
   rcWireOpen(box);
   box.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => rcEditCart(+b.dataset.edit,false));
   box.querySelectorAll('[data-problem]').forEach(b => b.onclick = () => rcEditCart(+b.dataset.problem,true));
-  box.querySelectorAll('[data-charge]').forEach(b => b.onclick = () => {
+  box.querySelectorAll('[data-charge]').forEach(b => b.onclick = async () => {
+    if (rcSaving || ccDay.stampedAt) return;
     const i = +b.dataset.charge;
-    rcChange('cart/set',{i, chg: !carts[i].chg});
+    const chg = !carts[i].chg;
+    const ctx = obActx(); // 모바일은 탭 이벤트 안에서 오디오를 준비해야 한다.
+    const saved = await rcChange('cart/set', {i, chg});
+    if (!saved || curView !== 'cart' || document.hidden) return;
+    const updated = box.querySelector(`[data-charge="${i}"]`);
+    if (updated?.getAttribute('aria-pressed') === String(chg)) rcJackFeedback(updated, chg, ctx);
   });
 }
 function rcRenderClubs() {

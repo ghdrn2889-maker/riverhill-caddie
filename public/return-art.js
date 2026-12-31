@@ -41,16 +41,55 @@ const didi=`<svg viewBox="0 0 164 166" class="didi" stroke="#073d30" stroke-widt
 <g class="pen"><path d="m48 99 6-7 30 22 5 10-11-2z" fill="#ffd662"/><path d="M77 120l6-6" stroke-width="2"/><path d="M40 113q3-11 17-10 15 7 6 18-13 14-25 0"/></g>
 <path d="m137 54 6 2 2 7 3-7 6-2-6-2-3-7-2 7zM13 86l4 2 2 5 2-5 4-2-4-2-2-5-2 5z" fill="#ffdf87" stroke="none"/></svg>`;
 
-const art=(kind)=>'<svg viewBox="0 0 64 56" class="glyph" fill="none" stroke="#173c42" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(kind==='t'?`
-<ellipse cx="32" cy="49" rx="28" ry="3" fill="#deecea" stroke="none"/>
-<path fill="#d6f5f6" d="m13 31 5-20h15l-4 21z"/><path d="m19 25 8-10m-6 14 7-9" stroke="white" stroke-width="3"/>
-<path d="m34 11-5 23m18-23 2 22m-19-2 5-6m-3-2 6 4"/>
-<path d="M38 31v-4h5v-7q1-4 5-2l3 14Z" fill="#ffcb75"/><path d="m13 12 3-5q1-1 6-1h23q4 0 7 6z" fill="#fff0bd"/>
-<path d="m6 34 7-5 16 1 4 5h5v-5l14-1 5 4v9H6z" fill="#3db28c"/>
-<path d="m6 34 7-5 16 1-6 5z" fill="#f8fff9"/><path d="M6 38h14" stroke="#ffdf8b"/>
-<path d="M5 42h15m14 0h7" stroke-width="3"/><circle cx="14" cy="44" r="4" fill="#2c444a"/>
-<circle cx="26" cy="43" r="6.5" fill="#35575b"/><circle cx="48" cy="43" r="6.5" fill="#35575b"/>
-<path d="M26 43h.1M48 43h.1" stroke="#e6fbef" stroke-width="5"/>`:`
+// 두 줄 시트, 분할 유리, 뒤쪽 백 거치대가 있는 5인승 카트
+const cart = `<svg class="glyph" viewBox="-2 -16 138 103" fill="none" stroke="#173b42" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  <ellipse class="live halo" cx="64" cy="76" rx="63" ry="8" fill="#aeefdb" stroke="none"/><ellipse cx="59" cy="75" rx="56" ry="5" fill="#b8d4d5" opacity=".55" stroke="none"/>
+  <path d="M10 57h90v10H10z" fill="#20363e"/>
+  <circle cx="16" cy="65" r="9" fill="#233941"/>
+  <path d="M62 44V13m37-1 4 39m-5-16h15l-3 22h-10" stroke-width="3.8"/>
+  <path d="M106 38h5l-2 13h-4" fill="#7a949c" stroke="none"/>
+  <path d="m20 14-9 29h30l8-29Z" fill="#b5e7ee"/>
+  <path d="m28 17-9 15m19-14L26 39" stroke="white" stroke-width="4" opacity=".84"/>
+  <path d="M16 30h28" stroke-width="1.7"/>
+  <path d="m20 13-9 30m38-30-9 31m-1 4 12-14m-5-3 10 7" stroke-width="3.8"/>
+  <path d="M13 14q2-9 12-9h70q9 0 12 9Z" fill="#fffef2"/>
+  <path d="M16 11h86" stroke="#d2e1d9" stroke-width="2"/>
+  <path d="M53 47q-2-5 4-6h8l1-11q1-4 5-3t3 6l-2 14Zm27 0q-2-5 4-6h8l1-11q1-4 5-3t3 6l-2 14Z" fill="#ffd895"/>
+  <path d="M55 47h17v15H54Zm26 0h23l4 14H80Z" fill="#259c81"/>
+  <path d="M54 53h17m11 0h22" stroke="#87dbc0" stroke-width="2"/>
+  <path d="M6 61V50q0-5 7-8l24-1q6 0 8 9l5 12h34v5H5Z" fill="#39b491"/>
+  <path d="M7 49q3-5 7-5l23-1-6 6Z" fill="#d3f7de" stroke="none"/>
+  <path class="headlight" d="M7 53h6m9 0h5" stroke="#ffeb96" stroke-width="4"/>
+  <path d="M4 62h23m19 3h34" stroke-width="5"/>
+  <path d="M4 60h22m24 2h29" stroke="#98aeb0" stroke-width="2"/>
+  <g fill="#273e48" stroke="#152f38"><circle cx="37" cy="65" r="11.5"/><circle cx="94" cy="65" r="11.5"/></g>
+  <g fill="#dce9e8" stroke="#768f97" stroke-width="2"><circle cx="37" cy="65" r="6"/><circle cx="94" cy="65" r="6"/></g>
+  <path d="M37 65h.1M94 65h.1" stroke-width="4"/>
+
+<g class="live">
+ <g class="lead">
+ <path d="M111 48h8q10 0 10 10v9q0 10-10 10h-8" stroke="#153a44" stroke-width="5"/>
+ <path class="pulse" d="M111 77h8q10 0 10-10v-9q0-10-10-10h-8" stroke="#53ecc0" stroke-width="3" stroke-dasharray="10 52"/>
+ <rect x="106" y="42" width="11" height="12" rx="3" fill="#fdd475"/>
+ </g>
+ <g class="zap"><path d="M89-12 77 3h8l-2 10L96-4h-8Z" stroke="#fff" stroke-width="5" fill="#ffc041"/><path d="M89-12 77 3h8l-2 10L96-4h-8Z" fill="#ffbf24" stroke="#c48412" stroke-width="1.6"/></g>
+ <g stroke="#de9907" stroke-width="3"><path class="dot" d="m69-5-5-3"/><path class="dot s2" d="m102-5 5-3"/></g>
+</g></svg>`;
+const jack = `<span class="rt-port" aria-hidden="true"><svg viewBox="0 0 64 64" fill="none" stroke-linecap="round" stroke-linejoin="round">
+<circle class="arc" r="28" cx="32" cy="32" stroke="#008967" stroke-width="2.6" transform="rotate(-90 32 32)"/>
+<g class="plug" stroke="#25475b" stroke-width="2.6">
+<path d="M32 50v2q0 6 7 6t9-9" stroke-width="3.2"/>
+<path d="M27 38v-9m10 9v-9" stroke-width="3.5"/>
+<path class="grip" d="M21 37h22v5q0 9-11 9t-11-9Z" fill="#577486"/>
+<path d="M19 37h26" stroke-width="3.5"/>
+<path d="m34 39-6 6h4l-2 4 6-6h-4Z" fill="#ffdd88" stroke="none"/></g>
+<path d="M19 24v-5q0-6 7-6h12q7 0 7 6v5Z" fill="#fff" stroke="#284859" stroke-width="2.5"/>
+<rect class="led" x="28" y="17" width="8" height="3.5" rx="1.75"/></svg></span>`;
+const keyring = `<svg aria-hidden="true" viewBox="0 0 79 24" preserveAspectRatio="none" fill="none">
+ <path d="M20 2H73q4 0 4 4v12q0 4-4 4H20q-2 0-4-2l-6-6q-2-2 0-4l6-6q2-2 4-2Z" fill="#ffe5a0" stroke="#dfb457" stroke-width="1.15"/>
+ <circle cx="17" cy="12" r="3" fill="#fffcf3" stroke="#c2984b"/>
+ <path d="M16.5 12c0-6-7-8-12-5a5.5 5.5 0 0 0 1 10q3 1 6-1" stroke="#70889b" stroke-width="2.1" stroke-linecap="round"/></svg>`;
+const art=(kind)=>kind==='t' ? cart : '<svg viewBox="0 0 64 56" class="glyph" fill="none" stroke="#173c42" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(`
 <ellipse cx="31" cy="50" rx="21" ry="2.8" fill="#dfe9ed" stroke="none"/><g transform="rotate(12 32 28)">
 <path d="M23 25V8m8 15V6m7 19V11"/><path d="M23 9h-6q-5 0-4-5l7-1q4 0 3 6Z" fill="#8ec6df"/>
 <path d="M31 6q-1-6 8-5 2 6-8 5ZM38 13q0-5 8-6 3 6-8 6Z" fill="#ffcf7c"/>
@@ -59,5 +98,5 @@ const art=(kind)=>'<svg viewBox="0 0 64 56" class="glyph" fill="none" stroke="#1
 <path d="M28 23v26m-9-8 9-5" stroke-width="2"/>
 <rect x="30" y="28" width="15" height="20" rx="5" fill="#ffe1a4"/><path d="M34 34h7M22 28v5"/></g>`)+'</svg>';
 
-return { I, equipment, didi, art };
+return { I, equipment, didi, art, jack, keyring };
 })();
