@@ -20,6 +20,7 @@ const videos=Array.from({length:500},(_,i)=>({id:'v'+String(i).padStart(10,'0'),
 const cases={
  shortLoop:'shorts loopCheck loopCheck shortDown loopCheck shortUp loopCheck back',
  shortTouch:'shorts quickSeek shortDown earlyLoop shortUp back',
+ shortSeekActions:'shorts showSeek comments dismiss showSeek seekSheet back',
  shortSeek:'shorts '+Array(4).fill('comments checkReplies dismiss holdShort shortDown pendingSeek shortUp').join(' '),
  publicCounts:'first checkPrivate like checkPrivate comments checkReplies dismiss next checkPrivate next checkPrivate fold close shorts checkPrivate like checkPrivate comments checkReplies dismiss holdShort shortDown pendingSeek checkPrivate shortUp checkPrivate',
  likes:'first failLike like fold mine close likesList checkLike removeLike returnMine shorts like shortDown like back mine likesList checkShorts',
@@ -254,19 +255,30 @@ async function run(name,script,index){
    await p.evaluate(()=>window.earlyLoop());
    if((await read()).id!==id||await p.locator('.cn-quick-seek').count())throw Error('loop changed UI');
  },
+ showSeek:async()=>{
+   await p.evaluate(()=>window.toggleQA());
+   await p.waitForSelector('.cn-quick-seek input:enabled');
+ },
  quickSeek:async()=>{
    const frame=p.locator('.cn-player iframe'),seek=p.locator('.cn-quick-seek input');
+   const controls=()=>p.locator('.cn-caption .cn-short-meta,.cn-reel-actions button,.cn-reel-by').evaluateAll(nodes=>nodes.map(node=>{
+     const r=node.getBoundingClientRect();
+     if(!node.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)))
+       throw Error('unavailable below seek: '+(node.dataset.cn||node.className));
+     return r.toJSON();
+   }));
    if(await seek.count())throw Error('seek at autoplay');
    for(const [w,h] of [[320,568],[360,640],[800,360],[width,800]]){
      await p.setViewportSize({width:w,height:h});
      await sleep(250);
-     const before=await frame.boundingBox();
-     await p.evaluate(()=>window.toggleQA());
-     await seek.waitFor();
+     const before=await frame.boundingBox(),positions=await controls();
+     await actions.showSeek();
      await sleep(200);
      const box=await seek.boundingBox();
-     if(box.width<90||box.height<38||box.y+box.height>h+1||
-        box.y<before.y+before.height-1&&box.x<before.x+before.width-1||
+     if(box.width<90||box.height<14||box.height>24||box.y+box.height>h+1||
+        Math.abs(box.y-before.y-before.height)>1||
+        positions.some(r=>r.bottom>box.y&&r.top<box.y+box.height&&r.right>box.x&&r.left<box.x+box.width)||
+        JSON.stringify(positions)!==JSON.stringify(await controls())||
         JSON.stringify(before)!==JSON.stringify(await frame.boundingBox()))throw Error('seek layout '+JSON.stringify({w,h,before,box}));
      await p.evaluate(()=>window.lab.seeked=null);
      await seek.tap({position:{x:box.width*.7,y:box.height/2}});

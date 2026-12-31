@@ -775,15 +775,13 @@ body:has(#cn-page[open]){overflow:hidden}
 #cn-page .cn-short-menu .cn-ic{width:19px;stroke-width:2.3}
 #cn-page [data-cn=shortInfo]:not(.cn-short-meta) svg{stroke-width:3.4}
 #cn-page .cn-caption{display:contents}
-/* 채널·동작 행의 크기를 유지해 재생바가 떠도 영상 크기가 달라지지 않는다. */
+/* 영상 바로 아래에 독립된 탐색 영역을 둔다. 바가 사라져도 나머지 행은 움직이지 않는다. */
 #cn-page .cn-quick-seek{
-  grid-area:by-start / by-start / actions-end / actions-end;
-  display:flex;align-items:center;align-self:stretch;contain:size;min-height:0;min-width:0;
-  padding-inline:var(--pad);color:white;font:550 12px/1 system-ui;font-variant-numeric:tabular-nums;
+  grid-area:seek;display:flex;align-items:center;min-width:0;min-height:0;
+  padding-inline:12px;color:#d4d5da;font:500 11px/1 system-ui;font-variant-numeric:tabular-nums;
 }
 #cn-page .cn-quick-seek span{min-width:4ch;text-align:center}
-#cn-page .cn-quick-seek .cn-reel-seek{height:100%;max-height:48px;min-height:0;background-size:100% 3px}
-#cn-page .cn-caption:has(.cn-quick-seek) :is(.cn-reel-by,.cn-reel-actions){visibility:hidden}
+#cn-page .cn-quick-seek .cn-reel-seek{height:100%;min-height:0;margin-inline:8px}
 @media(prefers-reduced-motion:no-preference){
   #cn-page .cn-quick-seek{animation:cn-show-seek .13s ease-out}
   @keyframes cn-show-seek{from{opacity:0}}
@@ -791,8 +789,8 @@ body:has(#cn-page[open]){overflow:hidden}
 #cn-page .cn-player:not(:has(.cn-short-sheet:not([hidden]))){
   --pad:clamp(12px,4cqw,20px);--side:clamp(156px,46cqw,188px);
   grid-template-columns:minmax(0,1fr) var(--side);
-  grid-template-rows:auto minmax(200px,1fr) auto auto;
-  grid-template-areas:"bar bar" "video video" "by actions" "title title";
+  grid-template-rows:auto minmax(200px,1fr) 24px auto auto;
+  grid-template-areas:"bar bar" "video video" "seek seek" "by actions" "title title";
   padding-bottom:calc(env(safe-area-inset-bottom) + 2px);
   background:linear-gradient(to top,#161820,black 104px);
 }
@@ -804,7 +802,7 @@ body:has(#cn-page[open]){overflow:hidden}
 #cn-page .cn-reel-actions button{flex:1;min-width:0;gap:2px;position:relative}
 #cn-page .cn-reel-actions .cn-ic{width:25px;height:25px;stroke-width:1.9}
 #cn-page .cn-caption .cn-short-meta{grid-area:title;justify-content:flex-start;min-width:0;min-height:30px;text-align:left;padding:3px var(--pad)}
-#cn-page .cn-caption .cn-retry{grid-column:1/-1;grid-row:3/5;z-index:1}
+#cn-page .cn-caption .cn-retry{grid-column:1/-1;grid-row:by-start/-1;z-index:1}
 #cn-page .cn-avatar{display:grid;place-items:center;border-radius:50%;width:36px;height:36px;flex:none;background:linear-gradient(145deg,hsl(var(--hue) 44% 52%),hsl(calc(var(--hue) + 28) 53% 28%));font-size:16px;font-weight:750;box-shadow:inset 0 0 0 1px #ffffff24}
 #cn-page .cn-short-title{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;overflow:hidden;max-width:100%;font-size:clamp(15px,4.3cqw,18px);line-height:1.34;font-weight:625;letter-spacing:-.025em;color:white;word-break:normal;overflow-wrap:anywhere}
 #cn-page .cn-reel-by .cn-short-author{display:flex;align-items:center;justify-content:flex-start;gap:7px;max-width:100%;min-width:0;color:#fff;font-size:14px;line-height:1.35;font-weight:630}
@@ -819,8 +817,8 @@ body:has(#cn-page[open]){overflow:hidden}
 @container shorts (min-aspect-ratio: 47/100) and (aspect-ratio < 4/5){
  #cn-page .cn-player:not(:has(.cn-short-sheet:not([hidden]))){
    grid-template-columns:44px minmax(0,1fr) clamp(68px,22cqw,92px) 44px 44px;
-   grid-template-rows:42px minmax(200px,1fr) 44px;
-   grid-template-areas:"back title title list sound" "video video video video video" "by by actions actions actions";
+   grid-template-rows:42px minmax(200px,1fr) 20px 44px;
+   grid-template-areas:"back title title list sound" "video video video video video" "seek seek seek seek seek" "by by actions actions actions";
    padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
  }
  #cn-page .cn-player:not(:has(.cn-short-sheet:not([hidden]))) .cn-clip-bar{display:contents}
@@ -830,10 +828,9 @@ body:has(#cn-page[open]){overflow:hidden}
  #cn-page .cn-player:not(:has(.cn-short-sheet:not([hidden]))) [data-cn=shortAudio]{grid-area:sound}
  #cn-page .cn-player:not(:has(.cn-short-sheet:not([hidden]))) .cn-clip-bar button{min-height:42px}
  #cn-page .cn-caption .cn-short-meta{padding:0 4px}
- #cn-page .cn-caption .cn-retry{grid-row:3}
 }
 @container shorts (max-height: 590px) and (aspect-ratio < 4/5){
- #cn-page .cn-player:not(:has(.cn-short-sheet:not([hidden]))){grid-template-rows:40px minmax(200px,1fr) 40px}
+ #cn-page .cn-player:not(:has(.cn-short-sheet:not([hidden]))){grid-template-rows:40px minmax(200px,1fr) 14px 40px}
  #cn-page .cn-player:not(:has(.cn-short-sheet:not([hidden]))) :is(.cn-clip-bar button,.cn-reel-actions button,.cn-short-author){min-height:40px}
 }
 #cn-page .cn-short-menu .cn-queue-icon{display:none}
@@ -844,12 +841,10 @@ body:has(#cn-page[open]){overflow:hidden}
  #cn-page .cn-short-menu .cn-queue-icon svg{width:24px;stroke-width:1.9}
 }
 @container shorts (min-aspect-ratio: 4/5) and (min-width: 480px){
- #cn-page .cn-caption .cn-quick-seek{grid-area:actions;align-self:start;height:48px;padding-inline:8px}
- #cn-page .cn-caption:has(.cn-quick-seek) .cn-reel-by{visibility:visible}
  #cn-page .cn-player:not(:has(.cn-short-sheet:not([hidden]))){
    grid-template-columns:minmax(200px,1fr) min(45cqw,260px);
-   grid-template-rows:auto 1fr auto 1fr;
-   grid-template-areas:"video bar" "video by" "video title" "video actions";
+   grid-template-rows:auto 1fr auto 1fr 20px;
+   grid-template-areas:"video bar" "video by" "video title" "video actions" "seek actions";
    padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
  }
  #cn-page .cn-player .cn-clip-bar{gap:0;padding:0}
