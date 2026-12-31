@@ -3503,6 +3503,7 @@ body.on-accounting.no-top main{padding-top:var(--ibh,env(safe-area-inset-top,0px
  #lbTrend .lbHeading{font-size:15px}
 }
 </style>
+  <link rel="stylesheet" href="/return-check.css?v=1">
 </head>
 <body>
 <div id="splash" class="ldg-screen" role="status" aria-label="캐디 총무를 열고 있어요">
@@ -4468,27 +4469,59 @@ body.on-accounting.no-top main{padding-top:var(--ibh,env(safe-area-inset-top,0px
 
     <!-- 라운드 점검 (카트 점검 + 클럽 점검) -->
     <section class="view body" id="view-cart" hidden>
-      <!-- ★히어로(큰 카트 번호)는 걷었다 — 카트가 하루에 둘 셋이 되는 순간
-           '오늘 카트 번호' 하나를 크게 세우는 것이 거짓이 된다. 번호는 아래 줄마다 적는다. -->
-      <div class="rc-sheet">
-        <div class="rc-prg"><b>반납 점검</b></div>
-
-        <!-- 오늘 헤더 + 지난 기록 찾기 -->
-        <div class="rc-findbar rc2-datebar">
-          <div class="rc-todayh">
-            <span class="d" id="rcSelDate">오늘</span>
-            <button class="rc-backtoday" id="rcBackToday" type="button" hidden>오늘로</button>
+      <div class="rt-wrap">
+        <div class="rt-hero">
+          <div class="rt-bar">
+            <button id="rcHome" aria-label="홈으로" data-rt-icon="back" data-size="25"></button>
+            <strong>반납 점검</strong>
+            <button id="rcFindOpen"><span data-rt-icon="history"></span>지난 기록</button>
           </div>
-          <button class="rc-findrow" id="rcFindOpen" type="button">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"></circle><path d="M21 21l-4-4"></path></svg>
-            <span>지난 반납 기록 찾기</span><span class="ch">›</span>
-          </button>
+          <div id="rtMascot" aria-hidden="true"></div>
+          <div class="rt-date"><button id="rcDateOpen"><span id="rcSelDate">오늘</span><span data-rt-icon="down" data-size="15"></span></button>
+            <button id="rcBackToday" hidden>오늘로</button></div>
+          <div id="rtHeadline" aria-live="polite">점검표를<br>불러오고 있어요</div>
         </div>
+        <div class="rt-body">
+          <div class="rc-donebar" id="rcDoneBar" hidden></div>
+          <div class="rt-panel">
+            <div class="rt-heading">장비 반납<span id="rcProgTxt"></span></div>
+            <div id="rcReturnGrid"></div>
+          </div>
+          <div class="rc-dutynote" id="rcDutyNote" hidden></div>
+          <div class="rt-panel" id="rcPhotoSect" hidden>
+            <div class="rt-heading">카트 · 클럽<button id="rcAddSlot"><span data-rt-icon="plus" data-size="17"></span>추가</button></div>
+            <div id="rcCartBox"></div>
+            <div id="rcClubBox"></div>
+          </div>
+          <div class="rt-panel rt-lost">
+            <button type="button" id="rcLostAdd"><span data-rt-icon="lost" data-size="22"></span>고객 분실물<span>등록 <i data-rt-icon="plus" data-size="17"></i></span></button>
+            <div class="lf-items" id="rcLostItems"></div>
+          </div>
+          <div class="rt-reminder"><span data-rt-icon="clock" data-size="15"></span><span id="rcNudge">사진과 기록은 45일 후 자동 삭제돼요</span><span id="rcTally" hidden></span></div>
+        </div>
+        <div class="rt-footer">
+          <div class="ct-miss" id="rcMiss" role="alert"></div>
+          <button id="rcStampBtn" type="button" disabled><span data-rt-icon="stamp" data-size="22"></span><span id="rcStampLbl">완료 도장 찍기</span></button>
+        </div>
+      </div>
+      <dialog class="rt-dialog" id="rtSlots" aria-label="점검 항목 추가">
+        <div><b>점검 항목 추가</b>
+          <button id="rcCartAdd"><span data-rt-icon="cart"></span>카트 추가</button>
+          <button id="rcClubAdd"><span data-rt-icon="club"></span>클럽 추가</button>
+          <button data-cancel>취소</button>
+        </div>
+      </dialog>
+      <dialog class="rt-dialog" id="rtEditor" aria-labelledby="rtTitle">
+        <form id="rtForm">
+          <label for="rtValue" id="rtTitle"></label>
+          <input id="rtValue" autocomplete="off">
+          <small id="rtOwner"></small>
+          <button type="button" id="rtClear" hidden>문제 등록 해제</button>
+          <div><button type="button" data-cancel>취소</button><button type="submit">저장</button></div>
+        </form>
+      </dialog>
 
-        <!-- ★근무 완료 표식 — 도장을 닫아도 '저장됐다'는 사실이 화면에 남아야 한다(닫으면 흔적이 없던 문제) -->
-        <button class="rc-donebar" id="rcDoneBar" type="button" hidden></button>
-
-        <!-- 지난 반납 기록 찾기 — 전체화면 검색 페이지(네이버 모바일식) -->
+      <!-- 지난 반납 기록 찾기 — 전체화면 검색 페이지(네이버 모바일식) -->
         <div class="rc-search-page" id="rcFindSheet" role="dialog" aria-label="지난 반납 기록 검색">
           <div class="rc-sp-bar">
             <button class="rc-sp-back" id="rcFindClose" type="button" aria-label="뒤로">
@@ -4505,41 +4538,10 @@ body.on-accounting.no-top main{padding-top:var(--ibh,env(safe-area-inset-top,0px
           <div class="rc-sp-list" id="rcFindList"></div>
         </div>
 
-        <!-- ★기본은 칸 하나. 바꿔 타셨으면 맨 아래 '카트 추가'로 늘린다 —
-             앱이 부를 보고 알아서 늘리면, 안 바꾼 날에도 빈 칸이 생겨 사람이 헷갈린다. -->
-        <div class="rc2-sect" id="rcPhotoSect">오늘 탄 카트</div>
-        <div class="ct-box" id="rcCartBox"></div>
-        <div class="rc2-sect" id="rcClubSect">오늘 받은 클럽</div>
-        <div class="ct-box" id="rcClubBox"></div>
-
-        <!-- 당번·벌당인 날: 카트를 안 끌고 나가므로 사진 점검 면제 안내 -->
-        <div class="rc-dutynote" id="rcDutyNote" hidden></div>
-
-        <div class="rc2-sect">장비 반납 확인</div>
-        <div class="rc2-grid" id="rcReturnGrid"></div>
-
-        <!-- 고객 분실물 확인 -->
-        <div class="rc2-sect">고객 분실물 확인</div>
-        <div class="lf-card">
-          <div class="lf-lead">
-            <div class="lf-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 3h6l1 3h3a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h3z"></path><circle cx="12" cy="13" r="3.4"></circle></svg></div>
-            <div><div class="t">카트를 비웠나요?</div><div class="s">올리시면 <b>경기과 배치표 프로그램</b>에 바로 뜹니다.</div></div>
-          </div>
-          <div class="lf-items" id="rcLostItems"></div>
-          <button class="lf-add" type="button" id="rcLostAdd"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"></path></svg>분실물 추가 (이름·사진)</button>
-        </div>
-
-        <div class="rc2-nudge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg><div class="t"><span id="rcNudge">반납 점검 사진과 기록은 <b>45일</b>이 지나면 자동으로 삭제됩니다.</span></div></div>
-
-        <button id="rcStampBtn" class="rc2-stampbtn" type="button"><span class="rc2-fill" id="rcStampFill"></span><span class="rc2-shine"></span><span class="rc2-lbl" id="rcStampLbl">완료 도장 찍기</span></button>
-        <div class="ct-miss" id="rcMiss"></div>
-        <div class="ev-tally" id="rcTally" hidden></div>
-      </div>
-
       <!-- 분실물 추가 팝업 -->
       <div class="rc-ov" id="rcAddWrap">
         <div class="rc-asheet">
-          <div class="ash">분실물 추가</div>
+          <div class="ash">분실물 추가<br><small>등록하면 경기과 배치표 프로그램에 바로 표시돼요.</small></div>
           <div class="aphoto" id="rcAddPhotoBox" role="button" tabindex="0"><div class="aph-empty" id="rcAddEmpty"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M9 3h6l1 3h3a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h3z"></path><circle cx="12" cy="13" r="3.4"></circle></svg>사진 촬영 / 선택<span>선택 사항</span></div><img id="rcAddImg" hidden alt=""></div>
           <input type="file" accept="image/*" capture="environment" id="rcAddCamIn" hidden>
           <input type="file" accept="image/*" id="rcAddFile" hidden>
@@ -5093,6 +5095,7 @@ body.on-accounting.no-top main{padding-top:var(--ibh,env(safe-area-inset-top,0px
   <link rel="stylesheet" href="/work-rules.css?v=reader4">
   <script src="/work-rules.js?v=bounce1"></script>
   <script src="/news.js"></script>
+  <script src="/return-art.js?v=1"></script>
   <script src="/app.js"></script>
   <script src="/board-f.js?v=rules27-1"></script>
   <script src="/board-d.js?v=shut1"></script>

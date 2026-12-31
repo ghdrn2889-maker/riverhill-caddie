@@ -161,6 +161,7 @@ function showView(name, opts = {}) {
   // 라운드 점검·근무 기록·정산: 상단바(알림·햄버거) 숨겨 공간 확보(오늘·배치표는 유지).
   document.body.classList.toggle('no-top', ['cart','worklog','settle','request','didi'].includes(name));
   document.body.classList.toggle('on-accounting', name === 'settle');
+  document.body.classList.toggle('on-return', name === 'cart');
   document.body.classList.toggle('on-journal', name === 'worklog');
   document.body.classList.toggle('on-didi', name === 'didi');
   // ★옆 부 순번표는 배치표 탭에 들어올 때만 받아온다(홈·정산엔 불필요). 도착하면 loadBoards가 다시 그린다.
@@ -175,7 +176,7 @@ function showView(name, opts = {}) {
   const _sc = document.querySelector('main');
   if (_sc) _sc.scrollTo(0, 0); else window.scrollTo(0, 0);
   // 홈이 허브 — 홈에서는 되돌이 단추를 감춘다.
-  document.body.classList.toggle('has-vback', name !== 'today' && name !== 'didi' && name !== 'worklog' && name !== 'settle');
+  document.body.classList.toggle('has-vback', name !== 'today' && name !== 'didi' && name !== 'worklog' && name !== 'settle' && name !== 'cart');
   if (from !== to && (VIEWS[from] === 'didi' || name === 'didi'))
     $('view-didi').dispatchEvent(new Event('didi-view'));
 }
@@ -4534,17 +4535,8 @@ let ccDate = null;
 let ccEditMode = false;
 let ccDay = null;                         // 마지막 로드한 하루 기록(photos·returnStatus 포함)
 let rcJustTapped = null;                   // 방금 탭해서 켠 반납 항목 key(충전 팝 애니메이션 1회성 대상)
-let rcPrevDone = null;                      // 직전 완료 개수(늘어난 순간에만 링 숫자 팝)
-let rcWasStampFull = false;                 // 직전 '전부 완료' 여부(방금 다 찬 순간에만 게이지 완료 애니메이션)
 const RC_LEG = { cart: { before: 'intake', after: 'exit' }, club: { before: 'club_pre', after: 'club_post' } };
 // ★제목은 이제 칸마다 다르다(12번 카트 · 2부 클럽) — rcSlotTitle 이 짓는다.
-const RC_ICN = {
-  // 각 기기 = 기본 도형 + .rccharge(충전 번개, 평소 숨김 → '확인' 시 팝 등장). guidekey는 충전 개념 없음(정적).
-  battery:  '<rect x="2" y="7" width="16.5" height="10" rx="2.2"></rect><path d="M20.5 10.5v3"></path><path class="rccharge" fill="currentColor" stroke="none" d="M11.4 8L8.4 12.6H10.4L9.6 16L12.8 11.2H10.8Z"></path>',
-  tablet:   '<rect x="4" y="2" width="16" height="20" rx="2"></rect><path d="M11 19.2h2"></path><path class="rccharge" fill="currentColor" stroke="none" d="M13 6L9.4 12H11.7L10.7 16.6L14.6 10H12.2Z"></path>',
-  radio:    '<rect x="7" y="7" width="10" height="14" rx="2"></rect><path d="M14.5 7V3"></path><path d="M9.5 7V5"></path><path d="M9.8 9.8h4.4"></path><path class="rccharge" fill="currentColor" stroke="none" d="M13.2 11.6L10.2 16.6H12.1L11.3 19.8L14.6 14.8H12.5Z"></path>',
-  guidekey: '<rect x="8" y="4" width="8" height="17" rx="3"></rect><circle cx="12" cy="8.5" r="2.2"></circle><path d="M12 2.6V4"></path><path d="M10 14.5h4"></path><path d="M10 17.5h4"></path>',
-};
 // ★사진 칸 이름은 첫 칸이 옛 이름 그대로다(intake·exit·club_pre·club_post).
 //  두 번째 칸부터만 '#2'가 붙는다 — 여태 쌓인 기록이 안 깨지게.
 let rcSlot = 0;                                       // 지금 열어 둔 칸(카트/클럽 몇 번째)
@@ -4585,10 +4577,6 @@ function rcChime(on) {
     사람에게 맡기면 안 눌리고, 안 눌리면 경기과가 빈 카트를 못 찾는다.
    ★막는 것은 번호뿐. 사진은 도장을 안 막는다. */
 const RC_ORD = ['첫', '두', '세', '네', '다섯', '여섯'];
-const RC_XS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"></path></svg>';
-const RC_CAM = '<path d="M9 3h6l1 3h3a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h3z"></path><circle cx="12" cy="13" r="3.4"></circle>';
-const RC_BOLT = '<path d="M13 2L3 14h8l-1 8 10-12h-8z"></path>';
-const RC_WARN = '<path d="M12 8v5M12 16.5v.01"></path><path d="M10.3 3.9L2.4 17.4A1.8 1.8 0 0 0 4 20h16a1.8 1.8 0 0 0 1.6-2.6L13.7 3.9a1.8 1.8 0 0 0-3.4 0z"></path>';
 const RC_ROUND_MIN = 250;                             // 한 라운드가 도는 데 드는 대략 시간(분)
 let rcTees = [];                                      // [{part:'1부', teeTime:'06:50', m:410}] — 서버가 일지에서 꺼내 준다
 const rcMin = (t) => { const m = String(t || '').match(/^(\d{1,2}):(\d{2})/); return m ? Number(m[1]) * 60 + Number(m[2]) : -1; };
@@ -4623,17 +4611,40 @@ function rcClubOf(i) {
   const lb = k === 'wait' ? '예정' : (k === 'run' ? '라운드 중' : '끝남');
   return { nm: t.part, a: { k, lb, de: `${t.teeTime} 티오프` } };
 }
-function rcPicBtn(kind, i) {
-  const b = rcShots(kind, 'before', i).length, a = rcShots(kind, 'after', i).length;
-  return `<button class="ct-pic ${b + a ? 'has' : ''}" data-open="${kind}:${i}" type="button">
-    <svg viewBox="0 0 24 24">${RC_CAM}</svg><span class="l">사진</span>
-    <span class="c">전 ${b} · 후 ${a}</span></button>`;
+
+function rcTimeline(kind, i) {
+  const { I } = ReturnArt;
+  const shot = (side, label) => {
+    const files = rcShots(kind, side, i);
+    const n = files.length;
+    return `<button type="button" class="rt-shot${n ? ' filed' : ''}" data-open="${kind}:${i}" data-side="${side}"
+      aria-label="${esc(rcSlotTitle(kind, i))} ${label} ${n ? n + '장 보기' : ccDay.stampedAt ? '사진 없음' : '사진 추가'}"${ccDay.stampedAt && !n ? ' disabled' : ''}>
+      <span class="rt-ring">${n ? `<img src="${esc(rcUrl(files[n - 1]))}" alt="" loading="lazy"><i>${I('check',13)}</i>` : I('camera',24)}</span>
+      <span>${label}${n ? ` <b>${n}장</b>` : ''}</span></button>`;
+  };
+  const paired = rcShots(kind,'before',i).length && rcShots(kind,'after',i).length;
+  return `<div class="rt-line${paired ? ' paired' : ''}">${shot('before','라운드 전')}<i aria-hidden="true"></i>${shot('after','라운드 후')}</div>`;
 }
-const rcAddRow = (id, label, full) => `<button class="ct-addrow" id="${id}" type="button"${full ? ' disabled' : ''}>
-  <span class="pl"><svg viewBox="0 0 24 24" fill="none"><path d="M12 5v14M5 12h14"></path></svg></span>${full ? '더 못 늘립니다' : label}</button>`;
 function rcWireOpen(box) {
   box.querySelectorAll('[data-open]').forEach((el) => {
-    el.onclick = () => { const [k, i] = el.dataset.open.split(':'); rcOpenGallery(k, Number(i)); };
+    el.onclick = () => {
+      const [kind, slot] = el.dataset.open.split(':');
+      const side = el.dataset.side;
+      rcOpenGallery(kind, Number(slot), !!ccDay.stampedAt);
+      if (!side) return;
+      const count = rcArr(kind, side).length;
+      if (count) rcSelectThumb(side, count - 1);
+      else if (!rcViewOnly) rcTapAdd(side);
+    };
+  });
+  box.querySelectorAll('[data-remove]').forEach((el) => {
+    el.onclick = () => {
+      const [kind, slot] = el.dataset.remove.split(':');
+      const i = Number(slot);
+      const has = rcShots(kind,'before',i).length + rcShots(kind,'after',i).length;
+      if (confirm(rcSlotTitle(kind,i) + (has ? ' 칸과 사진을 모두 지울까요?' : ' 칸을 지울까요?')))
+        rcChange(kind + '/remove', { i });
+    };
   });
 }
 // 이 번호의 카트 주인이 누구인가 — 대여용이면 그렇다고 알린다.
@@ -4642,117 +4653,136 @@ function rcOwnerTx(no) {
   return nm ? `${nm} 님 카트` : '';
 }
 
-function rcRenderCarts() {
-  const box = $('rcCartBox'); if (!box) return;
-  const carts = (ccDay && ccDay.carts) || [{ no: '', chg: false, bad: false, note: '' }];
-  box.innerHTML = carts.map((c, i) => {
-    const a = rcAutoOf(c, i, carts.length);
-    const own = c.no ? rcOwnerTx(c.no) : '';
-    return `<div class="ct-item ${c.no ? '' : 'todo'}">
-      <div class="ct-body">
-        <div class="ct-top">
-          <input class="ct-in" data-i="${i}" type="text" inputmode="numeric" maxlength="3"
-            style="width:${c.no ? (c.no.length * 0.68 + 0.3) + 'em' : '92px'}"
-            value="${esc(c.no)}" placeholder="번호 적기" aria-label="${i + 1}번째 카트 번호">
-          <span class="ct-u">${c.no ? '번' : ''}</span>
-          <span class="ct-sp"></span>
-          ${carts.length > 1 ? `<button class="ct-del" data-del="${i}" type="button" aria-label="이 칸 지우기">${RC_XS}</button>` : ''}
-        </div>
-        ${a ? `<div class="ct-auto ${a.k}"><span class="dt"></span><span>${esc(a.lb)}</span>${a.de ? `<span class="de">· ${esc(a.de)}</span>` : ''}${own ? `<span class="de">· ${esc(own)}</span>` : ''}</div>` : ''}
-        <div class="ct-flags" data-fi="${i}">
-          <button class="chg ${c.chg ? 'on' : ''}" data-f="chg" type="button"><svg viewBox="0 0 24 24" fill="none">${RC_BOLT}</svg>충전 중</button>
-          <button class="bad ${c.bad ? 'on' : ''}" data-f="bad" type="button"><svg viewBox="0 0 24 24" fill="none">${RC_WARN}</svg>문제 있음</button>
-        </div>
-        ${c.chg ? `<div class="ct-chg"><span class="dt"></span><b>${esc(rcHm(c.chgAt || Date.now()))}부터 충전 중</b><span class="de">· 경기과 판에 그대로 뜹니다</span></div>` : ''}
-        ${c.bad ? `<input class="ct-note" data-note="${i}" type="text" maxlength="40" value="${esc(c.note || '')}" placeholder="어디가 문제인가요? (예: 배터리가 빨리 닳음)">` : ''}
-      </div>
-      ${rcPicBtn('cart', i)}
-    </div>`;
-  }).join('') + rcAddRow('rcCartAdd', '카트 추가', carts.length >= 6);
-  rcWireOpen(box);
-  $('rcCartAdd').onclick = async () => { await postJSON('/api/cartcheck/cart/add', { date: ccDate }); await loadCartCheck(ccDate); rcFocusLastCart(); };
-  // ★번호를 치는 동안에는 다시 그리지 않는다 — 한 자 칠 때마다 커서가 튄다.
-  box.querySelectorAll('.ct-in').forEach((el) => {
-    el.oninput = () => {
-      const v = el.value.replace(/[^0-9]/g, '').slice(0, 3);
-      if (el.value !== v) el.value = v;
-      el.parentElement.querySelector('.ct-u').textContent = v ? '번' : '';
-      el.style.width = v ? (v.length * 0.68 + 0.3) + 'em' : '92px';
-      rcSaveNo(Number(el.dataset.i), v);
-    };
-  });
-  box.querySelectorAll('.ct-note').forEach((el) => {
-    el.oninput = () => rcSaveNote(Number(el.dataset.note), el.value);
-  });
-  box.querySelectorAll('.ct-flags').forEach((g) => {
-    g.querySelectorAll('[data-f]').forEach((b) => {
-      b.onclick = async () => {
-        const i = Number(g.dataset.fi), k = b.dataset.f, on = b.classList.contains('on');
-        await postJSON('/api/cartcheck/cart/set', { date: ccDate, i, [k]: !on });
-        await loadCartCheck(ccDate);
-      };
-    });
-  });
-  box.querySelectorAll('[data-del]').forEach((b) => {
-    b.onclick = async () => {
-      const i = Number(b.dataset.del);
-      const has = rcShots('cart', 'before', i).length + rcShots('cart', 'after', i).length;
-      if (has && !confirm('이 칸에 남긴 사진도 같이 지워집니다. 지울까요?')) return;
-      await postJSON('/api/cartcheck/cart/remove', { date: ccDate, i }); await loadCartCheck(ccDate);
-    };
+
+let rcSaving = false;
+// 장비를 연달아 누르면 앞의 저장 응답이 도착한 순서와 무관하게 모든 탭을 반영한다.
+let rcCheckQueue = Promise.resolve();
+function rcQueueCheck(key) {
+  const date = ccDate;
+  rcCheckQueue = rcCheckQueue.then(async () => {
+    if (ccDate !== date || ccDay.stampedAt) return;
+    const check = ccDay.returnStatus.checks.find(c => c.key === key);
+    if (!check) return;
+    rcJustTapped = check.done ? null : key;
+    await rcChange('return', {key, done: !check.done});
   });
 }
-function rcFocusLastCart() {
-  const ins = $('rcCartBox').querySelectorAll('.ct-in');
-  if (ins.length) ins[ins.length - 1].focus({ preventScroll: false });
-}
-// 번호·메모는 한 자 칠 때마다 서버에 안 보낸다 — 손이 멎으면 보낸다.
-let rcSaveT = null;
-function rcSaveNo(i, v) {
-  clearTimeout(rcSaveT);
-  rcSaveT = setTimeout(async () => {
-    await postJSON('/api/cartcheck/cart/set', { date: ccDate, i, no: v });
-    const keep = document.activeElement && document.activeElement.classList.contains('ct-in')
-      ? document.activeElement.dataset.i : null;
-    await loadCartCheck(ccDate);
-    if (keep !== null) { const again = $('rcCartBox').querySelector(`.ct-in[data-i="${keep}"]`); if (again) { again.focus(); const n = again.value.length; try { again.setSelectionRange(n, n); } catch { /* noop */ } } }
-    if (i === 0 && rcIsToday()) { hwCartNo = v; renderHomeWidgets(); }   // 홈 위젯도 같이
-  }, 450);
-}
-let rcNoteT = null;
-function rcSaveNote(i, v) {
-  clearTimeout(rcNoteT);
-  rcNoteT = setTimeout(() => postJSON('/api/cartcheck/cart/set', { date: ccDate, i, note: v }).catch(() => { /* noop */ }), 500);
+async function rcChange(path, fields) {
+  if (rcSaving || !ccDay || ccDay.stampedAt) return false;
+  const date = ccDate;
+  rcSaving = true;
+  try {
+    const r = await postJSON('/api/cartcheck/' + path, { date, ...fields });
+    if (!r.ok || !r.day?.returnStatus) throw Error();
+    if (date !== ccDate) return false;
+    ccDay = r.day; ccSig = ''; rcRenderDash();
+    if (path.startsWith('cart/') && rcIsToday()) {
+      hwCartNo = ccDay.carts[0]?.no || ''; renderHomeWidgets();
+    }
+    return true;
+  } catch { alert('점검 내용을 저장하지 못했어요. 다시 시도해 주세요.'); return false; }
+  finally { rcSaving = false; }
 }
 
-function rcRenderClubs() {
-  const box = $('rcClubBox'); if (!box) return;
-  const n = (ccDay && ccDay.clubN) || 1;
-  box.innerHTML = Array.from({ length: n }, (unused, i) => {
-    const o = rcClubOf(i);
-    return `<div class="ct-item">
-      <div class="ct-body">
-        <div class="ct-top">
-          <span class="cl-nm">${esc(o.nm)}${o.plain ? '' : '<span class="u"> 클럽</span>'}</span>
-          <span class="ct-sp"></span>
-          ${n > 1 ? `<button class="ct-del" data-cdel="${i}" type="button" aria-label="이 칸 지우기">${RC_XS}</button>` : ''}
-        </div>
-        ${o.a ? `<div class="ct-auto ${o.a.k}"><span class="dt"></span><span>${esc(o.a.lb)}</span>${o.a.de ? `<span class="de">· ${esc(o.a.de)}</span>` : ''}</div>` : ''}
-      </div>
-      ${rcPicBtn('club', i)}
-    </div>`;
-  }).join('') + rcAddRow('rcClubAdd', '클럽 추가', n >= 6);
-  rcWireOpen(box);
-  $('rcClubAdd').onclick = async () => { await postJSON('/api/cartcheck/club/add', { date: ccDate }); await loadCartCheck(ccDate); };
-  box.querySelectorAll('[data-cdel]').forEach((b) => {
-    b.onclick = async (e) => {
-      e.stopPropagation();
-      const i = Number(b.dataset.cdel);
-      const has = rcShots('club', 'before', i).length + rcShots('club', 'after', i).length;
-      if (has && !confirm('이 칸에 남긴 사진도 같이 지워집니다. 지울까요?')) return;
-      await postJSON('/api/cartcheck/club/remove', { date: ccDate, i }); await loadCartCheck(ccDate);
-    };
+function rcEditCart(i, issue) {
+  const c = ccDay.carts[i], dlg = $('rtEditor'), input = $('rtValue');
+  const date = ccDate;
+  $('rtTitle').textContent = issue ? rcSlotTitle('cart',i) + ' 문제 등록' : '카트 번호';
+  input.maxLength = issue ? 60 : 4;
+  input.inputMode = issue ? 'text' : 'numeric';
+  input.value = (issue ? c.note : c.no) || '';
+  input.placeholder = issue ? '예) 배터리가 빨리 닳아요' : '번호 입력';
+  input.oninput = () => {
+    if (!issue) input.value = input.value.replace(/\D/g,'');
+    $('rtOwner').textContent = issue ? '경기과에 문제 상태가 표시됩니다.' : rcOwnerTx(input.value);
+  };
+  input.oninput();
+  $('rtClear').hidden = !issue || !c.bad;
+  $('rtClear').onclick = async () => {
+    if (date === ccDate && await rcChange('cart/set', {i, bad:false, note:''})) dlg.close();
+  };
+  $('rtForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const value = input.value.trim();
+    if (date === ccDate && await rcChange('cart/set', issue ? {i, bad:true, note:value} : {i, no:value})) dlg.close();
+  };
+  dlg.showModal(); input.select();
+}
+function rcInitTimeline() {
+  if (typeof ReturnArt === 'undefined') {
+    $('rtHeadline').textContent = '점검 화면을 불러오지 못했어요. 새로고침해 주세요.';
+    $('rcHome').onclick = () => showView('today');
+    return;
+  }
+  const { I } = ReturnArt;
+  document.querySelectorAll('#view-cart [data-rt-icon]').forEach(el => {
+    el.innerHTML = I(el.dataset.rtIcon, Number(el.dataset.size) || 19);
   });
+  $('rtMascot').innerHTML = ReturnArt.didi;
+  $('rcHome').onclick = () => showView('today');
+  $('rcDateOpen').onclick = rcOpenFind;
+  $('rcAddSlot').onclick = () => $('rtSlots').showModal();
+  for (const kind of ['cart','club']) {
+    $(kind === 'cart' ? 'rcCartAdd' : 'rcClubAdd').onclick = async () => {
+      $('rtSlots').close();
+      if (await rcChange(kind + '/add', {})) {
+        const last = $(kind === 'cart' ? 'rcCartBox' : 'rcClubBox').lastElementChild;
+        last?.scrollIntoView({block:'center'});
+        if (kind === 'cart') rcEditCart(ccDay.carts.length - 1, false);
+      }
+    };
+  }
+  document.querySelectorAll('.rt-dialog').forEach(dlg => {
+    dlg.querySelector('[data-cancel]').onclick = () => dlg.close();
+    dlg.onclick = e => { if (e.target === dlg) dlg.close(); };
+  });
+}
+function rcRemoveBtn(kind,i,count) {
+  return count > 1 && !ccDay.stampedAt ? `<button type="button" class="rt-remove" data-remove="${kind}:${i}" aria-label="${esc(rcSlotTitle(kind,i))} 칸 삭제">${ReturnArt.I('x',17)}</button>` : '';
+}
+function rcRenderCarts() {
+  const box = $('rcCartBox'); if (!box || !ccDay) return;
+  const {art,I} = ReturnArt, locked = ccDay.stampedAt ? ' disabled' : '';
+  const carts = ccDay.carts || [];
+  $('rcCartAdd').disabled = carts.length >= 6;
+  box.innerHTML = carts.map((c,i) => {
+    const a = rcAutoOf(c,i,carts.length);
+    const details = [a?.lb, a?.de, c.no && rcOwnerTx(c.no), c.chg && c.chgAt && rcHm(c.chgAt)+'부터 충전', c.bad && c.note].filter(Boolean);
+    return `<div class="rt-entry">
+      <div class="rt-row">
+        <button class="rt-name" data-edit="${i}"${locked}>${art('t')}${c.no ? esc(c.no)+'번 카트' : '번호 입력'}${locked ? '' : I('edit',14)}</button>
+        <div class="rt-actions">
+          <button data-charge="${i}" aria-pressed="${!!c.chg}"${locked}>${I('flash',16)}${c.chg ? '충전 중' : '충전 시작'}</button>
+          <button data-problem="${i}" aria-pressed="${!!c.bad}"${locked}>${I('warn',16)}${c.bad ? '문제 있음' : '문제 등록'}</button>
+          ${rcRemoveBtn('cart',i,carts.length)}
+        </div>
+      </div>
+      ${details.length ? `<div class="rt-detail">${esc(details.join(' · '))}</div>` : ''}
+      ${rcTimeline('cart',i)}</div>`;
+  }).join('');
+  rcWireOpen(box);
+  box.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => rcEditCart(+b.dataset.edit,false));
+  box.querySelectorAll('[data-problem]').forEach(b => b.onclick = () => rcEditCart(+b.dataset.problem,true));
+  box.querySelectorAll('[data-charge]').forEach(b => b.onclick = () => {
+    const i = +b.dataset.charge;
+    rcChange('cart/set',{i, chg: !carts[i].chg});
+  });
+}
+function rcRenderClubs() {
+  const box = $('rcClubBox'), n = ccDay.clubN || 1, {art,I} = ReturnArt;
+  $('rcClubAdd').disabled = n >= 6;
+  $('rcAddSlot').hidden = !!ccDay.stampedAt || (n >= 6 && $('rcCartAdd').disabled);
+  box.innerHTML = Array.from({length:n},(_,i) => {
+    const o = rcClubOf(i);
+    return `<div class="rt-entry">
+      <div class="rt-row">
+        <button class="rt-name" data-open="club:${i}">${art('g')}${esc(rcSlotTitle('club',i))}${I('next',14)}</button>
+        <div class="rt-actions"><button data-open="club:${i}">${I('compare',16)}전후 비교</button>${rcRemoveBtn('club',i,n)}</div>
+      </div>
+      ${o.a.de ? `<div class="rt-detail">${esc(o.a.de)} · ${esc(o.a.lb)}</div>` : ''}
+      ${rcTimeline('club',i)}</div>`;
+  }).join('');
+  rcWireOpen(box);
 }
 
 // 대시보드(카트·클럽 상자 + 반납 4종) 렌더 — 완료 판정은 서버 returnStatus 기준.
@@ -4760,27 +4790,44 @@ function rcRenderDash() {
   const st = (ccDay && ccDay.returnStatus) || { cart: {}, club: {}, checks: [], doneCount: 0, total: 5 };
   rcRenderCarts(); rcRenderClubs();
   const grid = $('rcReturnGrid');
-  // ★충전 팝 애니메이션은 '방금 탭해서 켠 항목'에만(rcJustTapped). 전체 재렌더 시 다른 확인된 항목이 같이 튀는 문제 방지.
-  grid.innerHTML = (st.checks || []).map((c) => {
-    const pop = (c.done && c.key === rcJustTapped) ? ' rcpop' : '';
-    return `<div class="rc2-op ${c.done ? 'on' : ''}${pop}" data-rk="${c.key}"><div class="rc2-oi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">${RC_ICN[c.key] || ''}</svg></div><div><div class="rc2-on">${esc(c.label)}</div><div class="rc2-os">${c.done ? '확인됨' : ''}</div></div><div class="rc2-ck"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M20 6L9 17l-5-5"></path></svg></div></div>`;
+  const checks = st.checks || [], missing = checks.filter(c => !c.done);
+  const names = missing.map(c => c.label.split(' ')[0]);
+  const left = missing.length;
+  const headline = ccDay.stampedAt ? (rcIsToday() ? '오늘' : '이날') + ' 점검을<br>마쳤어요'
+    : !left ? '장비 네 가지를<br>모두 확인했어요'
+    : left === checks.length ? '사용한 장비를<br>함께 확인해요'
+    : left === 1 ? esc(names[0]) + '만<br>남았어요'
+    : names.join() === '무전기,유도키' ? '무전기와 유도키가<br>남았어요'
+    : `장비 ${left}개를 더<br>확인해 주세요`;
+  $('rtHeadline').innerHTML = headline;
+  $('rcProgTxt').innerHTML = `<b>${checks.length - left}</b> / ${checks.length}`;
+  grid.innerHTML = checks.map(c => {
+    const [title,...action] = c.label.split(' ');
+    const idx = ['battery','tablet','radio','guidekey'].indexOf(c.key);
+    return `<button class="rt-item${c.done ? ' on' : ''}${c.done && rcJustTapped === c.key ? ' just' : ''}" data-rk="${esc(c.key)}"
+      aria-pressed="${!!c.done}"${ccDay.stampedAt ? ' disabled' : ''}>
+      ${ReturnArt.equipment(idx)}<i>${c.done ? ReturnArt.I('check',13) : ''}</i>
+      <span>${esc(title)}</span><small>${esc(action.join(' '))}</small></button>`;
   }).join('');
-  rcJustTapped = null;                              // 팝은 1회성 — 렌더 후 소진
-  grid.querySelectorAll('[data-rk]').forEach((el) => {
-    el.onclick = async () => { const on = el.classList.contains('on'); rcChime(!on); rcJustTapped = on ? null : el.dataset.rk; await postJSON('/api/cartcheck/return', { date: ccDate, key: el.dataset.rk, done: !on }); loadCartCheck(ccDate); };
+  rcJustTapped = null;
+  grid.querySelectorAll('[data-rk]').forEach(el => {
+    el.onclick = () => {
+      const done = !el.classList.contains('on');
+      rcChime(done);
+      rcQueueCheck(el.dataset.rk);
+    };
   });
+  $('rcLostAdd').disabled = !!ccDay.stampedAt;
+  $('rcLostItems').inert = !!ccDay.stampedAt;
+  $('rcStampBtn').disabled = false;
   // ★당번·벌당인 날 — 라운드에 카트를 끌고 나가지 않으므로 카트·클럽 사진 점검은 면제(4칸만 완료 판정).
   const duty = !!st.dutyDay;
   ['rcPhotoSect', 'rcCartBox', 'rcClubSect', 'rcClubBox'].forEach((id) => { const el = $(id); if (el) el.hidden = duty; });
   const dn = $('rcDutyNote');
   if (dn) {
     dn.hidden = !duty;
-    if (duty) dn.innerHTML = '<b>오늘은 당번이에요</b><span>라운드에 카트를 끌고 나가지 않으니 카트 번호도 사진도 안 적어도 돼요. 아래 장비 반납만 확인하면 완료입니다.</span>';
+    if (duty) dn.innerHTML = '<b>당번 근무일이에요</b><span>장비 반납만 확인해 주세요. 카트 번호와 사진은 필요 없어요.</span>';
   }
-  const done = st.doneCount || 0, total = st.total || (duty ? 4 : 6);
-  const pt = $('rcProgTxt');
-  if (pt) { pt.textContent = `${done} / ${total}${done >= total ? ' 완료' : ''}`; pt.classList.toggle('done', done >= total); }
-  rcPrevDone = done;
   rcSyncStamp(st);
 }
 
@@ -4848,23 +4895,24 @@ function rcSyncStamp(st) {
   // 남긴 사진 셈 — 압박이 아니라 셈이다(0장이면 아예 안 뜬다).
   const tal = $('rcTally');
   if (tal) { const np = st.nPhoto || 0; tal.hidden = !np; tal.innerHTML = np ? `남긴 사진 <b>${np}장</b>` : ''; }
-  // 게이지: 완료 항목 비율만큼 왼→오 차오름(CSS transition), 다 차면 팝+샤인 1회.
-  const total = st.total || 6, done = st.doneCount || 0;
-  const lbl = $('rcStampLbl'), fill = $('rcStampFill');
-  // 이미 찍힌 날은 버튼이 그 사실을 알리고 '다시 보기' 역할을 한다(오버레이를 자동으로 안 띄우므로).
-  if (lbl) lbl.textContent = (ccDay && ccDay.stampedAt) ? '근무 완료 · 도장 보기' : '완료 도장 찍기';
-  if (fill) fill.style.width = (total ? (done / total * 100) : 0).toFixed(1) + '%';
-  btn.classList.toggle('done', !!st.allDone);
-  btn.classList.toggle('locked', !st.allDone && !(ccDay && ccDay.stampedAt));
-  if (st.allDone && !rcWasStampFull) {                                           // 방금 다 찬 순간에만 완료 애니메이션
-    btn.classList.remove('pop'); void btn.offsetWidth; btn.classList.add('pop');
-    btn.addEventListener('animationend', () => btn.classList.remove('pop'), { once: true });
-  }
-  rcWasStampFull = !!st.allDone;
+  $('rcStampLbl').textContent = at ? '근무 완료 · 도장 보기' : '완료 도장 찍기';
   btn.onclick = async () => {
-    const cur = (ccDay && ccDay.returnStatus) || st;
+    const selected = ccDate;
+    await rcCheckQueue;
+    if (selected !== ccDate) return;
+    if (rcSaving) return;
+    if (ccDay.stampedAt) { rcShowStampAnimated(); return; }
+    const cur = ccDay.returnStatus;
     if (cur.allDone) {
-      try { const r = await postJSON('/api/cartcheck/stamp', { date: ccDate, stamped: true }); if (r && r.day) ccDay = r.day; } catch { /* noop */ }
+      const date = ccDate;
+      rcSaving = true;
+      try {
+        const r = await postJSON('/api/cartcheck/stamp', { date, stamped: true });
+        if (date !== ccDate) return;
+        if (!r.ok || !r.day?.stampedAt) throw Error();
+        ccDay = r.day; ccSig = ''; rcRenderDash();
+      } catch { alert('저장하지 못했어요. 점검 기록을 확인해 주세요.'); return; }
+      finally { rcSaving = false; }
       rcShowStampAnimated();
     } else {
       const l = rcMissingList(cur);
@@ -4933,7 +4981,7 @@ function rcSyncFindBar() {
   const dEl = $('rcSelDate'), tag = $('rcSelTag'), back = $('rcBackToday'); if (!dEl) return;
   const wd = RC_WD[rcDowOf(ccDate)] || '';
   const isToday = ccDate === rcTodayISO;
-  dEl.textContent = `${rcDateKo(ccDate)} (${wd})`;
+  dEl.textContent = `${isToday ? "오늘 · " : ""}${rcDateKo(ccDate)} (${wd})`;
   if (tag) tag.textContent = isToday ? '오늘 · 반납 점검' : '지난 기록';
   if (back) back.hidden = isToday;
 }
@@ -4967,9 +5015,10 @@ function rcRenderFindList(q) {
   const CH = '<svg class="rch" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M9 6l6 6-6 6"></path></svg>';
   list.innerHTML = rows.map((r) => {
     const dow = rcDowOf(r.date); const wc = dow === 0 ? 'sun' : (dow === 6 ? 'sat' : '');
-    const meta = [r.cartNo ? `카트 ${esc(r.cartNo)}` : '', r.nPhoto ? `사진 ${r.nPhoto}` : ''].filter(Boolean).join(' · ') || '기록';
+    const meta = [r.cartNo ? `카트 ${esc(r.cartNo)}` : '', r.nPhoto ? `사진 ${r.nPhoto}` : ''].filter(Boolean).join(' · ')
+      || (r.equipmentCount ? `장비 ${r.equipmentCount}개 점검` : r.lostCount ? '분실물 등록' : '반납 기록');
     // ★셈(n/m)을 안 보여 준다 — 죄는 칸이 하나뿐이라 '0/1'은 아무 말도 안 해 준다.
-    const bdg = r.allDone ? '<span class="bdg ok">완료</span>' : '<span class="bdg no">번호 없음</span>';
+    const bdg = r.stamped ? '<span class="bdg ok">완료</span>' : '<span class="bdg no">점검 중</span>';
     return `<button class="rc-rec" data-date="${r.date}"><span class="dt">${rcDateKo(r.date)}<small class="${wc}">${RC_WD[dow]}</small></span><span class="meta">${meta}</span>${bdg}${CH}</button>`;
   }).join('');
   list.querySelectorAll('button[data-date]').forEach((b) => { b.onclick = () => { rcCloseFind(); loadCartCheck(b.dataset.date); }; });
@@ -5009,6 +5058,7 @@ async function loadCartCheck(date, opts = {}) {
   try {
     const q = date ? `?date=${encodeURIComponent(date)}` : '';
     const r = await (await fetch('/api/cartcheck' + q)).json();
+    if (!r?.day?.returnStatus || !r.date) throw Error('cartcheck');
     const sig = JSON.stringify(r);
     ccDate = r.date;
     if (r.today) rcTodayISO = r.today;
@@ -5050,7 +5100,7 @@ function rcOpenGallery(subject, slot, vo) {
 }
 // 무엇의 사진인지 제목으로 못 박는다 — 칸이 여럿일 때 '어느 카트'인지가 제일 중요하다.
 function rcSlotTitle(subject, slot) {
-  if (subject === 'club') return rcClubOf(slot).nm + ' 클럽';
+  if (subject === 'club') { const o = rcClubOf(slot); return o.plain ? o.nm : o.nm + ' 클럽'; }
   const c = ((ccDay && ccDay.carts) || [])[slot];
   return (c && c.no) ? `${c.no}번 카트` : (slot > 0 ? `${RC_ORD[slot]} 번째 카트` : '오늘 카트');
 }
@@ -5150,25 +5200,28 @@ function rcGoIndex(w, ni) {
 }
 function rcDelCurrent(w) { const side = rcSideOf(w); if (!rcArr(rcSubject, side).length) return; rcAskDel(side, rcSel[rcSubject][side]); }
 function rcTapAdd(side) {
-  rcPendingAdd = { subject: rcSubject, side, slot: rcSlot };
+  rcPendingAdd = { subject: rcSubject, side, slot: rcSlot, date: ccDate };
   $('rcChTitle').textContent = `${rcSlotTitle(rcSubject, rcSlot)} · ${side === 'before' ? '라운드 전' : '라운드 후'} 사진 추가`;
   $('rcChooser').classList.add('on');   // 네이티브 클릭이라 유령클릭 없음 → 즉시 사용 가능
 }
 function rcAskDel(side, i) { rcPendingDel = { side, i }; $('rcDelTitle').textContent = `${side === 'before' ? '라운드 전' : '라운드 후'} ${i + 1}번째 사진`; $('rcConfirm').classList.add('on'); }
 async function rcDoUpload(files) {
   if (!rcPendingAdd || !files.length) return;
-  const { subject, side, slot } = rcPendingAdd; const leg = rcLeg(subject, side, slot);
-  const CAP = 10, room = Math.max(0, CAP - rcArr(subject, side).length);
+  const { subject, side, slot, date } = rcPendingAdd; const leg = rcLeg(subject, side, slot);
+  const CAP = 10, room = Math.max(0, CAP - rcShots(subject, side, slot).length);
   let pick = files.filter((f) => /^image\//.test(f.type));
   if (pick.length > room) { alert(`사진은 최대 ${CAP}장까지예요. ${room}장만 올릴게요.`); pick = pick.slice(0, room); }
-  const add = $(`[data-add="${side}"]`); const span = add && add.querySelector('span'); const orig = span ? span.textContent : '';
+  const add = document.querySelector(`[data-add="${side}"]`); const span = add && add.querySelector('span'); const orig = span ? span.textContent : '';
   try {
-    for (let i = 0; i < pick.length; i++) { if (span) span.textContent = `${i + 1}/${pick.length}`; const image = await compressImage(pick[i], 1400, 0.75); await postJSON('/api/cartcheck/photo', { date: ccDate, leg, image }); }
+    for (let i = 0; i < pick.length; i++) { if (span) span.textContent = `${i + 1}/${pick.length}`; const image = await compressImage(pick[i], 1400, 0.75); const result = await postJSON('/api/cartcheck/photo', { date, leg, image }); if (!result.ok) throw Error(); }
+  } catch { alert('사진을 모두 저장하지 못했어요. 저장된 사진을 확인해 주세요.');
   } finally {
     if (span) span.textContent = orig;
-    await loadCartCheck(ccDate);
-    rcSel[subject][side] = Math.max(0, rcArr(subject, side).length - 1);
-    rcRenderRail(side); rcRenderPane(side === 'before' ? 'top' : 'bot');
+    if (date === ccDate) await loadCartCheck(date);
+    if (date === ccDate && subject === rcSubject && slot === rcSlot) {
+      rcSel[subject][side] = Math.max(0, rcArr(subject, side).length - 1);
+      rcRenderRail(side); rcRenderPane(side === 'before' ? 'top' : 'bot');
+    }
   }
 }
 async function rcConfirmDel() {
@@ -5313,6 +5366,7 @@ function rcInitKbAvoid() {
 }
 
 function initCartButtons() {
+  rcInitTimeline();
   $('rcBackToday').onclick = () => DidiWait.track(loadCartCheck(), '오늘 점검표를 준비해요'); // 오늘로
   $('rcFindOpen').onclick = rcOpenFind;                                    // 지난 기록 검색 페이지 열기
   $('rcFindClose').onclick = rcCloseFind;                                  // 뒤로(←)

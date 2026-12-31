@@ -411,8 +411,11 @@ export function returnRecords(userId = 1, sinceISO) {
     const rec = d[date] || {};
     const nPhoto = countShots(rec);
     const st = computeReturn(rec, isDutyDay(date, userId));
-    return { date, cartNo: rec.cartNo || '', nPhoto, allDone: st.allDone, doneCount: st.doneCount, total: st.total, stamped: !!rec.stampedAt };
-  }).filter((r) => r.nPhoto > 0 || r.cartNo || r.doneCount > 0);   // 빈 날 제외(실제 기록만)
+    const equipmentCount = st.checks.filter(c => c.done).length;
+    const lostCount = rec.lostItems?.length || 0;
+    return { date, cartNo: rec.cartNo || '', nPhoto, equipmentCount, lostCount,
+      allDone: st.allDone, doneCount: st.doneCount, total: st.total, stamped: !!rec.stampedAt };
+  }).filter(r => r.nPhoto || r.cartNo || r.doneCount || r.equipmentCount || r.lostCount || r.stamped);
 }
 
 // 블랙박스식 롤링 삭제: cutoffISO보다 오래된 날(카트·클럽 점검)의 사진 파일 + 기록을 통째로 삭제.
