@@ -652,7 +652,10 @@ function handleAction(ev,b,act,id){
       if(!reels.length)return toast('지금 볼 수 있는 쇼츠가 없어요.');
       const next=reels.find(x=>x.id===clipMemory?.resumeShort?.[0])||
         reels.find(x=>!clipMemory?.played.has(x.id))||reels[0];
-      navigate('play',next.id,{order:reels.map(x=>x.id)});return;
+      // 마지막 쇼츠만 맨 앞으로 옮겨 이어본다. 뒤쪽의 시청 완료 묶음부터 순환하지 않는다.
+      const fresh=[],watched=[];
+      for(const v of reels)if(v.id!==next.id)(clipMemory?.played.has(v.id)?watched:fresh).push(v.id);
+      navigate('play',next.id,{order:[next.id,...fresh,...watched]});return;
     }
     if(myLists.includes(view.id)){
       const parent=stack.at(-1);
@@ -920,9 +923,25 @@ function saveClipMemory(){
     resumeShort:enabled?clipMemory.resumeShort:null}));}catch{return false;}
   return true;
 }
-function topicOfClip(title){
-  const themes=[/캐디|조인|에티켓|매너|노캐디|진행/,/카트|안전|사고|응급/,/그린|퍼팅|퍼트|경사/,/레슨|스윙|드라이버|어프로치|아이언/,/대회|투어|프로암|챔피언|선수/,/브이로그|일상|vlog/i,/코스|라운드|골프장/];
-  return themes.findIndex(pattern=>pattern.test(title));
+function caddieStory(v){
+  // 채널명·해시태그만으로 레슨이나 장비 소개까지 현장 이야기로 분류하지 않는다.
+  const title=v.title.replace(/#[^\s#]+/g,' ').replace(/\s+/g,'');
+  if(/노캐디|보이스캐디|캐디(?:백(?!대기)|빽|락|톡|용품|모집|채용|세상양성)|양성센터|모집공고|가입문의|골프레슨|스윙교정|비거리늘리|장타대결|팀전|골프여행|거리측정기추천/i.test(title))return false;
+  const named=/캐디|경기보조원|cadd(?:ie|y)\b/i.test(title.replace(/김캐디/g,''));
+  const creator=/캐디|cadd(?:ie|y)/i.test(v.by||'');
+  const work=/출근|퇴근|근무|당번|휴무|비수기|신입|직업|실무|업무|교육생|현장실습|사수|대기실|백대기|백매[칭치]|스페어|카트운전|경기진행|마샬|티업준비|고객응대|클럽전달|제설작업|하루일과|실전멘트|경기과/.test(title);
+  if(work&&(named||creator))return true;
+  if(/백돌이|티샷모음|라운드후기|스윙|비거리|정타|드라이버|아이언|연습법|라운드운영|장타|골프실력/.test(title))return false;
+  if(!named)return creator&&/고객님|손님|필드에피소드|골프장일상|진상골퍼|클럽을전달/.test(title);
+  const life=/일상|브이로그|vlog|캐디로그|일기|하루|교육|적응|시절|고충|에피소드|인터뷰|수입|월급|수당|소득|세금|체력|멘탈|하는일|되는법|생활|일하|일할|일해|힘든|그만|솔직|속마음/i;
+  const field=/고객|손님|진상|캐디(?:의?현실|가본|의시선|극장|썰|입장|의휴가|가겪|이야기|가말하는|가알려주는|가좋아|의고민|가거리|성장기)/;
+  return life.test(title)||field.test(title);
+}
+function topicOfClip(v){
+  if(caddieStory(v))return 0;
+  const themes=[/조인|에티켓|매너|노캐디|진행/,/카트|안전|사고|응급/,/그린|퍼팅|퍼트|경사/,/레슨|스윙|드라이버|어프로치|아이언/,/대회|투어|프로암|챔피언|선수/,/브이로그|일상|vlog/i,/코스|라운드|골프장/];
+  const index=themes.findIndex(pattern=>pattern.test(v.title));
+  return index<0?-1:index+1;
 }
 function personalizedOrder(list,memory,subscriptions,random=Math.random,now=Date.now()){
   const follows=new Set(subscriptions),interest=new Set(),themes=new Set();
@@ -930,39 +949,51 @@ function personalizedOrder(list,memory,subscriptions,random=Math.random,now=Date
   const liked=new Set(clipLikes()||[]),favChannels=new Set(),favTopics=new Set();
   for(const v of list)if(liked.has(v.id)){
     if(v.channel)favChannels.add(v.channel);
-    const topic=topicOfClip(v.title);if(topic>=0)favTopics.add(topic);
+    const topic=topicOfClip(v);if(topic>=0)favTopics.add(topic);
   }
   for(const v of list)if(videoBookmarks(v)?.has(v.id)||(memory.enabled&&memory.liked.has(v.id))){
     if(v.channel)interest.add(v.channel);
-    const t=topicOfClip(v.title);if(t>=0)themes.add(t);
+    const t=topicOfClip(v);if(t>=0)themes.add(t);
   }
   const plans=['sub','taste','new','sub','explore','taste','sub','new','taste','sub'];
-  const result=[];
+  const result=[],fieldChannels=new Set();
   for(const short of [true,false]){
     const size=short?4:3,order=[],used=new Set();
+    let visible=0;
     const pool=list.filter(v=>!!v.short===short).map(v=>{
       const served=memory.served.get(v.id)||0,played=memory.enabled&&memory.played.get(v.id)||0;
-      const topic=topicOfClip(v.title);
+      const topic=topicOfClip(v);
       const affinity=(favChannels.has(v.channel)?1.1:0)+(favTopics.has(topic)?0.6:0);
       const sub=follows.has(v.channel),taste=affinity>0||interest.has(v.channel)||themes.has(topic);
       const fresh=v.published>=now-14*86400000;
-      return {v,ch:v.channel||v.by,sub,taste,new:fresh,bucket:sub?'sub':taste?'taste':fresh?'new':'explore',
+      return {v,ch:v.channel||v.by,field:topic===0,hidden:clipExcluded(v),sub,taste,new:fresh,bucket:sub?'sub':taste?'taste':fresh?'new':'explore',
         tier:played||liked.has(v.id)?2:served?1:0,last:Math.max(served,played),tie:random()+affinity};
     });
     // New to this feed first, then the oldest previous batch, then viewed clips.
     pool.sort((a,b)=>a.tier-b.tier||a.last-b.last);
     while(pool.length){
       const pos=order.length,goal=plans[pos%10],first=pool[0];
+      // 첫 9편은 캐디 현장과 개인 추천을 번갈아 배치하고 10번째는 취향에 맡긴다.
+      // 시청·노출 이력이 같은 후보 안에서만 조절한다.
+      const fieldSlot=visible%2===0;
       if(pos%size===0)used.clear();
       let best=0,max=-Infinity;
       for(let i=0;i<pool.length;i++){
         const c=pool[i];
         if(first.tier!==c.tier||first.last!==c.last)break;
-        const value=(c.bucket===goal?5:0)+(c.sub?0.85:0)+(c.taste?0.5:0)+(c.new?0.35:0)+c.tie
+        let value=(c.bucket===goal?5:0)+(c.sub?0.85:0)+(c.taste?0.5:0)+(c.new?0.35:0)+c.tie
           -(used.has(c.ch)?2:0)-(order.at(-1)?.ch===c.ch?7:0);
+        if(visible<10){
+          if(visible<9&&!c.hidden&&c.field===fieldSlot)value+=14;
+          if(c.field&&fieldChannels.has(c.ch))value-=6;
+        }
         if(value>max){best=i;max=value;}
       }
       const [c]=pool.splice(best,1);used.add(c.ch);order.push(c);
+      if(!c.hidden){
+        if(visible<10&&c.field)fieldChannels.add(c.ch);
+        visible++;
+      }
     }
     result.push(order.map(c=>c.v));
   }
@@ -1434,9 +1465,10 @@ function whyClip(v){
     view.filter==='latest'?'게시 날짜가 최근인 순서로 보여드려요.':
     subscriptions()?.includes(v.channel)?'구독한 '+channelName(v.by)+' 채널의 영상이에요.':
     clips().some(x=>clipLikes()?.includes(x.id)&&((v.channel&&x.channel===v.channel)||
-      (topicOfClip(v.title)>=0&&topicOfClip(x.title)===topicOfClip(v.title))))?'좋아요를 누른 영상과 채널 또는 주제가 비슷해요.':
+      (topicOfClip(v)>=0&&topicOfClip(x)===topicOfClip(v))))?'좋아요를 누른 영상과 채널 또는 주제가 비슷해요.':
+    caddieStory(v)?'캐디의 일상과 현장 이야기를 함께 볼 수 있도록 골랐어요.':
     clips().some(x=>(videoBookmarks(x).has(x.id)||clipMemory?.liked.has(x.id))&&
-      ((v.channel&&x.channel===v.channel)||(topicOfClip(v.title)>=0&&topicOfClip(x.title)===topicOfClip(v.title))))?
+      ((v.channel&&x.channel===v.channel)||(topicOfClip(v)>=0&&topicOfClip(x)===topicOfClip(v))))?
       '저장했거나 오래 본 영상과 채널 또는 주제가 비슷해요.':'여러 채널과 주제를 둘러볼 수 있도록 골랐어요.';
   const panel=dialog.querySelector('.cn-card-menu');
   if(panel)panel.firstElementChild.innerHTML='<h2>이 영상이 보이는 이유'+btn('closeClipMenu',svg('close'),'닫기')+'</h2><p>'+e(reason)+'</p>';
@@ -1692,7 +1724,8 @@ function clipAge(at){
 }
 function suggestions(v,list,index){
   const tab=view?.watchTab||'all',limit=view?.watchLimit||12;
-  const related=x=>!!(x.channel&&v.channel===x.channel)||topicOfClip(v.title)>=0&&topicOfClip(x.title)===topicOfClip(v.title);
+  const topic=topicOfClip(v);
+  const related=x=>!!(x.channel&&v.channel===x.channel)||topic>=0&&topicOfClip(x)===topic;
   const available=clips().filter(x=>x.id!==v.id&&!clipExcluded(x));
   const wide=list.slice(index+1).concat(list.slice(0,index)).filter(x=>!clipExcluded(x));
   const known=new Set(wide.map(x=>x.id));

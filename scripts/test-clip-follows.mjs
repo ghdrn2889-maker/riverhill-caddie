@@ -56,6 +56,7 @@ let sample,ms=100;
 function advance(seconds){for(let i=0;i<seconds*2;i++){ms+=500;sample();}}
 const api=vm.runInNewContext(source.replace(/\}\)\(\);\s*$/, `
  return {rank:personalizedOrder,init:(id,list,subs,likes=[])=>{owner=id;prefs={shorts:new Set(),wide:new Set()};data={videos:list,clipFollowing:subs,clipLikes:likes};openClipMemory();},
+  story:caddieStory,mute:channel=>prefs.channelMuted=new Set([channel]),
   memory:()=>clipMemory,save:saveClipMemory,home:()=>{view={page:'clip'};plazaOrder=new Map();return clips();},
   stable:()=>clips(),queue:id=>queue(id,true).list,filter:id=>{view.filter='following';view.channel=id;return libraryVideos();},
   star:id=>prefs.wide.add(id),bind:(id,player)=>{view={page:'play',id};observePlay(clipSession={frame:{isConnected:true},player});},
@@ -120,6 +121,30 @@ assert.deepEqual([0,1,2,3].map(i=>ranked.slice(0,10).filter(v=>Number(v.id)%4===
 assert.equal(api.rank(list.slice(0,1),empty(),[]).length,1);
 const many=Array.from({length:500},(_,i)=>({...list[i%64],id:String(i).padStart(11,'0')}));
 assert.equal(new Set(api.rank(many,empty(),[ch(1)]).map(v=>v.id)).size,500);
+for(const title of ['노캐디 골프장 하루 체험','골프 매너와 조인 에티켓','보이스캐디 사용법','캐디백 고르기',
+  '캐디님이 조용해진 백돌이들의 티샷 현실','스윙 연습 #캐디브이로그','캐디가 알려주는 드라이버 비거리 늘리기'])
+  assert.equal(api.story({title,by:'프로캐디'}),false,title);
+assert.equal(api.story({title:'오늘도 스페어 출근',by:'캐디일기'}),true);
+assert.equal(api.story({title:'신입 캐디 실무와 백대기',by:'새 채널'}),true);
+// 레슨을 좋아하고 구독해도 캐디 이야기를 발견할 수 있어야 한다.
+const catalog=[true,false].flatMap((short,k)=>Array.from({length:45},(_,i)=>({
+  short,id:String(2000+k*100+i).padStart(11,'0'),channel:ch(i%15),by:'채널'+i,
+  title:i<12?'캐디의 하루와 근무 일지':'드라이버 스윙 레슨',published:now-i*86400000
+})));
+const subs=[ch(12),ch(13),ch(14)],prior=empty();
+api.init(8,catalog,subs,[catalog[12].id]);api.mute(ch(0));
+prior.played.set(catalog[1].id,now);
+const feed=api.rank(catalog,prior,subs,()=>.3,now).filter(v=>v.channel!==ch(0));
+const groupsByType=[true,false].map(short=>feed.filter(v=>v.short===short));
+for(const front of [...groupsByType.map(g=>g.slice(0,10)),groupsByType[0].slice(0,7).concat(groupsByType[1].slice(0,3))]){
+  const field=front.filter(v=>v.title.startsWith('캐디'));
+  assert.ok(field.length>=5&&field.length<=6);
+  assert.equal(new Set(field.map(v=>v.channel)).size,field.length);
+  assert.ok(!front.some(v=>v.id===catalog[1].id));
+  assert.ok(front.some(v=>subs.includes(v.channel)));
+}
+const sparse=catalog.slice(10,32);
+assert.equal(new Set(api.rank(sparse,empty(),[]).map(v=>v.id)).size,sparse.length);
 api.init(4,list,[]);
 let active=list[0].id,playing=1;
 const player={getVideoUrl:()=>'https://www.youtube.com/watch?v='+active,getDuration:()=>60,getCurrentTime:()=>13,getPlayerState:()=>playing};

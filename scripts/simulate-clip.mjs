@@ -82,6 +82,7 @@ const cases={
  shortPlaza:'plazaShort shortDown shortUp shortDown shortUp',
  shortFromWide:'first recommendShort shortDown shortUp shortDown shortUp',
  shortResume:'shorts firstEdge shortDown shortDown back resumeShort firstEdge shortDown shortUp firstEdge',
+ shortReturnOrder:'shorts shortDown shortDown back resumeShort shortDown shortUp back',
  shortNewEntry:'shorts shortDown back thumbnail firstEdge shortDown shortUp firstEdge back resumeShort',
  shortFilm:'plazaShort list filmBrowse pick shortDown shortUp list back comments dismiss shortDown shortUp',
  shortResumeError:'shorts shortError back resumeShort firstEdge',
@@ -389,7 +390,9 @@ async function run(name,script,index){
  resumeShort:async()=>{
    wanted=steps.slice(0,-1).reverse().find(s=>s.snapshot.short&&s.snapshot.state===1&&!s.snapshot.blocked).snapshot.id;
    await p.evaluate(()=>window.reloadMemory());
+   if(name==='shortReturnOrder')await p.evaluate(()=>window.markFrontSeen());
    await tap('libraryTab:short');
+   if(name==='shortReturnOrder')await p.waitForFunction(()=>window.adjacent(1)===window.expectedFresh);
  },
  thumbnail:async()=>{
    const el=p.locator('.cn-library .cn-video-short .cn-open-video').nth(3);
@@ -622,6 +625,11 @@ async function run(name,script,index){
  wide:!!s?.isWide?.(),depth:history.state?.cn,expected:stack.length+1,blocked:!!q('[data-cn=retryClip]'),title:q('.cn-watch-title h2')?.textContent,short:!!q('.cn-player')};
  };window.reloadMemory=openClipMemory;window.endLike=()=>clipSession.player.set(0);
  window.toggleQA=()=>clipSession.player.set(clipSession.player.state===1?2:1);
+ window.markFrontSeen=()=>{
+   const reels=clips().filter(v=>v.short);
+   clipMemory.played.set(reels[0].id,Date.now());
+   window.expectedFresh=reels[1].id;
+ };
  window.earlyLoop=()=>{
    const player=clipSession.player;
    lab.seeked=null;
