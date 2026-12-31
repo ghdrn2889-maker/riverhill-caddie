@@ -409,13 +409,18 @@ export function returnRecords(userId = 1, sinceISO) {
   const d = loadAll(userId);
   return Object.keys(d).filter((k) => isISO(k) && (!sinceISO || k >= sinceISO)).sort().reverse().map((date) => {
     const rec = d[date] || {};
-    const nPhoto = countShots(rec);
     const st = computeReturn(rec, isDutyDay(date, userId));
+    const cartNos = st.carts.map(c => c.no).filter(Boolean);
+    // 전체와 같은 칸 집합을 사용한다. 예전 단일 사진과 두 번째 이후 카트·클럽도 포함.
+    const beforeCount = usedLegs(rec).filter(k => /^(intake|club_pre)/.test(k))
+      .reduce((sum, k) => sum + legArr(rec, k).length, 0);
     const equipmentCount = st.checks.filter(c => c.done).length;
     const lostCount = rec.lostItems?.length || 0;
-    return { date, cartNo: rec.cartNo || '', nPhoto, equipmentCount, lostCount,
+    return { date, cartNo: rec.cartNo || '', cartNos, dutyDay: st.dutyDay,
+      nPhoto: st.nPhoto, beforeCount, afterCount: st.nPhoto - beforeCount,
+      equipmentCount, equipmentTotal: st.checks.length, lostCount,
       allDone: st.allDone, doneCount: st.doneCount, total: st.total, stamped: !!rec.stampedAt };
-  }).filter(r => r.nPhoto || r.cartNo || r.doneCount || r.equipmentCount || r.lostCount || r.stamped);
+  }).filter(r => r.nPhoto || r.cartNos.length || r.cartNo || r.doneCount || r.equipmentCount || r.lostCount || r.stamped);
 }
 
 // 블랙박스식 롤링 삭제: cutoffISO보다 오래된 날(카트·클럽 점검)의 사진 파일 + 기록을 통째로 삭제.

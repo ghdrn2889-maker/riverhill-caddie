@@ -100,6 +100,7 @@ let _homeBack = false;          // 홈 탭이 쌓아둔 칸을 회수하는 중(
 function showView(name, opts = {}) {
   DidiWait.cancel();
   if (!VIEWS.includes(name)) name = 'today';
+  if (name !== 'cart' && $('rcFindSheet')?.open) rcCloseFind();
   // 정산을 떠나기 전에 팁을 보낸다 — 안 보내고 나가면 다시 들어올 때 서버값이 화면을 덮는다.
   if (curView === 'settle' && name !== 'settle') {
     if ($('lgAnalysisSheet')?.open) $('lgAnalysisSheet').close();
@@ -5041,7 +5042,7 @@ async function loadRcStrip() {
   if (selEl) selEl.scrollIntoView({ inline: 'center', block: 'nearest' });
 }
 
-// ── 지난 반납 기록 '찾기' (평소엔 오늘만, 문제 시 날짜 검색으로 그 날 빠르게) ──
+// ── 지난 반납 기록 · 월간 달력 ──
 let rcTodayISO = '';
 let rcRecordsCache = [];
 let rcKbApply = null;                                 // visualViewport 키보드-가림 방지 리페인트
@@ -5058,43 +5059,147 @@ function rcSyncFindBar() {
   if (back) back.hidden = isToday;
 }
 
-function rcFindClearToggle() { const c = $('rcFindClear'), i = $('rcFindInput'); if (c && i) c.hidden = !i.value; }
+// 달력은 회원별 최근 기록 요약만 사용한다. 상세 점검표는 '이날 기록 보기'에서 연다.
+let rhSelected = '', rhRequest = 0;
+function rhSearchMode(on) {
+  $('rcFindSheet').querySelector('.rh-error')?.remove();
+  $('rhHeading').hidden = on;
+  $('rhSearch').hidden = on;
+  $('rhSearch').setAttribute('aria-expanded', String(on));
+  $('rcFindInput').parentElement.hidden = !on;
+  $('rcFindInput').value = '';
+  $('rcFindClear').hidden = true;
+}
 async function rcOpenFind() {
-  const sheet = $('rcFindSheet'); if (!sheet) return;
-  sheet.classList.add('on');
-  const input = $('rcFindInput'); if (input) input.value = '';
-  rcFindClearToggle();
-  $('rcFindList').innerHTML = '<div class="rc-fs-empty">불러오는 중…</div>';
-  try { const r = await (await fetch('/api/cartcheck/records')).json(); rcRecordsCache = r.records || []; if (r.today) rcTodayISO = r.today; }
-  catch { rcRecordsCache = []; }
-  rcRenderFindList('');
-  if (input) setTimeout(() => input.focus(), 80);   // 전체화면 검색 페이지 → 스크롤 걱정 없음
+  const sheet = $('rcFindSheet');
+  const request = ++rhRequest;
+  rcRecordsCache = [];
+  rhSearchMode(false);
+  $('rhSearch').disabled = true;
+  $('rcFindList').innerHTML = '<div class="rh-empty" role="status">불러오는 중…</div>';
+  if (!sheet.open) sheet.showModal();
+  $('rhScroll').scrollTop = 0;
+  try {
+    const res = await fetch('/api/cartcheck/records', { cache: 'no-store' });
+    const r = await res.json();
+    if (!res.ok || !Array.isArray(r.records)) throw Error('records');
+    if (request !== rhRequest || !sheet.open) return;
+    if (r.today) rcTodayISO = r.today;
+    rcRecordsCache = r.records;
+    rhSelected = r.records.find(row => row.date === ccDate)?.date || r.records[0]?.date || '';
+    $('rhSearch').disabled = !rhSelected;
+    rhRenderMonth();
+  } catch {
+    if (request !== rhRequest || !sheet.open) return;
+    $('rcFindList').innerHTML = '<div class="rh-empty" role="alert">지난 기록을 불러오지 못했어요.<button type="button" id="rhRetry">다시 시도</button></div>';
+    $('rhRetry').onclick = rcOpenFind;
+  }
 }
-const rcCloseFind = () => { const s = $('rcFindSheet'); if (s) s.classList.remove('on'); };
+function rcCloseFind() {
+  ++rhRequest;
+  $('rcFindSheet').close();
+}
+function rhBack() {
+  if (!$('rhSearch').hidden) return rcCloseFind();
+  rhSearchMode(false);
+  rhRenderMonth();
+  $('rhSearch').focus();
+}
+function rhCartTitle(r) {
+  const numbers = r.cartNos?.length ? r.cartNos : (r.cartNo ? [r.cartNo] : []);
+  return numbers.length ? numbers.join('·') + '번 카트' : r.dutyDay ? '당번 점검' : '반납 점검';
+}
+const rhBadge = r => `<span class="rh-badge${r.stamped ? ' done' : ''}">${r.stamped ? '완료' : '점검 중'}</span>`;
+function rhRenderMonth() {
+  const list = $('rcFindList');
+  if (!rhSelected) {
+    list.innerHTML = '<div class="rh-empty">아직 점검 기록이 없어요.</div>';
+    return;
+  }
+  const month = rhSelected.slice(0, 7);
+  const [y, m] = month.split('-').map(Number);
+  const months = [...new Set(rcRecordsCache.map(r => r.date.slice(0, 7)))];
+  const pos = months.indexOf(month);
+  const rows = new Map(rcRecordsCache.filter(r => r.date.startsWith(month)).map(r => [r.date, r]));
+  const count = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const start = rcDowOf(month + '-01');
+  const arrow = (step, label) => `<button type="button" data-shift="${step}" aria-label="${label}" ${months[pos + step] ? '' : 'disabled'}>${ReturnArt.I('next',18)}</button>`;
+  const cells = Array.from({length: count}, (_, i) => {
+    const date = month + '-' + String(i + 1).padStart(2, '0');
+    const r = rows.get(date);
+    const style = i ? '' : ` style="grid-column-start:${start + 1}"`;
+    const label = rcDateKo(date) + ' ' + RC_WD[(start+i)%7] + '요일';
+    if (!r) return `<span${style}>${i+1}</span>`;
+    return `<button type="button"${style} data-date="${date}" data-weekday="${(start+i)%7}" aria-pressed="${date === rhSelected}" aria-label="${label} ${r.stamped ? '완료' : '점검 중'}">${i+1}<i class="rh-dot${r.stamped ? ' done' : ''}"></i></button>`;
+  });
+  list.innerHTML = `<section class="rh-month">
+    <div class="rh-nav">${arrow(1,'이전 달')}<strong aria-live="polite">${y}년 ${m}월</strong>${arrow(-1,'다음 달')}</div>
+    <div class="rh-days">${RC_WD.map((wd,i) => `<b data-weekday="${i}">${wd}</b>`).join('')}${cells.join('')}</div>
+    <div class="rh-key"><b>점검 기록 ${rows.size}일</b><i class="rh-dot done"></i>완료<i class="rh-dot"></i>점검 중</div>
+  </section><section id="rhSummary" aria-live="polite"></section>`;
+  function select(date) {
+    $('rcFindSheet').querySelector('.rh-error')?.remove();
+    rhSelected = date;
+    for (const btn of list.querySelectorAll('[data-date]')) btn.setAttribute('aria-pressed', String(btn.dataset.date === date));
+    const r = rows.get(date);
+    const shots = r.nPhoto === 0 ? '촬영한 사진 없음' : r.beforeCount == null ? `사진 ${r.nPhoto}장` : `라운드 전 ${r.beforeCount}장 · 후 ${r.afterCount}장`;
+    $('rhSummary').innerHTML = `<div class="rh-title"><strong>${rcDateKo(date)} (${RC_WD[rcDowOf(date)]})</strong>${rhBadge(r)}</div>
+      <div class="rh-cart"><div aria-hidden="true">${r.dutyDay && !r.cartNos?.length ? ReturnArt.equipment(1) : ReturnArt.art('t')}</div>
+        <div><b>${esc(rhCartTitle(r))}</b><span>${shots}</span></div></div>
+      <div class="rh-totals"><div>사진<b>${r.nPhoto}장</b></div><div>장비 반납<b>${r.equipmentCount} / ${r.equipmentTotal ?? 4}</b></div><div>분실물<b>${r.lostCount}건</b></div></div>
+      <button type="button" id="rhView">이날 기록 보기 ${ReturnArt.I('next',16)}</button>`;
+    $('rhView').onclick = () => rhOpenDay(date);
+  }
+  select(rhSelected);
+  list.querySelector('.rh-days').onclick = e => {
+    const btn = e.target.closest('button[data-date]');
+    if (btn) select(btn.dataset.date);
+  };
+  list.querySelectorAll('[data-shift]').forEach(b => b.onclick = () => {
+    const target = months[pos + Number(b.dataset.shift)];
+    if (!target) return;
+    rhSelected = rcRecordsCache.find(r => r.date.startsWith(target)).date;
+    rhRenderMonth();
+  });
+}
+function rhRenderSearch() {
+  $('rcFindSheet').querySelector('.rh-error')?.remove();
+  const q = $('rcFindInput').value.replace(/\s/g, '');
+  $('rcFindClear').hidden = !$('rcFindInput').value;
+  const rows = rcRecordsCache.filter(r => {
+    const [y, m, d] = r.date.split('-').map(Number);
+    const dates = [r.date, `${m}/${d}`, `${m}.${d}`, `${m}월${d}일`, `${y}년${m}월${d}일`];
+    return dates.some(t => t.includes(q)) || rhCartTitle(r).replace(/\s/g,'').includes(q)
+      || r.cartNos?.some(n => [n+'번','카트'+n,'카트'+n+'번'].includes(q));
+  });
+  const list = $('rcFindList');
+  $('rhScroll').scrollTop = 0;
+  list.innerHTML = rows.map(r => `<button type="button" class="rh-result" data-date="${r.date}"><span><b>${rcDateKo(r.date)} (${RC_WD[rcDowOf(r.date)]})</b><small>${esc(rhCartTitle(r))} · 사진 ${r.nPhoto}장</small></span>${rhBadge(r)}${ReturnArt.I('next',16)}</button>`).join('') || '<div class="rh-empty">검색 결과가 없어요.</div>';
+  list.querySelectorAll('[data-date]').forEach(b => b.onclick = () => rhOpenDay(b.dataset.date));
+}
+async function rhOpenDay(date) {
+  const sheet = $('rcFindSheet');
+  if (sheet.hasAttribute('aria-busy')) return;
+  sheet.setAttribute('aria-busy','true');
+  const request = rhRequest;
+  const ok = await loadCartCheck(date, { historyRequest: request });
+  sheet.removeAttribute('aria-busy');
+  if (!sheet.open || request !== rhRequest) return;
+  if (!ok) {
+    const msg = document.createElement('div');
+    msg.className = 'rh-error';
+    msg.setAttribute('role','alert');
+    msg.textContent = '기록을 열지 못했어요. 다시 시도해 주세요.';
+    sheet.querySelector('.rh-error')?.remove();
+    $('rhScroll').before(msg);
+    return;
+  }
+  rcStampJustShown = false;
+  rcCloseStamp();
+  rcCloseFind();
+  document.querySelector('main')?.scrollTo(0,0);
+}
 
-// 날짜 검색 매칭 — "8/3"·"8.3"·"8월3일"·"2026-08-03" 등 부분입력 흡수.
-function rcRecMatch(rec, q) {
-  if (!q) return true;
-  const nq = String(q).replace(/\s/g, '').toLowerCase();
-  const [y, m, d] = rec.date.split('-'); const M = Number(m), D = Number(d);
-  const hay = `${rec.date} ${M}/${D} ${M}.${D} ${M}월${D}일 ${y}`.replace(/\s/g, '').toLowerCase();
-  return hay.includes(nq);
-}
-function rcRenderFindList(q) {
-  const list = $('rcFindList'); if (!list) return;
-  const rows = (rcRecordsCache || []).filter((r) => rcRecMatch(r, q));
-  if (!rows.length) { list.innerHTML = `<div class="rc-fs-empty">${(rcRecordsCache || []).length ? '검색 결과가 없어요.' : '아직 지난 기록이 없어요.'}</div>`; return; }
-  const CH = '<svg class="rch" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M9 6l6 6-6 6"></path></svg>';
-  list.innerHTML = rows.map((r) => {
-    const dow = rcDowOf(r.date); const wc = dow === 0 ? 'sun' : (dow === 6 ? 'sat' : '');
-    const meta = [r.cartNo ? `카트 ${esc(r.cartNo)}` : '', r.nPhoto ? `사진 ${r.nPhoto}` : ''].filter(Boolean).join(' · ')
-      || (r.equipmentCount ? `장비 ${r.equipmentCount}개 점검` : r.lostCount ? '분실물 등록' : '반납 기록');
-    // ★셈(n/m)을 안 보여 준다 — 죄는 칸이 하나뿐이라 '0/1'은 아무 말도 안 해 준다.
-    const bdg = r.stamped ? '<span class="bdg ok">완료</span>' : '<span class="bdg no">점검 중</span>';
-    return `<button class="rc-rec" data-date="${r.date}"><span class="dt">${rcDateKo(r.date)}<small class="${wc}">${RC_WD[dow]}</small></span><span class="meta">${meta}</span>${bdg}${CH}</button>`;
-  }).join('');
-  list.querySelectorAll('button[data-date]').forEach((b) => { b.onclick = () => { rcCloseFind(); loadCartCheck(b.dataset.date); }; });
-}
 function ccRenderList(items, checklist, progress) {
   const list = $('ccList'), prog = $('ccProg'), editBtn = $('ccEdit');
   if (ccEditMode) {
@@ -5130,7 +5235,8 @@ async function loadCartCheck(date, opts = {}) {
   try {
     const q = date ? `?date=${encodeURIComponent(date)}` : '';
     const r = await (await fetch('/api/cartcheck' + q)).json();
-    if (!r?.day?.returnStatus || !r.date) throw Error('cartcheck');
+    if (opts.historyRequest != null && (opts.historyRequest !== rhRequest || !$('rcFindSheet').open)) return false;
+    if (!r?.day?.returnStatus || !r.date || (opts.historyRequest != null && r.date !== date)) throw Error('cartcheck');
     const sig = JSON.stringify(r);
     ccDate = r.date;
     if (r.today) rcTodayISO = r.today;
@@ -5144,7 +5250,12 @@ async function loadCartCheck(date, opts = {}) {
     rcRenderLost(ccDay.lostItems || []);
     if ($('rcGallery').classList.contains('on')) { ['before', 'after'].forEach(rcRenderRail); rcRenderPane('top'); rcRenderPane('bot'); }
     rcSyncFindBar();
-  } catch { const pt = $('rcProgTxt'); if (pt) pt.textContent = '불러오기 실패'; }
+    return true;
+  } catch {
+    if (opts.historyRequest != null) return false;
+    const pt = $('rcProgTxt');
+    if (pt) pt.textContent = '불러오기 실패';
+  }
 }
 
 /* ── 전·후 갤러리(사진 올리기·삭제·핀치 확대·좌우 슬라이드) ── */
@@ -5440,10 +5551,25 @@ function rcInitKbAvoid() {
 function initCartButtons() {
   rcInitTimeline();
   $('rcBackToday').onclick = () => DidiWait.track(loadCartCheck(), '오늘 점검표를 준비해요'); // 오늘로
-  $('rcFindOpen').onclick = rcOpenFind;                                    // 지난 기록 검색 페이지 열기
-  $('rcFindClose').onclick = rcCloseFind;                                  // 뒤로(←)
-  $('rcFindInput').oninput = (e) => { rcFindClearToggle(); rcRenderFindList(e.target.value); };
-  $('rcFindClear').onclick = () => { const i = $('rcFindInput'); i.value = ''; rcFindClearToggle(); rcRenderFindList(''); i.focus(); };  // 입력 지우기
+  $('rcFindOpen').onclick = rcOpenFind;
+  $('rcFindClose').onclick = rhBack;
+  $('rcFindSheet').oncancel = e => {
+    if ($('rhSearch').hidden) { e.preventDefault(); rhBack(); }
+  };
+  $('rcFindSheet').onclose = () => {
+    if ($('rcFindSheet').open) return;
+    rcRecordsCache = [];
+    $('rcFindList').replaceChildren();
+    $('rcFindSheet').querySelector('.rh-error')?.remove();
+    $('rcFindInput').value = '';
+  };
+  $('rhSearch').onclick = () => {
+    rhSearchMode(true);
+    rhRenderSearch();
+    $('rcFindInput').focus();
+  };
+  $('rcFindInput').oninput = rhRenderSearch;
+  $('rcFindClear').onclick = () => { $('rcFindInput').value = ''; rhRenderSearch(); $('rcFindInput').focus(); };
   // 카트 주인표(번호→이름) — 줄마다 '누구 님 카트'로 붙는다
   fetch('/api/cart-owners').then((x) => x.json()).then((x) => { rcOwners = (x && x.owners) || {}; rcRenderCarts(); }).catch(() => { /* noop */ });
   rcInitLost();       // 고객 분실물 로그(추가 시트)

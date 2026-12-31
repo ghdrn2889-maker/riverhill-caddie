@@ -186,3 +186,84 @@ body.on-return.no-top main {padding:0;background:#f3f5f8}
   .rt-item small {font-size:11.5px}
   .rt-shot b {font-size:13px}
 }
+
+/* 지난 기록 · 달력 */
+#rcFindSheet {
+  position:fixed; inset:0; margin:auto; border:0; border-radius:0; padding:0;
+  width:100%; max-width:none; height:100%; height:100dvh; max-height:none;
+  background:#f1f5f6; color:#172f45; letter-spacing:-.035em; line-height:1.4; overflow:hidden;
+}
+#rcFindSheet[open] {display:flex;flex-direction:column}
+#rcFindSheet::backdrop {background:#142e47}
+#rcFindSheet [hidden] {display:none}
+#rcFindSheet button {
+  display:flex;align-items:center;justify-content:center;gap:5px;color:inherit;cursor:pointer;
+  padding:0;border:0;background:none;font:inherit;letter-spacing:inherit;touch-action:manipulation
+}
+#rcFindSheet button:active:not(:disabled) {opacity:.7}
+#rcFindSheet button:disabled {opacity:.24;cursor:default}
+#rcFindSheet button:focus-visible {outline:3px solid #4a9ff3;outline-offset:-3px}
+.rh-head {
+  flex:none;display:flex;align-items:center;gap:3px;background:#142e47;color:#fff;
+  padding:calc(9px + env(safe-area-inset-top,0px)) max(8px,calc((100% - 536px)/2)) 9px
+}
+.rh-head button {width:44px;height:44px}
+.rh-head svg {display:block}
+.rh-head strong {flex:1;font-size:21px;font-weight:800}
+.rh-field {display:flex;align-items:center;flex:1;min-width:0;color:#385367;background:white;border-radius:12px;margin-right:6px}
+.rh-field input {width:100%;min-width:0;height:44px;padding:0 0 0 13px;font:inherit;font-size:16px;border:none;background:transparent;color:#132e44;outline:0}
+.rh-field:focus-within {box-shadow:0 0 0 2px #82cfeb}
+#rhScroll {
+  flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:10px clamp(9px,3.6vw,14px) calc(24px + env(safe-area-inset-bottom,0px));
+  background:linear-gradient(#142e47,#1d445a 137px,transparent 137px) no-repeat local
+}
+#rcFindList {max-width:520px;min-height:137px;margin:auto;font-variant-numeric:tabular-nums}
+.rh-month,#rhSummary,.rh-empty,#rcFindSheet .rh-result {background:#fff;border-radius:20px;box-shadow:0 3px 17px #17324907}
+.rh-month {padding:9px 14px 14px}
+.rh-nav,.rh-key,.rh-title,.rh-cart,.rh-totals {display:flex;align-items:center}
+.rh-nav,.rh-title {justify-content:space-between}
+.rh-nav strong,.rh-title strong {font-size:18px;font-weight:800}
+#rcFindSheet .rh-nav button {width:44px;height:44px;background:radial-gradient(circle,#f1f5f7 57%,transparent 59%)}
+.rh-nav button:first-child svg {transform:rotate(180deg)}
+.rh-days {display:grid;grid-template-columns:repeat(7,1fr);row-gap:3px;align-items:center;text-align:center}
+.rh-days b {font-size:12px;padding:9px 0}
+.rh-days>span {font-size:16px;color:#b2bfca;padding-bottom:6px}
+#rcFindSheet .rh-days button {height:clamp(39px,5.3dvh,46px);width:100%;max-width:46px;justify-self:center;flex-direction:column;font-size:16px;font-weight:700;line-height:1.2;border-radius:13px}
+#rcFindSheet [data-weekday="0"] {color:#cd513f}
+#rcFindSheet [data-weekday="6"] {color:#3677b8}
+#rcFindSheet .rh-days [aria-pressed="true"] {background:#153855;color:white}
+.rh-dot {display:inline-block;width:5px;height:5px;border-radius:50%;background:#f3a332}
+.rh-dot.done {background:#16ac80}
+.rh-key {border-top:1px solid #e2eaf0;margin-top:11px;padding:11px 3px 0;font-size:12px;font-weight:600;color:#607589}
+.rh-key b {margin-right:auto;color:#324d64}
+.rh-key i {width:7px;height:7px;margin:0 5px 0 13px}
+#rhSummary {padding:16px 17px;margin-top:10px}
+.rh-badge {font-size:12px;font-weight:700;background:#fff2d9;color:#985d00;border-radius:8px;padding:5px 8px;white-space:nowrap}
+.rh-badge.done {background:#def7ed;color:#097553}
+.rh-cart {margin:14px 0;gap:clamp(14px,6vw,25px)}
+.rh-cart>div:first-child {display:grid;place-items:center;width:66px;height:58px;flex:none}
+.rh-cart svg {width:100%;height:100%;max-height:58px;overflow:visible}
+.rh-cart .live {display:none}
+.rh-cart b {display:block;font-size:17px;overflow-wrap:anywhere}
+.rh-cart span {font-size:12.5px;color:#586f86}
+.rh-totals {padding:13px 0;background:#f4f7f9;border-radius:12px;text-align:center;color:#60768c;font-size:12px}
+.rh-totals div {flex:1;line-height:1.2}
+.rh-totals div+div {border-left:1px solid #dfe6ed}
+.rh-totals b {display:block;font-size:15px;color:#172f45;margin-top:4px}
+#rcFindSheet #rhView,#rcFindSheet #rhRetry {margin-top:14px;width:100%;min-height:46px;font-weight:750;font-size:15px;border-radius:12px;color:white;background:#214360}
+.rh-note {text-align:center;font-size:12px;font-weight:500;color:#647b90;margin:16px 0 0}
+.rh-empty {padding:44px 18px;text-align:center;font-size:15px}
+#rcFindSheet .rh-result {width:100%;text-align:left;gap:9px;padding:13px 14px;margin-bottom:8px;border-radius:15px}
+.rh-result>span:first-child {flex:1;overflow-wrap:anywhere}
+.rh-result small {display:block;font-size:13px;color:#587189;margin-top:3px}
+.rh-error {padding:9px;text-align:center;font-size:14px;background:#fff1df;color:#843d09}
+#rcFindSheet[aria-busy] #rhScroll {opacity:.65;pointer-events:none}
+@media(max-width:350px),(max-height:740px) {
+  .rh-month {padding:5px 8px 10px}
+  .rh-days {row-gap:1px}
+  .rh-days b {padding:5px 0}
+  #rhSummary {padding:12px}
+  .rh-cart {margin:6px 0;gap:12px}
+  .rh-totals {padding:9px 0}
+  #rcFindSheet #rhView {margin-top:10px}
+}
